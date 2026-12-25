@@ -205,7 +205,7 @@ export function createWorld(scene, quality) {
   car.add(lamp);
   for (const side of [-1, 1]) {
     const wheel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10),
+      new THREE.CylinderGeometry(0.38, 0.38, 0.28, 24),
       new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 })
     );
     wheel.rotation.z = Math.PI / 2;
@@ -270,7 +270,7 @@ export function createWorld(scene, quality) {
   truck.add(truckBed, truckCab, truckGlass);
   for (const side of [-1, 1]) {
     for (const zOff of [-1.15, 1.25]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 }));
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.28, 24), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 }));
       wheel.rotation.z = Math.PI / 2;
       wheel.position.set(side * 1.02, 0.4, zOff);
       truck.add(wheel);
@@ -312,14 +312,14 @@ export function createWorld(scene, quality) {
 
   const grassCount = quality === "low" ? 120 : 280;
   const grass = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.08, 0.55, 4),
-    new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 1 }),
+    new THREE.PlaneGeometry(0.18, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 1, side: THREE.DoubleSide }),
     grassCount
   );
   for (let i = 0; i < grassCount; i++) {
     dummy.position.set((Math.random() - 0.5) * 70, 0.28, (Math.random() - 0.5) * 70);
     dummy.rotation.set(0, Math.random() * Math.PI, 0);
-    dummy.scale.set(1, 0.7 + Math.random(), 1);
+    dummy.scale.set(0.45, 0.45 + Math.random() * 0.4, 1);
     dummy.updateMatrix();
     grass.setMatrixAt(i, dummy.matrix);
   }

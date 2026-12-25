@@ -11,21 +11,21 @@ const needles = () =>
   });
 
 export function pineGeometries() {
-  const trunk = new THREE.CylinderGeometry(0.12, 0.28, 8.2, 8);
-  trunk.translate(0, 4.1, 0);
+  const trunk = new THREE.CylinderGeometry(0.11, 0.32, 8.4, 20);
+  trunk.translate(0, 4.2, 0);
   const parts = [];
-  for (let i = 0; i < 28; i++) {
-    const card = new THREE.PlaneGeometry(2.5 - i * 0.06, 1.25);
-    const z = 2.0 + i * 0.24;
+  for (let i = 0; i < 52; i++) {
+    const card = new THREE.PlaneGeometry(3.05 - i * 0.042, 1.5);
+    const z = 1.9 + i * 0.125;
     card.rotateX(Math.PI / 2 - 0.55);
-    card.rotateZ(i * 0.85);
+    card.rotateZ(i * 0.73);
     card.translate(0, z, 0);
     card.computeVertexNormals();
     parts.push(card);
-    const cardB = new THREE.PlaneGeometry(2.1 - i * 0.05, 1.05);
-    cardB.rotateX(Math.PI / 2 - 0.7);
-    cardB.rotateZ(i * 0.85 + 0.7);
-    cardB.translate(0, z + 0.08, 0);
+    const cardB = new THREE.PlaneGeometry(2.5 - i * 0.034, 1.2);
+    cardB.rotateX(Math.PI / 2 - 0.72);
+    cardB.rotateZ(i * 0.73 + 0.64);
+    cardB.translate(0, z + 0.06, 0);
     cardB.computeVertexNormals();
     parts.push(cardB);
   }
@@ -106,12 +106,22 @@ function addGlove(group, x, y, z, curl = 0) {
 export function createKnife() {
   const group = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ map: bladeTexture(), metalness: 0.88, roughness: 0.2 });
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.028, 0.26), steel);
-  blade.position.set(0, 0.028, -0.16);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.08, 4), steel);
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(-0.012, 0);
+  bladeShape.lineTo(0.016, 0);
+  bladeShape.lineTo(0.012, 0.2);
+  bladeShape.lineTo(0, 0.32);
+  bladeShape.lineTo(-0.008, 0.2);
+  bladeShape.closePath();
+  const blade = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(bladeShape, { depth: 0.0035, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.001, bevelSegments: 2 }),
+    steel
+  );
+  blade.rotation.set(-Math.PI / 2, 0, 0.35);
+  blade.position.set(0.01, 0.02, -0.04);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.07, 16), steel);
   tip.rotation.x = -Math.PI / 2;
-  tip.rotation.y = Math.PI / 4;
-  tip.position.set(0, 0.028, -0.325);
+  tip.position.set(0.01, 0.022, -0.36);
   const spine = new THREE.Mesh(
     new THREE.BoxGeometry(0.006, 0.006, 0.24),
     new THREE.MeshStandardMaterial({ color: 0xf4f7f8, metalness: 0.9, roughness: 0.16 })
@@ -151,7 +161,7 @@ export function createPistol() {
   rear.position.z = 0.05;
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.028, 0.14), dark);
   frame.position.set(0, 0.006, -0.01);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 8), metal);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 18), metal);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.03, -0.14);
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.1, 0.048), new THREE.MeshStandardMaterial({ color: 0x2a241c, roughness: 0.68 }));
@@ -175,7 +185,7 @@ export function createRifle() {
   receiver.position.set(0, 0.01, -0.02);
   const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.04, 0.18), wood);
   handguard.position.set(0, 0.004, -0.24);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.28, 10), steel);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.28, 18), steel);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.018, -0.46);
   const gas = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), dark);
@@ -210,25 +220,36 @@ export function createWalker() {
   const skin = new THREE.MeshStandardMaterial({ color: 0x6d7862, roughness: 0.86 });
   const shirt = new THREE.MeshStandardMaterial({ map: clothTexture(), color: 0x8a9094, roughness: 0.9 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.92 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.42, 3, 8), shirt);
-  torso.position.y = 1.12;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
-  head.position.y = 1.58;
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.5, 2, 6), pants);
-  legL.position.set(-0.1, 0.4, 0);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.46, 6, 16), shirt);
+  torso.position.y = 1.14;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 16), skin);
+  head.position.y = 1.6;
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10), skin);
+  jaw.position.set(0, 1.5, 0.06);
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.52, 4, 12), pants);
+  legL.position.set(-0.1, 0.42, 0);
   const legR = legL.clone();
   legR.position.x = 0.1;
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.46, 2, 6), skin);
-  armL.position.set(-0.26, 1.12, 0.14);
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.48, 4, 12), skin);
+  armL.position.set(-0.28, 1.14, 0.16);
   armL.rotation.x = -1.05;
   const armR = armL.clone();
-  armR.position.x = 0.26;
+  armR.position.x = 0.28;
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), skin);
+  handL.position.set(-0.32, 0.92, 0.38);
+  const handR = handL.clone();
+  handR.position.x = 0.32;
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.8 });
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.24), shoeMat);
+  shoeL.position.set(-0.1, 0.05, 0.04);
+  const shoeR = shoeL.clone();
+  shoeR.position.x = 0.1;
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a1a, emissiveIntensity: 1.1 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), eyeMat);
-  eyeL.position.set(-0.05, 1.6, 0.12);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), eyeMat);
+  eyeL.position.set(-0.05, 1.62, 0.12);
   const eyeR = eyeL.clone();
   eyeR.position.x = 0.05;
-  group.add(torso, head, legL, legR, armL, armR, eyeL, eyeR);
+  group.add(torso, head, jaw, legL, legR, armL, armR, handL, handR, shoeL, shoeR, eyeL, eyeR);
   group.userData.limbs = { legL, legR, armL, armR };
   return group;
 }

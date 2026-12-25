@@ -73,7 +73,7 @@ export function barkTexture() {
 export function needleTexture() {
   return canvasTexture((ctx, size) => {
     ctx.clearRect(0, 0, size, size);
-    ctx.strokeStyle = "#16301c";
+    ctx.strokeStyle = "#3d5a32";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(size * 0.5, size * 0.04);
@@ -82,8 +82,8 @@ export function needleTexture() {
     for (let y = 10; y < size - 8; y += 4) {
       const reach = 16 + (y / size) * size * 0.38;
       for (let side = -1; side <= 1; side += 2) {
-        ctx.strokeStyle = y % 8 === 0 ? "#1d3c24" : "#122818";
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = y % 8 === 0 ? "#4d7340" : "#2f542c";
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(size * 0.5, y);
         ctx.lineTo(size * 0.5 + side * reach, y + 7);

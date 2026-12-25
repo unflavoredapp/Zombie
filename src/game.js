@@ -22,7 +22,9 @@ let walkerTemplate = null;
 function makeZombieMesh() {
   if (walkerTemplate) {
     const clone = walkerTemplate.clone(true);
-    clone.userData.limbs = null;
+    const legL = clone.getObjectByName("LegL");
+    const legR = clone.getObjectByName("LegR");
+    clone.userData.limbs = legL && legR ? { legL, legR } : null;
     return clone;
   }
   return createWalker();
@@ -1030,8 +1032,8 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     viewFill.intensity = night ? 0.55 : 1.05;
     sun.intensity = night ? 0.16 : 1.35;
     sun.color.set(night ? 0x9aafd0 : 0xe8eef2);
-    scene.fog.density = state.fogLock == null ? (night ? 0.036 : 0.03) : state.fogLock;
-    scene.background.set(night ? 0x0a1016 : 0x8f9aa3);
+    scene.fog.density = state.fogLock == null ? (night ? 0.034 : 0.022) : state.fogLock;
+    scene.background.set(night ? 0x0a1016 : 0x6d7c78);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = night ? 1.6 : 0.2;
 
@@ -1351,7 +1353,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     },
     teleport(where) {
       if (where === "cabin") state.pos.set(0, 0, -8);
-      else if (where === "car") state.pos.set(7.2, 0, 8.2);
+      else if (where === "car") state.pos.set(7.2, 0, 5.4);
       else if (where === "bench") state.pos.set(world.bench.x, 0, world.bench.z + 1.4);
       state.pos.y = 0;
     },
