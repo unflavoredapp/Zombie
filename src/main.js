@@ -211,7 +211,8 @@ function fit() {
   game.resize();
   const portraitPhone = isTouchPreferred() && h > w && Math.min(w, h) < 900;
   const playing = game.running && !game.paused && ui.screen === "hud";
-  rotate.hidden = !(portraitPhone && playing);
+  rotate.hidden = true;
+  void portraitPhone;
   document.body.classList.toggle("touch-play", playing && input.touchEnabled());
 }
 

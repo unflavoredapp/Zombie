@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "./engine/index.js";
 
 function canvasTexture(draw, size = 256, repeat = 1) {
   const canvas = document.createElement("canvas");
@@ -16,7 +16,7 @@ function canvasTexture(draw, size = 256, repeat = 1) {
 
 export function groundTexture() {
   return canvasTexture((ctx, size) => {
-    ctx.fillStyle = "#2a3024";
+    ctx.fillStyle = "#1c2218";
     ctx.fillRect(0, 0, size, size);
     for (let i = 0; i < 1800; i++) {
       const x = (i * 47) % size;

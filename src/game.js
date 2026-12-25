@@ -1,10 +1,10 @@
-import * as THREE from "three";
+import * as THREE from "./engine/index.js";
 import { ACHIEVEMENTS, LIGHTS, PERKS, RECIPES, SUPPLIES, SURVIVORS } from "./data.js";
 import { loadGameModels } from "./assets.js";
 import { createKnife, createPistol, createRifle, createWalker } from "./models.js";
 import { createWorld, resolveCollision } from "./world.js";
 
-const DAY_LEN = 70;
+const DAY_LEN = 264;
 const NIGHT_LEN = 55;
 
 function perkMods(profile) {
@@ -45,10 +45,10 @@ function addHand(group, side = 1) {
 }
 
 export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBench, onSupplies, onAchieve, onInventory, onMap }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: profile.settings.quality !== "low", powerPreference: "high-performance" });
+  const renderer = new THREE.Renderer({ canvas });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = !!profile.settings.shadows && profile.settings.quality !== "low";
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -59,11 +59,11 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   const camera = new THREE.PerspectiveCamera(profile.settings.fov, 1, 0.08, 120);
   scene.add(camera);
 
-  const hemi = new THREE.HemisphereLight(0xc5d2e4, 0x3a3024, 0.9);
+  const hemi = new THREE.HemisphereLight(0xc5d2e4, 0x2a3028, 0.4);
   scene.add(hemi);
   const ambient = new THREE.AmbientLight(0xb7c0cc, 0.28);
   scene.add(ambient);
-  const viewFill = new THREE.PointLight(0xffe6c8, 0.55, 3, 2);
+  const viewFill = new THREE.PointLight(0xffe6c8, 0.28, 3, 2);
   viewFill.position.set(0.2, 0.1, 0.2);
   camera.add(viewFill);
   const sun = new THREE.DirectionalLight(0xffe2c0, 0.8);
@@ -98,8 +98,8 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   camera.add(gun);
 
   const rifle = createRifle();
-  rifle.scale.setScalar(1.2);
-  rifle.position.set(0.2, -0.24, -0.48);
+  rifle.scale.setScalar(2.15);
+  rifle.position.set(0.05, -0.32, -0.42);
   camera.add(rifle);
 
   const knife = createKnife();
@@ -293,9 +293,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.dayIndex = 1;
     state.phaseTime = 0;
     state.nights = 0;
-    state.yaw = Math.PI;
-    state.pitch = -0.04;
-    state.pos.set(8, 0, -4);
+    state.yaw = 0.4;
+    state.pitch = -0.06;
+    state.pos.set(-11.5, 0, 16.5);
     state.velY = 0;
     state.health = state.maxHealth;
     state.stamina = 100;
@@ -316,10 +316,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.armor = 0;
     state.armorMax = 0;
     state.pack = false;
-    state.hasRifle = false;
-    state.rifleMag = 0;
+    state.hasRifle = true;
+    state.rifleMag = 10;
     state.rifleReserve = 0;
-    state.weapon = "knife";
+    state.weapon = "rifle";
     state.downed = false;
     state.downLockReleased = false;
     state.bleed = 0;
@@ -363,6 +363,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       say("Zombie Royale. Hold the valley as long as you can.", 4);
     } else {
       say("Your car died on Route 9. Find the supplies, fix it, drive out.", 5);
+      state.bannerT = 0;
     }
     audio.setNight(false);
     input.setUiMode(false);
@@ -1005,8 +1006,11 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     if (aiming && state.weapon === "pistol") gun.position.set(0.02, -0.14, -0.4);
     else gun.position.x = 0.26;
     if (aiming && state.weapon === "rifle") rifle.position.set(0.02, -0.12, -0.46);
-    else rifle.position.x = 0.24;
-    rifle.position.z += (-0.52 - rifle.position.z) * Math.min(1, dt * 12);
+    else {
+      rifle.position.x = 0;
+      rifle.position.y = -0.28;
+    }
+    rifle.position.z += ((aiming && state.weapon === "rifle" ? -0.3 : -0.34) - rifle.position.z) * Math.min(1, dt * 12);
     knife.rotation.x = Math.sin(performance.now() * 0.006) * 0.04;
 
     camera.position.set(state.pos.x, state.pos.y + eyeHeight(), state.pos.z);
@@ -1027,13 +1031,13 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     updatePrompt();
 
     const night = state.phase === "night";
-    hemi.intensity = night ? 0.28 : 1.05;
-    ambient.intensity = night ? 0.14 : 0.38;
-    viewFill.intensity = night ? 0.55 : 1.05;
-    sun.intensity = night ? 0.16 : 1.35;
-    sun.color.set(night ? 0x9aafd0 : 0xe8eef2);
-    scene.fog.density = state.fogLock == null ? (night ? 0.034 : 0.022) : state.fogLock;
-    scene.background.set(night ? 0x0a1016 : 0x6d7c78);
+    hemi.intensity = night ? 0.16 : 0.38;
+    ambient.intensity = night ? 0.06 : 0.1;
+    viewFill.intensity = night ? 0.18 : 0.28;
+    sun.intensity = night ? 0.08 : 0.42;
+    sun.color.set(night ? 0x9aafd0 : 0xb7c0c4);
+    scene.fog.density = state.fogLock == null ? (night ? 0.04 : 0.03) : state.fogLock;
+    scene.background.set(night ? 0x0a1016 : 0x6d767c);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = night ? 1.6 : 0.2;
 
@@ -1084,6 +1088,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       carCount: carCount(),
       ads: aiming,
       stamina: state.stamina,
+      survived: Math.max(0, Math.round((performance.now() - state.startedAt) / 1000)),
       car: state.carRepaired,
       kills: state.kills,
       crosshair: profile.settings.crosshair,
@@ -1094,6 +1099,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       shells: state.shells,
       yaw: state.yaw,
       skulls: profile.skulls || 0,
+      traveled: state.traveled,
       map: {
         x: state.pos.x,
         z: state.pos.z,
