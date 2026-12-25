@@ -1,7 +1,7 @@
 import * as THREE from "./engine/index.js";
 import { GLTFLoader } from "./engine/gltf.js";
 
-const FILES = ["pine", "sedan", "cabin", "knife", "pistol", "rifle", "walker", "billboard", "sign"];
+const FILES = ["pine", "pine_b", "sedan", "cabin", "knife", "pistol", "rifle", "walker", "corpse", "billboard", "sign"];
 
 export async function loadGameModels() {
   const loader = new GLTFLoader();
