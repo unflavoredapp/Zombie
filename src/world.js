@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { pineGeometries } from "./models.js";
+import { asphaltTexture, groundTexture } from "./textures.js";
 
 function canvasTexture(draw, size = 256) {
   const c = document.createElement("canvas");
@@ -11,18 +13,6 @@ function canvasTexture(draw, size = 256) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function groundTexture() {
-  return canvasTexture((ctx, size) => {
-    ctx.fillStyle = "#3a4630";
-    ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 900; i++) {
-      const shade = 40 + Math.random() * 36;
-      ctx.fillStyle = `rgba(${shade + 10}, ${shade + 18}, ${shade}, 0.4)`;
-      ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
-    }
-  }, 512);
 }
 
 function woodTexture() {
@@ -51,23 +41,85 @@ export function createWorld(scene, quality) {
   ground.receiveShadow = quality !== "low";
   group.add(ground);
 
+  const roadMap = asphaltTexture();
+  roadMap.repeat.set(2, 14);
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(8, 70),
-    new THREE.MeshStandardMaterial({ color: 0x2c3034, roughness: 0.72 })
+    new THREE.PlaneGeometry(7.4, 78),
+    new THREE.MeshStandardMaterial({ map: roadMap, roughness: 0.86, metalness: 0.04 })
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(8, 0.02, 8);
+  road.position.set(8, 0.025, 6);
+  road.receiveShadow = quality !== "low";
   group.add(road);
+
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.7 });
+  for (const side of [-1, 1]) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 78), edgeMat);
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(8 + side * 3.45, 0.03, 6);
+    group.add(edge);
+  }
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0xd4b24a, roughness: 0.65 });
+  for (let i = 0; i < 16; i++) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.6), dashMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(8, 0.032, -28 + i * 4.4);
+    group.add(dash);
+  }
+
+  const sign = new THREE.Group();
+  sign.userData.placeholder = "sign";
+  sign.position.set(12.2, 0, 2.4);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x3a342c }));
+  post.position.y = 1.1;
+  const diamond = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.7, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xe0b43a, roughness: 0.55 })
+  );
+  diamond.position.y = 2.15;
+  diamond.rotation.z = Math.PI / 4;
+  sign.add(post, diamond);
+  group.add(sign);
+
+  const bill = document.createElement("canvas");
+  bill.width = 512;
+  bill.height = 256;
+  const bctx = bill.getContext("2d");
+  bctx.fillStyle = "#d8d0c2";
+  bctx.fillRect(0, 0, 512, 256);
+  bctx.fillStyle = "#2a2420";
+  bctx.font = "bold 42px sans-serif";
+  bctx.fillText("HARLAN VALLEY", 36, 90);
+  bctx.font = "28px sans-serif";
+  bctx.fillText("ROUTE 9  ·  NEXT SERVICES 42 MI", 36, 150);
+  bctx.fillStyle = "#8a2a24";
+  bctx.fillRect(36, 180, 180, 10);
+  const billTex = new THREE.CanvasTexture(bill);
+  billTex.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.6, 2.3),
+    new THREE.MeshStandardMaterial({ map: billTex, roughness: 0.8 })
+  );
+  board.position.set(13.6, 2.6, 16);
+  board.rotation.y = -0.7;
+  board.userData.placeholder = "billboard";
+  group.add(board);
+  const billPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), new THREE.MeshStandardMaterial({ color: 0x3a3028 }));
+  billPost.position.set(13.6, 1.2, 16);
+  billPost.userData.placeholder = "billboard";
+  group.add(billPost);
 
   const wood = woodTexture();
   const cabinMat = new THREE.MeshStandardMaterial({ map: wood, color: 0xc4a078, roughness: 0.82 });
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.9 });
 
+  let taggingCabin = true;
   function addBox(w, h, d, x, y, z, mat, solid = true) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
     mesh.castShadow = quality !== "low";
     mesh.receiveShadow = quality !== "low";
+    if (taggingCabin) mesh.userData.cabinPart = true;
     group.add(mesh);
     if (solid) {
       solids.push({
@@ -95,7 +147,9 @@ export function createWorld(scene, quality) {
   );
   roof.position.set(0, 4.05, -10);
   roof.rotation.y = Math.PI / 4;
+  roof.userData.cabinPart = true;
   group.add(roof);
+  taggingCabin = false;
 
   const windowDefs = [
     { id: "north", x: 0, z: -14.3, ix: 0, iz: -13.2 },
@@ -122,14 +176,26 @@ export function createWorld(scene, quality) {
   // Broken sedan.
   const car = new THREE.Group();
   car.position.set(7.2, 0, 9.5);
+  car.userData.placeholder = "sedan";
   group.add(car);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6a7380, roughness: 0.4, metalness: 0.35 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb7b3a8, roughness: 0.48, metalness: 0.28 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.7, 4.4), bodyMat);
   body.position.y = 0.7;
   car.add(body);
-  const cabinCar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.7, 2.1), new THREE.MeshStandardMaterial({ color: 0x1a222c, roughness: 0.3, metalness: 0.2 }));
-  cabinCar.position.set(0, 1.3, -0.2);
+  const cabinCar = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.62, 2.0), new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.28, metalness: 0.25 }));
+  cabinCar.position.set(0, 1.28, -0.35);
   car.add(cabinCar);
+  const roofCar = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.7), bodyMat);
+  roofCar.position.set(0, 1.62, -0.35);
+  car.add(roofCar);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.18, 0.18), new THREE.MeshStandardMaterial({ color: 0x2a3036, metalness: 0.4, roughness: 0.45 }));
+  bumper.position.set(0, 0.42, 2.2);
+  car.add(bumper);
+  const lightL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), new THREE.MeshStandardMaterial({ color: 0xffe1b0, emissive: 0xffc27a, emissiveIntensity: 0.8 }));
+  lightL.position.set(-0.7, 0.72, 2.22);
+  const lightR = lightL.clone();
+  lightR.position.x = 0.7;
+  car.add(lightL, lightR);
   const hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 1.5), bodyMat);
   hood.position.set(0, 1.35, 1.7);
   hood.rotation.x = -0.9;
@@ -165,36 +231,51 @@ export function createWorld(scene, quality) {
   const bench = addBox(1.6, 0.9, 0.7, 2.4, 0.45, -4.6, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 0.85 }));
   bench.userData.bench = true;
 
-  const treeCount = quality === "low" ? 48 : quality === "ultra" ? 110 : 78;
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 4.6, 5);
-  const crownGeo = new THREE.ConeGeometry(1.55, 6.2, 7);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2c241c, roughness: 1 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x1a2a1c, roughness: 0.92 });
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
+  const treeCount = quality === "low" ? 48 : quality === "ultra" ? 110 : 80;
+  const pine = pineGeometries();
+  const trunks = new THREE.InstancedMesh(pine.trunk, pine.trunkMat, treeCount);
+  const crowns = new THREE.InstancedMesh(pine.needles, pine.needleMat, treeCount);
   const dummy = new THREE.Object3D();
+  const treeSlots = [];
   let planted = 0;
   let guard = 0;
-  while (planted < treeCount && guard < 400) {
+  while (planted < treeCount && guard < 800) {
     guard += 1;
     const x = (Math.random() - 0.5) * 90;
     const z = (Math.random() - 0.5) * 90;
     if (Math.hypot(x, z + 10) < 12) continue;
     if (Math.hypot(x - 7, z - 9) < 8) continue;
     if (Math.abs(x - 8) < 6 && z > -20 && z < 36) continue;
-    dummy.position.set(x, 2.3, z);
-    dummy.rotation.y = Math.random() * Math.PI;
-    dummy.scale.setScalar(0.85 + Math.random() * 0.8);
+    const scale = 0.85 + Math.random() * 0.55;
+    const yaw = Math.random() * Math.PI;
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.setScalar(scale);
+    dummy.position.set(x, 0, z);
     dummy.updateMatrix();
     trunks.setMatrixAt(planted, dummy.matrix);
-    dummy.position.y = 6.4;
-    dummy.updateMatrix();
     crowns.setMatrixAt(planted, dummy.matrix);
+    treeSlots.push({ x, z, scale, yaw });
     solids.push({ minx: x - 0.35, maxx: x + 0.35, minz: z - 0.35, maxz: z + 0.35 });
     planted += 1;
   }
-  group.add(trunks);
-  group.add(crowns);
+  trunks.userData.placeholder = "trees";
+  crowns.userData.placeholder = "trees";
+  group.add(trunks, crowns);
+
+  const grassCount = quality === "low" ? 120 : 280;
+  const grass = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(0.08, 0.55, 4),
+    new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 1 }),
+    grassCount
+  );
+  for (let i = 0; i < grassCount; i++) {
+    dummy.position.set((Math.random() - 0.5) * 70, 0.28, (Math.random() - 0.5) * 70);
+    dummy.rotation.set(0, Math.random() * Math.PI, 0);
+    dummy.scale.set(1, 0.7 + Math.random(), 1);
+    dummy.updateMatrix();
+    grass.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(grass);
 
   const lootKinds = {
     wood: 0x8a6232,
@@ -279,10 +360,91 @@ export function createWorld(scene, quality) {
     windowState.frame.material.emissiveIntensity = windowState.hp > 0 ? 0.05 : 0.55;
   }
 
+  let hoodMesh = hood;
+  let hoodOpen = { x: -0.9, y: 1.35 };
+  let hoodShut = { x: 0, y: 1.08 };
+
   function setCarRepaired(repaired) {
-    hood.rotation.x = repaired ? 0 : -0.9;
-    hood.position.y = repaired ? 1.08 : 1.35;
+    if (hoodMesh) {
+      hoodMesh.rotation.x = repaired ? hoodShut.x : hoodOpen.x;
+      hoodMesh.position.y = repaired ? hoodShut.y : hoodOpen.y;
+    }
     lamp.intensity = repaired ? 2.2 : 1.2;
+  }
+
+  function hidePlaceholder(kind) {
+    group.traverse((node) => {
+      if (node.userData && node.userData.placeholder === kind) node.visible = false;
+    });
+  }
+
+  function applyAssets(assets) {
+    if (!assets) return;
+    if (assets.pine) {
+      hidePlaceholder("trees");
+      assets.pine.updateMatrixWorld(true);
+      const parts = [];
+      assets.pine.traverse((node) => {
+        if (node.isMesh) parts.push(node);
+      });
+      const planted = new THREE.Object3D();
+      const local = new THREE.Matrix4();
+      for (const part of parts) {
+        const material = part.material;
+        if (material && material.map) {
+          material.alphaTest = Math.max(material.alphaTest || 0, 0.35);
+          material.side = THREE.DoubleSide;
+          material.transparent = false;
+        }
+        const batch = new THREE.InstancedMesh(part.geometry, material, treeSlots.length);
+        treeSlots.forEach((slot, i) => {
+          planted.position.set(slot.x, 0, slot.z);
+          planted.rotation.set(0, slot.yaw, 0);
+          planted.scale.setScalar(slot.scale);
+          planted.updateMatrix();
+          local.multiplyMatrices(planted.matrix, part.matrixWorld);
+          batch.setMatrixAt(i, local);
+        });
+        batch.castShadow = false;
+        batch.receiveShadow = false;
+        group.add(batch);
+      }
+    }
+    if (assets.sedan) {
+      car.visible = false;
+      const sedan = assets.sedan.clone(true);
+      sedan.position.set(7.2, 0, 9.5);
+      // Blender nose is -Y; glTF yup puts that on -Z. Road runs along Z.
+      sedan.rotation.y = Math.PI;
+      group.add(sedan);
+      const nextHood = sedan.getObjectByName("Hood");
+      if (nextHood) {
+        hoodMesh = nextHood;
+        hoodOpen = { x: nextHood.rotation.x, y: nextHood.position.y };
+        hoodShut = { x: 0, y: nextHood.position.y - 0.18 };
+      }
+    }
+    if (assets.cabin) {
+      group.traverse((node) => {
+        if (node.userData && node.userData.cabinPart) node.visible = false;
+      });
+      const cabin = assets.cabin.clone(true);
+      cabin.position.set(0, 0, -10);
+      group.add(cabin);
+    }
+    if (assets.billboard) {
+      hidePlaceholder("billboard");
+      const bill = assets.billboard.clone(true);
+      bill.position.set(13.6, 0, 16);
+      bill.rotation.y = -0.7;
+      group.add(bill);
+    }
+    if (assets.sign) {
+      hidePlaceholder("sign");
+      const marker = assets.sign.clone(true);
+      marker.position.set(12.2, 0, 2.4);
+      group.add(marker);
+    }
   }
 
   scatterLoot(false);
@@ -298,6 +460,7 @@ export function createWorld(scene, quality) {
     scatterLoot,
     refreshBoards,
     setCarRepaired,
+    applyAssets,
     insideCabin(x, z) {
       return x > -4.7 && x < 4.7 && z > -13.7 && z < -6.3;
     },

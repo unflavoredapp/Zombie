@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { ACHIEVEMENTS, LIGHTS, PERKS, RECIPES, SUPPLIES, SURVIVORS } from "./data.js";
+import { loadGameModels } from "./assets.js";
+import { createKnife, createPistol, createRifle, createWalker } from "./models.js";
 import { createWorld, resolveCollision } from "./world.js";
 
 const DAY_LEN = 70;
@@ -15,36 +17,36 @@ function perkMods(profile) {
   return mods;
 }
 
+let walkerTemplate = null;
+
 function makeZombieMesh() {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0x6d7a62, roughness: 0.85 });
-  const cloth = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.32), cloth);
-  body.position.y = 1.05;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), skin);
-  head.position.y = 1.62;
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.2), cloth);
-  legL.position.set(-0.14, 0.35, 0);
-  const legR = legL.clone();
-  legR.position.x = 0.14;
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.6, 0.14), skin);
-  armL.position.set(-0.4, 1.05, 0.1);
-  armL.rotation.x = -0.8;
-  const armR = armL.clone();
-  armR.position.x = 0.4;
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a1a, emissiveIntensity: 1.4 });
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.04), eyeMat);
-  eyeL.position.set(-0.08, 1.66, 0.16);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.08;
-  g.add(body, head, legL, legR, armL, armR, eyeL, eyeR);
-  g.userData.limbs = { legL, legR, armL, armR };
-  return g;
+  if (walkerTemplate) {
+    const clone = walkerTemplate.clone(true);
+    clone.userData.limbs = null;
+    return clone;
+  }
+  return createWalker();
+}
+
+function addHand(group, side = 1) {
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc4a48a, roughness: 0.72 });
+  const sleeve = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.88 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.78 });
+  const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.2, 3, 6), sleeve);
+  arm.rotation.x = Math.PI / 2;
+  arm.position.set(side * 0.02, -0.08, 0.16);
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.038, 0.09), glove);
+  hand.position.set(0, -0.03, 0.03);
+  const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.032, 0.04), skin);
+  wrist.position.set(0, -0.012, 0.08);
+  group.add(arm, hand, wrist);
 }
 
 export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBench, onSupplies, onAchieve, onInventory, onMap }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: profile.settings.quality !== "low", powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.enabled = !!profile.settings.shadows && profile.settings.quality !== "low";
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -87,44 +89,31 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   camera.add(flashTarget);
   flashlight.target = flashTarget;
 
-  const gun = new THREE.Group();
-  const gunMat = new THREE.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.55, roughness: 0.35 });
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.32), gunMat);
-  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), gunMat);
-  barrel.position.set(0, 0.01, -0.22);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.09), new THREE.MeshStandardMaterial({ color: 0x3a2a1c }));
-  grip.position.set(0, -0.1, 0.08);
-  gun.add(slide, barrel, grip);
-  gun.scale.setScalar(0.85);
-  gun.position.set(0.26, -0.24, -0.48);
+  const gun = createPistol();
+  gun.scale.setScalar(1.15);
+  gun.position.set(0.28, -0.26, -0.46);
+  gun.rotation.y = -0.08;
   camera.add(gun);
 
-  const rifle = new THREE.Group();
-  const rifleMat = new THREE.MeshStandardMaterial({ color: 0x3a332c, metalness: 0.35, roughness: 0.45 });
-  const rifleBody = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.62), rifleMat);
-  const rifleBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.28), new THREE.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.6, roughness: 0.3 }));
-  rifleBarrel.position.set(0, 0.02, -0.42);
-  const rifleStock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.1, 0.18), new THREE.MeshStandardMaterial({ color: 0x5a3a22 }));
-  rifleStock.position.set(0, -0.04, 0.28);
-  rifle.add(rifleBody, rifleBarrel, rifleStock);
+  const rifle = createRifle();
   rifle.position.set(0.24, -0.22, -0.52);
   camera.add(rifle);
 
-  const knife = new THREE.Group();
-  const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(0.035, 0.012, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xc5ced6, metalness: 0.7, roughness: 0.25 })
-  );
-  blade.position.set(0, 0.02, -0.18);
-  const handle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.045, 0.03, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.7 })
-  );
-  handle.position.set(0, 0, 0.1);
-  knife.add(blade, handle);
-  knife.position.set(0.28, -0.22, -0.42);
-  knife.rotation.z = -0.35;
+  const knife = createKnife();
+  knife.position.set(0.28, -0.24, -0.42);
+  knife.rotation.z = -0.15;
+  knife.rotation.x = 0.18;
+  knife.rotation.y = 0.35;
   camera.add(knife);
+
+  loadGameModels()
+    .then((assets) => {
+      world.applyAssets(assets);
+      if (assets.walker) walkerTemplate = assets.walker;
+    })
+    .catch((err) => {
+      console.warn("Model load failed, using procedural meshes", err);
+    });
 
   const muzzle = new THREE.PointLight(0xffd2a1, 0, 6, 2);
   muzzle.position.set(0.28, -0.2, -0.8);
@@ -296,9 +285,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.dayIndex = 1;
     state.phaseTime = 0;
     state.nights = 0;
-    state.yaw = 0.15;
-    state.pitch = 0;
-    state.pos.set(1.5, 0, 2.4);
+    state.yaw = Math.PI;
+    state.pitch = -0.04;
+    state.pos.set(8, 0, -4);
     state.velY = 0;
     state.health = state.maxHealth;
     state.stamina = 100;
@@ -365,7 +354,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       updateDayNight(0);
       say("Zombie Royale. Hold the valley as long as you can.", 4);
     } else {
-      say("Day 1. Search the valley for wood, scrap, and fuel.", 4);
+      say("Your car died on Route 9. Find the supplies, fix it, drive out.", 5);
     }
     audio.setNight(false);
     input.setUiMode(false);
@@ -730,8 +719,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       z.boardCd -= dt;
       z.bob += dt * 6;
       const limbs = z.mesh.userData.limbs;
-      limbs.legL.rotation.x = Math.sin(z.bob) * 0.45;
-      limbs.legR.rotation.x = Math.sin(z.bob + Math.PI) * 0.45;
+      if (limbs) {
+        limbs.legL.rotation.x = Math.sin(z.bob) * 0.45;
+        limbs.legR.rotation.x = Math.sin(z.bob + Math.PI) * 0.45;
+      }
 
       let tx = state.pos.x;
       let tz = state.pos.z;
@@ -824,14 +815,14 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
 
   function updateAttract(time) {
     const t = time * 0.00008;
-    camera.position.set(14 + Math.sin(t) * 3, 2.6, 18 + Math.cos(t) * 2);
-    camera.lookAt(6.5, 1.1, 8.5);
-    hemi.intensity = 0.55;
-    ambient.intensity = 0.22;
-    sun.intensity = 0.45;
-    sun.color.set(0xffd2a8);
-    scene.fog.density = 0.018;
-    scene.background.set(0x121820);
+    camera.position.set(12.4 + Math.sin(t) * 1.1, 1.85, -2 + Math.cos(t) * 0.8);
+    camera.lookAt(7.4, 1.05, 9.2);
+    hemi.intensity = 0.85;
+    ambient.intensity = 0.4;
+    sun.intensity = 0.9;
+    sun.color.set(0xc5d4ea);
+    scene.fog.density = 0.024;
+    scene.background.set(0x10161c);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = 1.4;
     flashlight.intensity = 0;
@@ -1015,12 +1006,12 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
 
     const night = state.phase === "night";
     hemi.intensity = night ? 0.28 : 1.05;
-    ambient.intensity = night ? 0.12 : 0.34;
-    viewFill.intensity = night ? 0.35 : 0.7;
+    ambient.intensity = night ? 0.14 : 0.38;
+    viewFill.intensity = night ? 0.55 : 1.05;
     sun.intensity = night ? 0.16 : 1.35;
-    sun.color.set(night ? 0x9aafd0 : 0xffe2bc);
-    scene.fog.density = night ? 0.03 : 0.012;
-    scene.background.set(night ? 0x070b12 : 0x6f8498);
+    sun.color.set(night ? 0x9aafd0 : 0xe8eef2);
+    scene.fog.density = night ? 0.032 : 0.021;
+    scene.background.set(night ? 0x0a1016 : 0x9aa4aa);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = night ? 1.6 : 0.2;
 

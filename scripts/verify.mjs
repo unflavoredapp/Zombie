@@ -38,13 +38,13 @@ await page.click('[data-act="quick"]');
 await page.waitForSelector(".load-screen");
 await page.screenshot({ path: `${out}/04-loading.png` });
 await page.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 8000 });
-await new Promise((r) => setTimeout(r, 300));
+await new Promise((r) => setTimeout(r, 1600));
 await page.screenshot({ path: `${out}/05-hud.png` });
 const hudText = await page.evaluate(() => document.body.innerText);
 
 const before = await page.evaluate(() => window.__survive.debug());
 await page.keyboard.down("KeyW");
-await new Promise((r) => setTimeout(r, 600));
+await new Promise((r) => setTimeout(r, 1200));
 await page.keyboard.up("KeyW");
 const afterMove = await page.evaluate(() => window.__survive.debug());
 
@@ -90,6 +90,7 @@ await phone.click('[data-act="quick"]');
 const coach = await phone.$('[data-act="coach-done"]');
 if (coach) await coach.click();
 await phone.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 8000 });
+await new Promise((r) => setTimeout(r, 1600));
 const phoneBefore = await phone.evaluate(() => window.__survive.debug());
 await phone.touchscreen.touchStart(150, 280);
 await phone.touchscreen.touchMove(150, 230);
