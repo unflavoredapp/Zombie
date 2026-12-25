@@ -1,5 +1,6 @@
-import { ACHIEVEMENTS, ACTIONS, CRAFT_CATS, CROSSHAIRS, LIGHTS, LOADOUTS, MAT_LABELS, PART_LABELS, PERKS, PLACES, RECIPE_CATS, RECIPES, SUPPLIES, SURVIVORS, levelFromXp } from "./data.js";
-import { icon, itemIcon, walkerArt } from "./icons.js";
+import { ACHIEVEMENTS, ACTIONS, CRAFT_CATS, CROSSHAIRS, LIGHTS, LOADOUTS, MAT_LABELS, PART_LABELS, PERKS, PLACES, RECIPE_CATS, RECIPES, SURVIVORS, levelFromXp, xpForLevel } from "./data.js";
+import { STUDIO_CATS, studioItems } from "./studio.js";
+import { icon, itemIcon, portraitArt, walkerArt } from "./icons.js";
 import { prettyCode } from "./input.js";
 import { resetBinds, saveProfile } from "./store.js";
 
@@ -24,6 +25,12 @@ export function createUI(root, profile, handlers) {
   let deathTimer = 0;
   let perkPick = PERKS[0].id;
   let showSurvivors = false;
+  let achieveQuery = "";
+  let achieveShow = "any";
+  let studioCat = "all";
+  let studioQuery = "";
+  let studioRecent = [];
+  let studioPick = "";
 
   function stopDeathTimer() {
     if (deathTimer) window.clearInterval(deathTimer);
@@ -74,7 +81,7 @@ export function createUI(root, profile, handlers) {
     const escaped = (profile.runs || []).filter((run) => run.escaped).length;
     return `<div class="topbar">
       <div class="profile">
-        <div class="avatar" aria-hidden="true"></div>
+        ${portraitArt(profile.survivor, "avatar")}
         <div><strong>${escapeHtml(profile.name).toUpperCase()}</strong><span>LEVEL ${r.level} · ${runs} RUNS · ${escaped} ESCAPED</span></div>
       </div>
       <span class="skulls" title="Zombie skulls">${profile.skulls || 0}</span>
@@ -126,7 +133,7 @@ export function createUI(root, profile, handlers) {
 
   function hostScreen() {
     const modeName = host.mode === "endless" ? "ENDLESS HORDE" : host.mode === "royale" ? "ZOMBIE ROYALE" : "ESCAPE";
-    return `<section class="screen">${art("menu")}${topbar()}
+    return `<section class="screen">${art("host")}${topbar()}
       <p class="kicker">Harlan Valley</p>
       <h1 class="title" style="font-size:clamp(40px,6vw,72px)"><span>HOST EXPEDITION</span></h1>
       <p class="tag">A friend can open this same page and run their own valley.</p>
@@ -151,13 +158,13 @@ export function createUI(root, profile, handlers) {
   }
 
   function overlay(active, body) {
-    return `<section class="overlay">${art("menu")}<div class="sheet">${sheetTabs(active)}<div class="sheet-body">${body}</div></div></section>`;
+    return `<section class="overlay table-mood">${art("table")}<div class="sheet">${sheetTabs(active)}<div class="sheet-body">${body}</div></div></section>`;
   }
 
   function survivorsScreen() {
     const picked = SURVIVORS.find((s) => s.id === profile.survivor) || SURVIVORS[0];
-    const cards = SURVIVORS.map((s) => `<button class="card ${profile.survivor === s.id ? "selected" : ""}" data-survivor="${s.id}"><div class="portrait"></div><strong>${s.name}</strong><span>${s.role}</span></button>`).join("");
-    return `<section class="overlay">${art("menu")}<div class="sheet"><div class="sheet-head"><strong>SURVIVORS</strong><span class="grow"></span><button class="close-x" data-go="title">×</button></div><div class="sheet-body recipe-layout"><div><p class="kicker">THE CREW</p><div class="cards">${cards}</div></div><div class="detail"><div class="portrait" style="height:180px"></div><p class="kicker">PLAYING AS</p><h2>${picked.name}</h2><p>${picked.role}</p><p class="muted">${picked.blurb}</p><button class="gold" data-go="title">Done</button></div></div></div></section>`;
+    const cards = SURVIVORS.map((s) => `<button class="card ${profile.survivor === s.id ? "selected" : ""}" data-survivor="${s.id}">${portraitArt(s.id, "portrait")}<strong>${s.name}</strong><span>${s.role}</span></button>`).join("");
+    return `<section class="overlay table-mood">${art("table")}<div class="sheet"><div class="sheet-head"><strong>SURVIVORS</strong><span class="grow"></span><button class="close-x" data-go="title">×</button></div><div class="sheet-body recipe-layout"><div><p class="kicker">THE CREW</p><div class="cards">${cards}</div></div><div class="detail">${portraitArt(picked.id, "portrait tall")}<p class="kicker">PLAYING AS</p><h2>${picked.name}</h2><p>${picked.role}</p><p class="muted">${picked.blurb}</p><button class="gold" data-go="title">Done</button></div></div></div></section>`;
   }
 
   function perksScreen() {
@@ -219,33 +226,57 @@ export function createUI(root, profile, handlers) {
           <p>${selected.blurb}</p>
           <p class="muted">Required materials</p>
           <p>${Object.entries(selected.mats).map(([k, v]) => `${v} ${MAT_LABELS[k] || k}`).join(" · ")}</p>
-          <p class="muted">Made at · By hand, anywhere</p>
+          <p class="muted">Made at · ${selected.bench ? "Workbench" : "By hand, anywhere"}</p>
           <button class="gold" data-learn="${selected.id}" ${known || (profile.skulls || 0) < selected.cost ? "disabled" : ""}>${known ? "Learned" : `Learn for ${selected.cost}`}</button>
+          ${known ? "" : `<p class="muted">Leaves you ${(profile.skulls || 0) - selected.cost} skulls.</p>`}
         </div>
       </div>`);
   }
 
+  function achieveProgress(a) {
+    const stats = profile.stats || {};
+    if (a.id === "scrapper") return Math.min(a.goal, stats.scrap || 0);
+    if (a.id === "timber") return Math.min(a.goal, stats.wood || 0);
+    if (a.id === "regular") return Math.min(a.goal, stats.runs || 0);
+    if (a.id === "oneshot") return Math.min(a.goal, stats.headshots || 0);
+    return (profile.achievements || []).includes(a.id) ? a.goal : 0;
+  }
+
   function achievementsScreen() {
     const owned = profile.achievements || [];
-    const list = ACHIEVEMENTS.filter((a) => achieveCat === "all" || a.cat === achieveCat);
+    const query = achieveQuery.trim().toLowerCase();
+    const list = ACHIEVEMENTS.filter((a) => {
+      if (achieveCat !== "all" && a.cat !== achieveCat) return false;
+      const have = owned.includes(a.id);
+      if (achieveShow === "unlocked" && !have) return false;
+      if (achieveShow === "locked" && have) return false;
+      if (query && !(`${a.name} ${a.blurb}`.toLowerCase().includes(query))) return false;
+      return true;
+    });
     const pct = Math.round((owned.length / ACHIEVEMENTS.length) * 100);
     const next = ACHIEVEMENTS.filter((a) => !owned.includes(a.id)).slice(0, 3);
     return overlay("achievements", `
-      <div class="row"><h2>UNLOCKED ${owned.length} / ${ACHIEVEMENTS.length}</h2><div class="progress grow"><i style="width:${pct}%"></i></div><span>${pct}% complete</span></div>
+      <div class="row"><h2>UNLOCKED ${owned.length} / ${ACHIEVEMENTS.length}</h2><div class="progress grow"><i style="width:${pct}%"></i></div><span>${pct}% complete</span><span class="muted">Your legacy in the valley.</span></div>
       <p class="kicker">Next to unlock</p>
-      <div class="next-row">${next.map((a) => `<article class="next-card"><strong>${a.name}</strong><p class="muted">${a.blurb}</p><div class="bar"><i style="width:${owned.includes(a.id) ? 100 : 8}%"></i></div></article>`).join("") || `<p class="muted">Every badge is unlocked.</p>`}</div>
-      <div class="filter">${[["all", "All"], ["progression", "Progression"], ["combat", "Combat"], ["places", "Places"], ["survival", "Survival"], ["social", "Social"]].map(([id, label]) => `<button data-acat="${id}" class="${achieveCat === id ? "active" : ""}">${label}</button>`).join("")}</div>
+      <div class="next-row">${next.map((a) => {
+        const got = achieveProgress(a);
+        return `<article class="next-card"><span class="tier">${(a.tier || "bronze").toUpperCase()}</span><strong>${a.name}</strong><p class="muted">${a.blurb}</p><div class="bar"><i style="width:${Math.max(6, (got / a.goal) * 100)}%"></i></div><span class="muted">${got} / ${a.goal}</span></article>`;
+      }).join("") || `<p class="muted">Every badge is unlocked.</p>`}</div>
+      <div class="filter">${[["all", "All"], ["progression", "Progression"], ["combat", "Combat"], ["places", "Places"], ["survival", "Survival"], ["social", "Social"]].map(([id, label]) => `<button data-acat="${id}" class="${achieveCat === id ? "active" : ""}">${label}</button>`).join("")}
+        ${[["any", "Any"], ["unlocked", "Unlocked"], ["locked", "Locked"]].map(([id, label]) => `<button data-ashow="${id}" class="${achieveShow === id ? "active" : ""}">${label}</button>`).join("")}
+        <input id="achieve-search" maxlength="24" placeholder="Search" value="${escapeHtml(achieveQuery)}" />
+      </div>
       <p class="kicker">Collection ${owned.length} / ${ACHIEVEMENTS.length}</p>
-      <div class="achieve-grid">${list.map((a) => `<article class="achieve ${owned.includes(a.id) ? "" : "locked"}"><div class="badge">${owned.includes(a.id) ? "✓" : "◆"}</div><div><strong>${a.name}</strong><p class="muted">${a.blurb}</p><span>${owned.includes(a.id) ? "Unlocked" : "Locked"}</span></div></article>`).join("")}</div>`);
+      <div class="achieve-grid">${list.map((a) => `<article class="achieve ${owned.includes(a.id) ? "" : "locked"}"><div class="badge">${owned.includes(a.id) ? "✓" : "◆"}</div><div><strong>${a.name}</strong><p class="muted">${a.blurb}</p><span>${(a.tier || "bronze").toUpperCase()} · ${owned.includes(a.id) ? "Unlocked" : "Locked"}</span></div></article>`).join("")}</div>`);
   }
 
   function leaderboardScreen() {
     const rows = (profile.runs || []).map((run, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(profile.name)}</td><td>${run.mode}</td><td>${run.nights}</td><td>${run.kills}</td><td>${run.escaped ? "1" : "0"}</td><td>${run.xp}</td></tr>`).join("");
-    return `<section class="overlay">${art("menu")}<div class="sheet"><div class="sheet-head"><strong>LEADERBOARD</strong><span class="muted">All players · all time</span><span class="grow"></span><button class="close-x" data-go="title">×</button></div><div class="sheet-body"><div class="filter"><button class="active">Lifetime</button><button>Endless Horde</button></div><p class="muted">Best nights ${profile.bestNights}. Best kills ${profile.bestKills}.</p><table><thead><tr><th>#</th><th>Player</th><th>Mode</th><th>Nights</th><th>Kills</th><th>Wins</th><th>XP</th></tr></thead><tbody>${rows || `<tr><td colspan="7">No expeditions yet.</td></tr>`}</tbody></table><div class="backbar"><button class="ghost" data-go="title">Back</button></div></div></div></section>`;
+    return `<section class="overlay table-mood">${art("table")}<div class="sheet"><div class="sheet-head"><strong>LEADERBOARD</strong><span class="muted">All players · all time</span><span class="grow"></span><button class="close-x" data-go="title">×</button></div><div class="sheet-body"><div class="filter"><button class="active">Lifetime</button><button>Endless Horde</button></div><p class="muted">Best nights ${profile.bestNights}. Best kills ${profile.bestKills}.</p><table><thead><tr><th>#</th><th>Player</th><th>Mode</th><th>Nights</th><th>Kills</th><th>Wins</th><th>XP</th></tr></thead><tbody>${rows || `<tr><td colspan="7">No expeditions yet.</td></tr>`}</tbody></table><div class="backbar"><button class="ghost" data-go="title">Back</button></div></div></div></section>`;
   }
 
   function squadScreen() {
-    return `<section class="screen">${art("menu")}${topbar()}<h1 class="title" style="font-size:clamp(40px,6vw,72px)"><span>YOUR SQUAD</span></h1><p class="tag">0 of 3 playing now</p><div class="panel"><h2>OFFLINE</h2><p class="muted">Your survivor stays on this device. A friend can open the same page and run their own valley.</p><label>Name <input id="player-name" maxlength="18" value="${escapeHtml(profile.name)}" /></label><div class="backbar"><button class="ghost" data-go="title">Back</button></div></div></section>`;
+    return `<section class="screen">${art("squad")}${topbar()}<h1 class="title" style="font-size:clamp(40px,6vw,72px)"><span>YOUR SQUAD</span></h1><p class="tag">0 of 3 playing now</p><div class="panel"><h2>OFFLINE</h2><p class="muted">Your survivor stays on this device. A friend can open the same page and run their own valley.</p><label>Name <input id="player-name" maxlength="18" value="${escapeHtml(profile.name)}" /></label><div class="backbar"><button class="ghost" data-go="title">Back</button></div></div></section>`;
   }
 
   function lobbiesScreen() {
@@ -306,7 +337,7 @@ export function createUI(root, profile, handlers) {
 
   function settingsScreen() {
     const tabs = [["display", "Display"], ["audio", "Audio & voice"], ["controls", "Mouse & aim"], ["keys", "Keys & controls"], ["record", "Your record"]];
-    return `<section class="overlay">${art("menu")}<div class="sheet">
+    return `<section class="overlay table-mood">${art("table")}<div class="sheet">
       <div class="sheet-head"><strong>SETTINGS</strong><span class="muted">Changes apply at once.</span><span class="grow"></span><button class="close-x" data-act="close-settings">×</button></div>
       <div class="settings-tabs" style="padding:8px 12px 0">${tabs.map(([id, label]) => `<button data-tab="${id}" class="${settingsTab === id ? "active" : ""}">${label}</button>`).join("")}</div>
       <div class="sheet-body">${settingsBody()}<div class="backbar"><button class="ghost" data-act="close-settings">Back</button><button class="gold" data-act="close-settings">Done</button></div></div>
@@ -316,7 +347,7 @@ export function createUI(root, profile, handlers) {
   function loadingScreen() {
     return `<section class="load-screen">${art("load")}<div class="load-copy"><div class="mode">ESCAPE</div><h1>HARLAN VALLEY</h1><p>The island the car broke down on.</p></div>
       <div class="load-bar"><strong>SHAPING THE LAND</strong><i></i></div>
-      <div class="load-tip"><strong>TIP</strong><p>Starting the engine wakes the valley. Fortify the car before you start it.</p></div></section>`;
+      <div class="load-tip"><strong>TIP</strong><p>Starting the engine wakes the valley.<br>Fortify the car before you start it.</p></div></section>`;
   }
 
   function compassHtml(yaw, h) {
@@ -331,19 +362,16 @@ export function createUI(root, profile, handlers) {
       const cardinal = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW" }[at];
       bits.push(`<span class="${cardinal ? "card" : "tick"}" style="left:${x}%">${cardinal || at}</span>`);
     }
-    const marks = [
-      { x: 0, z: -10, label: "Camp" },
-      { x: 7.2, z: 9.5, label: "Car" },
-    ];
     if (h && h.map) {
-      for (const mark of marks) {
+      for (const mark of PLACES) {
         const ang = (Math.atan2(mark.x - h.map.x, -(mark.z - h.map.z)) * 180) / Math.PI;
         let delta = ang - deg;
         if (delta > 180) delta -= 360;
         if (delta < -180) delta += 360;
         const x = 50 + delta * 1.15;
-        if (x < 2 || x > 98) continue;
-        bits.push(`<span class="card" style="left:${x}%;top:18px;color:#f0d27a">${mark.label}</span>`);
+        if (x < 4 || x > 96) continue;
+        const dist = Math.round(Math.hypot(mark.x - h.map.x, mark.z - h.map.z));
+        bits.push(`<span class="dist" style="left:${x}%">${dist} m</span>`);
       }
     }
     return bits.join("");
@@ -394,7 +422,7 @@ export function createUI(root, profile, handlers) {
         <div class="muted" id="skull-line">${h.skulls || 0} SKULLS · ${h.bandages || 0} BANDAGES</div>
       </div>
       <div class="day-banner" id="day-banner" ${h.banner ? "" : "hidden"}><h2 id="banner-day">${(h.phase || "day").toUpperCase()} ${h.dayIndex || 1}</h2><p id="banner-msg">${escapeHtml(h.message || "Your car died on Route 9. Find the supplies, fix it, drive out.")}</p></div>
-      <div class="place-tag" hidden id="place-tag"><em>ESCAPE</em><strong>HARLAN VALLEY</strong><span class="muted">The island the car broke down on</span></div>
+      <div class="place-tag" id="place-tag" ${h.banner ? "" : "hidden"}><em>ESCAPE</em><strong>HARLAN VALLEY</strong><span class="muted">The island the car broke down on</span></div>
       <div class="crosshair ${h.crosshair || "classic"} ${h.hit ? "hit" : ""} ${h.hitKind === "kill" ? "kill" : ""}"></div>
       <div class="kill-skull ${h.killSkull ? "show" : ""}" aria-hidden="true"><svg viewBox="0 0 64 64"><path fill="#ff2f28" d="M32 4c-13 0-22 10-22 22 0 8 4 14 9 18v7h7v-5h4v5h4v-5h4v5h7v-7c5-4 9-10 9-18C54 14 45 4 32 4zM23 29a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm18 0a5 5 0 1 1 0-10 5 5 0 0 1 0 10zM24 42h16l-3 8H27z"/></svg></div>
       <div class="loot-toast ${h.toast ? "show" : ""}" id="loot-toast">${escapeHtml(h.toast || "")}</div>
@@ -414,8 +442,13 @@ export function createUI(root, profile, handlers) {
       </div>
       <button class="scrap-chip" data-act="open-supplies">Scrap Metal <b id="scrap-count">${h.scrap || 0}</b></button>
       <div class="tip-bar">Tip: Starting the engine wakes the valley. Fortify the car before you start it.</div>
-      <div class="hud-actions"><button data-act="open-inv">Inventory</button><button data-act="open-map">Map</button><button data-act="open-supplies">Supplies</button><button data-act="toggle-surv">Survivors</button></div>
-      ${showSurvivors ? `<aside class="surv-panel"><strong>SURVIVORS</strong><p class="muted">0 down · 1 up · 0 out</p><div class="surv-row"><div class="avatar"></div><div><strong>${escapeHtml(profile.name)}</strong><div class="muted">Standing · ${h.phase === "night" ? "Holding" : "The Breakdown"}</div></div><b>${Math.round(h.health || 0)}</b></div></aside>` : ""}
+      <div class="chat-log">
+        <p>Public game. Invite friends, then scavenge before dark.</p>
+        <p>Your car died on Route 9. Find the supplies, fix it, drive out.</p>
+        <p class="muted">I inventory · M map · B spawn</p>
+      </div>
+      <div class="hud-actions"><button data-act="open-inv">Inventory</button><button data-act="open-map">Map</button><button data-act="open-supplies">Spawn</button><button data-act="toggle-surv">Survivors</button></div>
+      ${showSurvivors ? `<aside class="surv-panel"><div class="surv-head"><strong>SURVIVORS</strong><span>0 down · 1 up · 0 out</span></div><p class="kicker">Standing</p><div class="surv-row">${portraitArt(profile.survivor, "avatar")}<div><strong>${escapeHtml(profile.name)}</strong><div class="muted">${h.phase === "night" ? "Holding the cabin" : "by the car"}</div></div><b>${Math.round(h.health || 0)}<small> HP</small></b></div><p class="muted">Click to pin a survivor</p></aside>` : ""}
     </div>`;
   }
 
@@ -531,7 +564,7 @@ export function createUI(root, profile, handlers) {
         </div>
         ${craftBody(inv, recipe)}
       </div>`;
-    return `<section class="overlay run-sheet pack-screen">
+    return `<section class="overlay run-sheet pack-screen table-mood">
       <div class="pack-top">
         <div class="sheet-tabs">
           ${[["inventory", "Inventory"], ["crafting", "Crafting"], ["perks", "Perks"], ["map", "Map"], ["achievements", "Achievements"]].map(([id, label]) => `<button data-run="${id}" class="${runTab === id ? "active" : ""}">${label}</button>`).join("")}
@@ -760,19 +793,85 @@ export function createUI(root, profile, handlers) {
     }
   }
 
+  function xpToReach(level) {
+    let xp = 0;
+    for (let i = 1; i < level; i++) xp += xpForLevel(i);
+    return xp;
+  }
+
+  function studioBody() {
+    const studio = handlers.studioState ? handlers.studioState() : {};
+    if (studioCat === "powers") {
+      return `<div class="studio-tools">
+        <button class="${studio.godMode ? "on" : ""}" data-studio-flag="god">${studio.godMode ? "God Mode On" : "God Mode"}</button>
+        <button class="${studio.noClip ? "on" : ""}" data-studio-flag="clip">${studio.noClip ? "No Clip On" : "No Clip"}</button>
+        <button class="${studio.oneHit ? "on" : ""}" data-studio-flag="hit">${studio.oneHit ? "One Hit On" : "One Hit Kills"}</button>
+        <button data-studio-grant="healself">Full Heal</button>
+        <button data-studio-grant="giveall">Give Everything</button>
+        <button data-studio-grant="clearz">Clear Zombies</button>
+      </div>`;
+    }
+    if (studioCat === "level") {
+      const ranked = levelFromXp(profile.xp || 0);
+      return `<div class="studio-tools">
+        <p>Level ${ranked.level} · ${profile.xp || 0} XP · ${profile.skulls || 0} skulls</p>
+        <label>Level <input id="studio-level" type="number" min="1" max="40" value="${ranked.level}" /></label>
+        <label>XP <input id="studio-xp" type="number" min="0" value="${profile.xp || 0}" /></label>
+        <label>Skulls <input id="studio-skulls" type="number" min="0" value="${profile.skulls || 0}" /></label>
+        <button data-act="studio-apply-level">Apply</button>
+        <button data-act="studio-level-up">Level up</button>
+      </div>`;
+    }
+    if (studioCat === "achieve") {
+      const owned = profile.achievements || [];
+      return `<div class="studio-achieve">${ACHIEVEMENTS.map((a) => `<button class="spawn-card ${owned.includes(a.id) ? "picked" : ""}" data-studio-achieve="${a.id}"><strong>${a.name}</strong><em>${owned.includes(a.id) ? "Unlocked" : "Locked"}</em></button>`).join("")}
+        <button data-act="studio-unlock-all">Unlock all</button>
+        <button data-act="studio-lock-all">Lock all</button>
+      </div>`;
+    }
+    if (studioCat === "time") {
+      return `<div class="studio-tools">
+        <button data-studio-grant="day">Force Day</button>
+        <button data-studio-grant="night">Force Night</button>
+        <button data-studio-diff="ember">Ember</button>
+        <button data-studio-diff="nightfall">Nightfall</button>
+        <button data-studio-diff="blackout">Blackout</button>
+        <label>Fog <input id="studio-fog" type="range" min="0" max="80" value="${Math.round((studio.fog == null ? 0.03 : studio.fog) * 1000)}" /></label>
+        <button data-act="studio-fog-reset">Reset fog</button>
+        <p class="muted">${studio.phase || "day"} ${studio.dayIndex || 1} · ${studio.difficulty || "nightfall"}</p>
+      </div>`;
+    }
+    const items = studioItems(studioCat, studioQuery, studioRecent);
+    if (!items.length) return `<p class="muted">Nothing in this list.</p>`;
+    return `<div class="spawn-grid">${items.map((item) => `<button class="spawn-card ${studioPick === item.id ? "picked" : ""}" data-studio-grant="${item.id}" data-amount="${item.amount}">${itemIcon(item.icon)}<strong>${item.name}</strong><em>${item.blurb}</em><b>+${item.amount}</b></button>`).join("")}</div>`;
+  }
+
   function suppliesScreen() {
-    const groups = [
-      ["Ammo", SUPPLIES.filter((s) => s.id === "ammo" || s.id === "shells")],
-      ["Healing", SUPPLIES.filter((s) => s.id === "bandage")],
-      ["Materials", SUPPLIES.filter((s) => s.id === "wood" || s.id === "scrap" || s.id === "fuel")],
-    ];
-    return `<div class="modal spawn-modal"><div class="spawn-panel">
-      <div class="row"><h2>SPAWN</h2><span class="admin-tag">ADMIN</span><span class="grow"></span><span class="skulls">${profile.skulls || 0} skulls</span><button class="close-x" data-act="resume">×</button></div>
-      <div class="spawn-layout">
-        <div class="spawn-cats">${groups.map(([label], i) => `<button class="${i === 0 ? "active" : ""}">${label}</button>`).join("")}</div>
-        <div class="spawn-list">${SUPPLIES.map((s) => `<button class="spawn-row" data-buy="${s.id}"><span>${itemIcon(s.name)}</span><strong>${s.name}</strong><em>${s.blurb}</em><b>${s.cost}</b></button>`).join("")}</div>
+    const studio = handlers.studioState ? handlers.studioState() : {};
+    const counts = Object.fromEntries(STUDIO_CATS.map(([id]) => [id, studioItems(id, "", studioRecent).length]));
+    return `<div class="modal spawn-modal"><div class="spawn-panel studio-panel">
+      <div class="studio-powers">
+        <button class="${studio.godMode ? "on" : ""}" data-studio-flag="god">God Mode</button>
+        <button class="${studio.noClip ? "on" : ""}" data-studio-flag="clip">No Clip</button>
+        <button class="${studio.oneHit ? "on" : ""}" data-studio-flag="hit">One Hit</button>
+        <button data-studio-grant="giveall">Give All</button>
+        <button data-studio-catjump="level">Level / XP</button>
+        <button data-studio-catjump="achieve">Achievements</button>
       </div>
-      <p class="muted">${escapeHtml(note) || "Everything here is free for everyone. Click a row to take it."}</p>
+      <div class="row"><h2>SPAWN</h2><span class="admin-tag">ADMIN</span><span class="grow"></span><span class="skulls">${profile.skulls || 0} skulls</span><button class="close-x" data-act="resume">×</button></div>
+      <div class="studio-search">
+        <input id="studio-search" type="search" placeholder="Search weapons, items, zombies…" value="${escapeHtml(studioQuery)}" />
+        <button data-studio-catjump="all">All</button>
+        <button data-studio-catjump="weapons">Weapons</button>
+        <button data-studio-catjump="ammo">Ammo</button>
+        <button data-studio-catjump="heal">Healing</button>
+      </div>
+      <div class="spawn-layout">
+        <div class="spawn-cats">${STUDIO_CATS.map(([id, label]) => `<button data-studio-cat="${id}" class="${studioCat === id ? "active" : ""}">${label}<small>${counts[id] || ""}</small></button>`).join("")}</div>
+        <div class="spawn-list">${studioBody()}</div>
+      </div>
+      <p class="muted studio-note">${escapeHtml(note) || "Click a card to put it on your survivor. Shift-click gives the listed stack."}</p>
+      <p class="studio-keys"><kbd>B</kbd> close · <kbd>Enter</kbd> spawn · <kbd>Shift</kbd>+<kbd>Enter</kbd> spawn stack · <kbd>Tab</kbd> category · <kbd>Esc</kbd> close</p>
     </div></div>`;
   }
 
@@ -907,6 +1006,37 @@ export function createUI(root, profile, handlers) {
       profile.name = name.value.trim().slice(0, 18) || "Survivor";
       saveProfile(profile);
     });
+    const studioSearch = root.querySelector("#studio-search");
+    if (studioSearch) {
+      studioSearch.addEventListener("input", () => {
+        studioQuery = studioSearch.value;
+        if (studioCat !== "all" && studioCat !== "recent") studioCat = "all";
+        render();
+        const again = root.querySelector("#studio-search");
+        if (again) {
+          again.focus();
+          again.setSelectionRange(again.value.length, again.value.length);
+        }
+      });
+    }
+    const fog = root.querySelector("#studio-fog");
+    if (fog) {
+      fog.addEventListener("input", () => {
+        if (handlers.setFog) handlers.setFog(Number(fog.value) / 1000);
+      });
+    }
+    const search = root.querySelector("#achieve-search");
+    if (search) {
+      search.addEventListener("input", () => {
+        achieveQuery = search.value;
+        render();
+        const again = root.querySelector("#achieve-search");
+        if (again) {
+          again.focus();
+          again.setSelectionRange(again.value.length, again.value.length);
+        }
+      });
+    }
   }
 
   function setText(id, value) {
@@ -940,7 +1070,7 @@ export function createUI(root, profile, handlers) {
     const banner = root.querySelector("#day-banner");
     if (banner) banner.hidden = !h.banner;
     const place = root.querySelector("#place-tag");
-    if (place) place.hidden = true;
+    if (place) place.hidden = !h.banner;
     setText("#hp-num", `+ ${Math.round(h.health || 0)}`);
     const armorPct = h.armorMax ? Math.round(((h.armor || 0) / h.armorMax) * 100) : 0;
     setText("#stam-num", `Armor ${armorPct}%`);
@@ -1031,6 +1161,7 @@ export function createUI(root, profile, handlers) {
     if (btn.dataset.recipe) { recipeId = btn.dataset.recipe; render(); return; }
     if (btn.dataset.rcat) { recipeCat = btn.dataset.rcat; render(); return; }
     if (btn.dataset.acat) { achieveCat = btn.dataset.acat; render(); return; }
+    if (btn.dataset.ashow) { achieveShow = btn.dataset.ashow; render(); return; }
     if (btn.dataset.learn) {
       const recipe = RECIPES.find((r) => r.id === btn.dataset.learn);
       if (!recipe || profile.recipes.includes(recipe.id) || (profile.skulls || 0) < recipe.cost) return;
@@ -1060,7 +1191,39 @@ export function createUI(root, profile, handlers) {
       return;
     }
     if (btn.dataset.craft) { note = handlers.craft(btn.dataset.craft) || ""; render(); return; }
-    if (btn.dataset.buy) { note = handlers.buy(btn.dataset.buy) || ""; render(); return; }
+    if (btn.dataset.studioCat) { studioCat = btn.dataset.studioCat; render(); return; }
+    if (btn.dataset.studioCatjump) { studioCat = btn.dataset.studioCatjump; render(); return; }
+    if (btn.dataset.studioFlag) {
+      const studio = handlers.studioState ? handlers.studioState() : {};
+      if (btn.dataset.studioFlag === "god" && handlers.setGodMode) handlers.setGodMode(!studio.godMode);
+      if (btn.dataset.studioFlag === "clip" && handlers.setNoClip) handlers.setNoClip(!studio.noClip);
+      if (btn.dataset.studioFlag === "hit" && handlers.setOneHit) handlers.setOneHit(!studio.oneHit);
+      render();
+      return;
+    }
+    if (btn.dataset.studioGrant) {
+      const id = btn.dataset.studioGrant;
+      const stack = e.shiftKey ? Number(btn.dataset.amount || 1) : Number(btn.dataset.amount || 1);
+      studioPick = id;
+      studioRecent = [id, ...studioRecent.filter((item) => item !== id)].slice(0, 12);
+      note = handlers.studioGrant ? handlers.studioGrant(id, stack) : "";
+      render();
+      return;
+    }
+    if (btn.dataset.studioAchieve) {
+      const id = btn.dataset.studioAchieve;
+      const owned = profile.achievements || [];
+      profile.achievements = owned.includes(id) ? owned.filter((item) => item !== id) : [...owned, id];
+      saveProfile(profile);
+      render();
+      return;
+    }
+    if (btn.dataset.studioDiff && handlers.setDifficulty) {
+      handlers.setDifficulty(btn.dataset.studioDiff);
+      note = `Difficulty ${btn.dataset.studioDiff}.`;
+      render();
+      return;
+    }
     if (btn.dataset.bind) { listening = `${btn.dataset.bind}:${btn.dataset.slot}`; render(); return; }
     const act = btn.dataset.act;
     if (act === "quick") handlers.start({ mode: "escape", difficulty: "nightfall" });
@@ -1078,6 +1241,29 @@ export function createUI(root, profile, handlers) {
     if (act === "open-inv") handlers.openInventory();
     if (act === "open-map") handlers.openMap();
     if (act === "open-supplies") handlers.openSupplies();
+    if (act === "studio-unlock-all") { profile.achievements = ACHIEVEMENTS.map((a) => a.id); saveProfile(profile); render(); }
+    if (act === "studio-lock-all") { profile.achievements = []; saveProfile(profile); render(); }
+    if (act === "studio-level-up") {
+      const next = Math.min(40, (profile.level || 1) + 1);
+      profile.xp = xpToReach(next);
+      profile.level = next;
+      saveProfile(profile);
+      render();
+    }
+    if (act === "studio-apply-level") {
+      const levelEl = root.querySelector("#studio-level");
+      const xpEl = root.querySelector("#studio-xp");
+      const skullEl = root.querySelector("#studio-skulls");
+      const level = Math.max(1, Math.min(40, Number(levelEl && levelEl.value) || 1));
+      profile.xp = Math.max(0, Number(xpEl && xpEl.value) || xpToReach(level));
+      if (levelEl && Number(levelEl.value) !== levelFromXp(profile.xp).level) profile.xp = xpToReach(level);
+      profile.level = levelFromXp(profile.xp).level;
+      profile.skulls = Math.max(0, Number(skullEl && skullEl.value) || 0);
+      saveProfile(profile);
+      note = `Level ${profile.level}.`;
+      render();
+    }
+    if (act === "studio-fog-reset" && handlers.setFog) { handlers.setFog(null); render(); }
     if (act === "toggle-surv") { showSurvivors = !showSurvivors; render(); }
     if (act === "give-up") handlers.giveUp();
     if (act === "radio" && handlers.radio) handlers.radio();
@@ -1102,6 +1288,28 @@ export function createUI(root, profile, handlers) {
   });
 
   window.addEventListener("keydown", (e) => {
+    if (screen === "supplies" && !listening) {
+      if (e.code === "Escape" || e.code === "KeyB") {
+        e.preventDefault();
+        handlers.resume();
+        return;
+      }
+      if (e.code === "Tab") {
+        e.preventDefault();
+        const ids = STUDIO_CATS.map(([id]) => id);
+        const at = Math.max(0, ids.indexOf(studioCat));
+        studioCat = ids[(at + (e.shiftKey ? ids.length - 1 : 1)) % ids.length];
+        render();
+        return;
+      }
+      if (e.code === "Enter" && studioPick && handlers.studioGrant) {
+        e.preventDefault();
+        const item = studioItems("all", "", []).find((entry) => entry.id === studioPick);
+        note = handlers.studioGrant(studioPick, e.shiftKey && item ? item.amount : item ? item.amount : 1);
+        render();
+        return;
+      }
+    }
     if (!listening) return;
     e.preventDefault();
     const [action, slot] = listening.split(":");
@@ -1118,7 +1326,14 @@ export function createUI(root, profile, handlers) {
     setScreen,
     render,
     showCoach() { coach = true; render(); },
-    showLoading() { screen = "loading"; render(); },
+    showLoading() {
+      screen = "loading";
+      render();
+      window.setTimeout(() => {
+        const label = root.querySelector(".load-bar strong");
+        if (label && screen === "loading") label.textContent = "WARMING UP SHADERS";
+      }, 1000);
+    },
     setHud(next) {
       hudState = next;
       if (next && next.pause) { screen = "pause"; render(); return; }

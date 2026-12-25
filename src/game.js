@@ -96,14 +96,16 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   camera.add(gun);
 
   const rifle = createRifle();
-  rifle.position.set(0.24, -0.22, -0.52);
+  rifle.scale.setScalar(1.2);
+  rifle.position.set(0.2, -0.24, -0.48);
   camera.add(rifle);
 
   const knife = createKnife();
-  knife.position.set(0.28, -0.24, -0.42);
-  knife.rotation.z = -0.15;
-  knife.rotation.x = 0.18;
-  knife.rotation.y = 0.35;
+  knife.scale.setScalar(1.15);
+  knife.position.set(0.3, -0.22, -0.4);
+  knife.rotation.z = -0.55;
+  knife.rotation.x = 0.35;
+  knife.rotation.y = 0.15;
   camera.add(knife);
 
   loadGameModels()
@@ -194,6 +196,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     interactHold: 0,
     difficulty: "nightfall",
     startedAt: 0,
+    godMode: false,
+    noClip: false,
+    oneHit: false,
+    fogLock: null,
   };
 
   if (profile.loadout === "spareAmmo") state.reserve += 16;
@@ -358,7 +364,8 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     }
     audio.setNight(false);
     input.setUiMode(false);
-    input.requestLock();
+    if (!options.studio) input.requestLock();
+    emitHud();
   }
 
   function enterAttract() {
@@ -581,8 +588,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       state.fireCd = 0.25;
       return;
     }
-    if (rifleShot) state.rifleMag -= 1;
-    else state.mag -= 1;
+    if (!state.godMode) {
+      if (rifleShot) state.rifleMag -= 1;
+      else state.mag -= 1;
+    }
     state.fireCd = rifleShot ? 0.12 : 0.28;
     const recoil = (rifleShot ? 0.012 : 0.018) * (1 - mods.recoil);
     state.pitch -= recoil;
@@ -614,6 +623,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     if (hit) {
       let dmg = rifleShot ? (head ? 42 : 24) : head ? 34 : 18;
       if (head) dmg *= 1 + (survivor.bonus.headshot || 0);
+      if (state.oneHit) dmg = hit.hp;
       hit.hp -= dmg;
       audio.hit();
       state.hitMarker = 0.32;
@@ -657,7 +667,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       if (dist > 2.1) continue;
       const dir = new THREE.Vector3(dx, 0, dz).normalize();
       if (dir.dot(forward) < 0.35) continue;
-      z.hp -= state.weapon === "knife" && profile.recipes.includes("knife") ? 30 : 22;
+      z.hp -= state.oneHit ? z.hp : state.weapon === "knife" && profile.recipes.includes("knife") ? 30 : 22;
       state.hitMarker = 0.32;
       state.hitKind = "hit";
       if (z.hp <= 0) {
@@ -683,6 +693,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   }
 
   function hurt(amount) {
+    if (state.godMode) return;
     let incoming = amount;
     if (state.armor > 0) {
       const soak = Math.min(state.armor, incoming * 0.3);
@@ -852,7 +863,8 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.crouch = input.actionDown("crouch");
     const move = input.moveVector();
     const sprinting = move.sprint && move.moving && !state.crouch && state.stamina > 1;
-    if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 18 * (1 - mods.stamina));
+    if (state.godMode) state.stamina = 100;
+    else if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 18 * (1 - mods.stamina));
     else state.stamina = Math.min(100, state.stamina + dt * 14);
 
     const speed = (state.downed ? 1.15 : state.crouch ? 2.1 : sprinting ? 6.3 : 4.1) * (1 + mods.speed + (sprinting ? survivor.bonus.sprint || 0 : 0));
@@ -860,22 +872,30 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     const cos = Math.cos(state.yaw);
     const beforeX = state.pos.x;
     const beforeZ = state.pos.z;
-    state.pos.x += (move.x * cos + move.z * sin) * speed * dt;
-    state.pos.z += (-move.x * sin + move.z * cos) * speed * dt;
-    resolveCollision(state.pos, 0.38, world.solids);
+    const fly = state.noClip ? (sprinting ? 12 : 7) : speed;
+    state.pos.x += (move.x * cos + move.z * sin) * fly * dt;
+    state.pos.z += (-move.x * sin + move.z * cos) * fly * dt;
+    if (!state.noClip) resolveCollision(state.pos, 0.38, world.solids);
     state.traveled += Math.hypot(state.pos.x - beforeX, state.pos.z - beforeZ);
     if (state.traveled > 40) unlock("legs");
 
-    if (input.consumeJump() && state.grounded && !state.crouch) {
-      state.velY = 5.2;
-      state.grounded = false;
-    }
-    state.velY -= 16 * dt;
-    state.pos.y += state.velY * dt;
-    if (state.pos.y <= 0) {
-      state.pos.y = 0;
+    if (state.noClip) {
+      const up = (input.actionDown("jump") ? 1 : 0) - (input.actionDown("crouch") ? 1 : 0);
+      state.pos.y = Math.max(0, Math.min(28, state.pos.y + up * 8 * dt));
       state.velY = 0;
-      state.grounded = true;
+      state.grounded = state.pos.y <= 0.01;
+    } else {
+      if (input.consumeJump() && state.grounded && !state.crouch) {
+        state.velY = 5.2;
+        state.grounded = false;
+      }
+      state.velY -= 16 * dt;
+      state.pos.y += state.velY * dt;
+      if (state.pos.y <= 0) {
+        state.pos.y = 0;
+        state.velY = 0;
+        state.grounded = true;
+      }
     }
 
     if (move.moving && state.grounded) {
@@ -1010,11 +1030,17 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     viewFill.intensity = night ? 0.55 : 1.05;
     sun.intensity = night ? 0.16 : 1.35;
     sun.color.set(night ? 0x9aafd0 : 0xe8eef2);
-    scene.fog.density = night ? 0.032 : 0.021;
-    scene.background.set(night ? 0x0a1016 : 0x9aa4aa);
+    scene.fog.density = state.fogLock == null ? (night ? 0.036 : 0.03) : state.fogLock;
+    scene.background.set(night ? 0x0a1016 : 0x8f9aa3);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = night ? 1.6 : 0.2;
 
+    emitHud();
+  }
+
+  function emitHud() {
+    const aiming = input.actionDown("aim");
+    const night = state.phase === "night";
     onHud({
       health: state.health,
       maxHealth: state.maxHealth,
@@ -1161,7 +1187,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
         state.armorMax = 100;
         state.armor = 100;
       } else if (recipe.gives === "pack") state.pack = true;
-      else state[recipe.gives] = (state[recipe.gives] || 0) + 1;
+      else state[recipe.gives] = (state[recipe.gives] || 0) + (recipe.amount || 1);
       unlock("tinkerer");
       audio.pickup();
       return `Crafted ${recipe.name}.`;
@@ -1269,6 +1295,174 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       state.phase = "day";
       state.phaseTime = DAY_LEN;
       updateDayNight(0);
+    },
+    studioState() {
+      return {
+        godMode: state.godMode,
+        noClip: state.noClip,
+        oneHit: state.oneHit,
+        health: state.health,
+        phase: state.phase,
+        dayIndex: state.dayIndex,
+        fog: state.fogLock,
+        difficulty: state.difficulty,
+        running: state.running,
+        x: state.pos.x,
+        y: state.pos.y,
+        z: state.pos.z,
+      };
+    },
+    setGodMode(on) {
+      state.godMode = !!on;
+      if (state.godMode) {
+        state.health = state.maxHealth;
+        state.stamina = 100;
+        state.downed = false;
+        state.bleed = 0;
+      }
+      say(state.godMode ? "God mode on." : "God mode off.", 2);
+    },
+    setNoClip(on) {
+      state.noClip = !!on;
+      say(state.noClip ? "No clip on. Jump rises, crouch drops." : "No clip off.", 2);
+    },
+    setOneHit(on) {
+      state.oneHit = !!on;
+      say(state.oneHit ? "One-hit kills on." : "One-hit kills off.", 2);
+    },
+    setFog(density) {
+      state.fogLock = density == null ? null : Math.max(0, Math.min(0.12, Number(density) || 0));
+    },
+    setDifficulty(id) {
+      if (id === "ember" || id === "nightfall" || id === "blackout") state.difficulty = id;
+    },
+    setPhase(phase) {
+      if (state.mode !== "run") return;
+      if (phase === "night") {
+        state.phase = "day";
+        state.phaseTime = DAY_LEN;
+        updateDayNight(0);
+      } else {
+        state.phase = "day";
+        state.phaseTime = 0;
+        state.bannerT = 4;
+        say("Daylight.", 2);
+      }
+    },
+    teleport(where) {
+      if (where === "cabin") state.pos.set(0, 0, -8);
+      else if (where === "car") state.pos.set(7.2, 0, 8.2);
+      else if (where === "bench") state.pos.set(world.bench.x, 0, world.bench.z + 1.4);
+      state.pos.y = 0;
+    },
+    spawnStudioZombie(kind, count) {
+      const n = Math.max(1, Math.min(12, count || 1));
+      for (let i = 0; i < n; i++) {
+        const mesh = makeZombieMesh();
+        const ang = state.yaw + (i - (n - 1) / 2) * 0.35;
+        const dist = kind === "brute" ? 4.5 : 3.2 + i * 0.15;
+        mesh.position.set(state.pos.x - Math.sin(ang) * dist, 0, state.pos.z - Math.cos(ang) * dist);
+        if (kind === "brute") mesh.scale.setScalar(1.35);
+        scene.add(mesh);
+        zombies.push({
+          mesh,
+          hp: kind === "brute" ? 120 : 28,
+          speed: kind === "brute" ? 0.7 : 1.1,
+          attackCd: 0,
+          boardCd: 0,
+          dead: false,
+          deadT: 0,
+          bob: Math.random() * 10,
+        });
+      }
+      say(kind === "brute" ? "Brute spawned." : "Walker spawned.", 2);
+    },
+    clearStudioZombies() {
+      for (const z of zombies) {
+        if (z.dead) continue;
+        z.dead = true;
+        z.deadT = 0;
+        z.hp = 0;
+      }
+      say("Zombies cleared.", 2);
+    },
+    grant(id, amount) {
+      const n = Math.max(1, amount || 1);
+      const bump = (key, add) => {
+        state[key] = (state[key] || 0) + add;
+      };
+      if (id === "knife") state.weapon = "knife";
+      else if (id === "pistol") {
+        state.weapon = "pistol";
+        state.mag = Math.max(state.mag, 8);
+        state.reserve = Math.max(state.reserve, 24);
+      } else if (id === "rifle") {
+        state.hasRifle = true;
+        state.weapon = "rifle";
+        state.rifleMag = 30;
+        state.rifleReserve = Math.max(state.rifleReserve, 60);
+      } else if (id === "ammo") bump("reserve", n);
+      else if (id === "rifleammo") {
+        state.hasRifle = true;
+        bump("rifleReserve", n);
+      } else if (id === "shells") bump("shells", n);
+      else if (id === "powder") bump("powder", n);
+      else if (id === "bandage") bump("bandages", n);
+      else if (id === "medkit") {
+        state.health = state.maxHealth;
+        state.downed = false;
+        state.bleed = 0;
+        bump("bandages", 2);
+      } else if (id === "food") state.stamina = 100;
+      else if (id === "padded") {
+        state.armorMax = Math.max(state.armorMax, 60);
+        state.armor = state.armorMax;
+      } else if (id === "kevlar") {
+        state.armorMax = 100;
+        state.armor = 100;
+      } else if (id === "pack") state.pack = true;
+      else if (id === "flashlight") flashlight.intensity = 2.6;
+      else if (id === "wood") bump("wood", n);
+      else if (id === "scrap") bump("scrap", n);
+      else if (id === "cloth") bump("cloth", n);
+      else if (id === "tape") bump("tape", n);
+      else if (id === "leather") bump("leather", n);
+      else if (id === "rope") bump("rope", n);
+      else if (id === "fuel") bump("fuel", n);
+      else if (id === "nails") bump("nails", n);
+      else if (id === "battery" || id === "tire" || id === "plugs" || id === "belt" || id === "jerry" || id === "scrapkit" || id === "toolbox") {
+        state.carParts[id] = true;
+      } else if (id === "carall") {
+        for (const key of Object.keys(state.carParts)) state.carParts[key] = true;
+      } else if (id === "walker") this.spawnStudioZombie("walker", n);
+      else if (id === "packwalk") this.spawnStudioZombie("walker", 6);
+      else if (id === "clearz") this.clearStudioZombies();
+      else if (id === "brute") this.spawnStudioZombie("brute", 1);
+      else if (id === "repair") {
+        for (const key of Object.keys(state.carParts)) state.carParts[key] = true;
+        state.carRepaired = true;
+        world.setCarRepaired(true);
+      } else if (id === "cabin" || id === "tocar" || id === "bench") this.teleport(id === "tocar" ? "car" : id);
+      else if (id === "recipes") {
+        for (const recipe of RECIPES) {
+          if (!profile.recipes.includes(recipe.id)) profile.recipes.push(recipe.id);
+        }
+      } else if (id === "day") this.setPhase("day");
+      else if (id === "night") this.setPhase("night");
+      else if (id === "healself") {
+        state.health = state.maxHealth;
+        state.stamina = 100;
+        state.downed = false;
+        state.bleed = 0;
+      } else if (id === "giveall") {
+        for (const item of ["rifle", "ammo", "rifleammo", "bandage", "kevlar", "pack", "wood", "scrap", "fuel", "carall", "recipes"]) {
+          this.grant(item, item === "ammo" ? 40 : item === "wood" || item === "scrap" ? 20 : 1);
+        }
+      } else return `Unknown item ${id}.`;
+      audio.pickup();
+      state.toast = `${id} granted`;
+      state.toastT = 1.6;
+      return `Granted ${id}.`;
     },
     dispose() {
       renderer.setAnimationLoop(null);

@@ -26,49 +26,69 @@ const PATHS = {
   moon: '<path d="M40 12a18 18 0 1 0 8 30 16 16 0 1 1-8-30z" fill="#d7e4f2"/>',
 };
 
+const PAINTED = [
+  ["rope", "rope"],
+  ["powder", "powder"],
+  ["gunpowder", "powder"],
+  ["batter", "battery"],
+  ["campfire", "campfire"],
+  ["camp fire", "campfire"],
+  ["ammo", "ammo"],
+  ["shell", "ammo"],
+  ["bandage", "bandage"],
+  ["painkiller", "bandage"],
+  ["knife", "knife"],
+  ["machete", "knife"],
+  ["nunchuck", "bat"],
+  ["bat", "bat"],
+  ["pickaxe", "bat"],
+  ["jacket", "jacket"],
+  ["padded", "jacket"],
+  ["armor", "jacket"],
+  ["pack", "pack"],
+  ["backpack", "pack"],
+  ["flashlight", "flashlight"],
+  ["jerry", "jerry"],
+  ["fuel", "jerry"],
+  ["tire", "tire"],
+  ["toolbox", "toolbox"],
+  ["kevlar", "kevlar"],
+  ["medkit", "medkit"],
+  ["med kit", "medkit"],
+];
+
 export function icon(name, cls = "") {
   const body = PATHS[name] || PATHS.scrap;
   return `<svg class="ico ${cls}" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
 }
 
+export function paintedIcon(file) {
+  return `<img class="ico painted" src="./art/icons/${file}.jpg" alt="" />`;
+}
+
 export function itemIcon(name) {
   const key = String(name || "").toLowerCase();
-  if (key.includes("knife") || key.includes("bat")) return icon("knife");
+  for (const [needle, file] of PAINTED) {
+    if (key.includes(needle)) return paintedIcon(file);
+  }
   if (key.includes("pistol")) return icon("pistol");
   if (key.includes("rifle") || key.includes("ak")) return icon("rifle");
-  if (key.includes("armor") || key.includes("jacket") || key.includes("kevlar") || key.includes("padded")) return icon("armor");
-  if (key.includes("pack")) return icon("pack");
-  if (key.includes("bandage") || key.includes("med")) return icon("bandage");
   if (key.includes("cloth")) return icon("cloth");
   if (key.includes("tape")) return icon("tape");
   if (key.includes("leather")) return icon("leather");
-  if (key.includes("wood") || key.includes("board") || key.includes("camp")) return icon("wood");
+  if (key.includes("wood") || key.includes("board")) return icon("wood");
   if (key.includes("scrap") || key.includes("nail")) return icon("scrap");
-  if (key.includes("fuel")) return icon("fuel");
-  if (key.includes("ammo") || key.includes("shell")) return icon("ammo");
-  if (key.includes("rope")) return icon("rope");
-  if (key.includes("powder")) return icon("powder");
-  if (key.includes("battery")) return icon("battery");
-  if (key.includes("tire")) return icon("tire");
   if (key.includes("plug")) return icon("plugs");
   if (key.includes("belt")) return icon("belt");
-  if (key.includes("jerry")) return icon("jerry");
-  if (key.includes("tool")) return icon("toolbox");
+  if (key.includes("tool")) return paintedIcon("toolbox");
   return icon("scrap");
 }
 
 export function walkerArt() {
-  return `<svg class="walker-art" viewBox="0 0 120 140" aria-hidden="true">
-    <rect width="120" height="140" fill="#1a1612"/>
-    <ellipse cx="60" cy="128" rx="36" ry="10" fill="#0c0b0a"/>
-    <path d="M38 78c2 28 8 40 22 42 16-2 22-16 24-42-8 8-36 8-46 0z" fill="#3d4636"/>
-    <path d="M34 70c4-28 16-42 26-42s24 14 28 42c-10 8-44 8-54 0z" fill="#6d7a62"/>
-    <ellipse cx="48" cy="62" rx="5" ry="6" fill="#1a100c"/>
-    <ellipse cx="74" cy="62" rx="5" ry="6" fill="#1a100c"/>
-    <circle cx="48" cy="62" r="2" fill="#ff3b32"/>
-    <circle cx="74" cy="62" r="2" fill="#ff3b32"/>
-    <path d="M50 78c6 6 16 6 22 0" fill="none" stroke="#2a241c" stroke-width="2"/>
-    <path d="M28 86c-8 10-6 24 2 28" fill="none" stroke="#6d7a62" stroke-width="8" stroke-linecap="round"/>
-    <path d="M92 86c10 8 8 24-2 28" fill="none" stroke="#6d7a62" stroke-width="8" stroke-linecap="round"/>
-  </svg>`;
+  return `<img class="walker-art" src="./art/walker_face.jpg" alt="Walker" />`;
+}
+
+export function portraitArt(id, cls = "portrait-art") {
+  const safe = ["mara", "cole", "nia", "rhett", "june", "tomas"].includes(id) ? id : "mara";
+  return `<img class="${cls}" src="./art/portrait_${safe}.jpg" alt="" />`;
 }

@@ -1,0 +1,75 @@
+export const STUDIO_CATS = [
+  ["all", "Everything"],
+  ["recent", "Recent"],
+  ["weapons", "Weapons"],
+  ["ammo", "Ammo"],
+  ["throw", "Throwables"],
+  ["heal", "Healing & Food"],
+  ["armor", "Armor & Gear"],
+  ["mats", "Materials"],
+  ["car", "Car Parts"],
+  ["zombies", "Zombies"],
+  ["bosses", "Bosses"],
+  ["vehicles", "Vehicles"],
+  ["world", "World"],
+  ["recipes", "Recipes"],
+  ["time", "Time & Debug"],
+  ["powers", "Powers"],
+  ["level", "Level / XP"],
+  ["achieve", "Achievements"],
+];
+
+export const STUDIO_ITEMS = [
+  { id: "knife", cat: "weapons", name: "Knife", blurb: "Melee", amount: 1, icon: "Knife" },
+  { id: "pistol", cat: "weapons", name: "Pistol", blurb: "Sidearm", amount: 1, icon: "Pistol" },
+  { id: "rifle", cat: "weapons", name: "AK-47", blurb: "Rifle", amount: 1, icon: "Rifle" },
+  { id: "ammo", cat: "ammo", name: "Pistol Ammo", blurb: "Reserve rounds", amount: 20, icon: "Pistol Ammo" },
+  { id: "rifleammo", cat: "ammo", name: "Rifle Ammo", blurb: "Rifle reserve", amount: 30, icon: "Rifle Ammo" },
+  { id: "shells", cat: "ammo", name: "Shotgun Shells", blurb: "Shells", amount: 8, icon: "Shotgun Shells" },
+  { id: "powder", cat: "throw", name: "Gunpowder", blurb: "Powder charge", amount: 4, icon: "Gunpowder" },
+  { id: "bandage", cat: "heal", name: "Bandage", blurb: "Stop the bleeding", amount: 4, icon: "Bandage" },
+  { id: "medkit", cat: "heal", name: "Medkit", blurb: "Full heal", amount: 1, icon: "Medkit" },
+  { id: "food", cat: "heal", name: "Rations", blurb: "Restore stamina", amount: 1, icon: "Bandage" },
+  { id: "padded", cat: "armor", name: "Padded Jacket", blurb: "Light armor", amount: 1, icon: "Padded Jacket" },
+  { id: "kevlar", cat: "armor", name: "Kevlar", blurb: "Heavy armor", amount: 1, icon: "Kevlar" },
+  { id: "pack", cat: "armor", name: "Backpack", blurb: "More bag slots", amount: 1, icon: "Backpack" },
+  { id: "flashlight", cat: "armor", name: "Flashlight", blurb: "Turn the light on", amount: 1, icon: "Flashlight" },
+  { id: "wood", cat: "mats", name: "Wood", blurb: "Boards", amount: 20, icon: "Wood" },
+  { id: "scrap", cat: "mats", name: "Scrap Metal", blurb: "Scrap", amount: 20, icon: "Scrap" },
+  { id: "cloth", cat: "mats", name: "Cloth", blurb: "Cloth", amount: 10, icon: "Cloth" },
+  { id: "tape", cat: "mats", name: "Duct Tape", blurb: "Tape", amount: 10, icon: "Duct Tape" },
+  { id: "leather", cat: "mats", name: "Leather", blurb: "Leather", amount: 10, icon: "Leather" },
+  { id: "rope", cat: "mats", name: "Rope", blurb: "Rope", amount: 6, icon: "Rope" },
+  { id: "fuel", cat: "mats", name: "Fuel", blurb: "Jerry fuel", amount: 4, icon: "Fuel" },
+  { id: "nails", cat: "mats", name: "Nails", blurb: "Nails", amount: 20, icon: "Scrap" },
+  { id: "battery", cat: "car", name: "Car Battery", blurb: "Car part", amount: 1, icon: "Car Battery" },
+  { id: "tire", cat: "car", name: "Spare Tire", blurb: "Car part", amount: 1, icon: "Spare Tire" },
+  { id: "plugs", cat: "car", name: "Spark Plugs", blurb: "Car part", amount: 1, icon: "Spark Plugs" },
+  { id: "belt", cat: "car", name: "Fan Belt", blurb: "Car part", amount: 1, icon: "Fan Belt" },
+  { id: "jerry", cat: "car", name: "Jerry Can", blurb: "Car part", amount: 1, icon: "Jerry Can" },
+  { id: "scrapkit", cat: "car", name: "Scrap Kit", blurb: "Car part", amount: 1, icon: "Scrap Kit" },
+  { id: "toolbox", cat: "car", name: "Toolbox", blurb: "Car part", amount: 1, icon: "Toolbox" },
+  { id: "carall", cat: "car", name: "All Car Parts", blurb: "Finish the kit", amount: 1, icon: "Toolbox" },
+  { id: "walker", cat: "zombies", name: "Walker", blurb: "Spawn in front", amount: 1, icon: "Walker" },
+  { id: "packwalk", cat: "zombies", name: "Walker Pack", blurb: "Six walkers", amount: 6, icon: "Walker" },
+  { id: "clearz", cat: "zombies", name: "Clear Zombies", blurb: "Remove the living", amount: 1, icon: "Walker" },
+  { id: "brute", cat: "bosses", name: "Brute", blurb: "Heavy walker", amount: 1, icon: "Walker" },
+  { id: "repair", cat: "vehicles", name: "Repair the Car", blurb: "Engine ready", amount: 1, icon: "Toolbox" },
+  { id: "cabin", cat: "world", name: "Go to Cabin", blurb: "Teleport", amount: 1, icon: "Wood" },
+  { id: "tocar", cat: "world", name: "Go to Car", blurb: "Teleport", amount: 1, icon: "Fuel" },
+  { id: "bench", cat: "world", name: "Go to Workbench", blurb: "Teleport", amount: 1, icon: "Toolbox" },
+  { id: "recipes", cat: "recipes", name: "Unlock Recipes", blurb: "Learn every recipe", amount: 1, icon: "Rope" },
+  { id: "day", cat: "time", name: "Force Day", blurb: "Morning light", amount: 1, icon: "Fuel" },
+  { id: "night", cat: "time", name: "Force Night", blurb: "Nightfall", amount: 1, icon: "Fuel" },
+  { id: "healself", cat: "time", name: "Full Heal", blurb: "Health and stamina", amount: 1, icon: "Medkit" },
+  { id: "giveall", cat: "time", name: "Give Everything", blurb: "Kit, parts, ammo", amount: 1, icon: "Backpack" },
+];
+
+export function studioItems(cat, query, recent) {
+  const q = String(query || "").trim().toLowerCase();
+  let list = STUDIO_ITEMS;
+  if (cat === "recent") list = recent.map((id) => STUDIO_ITEMS.find((item) => item.id === id)).filter(Boolean);
+  else if (cat && cat !== "all") list = STUDIO_ITEMS.filter((item) => item.cat === cat);
+  if (q) list = list.filter((item) => `${item.name} ${item.blurb} ${item.cat}`.toLowerCase().includes(q));
+  return list;
+}

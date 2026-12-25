@@ -231,7 +231,55 @@ export function createWorld(scene, quality) {
   const bench = addBox(1.6, 0.9, 0.7, 2.4, 0.45, -4.6, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 0.85 }));
   bench.userData.bench = true;
 
-  const treeCount = quality === "low" ? 48 : quality === "ultra" ? 110 : 80;
+  // Roadside shelter and a stalled pickup, matching the Harlan Valley approach.
+  const shelterWood = new THREE.MeshStandardMaterial({ map: wood, color: 0xb08962, roughness: 0.86 });
+  const shelterRoof = new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.9 });
+  for (const [px, pz] of [[-4.6, 3.2], [-1.4, 3.2], [-4.6, 7.4], [-1.4, 7.4]]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.5, 0.16), shelterWood);
+    post.position.set(px, 1.25, pz);
+    post.castShadow = quality !== "low";
+    group.add(post);
+    solids.push({ minx: px - 0.16, maxx: px + 0.16, minz: pz - 0.16, maxz: pz + 0.16 });
+  }
+  const shelterTop = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.12, 5.0), shelterRoof);
+  shelterTop.position.set(-3.0, 2.58, 5.3);
+  shelterTop.rotation.z = 0.04;
+  group.add(shelterTop);
+  const picnic = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.7), shelterWood);
+  picnic.position.set(-3.0, 0.78, 5.2);
+  group.add(picnic);
+  for (const side of [-0.55, 0.55]) {
+    const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.28), shelterWood);
+    benchSeat.position.set(-3.0, 0.46, 5.2 + side);
+    group.add(benchSeat);
+  }
+
+  const truck = new THREE.Group();
+  truck.position.set(13.4, 0, -6.5);
+  truck.rotation.y = 0.35;
+  const truckPaint = new THREE.MeshStandardMaterial({ color: 0xd5d0c6, roughness: 0.5, metalness: 0.18 });
+  const truckBed = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.7, 2.3), truckPaint);
+  truckBed.position.set(0, 0.78, 0.85);
+  const truckCab = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.85, 1.5), truckPaint);
+  truckCab.position.set(0, 1.15, -0.85);
+  const truckGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 0.5, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x1a242c, roughness: 0.2, metalness: 0.3 })
+  );
+  truckGlass.position.set(0, 1.28, -1.58);
+  truck.add(truckBed, truckCab, truckGlass);
+  for (const side of [-1, 1]) {
+    for (const zOff of [-1.15, 1.25]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 }));
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 1.02, 0.4, zOff);
+      truck.add(wheel);
+    }
+  }
+  group.add(truck);
+  solids.push({ minx: 12.1, maxx: 14.7, minz: -8.2, maxz: -4.8 });
+
+  const treeCount = quality === "low" ? 64 : quality === "ultra" ? 140 : 110;
   const pine = pineGeometries();
   const trunks = new THREE.InstancedMesh(pine.trunk, pine.trunkMat, treeCount);
   const crowns = new THREE.InstancedMesh(pine.needles, pine.needleMat, treeCount);
