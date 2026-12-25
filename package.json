@@ -1,0 +1,19 @@
+{
+  "name": "survive-the-night",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Browser FPS zombie survival with iPhone touch controls",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

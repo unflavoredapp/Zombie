@@ -1,0 +1,228 @@
+import "./styles.css";
+import { createAudio } from "./audio.js";
+import { createGame } from "./game.js";
+import { createInput, isTouchPreferred } from "./input.js";
+import { grantRun, loadProfile, saveProfile } from "./store.js";
+import { createUI } from "./ui.js";
+
+const canvas = document.getElementById("view");
+const uiRoot = document.getElementById("ui");
+const touchRoot = document.getElementById("touch");
+const rotate = document.getElementById("rotate");
+const vignette = document.getElementById("vignette");
+
+const profile = loadProfile();
+if (isTouchPreferred() && profile.settings.quality === "medium" && !localStorage.getItem("survive-quality-set")) {
+  profile.settings.quality = "low";
+  profile.settings.shadows = false;
+  saveProfile(profile);
+}
+
+const audio = createAudio(() => profile.settings);
+const input = createInput(canvas, touchRoot, () => profile.settings);
+
+let pendingStart = null;
+let settingsReturn = "title";
+
+const ui = createUI(uiRoot, profile, {
+  inventory() {
+    return game.inventory();
+  },
+  craft(id) {
+    const result = game.craft(id);
+    saveProfile(profile);
+    return result;
+  },
+  buy(id) {
+    const result = game.buy(id);
+    saveProfile(profile);
+    return result;
+  },
+  openInventory() {
+    game.openOverlay();
+    ui.showInventory("inventory");
+  },
+  openMap() {
+    game.openOverlay();
+    ui.showInventory("map");
+  },
+  openSupplies() {
+    game.openOverlay();
+    ui.showSupplies();
+  },
+  giveUp() {
+    game.giveUp();
+  },
+  ping() {
+    game.ping();
+  },
+  radio() {
+    game.radio();
+  },
+  waypoint(point) {
+    game.setWaypoint(point);
+  },
+  track(id) {
+    game.setTracked(id);
+  },
+  equip(slot) {
+    game.equip(slot);
+  },
+  uiSound() {
+    audio.unlock();
+    audio.ui();
+  },
+  start(options) {
+    beginRun(options);
+  },
+  openSettings() {
+    settingsReturn = ui.screen === "pause" || ui.screen === "hud" ? "pause" : "title";
+    ui.openSettingsTab("controls");
+    input.setUiMode(true);
+  },
+  closeSettings() {
+    if (settingsReturn === "pause" && game.running) {
+      ui.setScreen("pause");
+      input.setUiMode(true);
+    } else {
+      ui.setScreen("title");
+      game.enterAttract();
+    }
+  },
+  settingsChanged() {
+    audio.applyVolumes();
+    input.layoutTouch();
+    game.resize();
+    localStorage.setItem("survive-quality-set", "1");
+  },
+  toMenu() {
+    game.enterAttract();
+    input.setUiMode(true);
+  },
+  resume() {
+    ui.setScreen("hud");
+    game.resume();
+  },
+  abandon() {
+    game.enterAttract();
+    ui.setScreen("title");
+  },
+  coachDone() {
+    if (pendingStart) {
+      const options = pendingStart;
+      pendingStart = null;
+      launch(options);
+    }
+  },
+});
+
+const game = createGame({
+  canvas,
+  profile,
+  audio,
+  input,
+  onHud(state) {
+    vignette.classList.toggle("hurt", !!state.hurt || !!state.downed);
+    if (state.pause) ui.setScreen("pause");
+    else ui.setHud(state);
+    document.body.classList.toggle("touch-play", game.running && !game.paused && input.touchEnabled());
+  },
+  onEnd(result) {
+    const granted = grantRun(profile, result);
+    ui.showEnd({ ...result, xp: granted.xpGain, skulls: granted.skullGain });
+  },
+  onBench() {
+    ui.showInventory("crafting");
+  },
+  onInventory() {
+    ui.showInventory("inventory");
+  },
+  onMap() {
+    ui.showInventory("map");
+  },
+  onSupplies() {
+    ui.showSupplies();
+  },
+  onAchieve(def) {
+    saveProfile(profile);
+    void def;
+  },
+});
+
+function launch(options) {
+  audio.unlock();
+  ui.showLoading();
+  fit();
+  window.setTimeout(() => {
+    ui.setScreen("hud");
+    game.startRun(options);
+    fit();
+  }, 1200);
+}
+
+function beginRun(options) {
+  audio.unlock();
+  const wantsTouch = profile.settings.touch === "on" || (profile.settings.touch === "auto" && isTouchPreferred());
+  if (wantsTouch && !profile.coached) {
+    pendingStart = options;
+    ui.showCoach();
+    return;
+  }
+  launch(options);
+}
+
+function fit() {
+  const vv = window.visualViewport;
+  const w = vv ? vv.width : window.innerWidth;
+  const h = vv ? vv.height : window.innerHeight;
+  document.documentElement.style.setProperty("--vvh", `${h}px`);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  game.resize();
+  const portraitPhone = isTouchPreferred() && h > w && Math.min(w, h) < 900;
+  const playing = game.running && !game.paused && ui.screen === "hud";
+  rotate.hidden = !(portraitPhone && playing);
+  document.body.classList.toggle("touch-play", playing && input.touchEnabled());
+}
+
+window.addEventListener("resize", fit);
+window.addEventListener("orientationchange", fit);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.body.addEventListener(
+  "touchmove",
+  (e) => {
+    if (e.target.closest && (e.target.closest(".screen") || e.target.closest(".modal"))) return;
+    if (game.running) e.preventDefault();
+  },
+  { passive: false }
+);
+
+ui.setScreen("title");
+game.enterAttract();
+fit();
+
+window.__survive = {
+  profile,
+  start: (options) => launch(options || { mode: "escape", difficulty: "ember" }),
+  debug: () => game.debug(),
+  openControls() {
+    ui.openSettingsTab("controls");
+  },
+  forceNight() {
+    game.forceNight();
+  },
+  hurt(amount) {
+    game.debugHurt(amount);
+  },
+  killFx() {
+    game.debugKillFx();
+  },
+  spawnFront() {
+    game.debugSpawnFront();
+  },
+  melee() {
+    game.debugMelee();
+  },
+};
