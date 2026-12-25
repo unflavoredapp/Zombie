@@ -216,7 +216,7 @@ export function defaultBinds() {
 
 export function defaultProfile() {
   return {
-    name: "Survivor",
+    name: "Didare",
     survivor: "mara",
     loadout: "spareAmmo",
     light: "warm",

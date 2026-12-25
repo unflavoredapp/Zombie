@@ -1,13 +1,14 @@
-import * as THREE from "three";
+import * as THREE from "./engine/index.js";
 import { barkTexture, bladeTexture, clothTexture, needleTexture } from "./textures.js";
 
 const bark = () => new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 0.94 });
 const needles = () =>
   new THREE.MeshStandardMaterial({
     map: needleTexture(),
+    color: 0x3e4a38,
     alphaTest: 0.35,
     side: THREE.DoubleSide,
-    roughness: 0.86,
+    roughness: 0.9,
   });
 
 export function pineGeometries() {
@@ -178,40 +179,58 @@ export function createPistol() {
 
 export function createRifle() {
   const group = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, metalness: 0.42, roughness: 0.4 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x6e767c, metalness: 0.7, roughness: 0.28 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6a4324, roughness: 0.62 });
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.055, 0.28), dark);
-  receiver.position.set(0, 0.01, -0.02);
-  const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.04, 0.18), wood);
-  handguard.position.set(0, 0.004, -0.24);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.28, 18), steel);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1d20, metalness: 0.62, roughness: 0.34 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x3a4046, metalness: 0.78, roughness: 0.26 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0x2a2e32, metalness: 0.7, roughness: 0.3 });
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.05, 0.3), dark);
+  receiver.position.set(0, 0.008, -0.02);
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.018, 0.26), edge);
+  cover.position.set(0, 0.038, -0.02);
+  group.add(receiver, cover);
+  for (let i = 0; i < 9; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.006, 0.01), steel);
+    rib.position.set(0, 0.05, 0.08 - i * 0.024);
+    group.add(rib);
+  }
+  const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.042, 0.2), dark);
+  handguard.position.set(0, 0.006, -0.26);
+  group.add(handguard);
+  for (let i = 0; i < 6; i++) {
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.008, 0.012), edge);
+    slot.position.set(0, 0.02, -0.18 - i * 0.026);
+    group.add(slot);
+  }
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.34, 20), steel);
   barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.018, -0.46);
-  const gas = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), dark);
+  barrel.position.set(0, 0.016, -0.52);
+  const gas = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.2, 14), dark);
   gas.rotation.x = Math.PI / 2;
-  gas.position.set(0, 0.04, -0.34);
-  const sight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.028, 0.012), steel);
-  sight.position.set(0, 0.05, -0.56);
-  const rear = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, 0.02), dark);
-  rear.position.set(0, 0.046, -0.08);
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.12, 0.07), dark);
-  mag.position.set(0, -0.07, -0.02);
-  mag.rotation.x = 0.18;
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.07, 0.2), wood);
-  stock.position.set(0, -0.01, 0.22);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.04), wood);
-  grip.position.set(0, -0.05, 0.08);
-  grip.rotation.x = 0.28;
-  group.add(receiver, handguard, barrel, gas, sight, rear, mag, stock, grip);
-  addGlove(group, 0.01, -0.028, 0.06, 0.4);
-  addForearm(group, 0.034, -0.08, 0.22, 0.26);
-  addGlove(group, -0.01, -0.01, -0.22, 0.2);
-  const support = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.2, 3, 8), sleeve());
-  support.rotation.x = Math.PI / 2.3;
-  support.rotation.z = 0.35;
-  support.position.set(-0.06, -0.06, -0.08);
-  group.add(support);
+  gas.position.set(0, 0.038, -0.4);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.034, 0.01), steel);
+  front.position.set(0, 0.048, -0.66);
+  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.028, 0.012), steel);
+  earL.position.set(-0.012, 0.046, -0.66);
+  const earR = earL.clone();
+  earR.position.x = 0.012;
+  const rear = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.016, 0.03), dark);
+  rear.position.set(0, 0.046, -0.1);
+  const rearNotch = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.012), steel);
+  rearNotch.position.set(0, 0.056, -0.1);
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.055), dark);
+  mag.position.set(0, -0.078, -0.01);
+  mag.rotation.x = 0.28;
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a4e24, roughness: 0.62, metalness: 0.04 });
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.062, 0.2), wood);
+  stock.position.set(0, -0.006, 0.22);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.09, 0.038), wood);
+  grip.position.set(0, -0.052, 0.08);
+  grip.rotation.x = 0.32;
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 16), steel);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.016, -0.7);
+  group.add(barrel, gas, front, earL, earR, rear, rearNotch, mag, stock, grip, muzzle);
+  addGlove(group, 0.012, -0.03, 0.07, 0.45);
+  addForearm(group, 0.03, -0.09, 0.24, 0.22);
   return group;
 }
 

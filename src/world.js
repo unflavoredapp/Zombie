@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "./engine/index.js";
 import { pineGeometries } from "./models.js";
 import { asphaltTexture, groundTexture } from "./textures.js";
 
@@ -35,7 +35,7 @@ export function createWorld(scene, quality) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(140, 140),
-    new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 0.95, metalness: 0 })
+    new THREE.MeshStandardMaterial({ map: groundTexture(), color: 0x8a9078, roughness: 0.95, metalness: 0, side: THREE.DoubleSide })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = quality !== "low";
@@ -279,7 +279,7 @@ export function createWorld(scene, quality) {
   group.add(truck);
   solids.push({ minx: 12.1, maxx: 14.7, minz: -8.2, maxz: -4.8 });
 
-  const treeCount = quality === "low" ? 64 : quality === "ultra" ? 140 : 110;
+  const treeCount = quality === "low" ? 90 : quality === "ultra" ? 220 : 170;
   const pine = pineGeometries();
   const trunks = new THREE.InstancedMesh(pine.trunk, pine.trunkMat, treeCount);
   const crowns = new THREE.InstancedMesh(pine.needles, pine.needleMat, treeCount);
@@ -293,8 +293,8 @@ export function createWorld(scene, quality) {
     const z = (Math.random() - 0.5) * 90;
     if (Math.hypot(x, z + 10) < 12) continue;
     if (Math.hypot(x - 7, z - 9) < 8) continue;
-    if (Math.abs(x - 8) < 6 && z > -20 && z < 36) continue;
-    const scale = 0.85 + Math.random() * 0.55;
+    if (Math.abs(x - 8) < 4.1 && z > -20 && z < 36) continue;
+    const scale = 1.15 + Math.random() * 0.7;
     const yaw = Math.random() * Math.PI;
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.setScalar(scale);
@@ -324,6 +324,24 @@ export function createWorld(scene, quality) {
     grass.setMatrixAt(i, dummy.matrix);
   }
   group.add(grass);
+
+  const corpseSkin = new THREE.MeshStandardMaterial({ color: 0x6a6458, roughness: 0.9 });
+  const corpseCloth = new THREE.MeshStandardMaterial({ color: 0x2a3034, roughness: 0.92 });
+  for (const [cx, cz, yaw] of [[-12.6, 13.4, 0.8], [-11.8, 12.6, -0.4], [-13.2, 12.2, 1.6]]) {
+    const body = new THREE.Group();
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), corpseCloth);
+    torso.rotation.z = Math.PI / 2;
+    torso.position.y = 0.22;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), corpseSkin);
+    head.position.set(0.48, 0.16, 0.04);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.42, 3, 8), corpseCloth);
+    leg.rotation.z = Math.PI / 2;
+    leg.position.set(-0.42, 0.12, 0.08);
+    body.add(torso, head, leg);
+    body.position.set(cx, 0, cz);
+    body.rotation.y = yaw;
+    group.add(body);
+  }
 
   const lootKinds = {
     wood: 0x8a6232,

@@ -371,7 +371,7 @@ export function createUI(root, profile, handlers) {
         const x = 50 + delta * 1.15;
         if (x < 4 || x > 96) continue;
         const dist = Math.round(Math.hypot(mark.x - h.map.x, mark.z - h.map.z));
-        bits.push(`<span class="dist" style="left:${x}%">${dist} m</span>`);
+        bits.push(`<span class="dist" style="left:${x}%">${dist}m</span>`);
       }
     }
     return bits.join("");
@@ -382,8 +382,23 @@ export function createUI(root, profile, handlers) {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
 
-  function partIcons(parts) {
-    return Object.keys(PART_LABELS).map((id) => `<span class="part ${parts && parts[id] ? "got" : "miss"}" title="${PART_LABELS[id]}">${icon(id === "scrapkit" ? "scrapkit" : id)}</span>`).join("");
+  function partIcons(parts, fuel) {
+    const order = ["toolbox", "tire", "battery", "plugs", "belt", "scrapkit", "jerry"];
+    return order.map((id) => {
+      const got = parts && parts[id];
+      const count = id === "jerry" ? `<b>${fuel || 0}/3</b>` : "";
+      return `<span class="part ${got ? "got" : "miss"}" title="${PART_LABELS[id]}">${icon(id)}${count}</span>`;
+    }).join("");
+  }
+
+  function dayArc(h, nightfall) {
+    const t = h.phase === "day" ? Math.max(0, Math.min(1, 1 - nightfall / 264)) : 1;
+    const sunX = 10 + t * 140;
+    const sunY = 28 - Math.sin(t * Math.PI) * 16;
+    return `<svg class="day-arc" viewBox="0 0 160 40" aria-hidden="true">
+      <path fill="#1c2220" d="M0 40 L0 28 L6 30 L10 18 L14 29 L20 22 L24 31 L30 16 L34 28 L40 20 L46 30 L52 14 L56 27 L62 19 L68 30 L74 17 L80 29 L86 15 L92 28 L98 20 L104 30 L110 18 L116 29 L122 21 L128 30 L134 16 L140 28 L146 22 L152 30 L160 24 L160 40 Z"/>
+      <circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="3.2" fill="#f0d27a"/>
+    </svg>`;
   }
 
   function weaponLabel(h) {
@@ -405,23 +420,27 @@ export function createUI(root, profile, handlers) {
     const hp = Math.max(0, Math.min(100, ((h.health || 0) / (h.maxHealth || 100)) * 100));
     const nightfall = h.phase === "day" ? h.remain || 0 : 0;
     const armorPct = h.armorMax ? Math.round(((h.armor || 0) / h.armorMax) * 100) : 0;
+    const ammoMag = h.weapon === "rifle" ? h.rifleMag || 0 : h.weapon === "pistol" ? h.mag || 0 : "";
+    const ammoRes = h.weapon === "rifle" ? h.rifleReserve || 0 : h.weapon === "pistol" ? h.reserve || 0 : "";
+    const ammoCal = h.weapon === "rifle" ? "7.62" : h.weapon === "pistol" ? "9mm" : "Melee";
     return `<div class="hud ${h.downed ? "is-down" : ""}">
+      <div class="perf" id="perf-line">1/1 · 16 ms · 60 fps</div>
       <div class="compass" id="compass">${compassHtml(h.yaw || 0, h)}</div>
       <i class="compass-needle" aria-hidden="true"></i>
-      <div class="minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas><b class="north-tag">N</b></div>
+      <div class="minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas></div>
       <div class="objective-card">
-        <div class="obj-head"><strong>ESCAPE</strong><span id="car-count">${h.carCount || 0}/7</span></div>
+        <div class="obj-head"><strong><i class="car-mark"></i> ESCAPE</strong><span id="car-count">${h.carCount || 0}/7</span></div>
         <p id="obj-text">${escapeHtml(h.objective || "Scavenge and find the car supplies before dark.")}</p>
-        <div class="part-row" id="part-row">${partIcons(h.carParts)}</div>
-        <p class="muted" id="bridge-line">Then drive over the old bridge to the airfield.</p>
+        <div class="part-row" id="part-row">${partIcons(h.carParts, h.fuel)}</div>
+        <p class="bridge-line" id="bridge-line">Then: drive over the old bridge to the airfield.</p>
       </div>
       <div class="day-card">
-        <svg class="day-arc" viewBox="0 0 120 36" aria-hidden="true"><path d="M8 32 A52 28 0 0 1 112 32" fill="none" stroke="rgba(239,230,214,0.25)" stroke-width="2"/><circle cx="${8 + (h.phase === "day" ? Math.max(0, Math.min(1, 1 - nightfall / 70)) * 104 : 104)}" cy="18" r="4" fill="#f0d27a"/></svg>
+        ${dayArc(h, nightfall)}
         <b id="day-label">${h.phase === "night" ? "NIGHT" : "DAY"} ${h.dayIndex || 1}</b>
         <div id="nightfall">${h.phase === "day" ? `NIGHTFALL IN ${clock(nightfall)}` : `DAWN IN ${clock(h.remain || 0)}`}</div>
-        <div class="muted" id="skull-line">${h.skulls || 0} SKULLS · ${h.bandages || 0} BANDAGES</div>
+        <div class="day-counts"><span id="skull-line"><i class="mini-skull"></i>${h.skulls || 0} SKULLS</span><span id="bandage-line"><i class="mini-cross"></i>${h.bandages || 0} BANDAGES</span></div>
       </div>
-      <div class="day-banner" id="day-banner" ${h.banner ? "" : "hidden"}><h2 id="banner-day">${(h.phase || "day").toUpperCase()} ${h.dayIndex || 1}</h2><p id="banner-msg">${escapeHtml(h.message || "Your car died on Route 9. Find the supplies, fix it, drive out.")}</p></div>
+      <div class="day-banner" id="day-banner" hidden><h2 id="banner-day">${(h.phase || "day").toUpperCase()} ${h.dayIndex || 1}</h2><p id="banner-msg">${escapeHtml(h.message || "Your car died on Route 9. Find the supplies, fix it, drive out.")}</p></div>
       <div class="place-tag" id="place-tag" ${h.banner ? "" : "hidden"}><em>ESCAPE</em><strong>HARLAN VALLEY</strong><span class="muted">The island the car broke down on</span></div>
       <div class="crosshair ${h.crosshair || "classic"} ${h.hit ? "hit" : ""} ${h.hitKind === "kill" ? "kill" : ""}"></div>
       <div class="kill-skull ${h.killSkull ? "show" : ""}" aria-hidden="true"><svg viewBox="0 0 64 64"><path fill="#ff2f28" d="M32 4c-13 0-22 10-22 22 0 8 4 14 9 18v7h7v-5h4v5h4v-5h4v5h7v-7c5-4 9-10 9-18C54 14 45 4 32 4zM23 29a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm18 0a5 5 0 1 1 0-10 5 5 0 0 1 0 10zM24 42h16l-3 8H27z"/></svg></div>
@@ -429,25 +448,29 @@ export function createUI(root, profile, handlers) {
       <div class="prompt" id="prompt-line" ${h.prompt ? "" : "hidden"}>${escapeHtml(h.prompt || "")}<br><span class="muted">Hold Use</span></div>
       ${h.downed ? `<div class="downed"><div class="down-card"><div class="down-ring" id="bleed-num">${Math.max(0, h.bleed || 0).toFixed(0)}</div><h2>YOU'RE DOWN</h2><p id="down-dist">Bleedout <span id="bleed-left">${Math.max(0, h.bleed || 0).toFixed(0)}</span>s</p><div class="down-actions"><button data-act="radio">Radio</button><button data-act="ping">Ping</button></div><p class="muted">Crawl: pistol only</p><button class="give" data-act="give-up">Give up</button></div></div>` : ""}
       <div class="vitals">
-        <div class="vital-row"><span class="muted">Stamina</span><div class="bar stam"><i id="stam-bar" style="width:${h.stamina || 0}%"></i></div></div>
-        <div class="vital-row"><span id="hp-num">+ ${Math.round(h.health || 0)}</span><div class="bar hp"><i id="hp-bar" style="width:${hp}%"></i></div></div>
-        <div class="ammo-pips"><span id="side-ammo">${h.mag || 0}</span><span>${h.reserve || 0}</span></div>
-        <div class="muted" id="stam-num">Armor ${armorPct}%</div>
+        <div class="vital-name"><span class="who-mark"></span><b>${escapeHtml(profile.name || "Survivor")}</b><i class="stam-track"><i id="stam-bar" style="width:${h.stamina || 0}%"></i></i><em id="stam-num">${Math.round(h.traveled || 0)}m</em></div>
+        <div class="vital-hp"><span id="hp-num">+ ${Math.round(h.health || 0)}</span><div class="hp-segs"><i id="hp-bar" style="width:${hp}%"></i></div><span class="vital-side"><b id="vital-skulls">${h.skulls || 0}</b><b id="vital-bandages">${h.bandages || 0}</b></span></div>
+        <div class="vital-armor"><span class="armor-mark"></span><b id="armor-num">${armorPct}%</b></div>
+        <span id="side-ammo" hidden>${ammoMag}</span>
       </div>
       <div class="weapon-card">
-        <div class="weapon-art" id="gun-sil">${icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife")}</div>
-        <b id="weapon-name">${weaponLabel(h)}</b>
-        <div id="ammo-line">${ammoLabel(h)}</div>
-        <div class="slots"><span class="${h.weapon === "knife" ? "on" : ""}">${icon("knife")}</span><span class="${h.weapon === "pistol" ? "on" : ""}">${icon("pistol")}</span><span class="${h.weapon === "rifle" ? "on" : ""}">${icon("rifle")}</span><span>4</span></div>
+        <div class="weapon-top">
+          <div class="weapon-art" id="gun-sil">${icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife")}</div>
+          <div>
+            <b id="weapon-name">${weaponLabel(h)}</b>
+            <div class="ammo-big"><strong id="ammo-mag">${ammoMag}</strong><span id="ammo-line">/ ${ammoRes}</span></div>
+            <small id="ammo-cal">${ammoCal}</small>
+          </div>
+        </div>
+        <div class="slots">
+          <span class="${h.weapon === "knife" ? "on" : ""}"><i>1</i>${icon("knife")}</span>
+          <span class="${h.weapon === "pistol" ? "on" : ""}"><i>2</i>${icon("pistol")}</span>
+          <span class="${h.weapon === "rifle" ? "on" : ""}"><i>3</i>${icon("rifle")}</span>
+          <span><i>4</i></span>
+          <span><i>5</i></span>
+          <span><i>6</i></span>
+        </div>
       </div>
-      <button class="scrap-chip" data-act="open-supplies">Scrap Metal <b id="scrap-count">${h.scrap || 0}</b></button>
-      <div class="tip-bar">Tip: Starting the engine wakes the valley. Fortify the car before you start it.</div>
-      <div class="chat-log">
-        <p>Public game. Invite friends, then scavenge before dark.</p>
-        <p>Your car died on Route 9. Find the supplies, fix it, drive out.</p>
-        <p class="muted">I inventory · M map · B spawn</p>
-      </div>
-      <div class="hud-actions"><button data-act="open-inv">Inventory</button><button data-act="open-map">Map</button><button data-act="open-supplies">Spawn</button><button data-act="toggle-surv">Survivors</button></div>
       ${showSurvivors ? `<aside class="surv-panel"><div class="surv-head"><strong>SURVIVORS</strong><span>0 down · 1 up · 0 out</span></div><p class="kicker">Standing</p><div class="surv-row">${portraitArt(profile.survivor, "avatar")}<div><strong>${escapeHtml(profile.name)}</strong><div class="muted">${h.phase === "night" ? "Holding the cabin" : "by the car"}</div></div><b>${Math.round(h.health || 0)}<small> HP</small></b></div><p class="muted">Click to pin a survivor</p></aside>` : ""}
     </div>`;
   }
@@ -458,55 +481,88 @@ export function createUI(root, profile, handlers) {
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
     ctx.clearRect(0, 0, w, w);
-    ctx.fillStyle = "#dcc9a2";
+    ctx.fillStyle = "#e4d3ae";
     ctx.beginPath();
     ctx.arc(w / 2, w / 2, w / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.beginPath();
-    ctx.arc(w / 2, w / 2, w / 2 - 1, 0, Math.PI * 2);
+    ctx.arc(w / 2, w / 2, w / 2 - 8, 0, Math.PI * 2);
     ctx.clip();
-    for (let i = 0; i < 180; i++) {
-      ctx.fillStyle = `rgba(120,96,60,${0.05 + (i % 5) * 0.02})`;
+    for (let i = 0; i < 220; i++) {
+      ctx.fillStyle = `rgba(120,96,60,${0.04 + (i % 5) * 0.015})`;
       ctx.fillRect((i * 47) % w, (i * 29) % w, 2, 2);
     }
-    ctx.strokeStyle = "rgba(110,86,52,0.28)";
-    for (let i = 1; i < 5; i++) {
-      ctx.beginPath();
-      ctx.arc(w / 2, w / 2, 16 * i, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "rgba(90,70,40,0.45)";
+    const scale = 1.7;
+    const toMap = (x, z) => [w / 2 + (x - h.map.x) * scale, w / 2 + (z - h.map.z) * scale];
+    ctx.strokeStyle = "rgba(92, 68, 38, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const road = [[8, -28], [8, 28]];
+    road.forEach(([x, z], i) => {
+      const [px, py] = toMap(x, z);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(w / 2 + (8 - h.map.x) * 1.45, 0);
-    ctx.lineTo(w / 2 + (8 - h.map.x) * 1.45, w);
+    [[-22, -6], [0, -10], [18, -16], [22, 14]].forEach(([x, z], i) => {
+      const [px, py] = toMap(x, z);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
     ctx.stroke();
-    ctx.restore();
-    const scale = 1.45;
+    ctx.fillStyle = "rgba(70, 52, 30, 0.72)";
+    ctx.font = "9px Oswald, sans-serif";
+    ctx.textAlign = "center";
+    for (const place of PLACES) {
+      const [px, py] = toMap(place.x, place.z);
+      const label = place.id === "camp" ? "camp" : place.id === "car" ? "car" : place.id;
+      ctx.fillText(label, px, py - 5);
+    }
     const plot = (x, z, color, r) => {
-      const px = w / 2 + (x - h.map.x) * scale;
-      const py = w / 2 + (z - h.map.z) * scale;
+      const [px, py] = toMap(x, z);
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
     };
-    plot(7.2, 9.5, "#3a2c1c", 3.2);
-    plot(0, -10, "#6a4a32", 3);
-    for (const item of h.map.loot || []) plot(item.x, item.z, item.kind in PART_LABELS ? "#c0392b" : "#efe6d6", item.kind in PART_LABELS ? 2.6 : 1.6);
+    for (const item of h.map.loot || []) plot(item.x, item.z, item.kind in PART_LABELS ? "#c0392b" : "#efe6d6", item.kind in PART_LABELS ? 2.4 : 1.5);
     for (const z of h.map.zombies || []) plot(z.x, z.z, "#e23b32", 2.2);
     if (h.map.waypoint) plot(h.map.waypoint.x, h.map.waypoint.z, "#2e8b57", 3);
     if (h.map.ping) plot(h.map.ping.x, h.map.ping.z, "#f0d27a", 3);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(w / 2, w / 2);
+    ctx.strokeStyle = "rgba(70, 52, 30, 0.7)";
+    ctx.fillStyle = "#3a2c1c";
+    ctx.font = "10px Oswald, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let deg = 0; deg < 360; deg += 15) {
+      const a = ((deg - 90) * Math.PI) / 180;
+      const inner = deg % 90 === 0 ? w / 2 - 14 : w / 2 - 11;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * (w / 2 - 7), Math.sin(a) * (w / 2 - 7));
+      ctx.stroke();
+    }
+    ctx.fillText("N", 0, -w / 2 + 16);
+    ctx.restore();
     ctx.save();
     ctx.translate(w / 2, w / 2);
     ctx.rotate(-h.map.yaw);
     ctx.fillStyle = "#1d4e89";
+    ctx.strokeStyle = "#f4f7fb";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(5, 6);
-    ctx.lineTo(-5, 6);
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.5, 6);
+    ctx.lineTo(-5.5, 6);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -557,7 +613,8 @@ export function createUI(root, profile, handlers) {
         <div>
           <h2>EQUIPPED GEAR</h2>
           <div class="gear-row">${slots.map(([slot, name, key, on, artName]) => `<button class="gear ${on ? "on" : ""}" data-equip="${slot}"><span>${key}</span>${artName ? icon(artName) : ""}<strong>${name}</strong></button>`).join("")}</div>
-          <p class="muted">Quick use · Bandages ${inv.bandages || 0}</p>
+          <p class="kicker">QUICK USE</p>
+          <div class="quick-row"><span>${icon("bandage")}<b>${inv.bandages || 0}</b></span><span>${icon("ammo")}</span><span></span><span></span></div>
           <h2>BACKPACK ${bag.filter(([, n]) => n > 0).length} / ${inv.pack ? 24 : 16}</h2>
           <div class="pack-grid">${bag.map(([name, n, artName]) => `<div class="bag-slot ${name ? "" : "empty"}">${artName ? itemIcon(artName) : ""}<span>${name}</span><b>${n || ""}</b></div>`).join("")}</div>
           <p class="muted">+10 slots with a backpack · craft one at a workbench</p>
@@ -567,12 +624,12 @@ export function createUI(root, profile, handlers) {
     return `<section class="overlay run-sheet pack-screen table-mood">
       <div class="pack-top">
         <div class="sheet-tabs">
-          ${[["inventory", "Inventory"], ["crafting", "Crafting"], ["perks", "Perks"], ["map", "Map"], ["achievements", "Achievements"]].map(([id, label]) => `<button data-run="${id}" class="${runTab === id ? "active" : ""}">${label}</button>`).join("")}
+          ${[["inventory", "Inventory I"], ["crafting", "Crafting"], ["perks", "Perks"], ["map", "Map M"], ["achievements", "Achievements"]].map(([id, label]) => `<button data-run="${id}" class="${runTab === id ? "active" : ""}">${label}</button>`).join("")}
         </div>
-        <div class="pack-meta"><b>${h.phase === "night" ? "NIGHT" : "DAY"} ${h.dayIndex || 1}</b><span>${h.phase === "day" ? `NIGHTFALL IN ${clock(nightfall)}` : `DAWN IN ${clock(h.remain || 0)}`}</span><span>${inv.skulls || 0} skulls</span><button class="close-x" data-act="resume">×</button></div>
+        <div class="pack-meta"><b>${h.phase === "night" ? "NIGHT" : "DAY"} ${h.dayIndex || 1}</b><span>${h.phase === "day" ? `NIGHTFALL IN ${clock(nightfall)}` : `DAWN IN ${clock(h.remain || 0)}`}</span><span>${inv.skulls || h.skulls || 0}</span><span>${inv.bandages || 0}</span><button class="close-x" data-act="resume">×</button></div>
       </div>
       <div class="pack-body">${body}</div>
-      <div class="pack-foot">Double-click use / equip · I inventory · M map · Esc close</div>
+      <div class="pack-foot"><span>DOUBLE-CLICK Use / Equip</span><span>RIGHT-CLICK Options</span><span>1 Split stack</span><span>G Drop</span><span>T Salvage</span><span>SPACE Craft</span><span>ESC Close</span></div>
     </section>`;
   }
 
@@ -596,7 +653,8 @@ export function createUI(root, profile, handlers) {
           <h2>${recipe.name}</h2>
           <p>${recipe.blurb}</p>
           <p class="muted">Required materials</p>
-          ${Object.entries(recipe.mats).map(([k, v]) => `<div class="mat-line ${(inv[k] || 0) < v ? "warn" : ""}"><span>${MAT_LABELS[k] || k}</span><b>${inv[k] || 0} / ${v}</b></div>`).join("")}
+          ${Object.entries(recipe.mats).map(([k, v]) => `<div class="mat-line ${(inv[k] || 0) < v ? "warn" : ""}"><span>${(inv[k] || 0) < v ? "! " : ""}${MAT_LABELS[k] || k}</span><b>${inv[k] || 0} / ${v}</b></div>`).join("")}
+          ${missing.length ? `<p class="warn">Missing ${missing.map(([k]) => MAT_LABELS[k] || k).join(", ")}</p>` : ""}
           ${locked ? `<p class="warn">Locked · learn for ${recipe.cost} skulls</p>` : ""}
           <div class="craft-actions">
             <button class="ghost" data-track="${recipe.id}">Track</button>
@@ -641,8 +699,8 @@ export function createUI(root, profile, handlers) {
         <h3>BRING THEM TO THE CAR</h3>
         <button class="lead" data-lead="car"><strong>Your Car</strong><span>The Breakdown</span><b>${distTo(h, 7.2, 9.5)} m</b></button>
         <h3>SURVIVORS · 1 UP</h3>
-        <p>${escapeHtml(profile.name)} · in the open</p>
-        <div class="map-key muted"><span>You</span><span>Survivor</span><span>Supply on the ground</span><span>Car part</span><span>Waypoint</span><span>Workbench</span><span>Pings</span><span>Danger · loot</span></div>
+        <div class="surv-row">${portraitArt(profile.survivor, "avatar")}<div><strong>${escapeHtml(profile.name)}</strong><div class="muted">In the open</div></div><b>${distTo(h, h.map?.x || 0, h.map?.z || 0)} m</b></div>
+        <div class="map-key"><span>You</span><span>Survivor</span><span>Supply on the ground</span><span>Car part</span><span>Your car</span><span>Supply drop</span><span>Your waypoint</span><span>Workbench</span><span>Pings</span><span>Danger · loot</span></div>
       </div>
     </div>`;
   }
@@ -1064,7 +1122,21 @@ export function createUI(root, profile, handlers) {
     setText("#obj-text", h.objective || "");
     setText("#day-label", `${h.phase === "night" ? "NIGHT" : "DAY"} ${h.dayIndex || 1}`);
     setText("#nightfall", h.phase === "day" ? `NIGHTFALL IN ${clock(nightfall)}` : `DAWN IN ${clock(h.remain || 0)}`);
-    setText("#skull-line", `${h.skulls || 0} SKULLS · ${h.bandages || 0} BANDAGES`);
+    const skullLine = root.querySelector("#skull-line");
+    if (skullLine) skullLine.innerHTML = `<i class="mini-skull"></i>${h.skulls || 0} SKULLS`;
+    const bandageLine = root.querySelector("#bandage-line");
+    if (bandageLine) bandageLine.innerHTML = `<i class="mini-cross"></i>${h.bandages || 0} BANDAGES`;
+    setText("#vital-skulls", String(h.skulls || 0));
+    setText("#vital-bandages", String(h.bandages || 0));
+    const perf = root.querySelector("#perf-line");
+    if (perf) {
+      const now = performance.now();
+      const dt = paintHud.prev ? now - paintHud.prev : 16;
+      paintHud.prev = now;
+      const frameMs = Math.min(dt, 100);
+      paintHud.fps = paintHud.fps ? paintHud.fps * 0.85 + (1000 / Math.max(8, frameMs)) * 0.15 : 30;
+      perf.textContent = `1/1 · ${frameMs.toFixed(0)} ms · ${Math.round(paintHud.fps)} fps`;
+    }
     setText("#banner-day", `${(h.phase || "day").toUpperCase()} ${h.dayIndex || 1}`);
     setText("#banner-msg", h.message || "");
     const banner = root.querySelector("#day-banner");
@@ -1073,18 +1145,22 @@ export function createUI(root, profile, handlers) {
     if (place) place.hidden = !h.banner;
     setText("#hp-num", `+ ${Math.round(h.health || 0)}`);
     const armorPct = h.armorMax ? Math.round(((h.armor || 0) / h.armorMax) * 100) : 0;
-    setText("#stam-num", `Armor ${armorPct}%`);
-    setText("#side-ammo", String(h.mag || 0));
-    setText("#scrap-count", String(h.scrap || 0));
+    setText("#stam-num", `${Math.round(h.traveled || 0)}m`);
+    setText("#armor-num", `${armorPct}%`);
+    const magNow = h.weapon === "rifle" ? h.rifleMag || 0 : h.mag || 0;
+    const resNow = h.weapon === "rifle" ? h.rifleReserve || 0 : h.reserve || 0;
+    setText("#side-ammo", String(magNow));
     setText("#weapon-name", weaponLabel(h));
-    setText("#ammo-line", ammoLabel(h));
+    setText("#ammo-mag", h.weapon === "knife" || h.downed ? "" : String(magNow));
+    setText("#ammo-line", h.weapon === "knife" || h.downed ? "" : `/ ${resNow}`);
+    setText("#ammo-cal", h.weapon === "rifle" ? "7.62" : h.weapon === "pistol" ? "9mm" : "Melee");
     const toast = root.querySelector("#loot-toast");
     if (toast) {
       toast.textContent = h.toast || "";
       toast.classList.toggle("show", !!h.toast);
     }
     const parts = root.querySelector("#part-row");
-    if (parts) parts.innerHTML = partIcons(h.carParts);
+    if (parts) parts.innerHTML = partIcons(h.carParts, h.fuel);
     const sil = root.querySelector("#gun-sil");
     if (sil) sil.innerHTML = icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife");
     const hp = root.querySelector("#hp-bar");
