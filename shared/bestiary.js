@@ -1,0 +1,58 @@
+// The bestiary: every kind of the dead (ZTYPE), the order the book lists them in, and what it says of each - a vague
+// line while the player has never seen one, and once they have, a tip on how it fights and how to fight it. A
+// player's record is a bitmask of ZTYPEs (bit t: seen a kind t), kept per account in Postgres (server/userbestiary.js,
+// user_bestiary) and per browser for a guest (client/net/bestiary.js).
+//
+// Seeing one (server/bestiary.js): one of that kind, alive, within SEEN_RANGE metres of the survivor's eye with a clear
+// line to its head - walls, trees, the lie of the land and the rock of the mine block it; the dark and the fog do not.
+import { ZTYPE, ZOMBIE_DEFS } from './defs.js';
+
+export const SEEN_RANGE = 35; // m
+
+// EVT.BESTIARY flags. ALL: the mask is the player's whole record (sent as they join, and again on a rejoin); without
+// it, the kinds just seen. ACCOUNT: the record is the account's, which the server keeps; without it, the browser keeps
+// a guest's, and what comes is for it to add to its own
+export const BESTF = { ALL: 1, ACCOUNT: 2 };
+
+// tip: a boss's (and the Tank's) is its ZOMBIE_DEFS tip, shown when one comes; the rest are the bestiary's own
+const B = (t, group, vague, tip = ZOMBIE_DEFS[t].tip) => Object.freeze({ t, group, name: ZOMBIE_DEFS[t].name, vague, tip });
+export const BESTIARY = Object.freeze([
+  B(ZTYPE.WALKER, 'horde', 'Slow, shuffling footsteps. A lot of them.', 'Slow and clumsy on its own, deadly in a crowd. Go for the head, or shoot its legs to trip it or leave it crawling. Never let a group box you in.'),
+  B(ZTYPE.RUNNER, 'horde', 'Something fast, heard before it is seen.', 'It screams and sprints the moment it finds you, but it is frail: a few rounds or one good swing puts it down. Fight with your back to a wall so they come from one side.'),
+  B(ZTYPE.DOG, 'horde', 'Something low on four legs, never alone.', 'Hunts in packs: fast, fragile, and it lunges. A dog cannot jump a barricade, so leave no gap in your walls.'),
+  B(ZTYPE.BAT, 'horde', 'Leathery wings, somewhere over the walls.', 'Flies straight over every wall you build. Quick but frail: a shotgun or a melee swing brings it down.'),
+  B(ZTYPE.SPITTER, 'special', 'A wet hiss from somewhere out of reach.', 'Spits acid from about 20 m. The acid eats barricades, not walls. Shoot it first, before it melts your defences.'),
+  B(ZTYPE.BOOMER, 'special', 'Bloated, and in no hurry at all.', 'Waddles up to your walls and bursts against them. Shoot it far off: it still bursts when it dies, so never next to you or what you built.'),
+  B(ZTYPE.LEAPER, 'special', 'It stays low, and not on the ground for long.', 'Pounces from up to 14 m and pins you down. Mash jump to shove it off, or stay close to a teammate who can shoot it off you.'),
+  B(ZTYPE.CRAWLER, 'special', 'Two amber eyes up a tree, and a chittering.', 'A flying squirrel the infection has grown to the size of a cat. It waits up a tree, eyes glowing in the dark and chittering, and glides down onto the face of whoever walks under it. It wraps all four legs round your head and you see nothing but its belly, though you can still stumble on, and it nibbles at you a little all the while. Throw your head about to tear it off, or get a teammate to shoot or strike it off you. Give the trees it calls from a wide berth, or shoot it down first.'),
+  B(ZTYPE.SHADE, 'special', 'Something tall that keeps to the dark.', 'It keeps to the dark and only moves there, faster than a survivor can run, and two blows can put a survivor down. Any light on it - a flashlight, a torch, a campfire - freezes it where it stands with its hands over its eyes, though it shrugs off most damage while lit. It never comes out in daylight and will not walk into a base lit by torches, a campfire or a floodlight: it waits at the edge of the light.'),
+  B(ZTYPE.ROPER, 'special', 'Something that reaches further than it should.', 'Lashes a rope at you from up to 24 m and drags you in. The rope needs line of sight: keep to cover, and shoot the roper to break it.'),
+  B(ZTYPE.SMOKER, 'special', 'A wheeze, and the air goes thick and dark.', 'Breathes out clouds of black smoke you cannot see through, and the dead come at you out of them. When it dies it lets go one more, and killed among your walls it fills the whole base. Shoot it out past your walls.'),
+  B(ZTYPE.SCREECHER, 'special', 'A scream, and then the whole night answers it.', 'Stops when it sees you and screams: the dead come running from all round, and the scream leaves your ears ringing until it dies. Kill it from range before it sees you, or the moment it rears back to scream.'),
+  B(ZTYPE.FLAMMER, 'special', 'Smoke on the wind, and a glow that walks.', 'A firefighter still smouldering in its gear. It sets alight whatever wood you built that it comes near, and the fire spreads to what touches it: hit a burning piece with the hammer to put it out. Its blows set you alight too - mash jump to put yourself out (you cannot jump while you burn), or mash it beside a burning teammate. Fire does it no harm; metal walls do not burn. Killed, it falls in a pool of burning fuel: keep out of it until it burns down.'),
+  B(ZTYPE.MOTHER, 'special', 'A woman heavy with child, and something moving inside.', 'Shoot her in the belly and it bursts: twin babies crawl out of it and come for whoever shot her, crying all the way. They are low and quick, but frail. Aim for her head, and nothing comes out.'),
+  B(ZTYPE.BABY, 'special', 'Crying, low down, and getting closer.', 'Out of a Mother\'s belly, two at a time. They crawl after whoever shot her, faster than the walking dead, and bite at your ankles. They are frail, and low enough to miss: look down, and follow the crying.'),
+  B(ZTYPE.TANK, 'special', 'Heavy footsteps that shake the ground.'),
+  B(ZTYPE.BOSS_BRUTE, 'boss', 'A hulking shape, slow for now.'),
+  B(ZTYPE.BOSS_ALPHA, 'boss', 'A howl, and the dogs answer it.'),
+  B(ZTYPE.BOSS_BLOATER, 'boss', 'Something enormous, swollen fit to burst.'),
+  B(ZTYPE.BOSS_ABOMINATION, 'boss', 'The ground shakes where it walks.'),
+  B(ZTYPE.BOSS_HIVEQUEEN, 'boss', 'A droning that comes from something huge.'),
+]);
+export const BESTIARY_GROUPS = Object.freeze([
+  ['horde', 'The horde'],
+  ['special', 'Specials'],
+  ['boss', 'Bosses'],
+]);
+
+export const BESTIARY_ALL = BESTIARY.reduce((m, e) => m | (1 << e.t), 0);
+export const bit = (t) => 1 << t;
+// a mask from anywhere (the wire, storage, the database): only kinds the book has
+export const cleanSeen = (m) => (Number.isInteger(m) ? m & BESTIARY_ALL : 0);
+export function seenCount(m) {
+  let n = 0;
+  for (const e of BESTIARY) if (m & bit(e.t)) n++;
+  return n;
+}
+// the kinds in a mask, in the book's order
+export const seenKinds = (m) => BESTIARY.filter((e) => m & bit(e.t));

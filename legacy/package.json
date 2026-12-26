@@ -1,0 +1,17 @@
+{
+  "name": "ztranded",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Browser FPS zombie survival with missions and bots",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "playtest": "node tools/playtest.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0",
+    "vite": "^8.4.6"
+  }
+}
