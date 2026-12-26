@@ -1,384 +1,164 @@
 import "./styles.css";
-import { createAudio } from "./audio.js";
-import { createGame } from "./game.js";
-import { createInput, isTouchPreferred } from "./input.js";
-import { grantRun, loadProfile, saveProfile } from "./store.js";
-import { createUI } from "./ui.js";
-import { isStudioMount } from "./routes.js";
+import { createMatch } from "./match.js";
+import { WEAPONS } from "./weapons.js";
 
 const canvas = document.getElementById("view");
-const uiRoot = document.getElementById("ui");
-const touchRoot = document.getElementById("touch");
-const rotate = document.getElementById("rotate");
-const vignette = document.getElementById("vignette");
+const ui = document.getElementById("ui");
+const touch = { x: 0, z: 0 };
+let match = null;
+let screen = "menu";
+let pick = "vale";
 
-const profile = loadProfile();
-if (isTouchPreferred() && profile.settings.quality === "medium" && !localStorage.getItem("survive-quality-set")) {
-  profile.settings.quality = "low";
-  profile.settings.shadows = false;
-  saveProfile(profile);
+function menu() {
+  screen = "menu";
+  ui.innerHTML = `<section class="menu">
+    <p class="kicker">Browser shooter · bots fill empty seats</p>
+    <h1>drillgg</h1>
+    <p class="tag">10-player Deathmatch. 5v5 Domination. No install.</p>
+    <label>Loadout
+      <select id="gun">${WEAPONS.map((gun) => `<option value="${gun.id}" ${gun.id === pick ? "selected" : ""}>${gun.name} · ${gun.kind}</option>`).join("")}</select>
+    </label>
+    <button data-mode="deathmatch">Deathmatch</button>
+    <button data-mode="domination">Domination</button>
+    <p class="muted">Desktop: WASD move, mouse look, click fire, right mouse aim, R reload. Phone: left stick, drag to look, Fire.</p>
+  </section>`;
+  ui.querySelector("#gun").addEventListener("change", (e) => {
+    pick = e.target.value;
+  });
+  ui.querySelectorAll("[data-mode]").forEach((button) => {
+    button.addEventListener("click", () => begin(button.dataset.mode));
+  });
 }
 
-const audio = createAudio(() => profile.settings);
-const input = createInput(canvas, touchRoot, () => profile.settings);
+function begin(mode) {
+  screen = "play";
+  ui.innerHTML = playHud();
+  bindTouch();
+  match.setWeapon(pick);
+  match.start(mode);
+}
 
-let pendingStart = null;
-let settingsReturn = "title";
+function playHud() {
+  return `<div class="hud">
+    <canvas id="minimap" width="140" height="140"></canvas>
+    <div class="score" id="score"></div>
+    <div class="feed" id="feed"></div>
+    <div class="vitals"><b id="hp">100</b><span id="ammo"></span></div>
+    <div class="cross">+</div>
+    <div class="touch-layer">
+      <div class="stick" id="stick"><i></i></div>
+      <button id="fire">Fire</button>
+      <button id="aim">Aim</button>
+      <button id="reload">Reload</button>
+    </div>
+    <div class="over" id="over" hidden></div>
+  </div>`;
+}
 
-const ui = createUI(uiRoot, profile, {
-  inventory() {
-    return game.inventory();
-  },
-  craft(id) {
-    const result = game.craft(id);
-    saveProfile(profile);
-    return result;
-  },
-  buy(id) {
-    const result = game.buy(id);
-    saveProfile(profile);
-    return result;
-  },
-  openInventory() {
-    game.openOverlay();
-    ui.showInventory("inventory");
-  },
-  openMap() {
-    game.openOverlay();
-    ui.showInventory("map");
-  },
-  openSupplies() {
-    game.openOverlay();
-    ui.showSupplies();
-  },
-  studioState() {
-    return game.studioState();
-  },
-  editorState() {
-    return game.editorState();
-  },
-  openStudio() {
-    game.enterStudio();
-    input.setUiMode(true);
-    ui.setScreen("studio");
-    watchStudioReady();
-  },
-  leaveStudio() {
-    game.enterAttract();
-    ui.setScreen("title");
-    input.setUiMode(true);
-  },
-  playStudio() {
-    beginRun({ mode: "escape", difficulty: "nightfall" });
-  },
-  selectMap(id) {
-    game.selectMap(id);
-  },
-  createMap(base) {
-    game.createMap(base);
-  },
-  deleteMap() {
-    game.deleteMap();
-  },
-  renameMap(name) {
-    game.renameMap(name);
-  },
-  setStudioTool(tool) {
-    game.setStudioTool(tool);
-  },
-  setStudioAsset(id) {
-    game.setStudioAsset(id);
-  },
-  setStudioQuery(query) {
-    game.setStudioQuery(query);
-  },
-  studioRotate() {
-    game.studioRotate();
-  },
-  studioScale(delta) {
-    game.studioScale(delta);
-  },
-  studioDuplicate() {
-    game.studioDuplicate();
-  },
-  studioDelete() {
-    game.studioDelete();
-  },
-  setStudioHold(axis, value) {
-    game.setStudioHold(axis, value);
-  },
-  exportMap() {
-    const blob = new Blob([game.exportMap()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "harlan-map.json";
-    link.click();
-    URL.revokeObjectURL(url);
-  },
-  importMap(text) {
-    game.importMap(text);
-  },
-  setGodMode(on) {
-    game.setGodMode(on);
-  },
-  setNoClip(on) {
-    game.setNoClip(on);
-  },
-  setOneHit(on) {
-    game.setOneHit(on);
-  },
-  setFog(density) {
-    game.setFog(density);
-  },
-  setDifficulty(id) {
-    game.setDifficulty(id);
-  },
-  studioGrant(id, amount) {
-    const result = game.grant(id, amount);
-    saveProfile(profile);
-    return result;
-  },
-  giveUp() {
-    game.giveUp();
-  },
-  ping() {
-    game.ping();
-  },
-  radio() {
-    game.radio();
-  },
-  waypoint(point) {
-    game.setWaypoint(point);
-  },
-  track(id) {
-    game.setTracked(id);
-  },
-  equip(slot) {
-    game.equip(slot);
-  },
-  uiSound() {
-    audio.unlock();
-    audio.ui();
-  },
-  start(options) {
-    beginRun(options);
-  },
-  openSettings() {
-    settingsReturn = ui.screen === "pause" || ui.screen === "hud" ? "pause" : "title";
-    ui.openSettingsTab("controls");
-    input.setUiMode(true);
-  },
-  closeSettings() {
-    if (settingsReturn === "pause" && game.running) {
-      ui.setScreen("pause");
-      input.setUiMode(true);
-    } else {
-      ui.setScreen("title");
-      game.enterAttract();
+function bindTouch() {
+  const stick = ui.querySelector("#stick");
+  const knob = stick.querySelector("i");
+  let sid = null;
+  let lookId = null;
+  let lx = 0;
+  let ly = 0;
+  stick.addEventListener("pointerdown", (e) => {
+    sid = e.pointerId;
+    stick.setPointerCapture(e.pointerId);
+  });
+  stick.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== sid) return;
+    const rect = stick.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const len = Math.hypot(dx, dy) || 1;
+    const mag = Math.min(1, len / 42);
+    touch.x = (dx / len) * mag;
+    touch.z = (dy / len) * mag;
+    knob.style.transform = `translate(${touch.x * 28}px, ${touch.z * 28}px)`;
+  });
+  const endStick = (e) => {
+    if (e.pointerId !== sid) return;
+    sid = null;
+    touch.x = 0;
+    touch.z = 0;
+    knob.style.transform = "translate(0, 0)";
+  };
+  stick.addEventListener("pointerup", endStick);
+  stick.addEventListener("pointercancel", endStick);
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return;
+    lookId = e.pointerId;
+    lx = e.clientX;
+    ly = e.clientY;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== lookId) return;
+    match.look(e.clientX - lx, e.clientY - ly);
+    lx = e.clientX;
+    ly = e.clientY;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (e.pointerId === lookId) lookId = null;
+  });
+  ui.querySelector("#fire").addEventListener("pointerdown", () => match.setFire(true));
+  ui.querySelector("#fire").addEventListener("pointerup", () => match.setFire(false));
+  ui.querySelector("#aim").addEventListener("pointerdown", () => match.setAds(true));
+  ui.querySelector("#aim").addEventListener("pointerup", () => match.setAds(false));
+  ui.querySelector("#reload").addEventListener("click", () => match.reload());
+}
+
+function paint(hud) {
+  if (screen !== "play") return;
+  const score = ui.querySelector("#score");
+  if (!score) return;
+  const clock = `${Math.floor(hud.time / 60)}:${String(Math.floor(hud.time % 60)).padStart(2, "0")}`;
+  if (hud.match === "deathmatch") score.innerHTML = `<b>DEATHMATCH</b><span>${clock}</span><span>YOU ${hud.kills}</span>`;
+  else score.innerHTML = `<b>DOMINATION</b><span>${clock}</span><span>${Math.floor(hud.allyScore)} – ${Math.floor(hud.rivalScore)}</span>`;
+  ui.querySelector("#hp").textContent = String(Math.ceil(hud.health));
+  ui.querySelector("#ammo").textContent = `${hud.gun.name}  ${hud.mag} / ${hud.reserve}`;
+  ui.querySelector("#feed").innerHTML = hud.feed.map((line) => `<div>${line}</div>`).join("");
+  const over = ui.querySelector("#over");
+  if (hud.mode === "over") {
+    over.hidden = false;
+    over.innerHTML = `<strong>${hud.over}</strong><button id="again">Back</button>`;
+    over.querySelector("#again").onclick = () => menu();
+  }
+  drawMinimap(hud);
+}
+
+function drawMinimap(hud) {
+  const canvasMap = ui.querySelector("#minimap");
+  if (!canvasMap) return;
+  const ctx = canvasMap.getContext("2d");
+  ctx.fillStyle = "#1b2428";
+  ctx.fillRect(0, 0, 140, 140);
+  const plot = (x, z) => [70 + x * 1.35, 70 + z * 1.35];
+  if (hud.match === "domination") {
+    for (const point of hud.points) {
+      const [x, y] = plot(point.x, point.z);
+      ctx.fillStyle = point.owner === "ally" ? "#4d8dff" : point.owner === "rival" ? "#e25b45" : "#d7c27a";
+      ctx.fillRect(x - 4, y - 4, 8, 8);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(point.id, x + 6, y + 3);
     }
-  },
-  settingsChanged() {
-    audio.applyVolumes();
-    input.layoutTouch();
-    game.resize();
-    localStorage.setItem("survive-quality-set", "1");
-  },
-  toMenu() {
-    game.enterAttract();
-    input.setUiMode(true);
-  },
-  resume() {
-    ui.setScreen("hud");
-    game.resume();
-  },
-  abandon() {
-    game.enterAttract();
-    ui.setScreen("title");
-  },
-  coachDone() {
-    if (pendingStart) {
-      const options = pendingStart;
-      pendingStart = null;
-      launch(options);
-    }
-  },
-});
-
-const game = createGame({
-  canvas,
-  profile,
-  audio,
-  input,
-  onHud(state) {
-    vignette.classList.toggle("hurt", !!state.hurt || !!state.downed);
-    if (state.pause) ui.setScreen("pause");
-    else ui.setHud(state);
-    document.body.classList.toggle("touch-device", isTouchPreferred() || input.touchEnabled());
-    document.body.classList.toggle("touch-play", game.running && !game.paused && input.touchEnabled());
-  },
-  onEnd(result) {
-    const granted = grantRun(profile, result);
-    ui.showEnd({ ...result, xp: granted.xpGain, skulls: granted.skullGain });
-  },
-  onBench() {
-    ui.showInventory("crafting");
-  },
-  onInventory() {
-    ui.showInventory("inventory");
-  },
-  onMap() {
-    ui.showInventory("map");
-  },
-  onSupplies() {
-    ui.showSupplies();
-  },
-  onAchieve(def) {
-    saveProfile(profile);
-    void def;
-  },
-});
-
-function launch(options) {
-  audio.unlock();
-  ui.showLoading();
-  fit();
-  window.setTimeout(() => {
-    ui.setScreen("hud");
-    game.startRun(options);
-    fit();
-  }, 2200);
-}
-
-function beginRun(options) {
-  audio.unlock();
-  const wantsTouch = profile.settings.touch === "on" || (profile.settings.touch === "auto" && isTouchPreferred());
-  if (wantsTouch && !profile.coached) {
-    pendingStart = options;
-    ui.showCoach();
-    return;
   }
-  launch(options);
-}
-
-function watchStudioReady() {
-  if (ui.screen !== "studio") return;
-  const state = game.editorState();
-  if (state && state.ready) {
-    ui.refreshStudio();
-    return;
+  for (const actor of hud.actors) {
+    if (!actor.alive) continue;
+    const [x, y] = plot(actor.x, actor.z);
+    ctx.fillStyle = actor.name === "You" ? "#f2f2f2" : actor.team === "rival" ? "#e25b45" : "#d7c27a";
+    ctx.beginPath();
+    ctx.arc(x, y, actor.name === "You" ? 3.5 : 2.4, 0, Math.PI * 2);
+    ctx.fill();
   }
-  window.setTimeout(watchStudioReady, 300);
 }
 
-let studioPointer = null;
-canvas.addEventListener("pointerdown", (e) => {
-  if (game.mode !== "studio") return;
-  studioPointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, dragged: false };
+match = createMatch(canvas, {
+  touchMove: touch,
+  onHud: paint,
 });
-canvas.addEventListener("pointermove", (e) => {
-  if (!studioPointer || studioPointer.id !== e.pointerId || game.mode !== "studio") return;
-  const dx = e.clientX - studioPointer.lx;
-  const dy = e.clientY - studioPointer.ly;
-  studioPointer.lx = e.clientX;
-  studioPointer.ly = e.clientY;
-  if (Math.hypot(e.clientX - studioPointer.x, e.clientY - studioPointer.y) > 5) studioPointer.dragged = true;
-  if (studioPointer.dragged) game.addStudioLook(dx, dy);
-});
-canvas.addEventListener("pointerup", (e) => {
-  if (!studioPointer || studioPointer.id !== e.pointerId) return;
-  const dragged = studioPointer.dragged;
-  studioPointer = null;
-  if (game.mode !== "studio" || dragged) return;
-  game.studioClick(e.clientX, e.clientY);
-  ui.refreshStudio();
-});
-
-window.addEventListener("keydown", (e) => {
-  if (game.mode !== "studio") return;
-  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-  if (e.code === "KeyR") {
-    game.studioRotate();
-    ui.refreshStudio();
-  }
-  if (e.code === "Delete" || e.code === "Backspace") {
-    game.studioDelete();
-    ui.refreshStudio();
-  }
-});
-
-function fit() {
-  const vv = window.visualViewport;
-  const w = vv ? vv.width : window.innerWidth;
-  const h = vv ? vv.height : window.innerHeight;
-  document.documentElement.style.setProperty("--vvh", `${h}px`);
-  document.documentElement.style.setProperty("--vvw", `${w}px`);
-  document.documentElement.style.setProperty("--vv-top", `${vv ? vv.offsetTop : 0}px`);
-  document.documentElement.style.setProperty("--vv-left", `${vv ? vv.offsetLeft : 0}px`);
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${h}px`;
-  game.resize();
-  const portraitPhone = isTouchPreferred() && h > w && Math.min(w, h) < 900;
-  const playing = game.running && !game.paused && ui.screen === "hud" && game.mode !== "studio";
-  rotate.hidden = true;
-  void portraitPhone;
-  document.body.classList.toggle("touch-device", isTouchPreferred() || input.touchEnabled());
-  document.body.classList.toggle("touch-play", playing && input.touchEnabled());
-}
-
-window.addEventListener("resize", fit);
-window.addEventListener("orientationchange", fit);
-if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
-
-document.addEventListener("gesturestart", (e) => e.preventDefault());
-document.body.addEventListener(
-  "touchmove",
-  (e) => {
-    if (e.target.closest && e.target.closest(".screen, .modal, .overlay, .pause-panel, .pack-screen, .pack-body, .sheet, .summary-screen")) return;
-    if (game.running) e.preventDefault();
-  },
-  { passive: false }
-);
-
-ui.setScreen("title");
-game.enterAttract();
-fit();
-if (isStudioMount()) {
-  profile.coached = true;
-  game.enterStudio();
-  input.setUiMode(true);
-  ui.setScreen("studio");
-  watchStudioReady();
-}
-
-window.__survive = {
-  profile,
-  start: (options) => launch(options || { mode: "escape", difficulty: "ember" }),
-  debug: () => game.debug(),
-  openControls() {
-    ui.openSettingsTab("controls");
-  },
-  forceNight() {
-    game.forceNight();
-  },
-  hurt(amount) {
-    game.debugHurt(amount);
-  },
-  killFx() {
-    game.debugKillFx();
-  },
-  spawnFront() {
-    game.debugSpawnFront();
-  },
-  studio: () => game.studioState(),
-  grant: (id, amount) => game.grant(id, amount),
-  god(on) {
-    game.setGodMode(on !== false);
-  },
-  noclip(on) {
-    game.setNoClip(on !== false);
-  },
-  melee() {
-    game.debugMelee();
-  },
+menu();
+window.__drillgg = {
+  start: (mode) => begin(mode || "deathmatch"),
+  hud: () => match.hud(),
 };

@@ -1,9 +1,9 @@
 {
-  "name": "survive-the-night",
+  "name": "drillgg",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Browser FPS zombie survival with iPhone touch controls",
+  "description": "Browser FPS with Deathmatch, Domination, and bots",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
