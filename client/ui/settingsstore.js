@@ -91,8 +91,8 @@ export function sanitizeSettings(s) {
 // and that is the climb that gets a Safari tab killed.
 export function fitPhoneSettings(s) {
   const out = { ...s, quality: 'low' };
-  out.renderScale = Math.min(out.renderScale ?? 1, 0.6);
-  out.grassDistance = Math.min(out.grassDistance ?? 1, 0.35);
+  out.renderScale = Math.min(out.renderScale ?? 1, 0.5);
+  out.grassDistance = 0;
   return out;
 }
 
@@ -107,7 +107,7 @@ export function loadSettings() {
     s = JSON.parse(lsGet(KEY, 'null'));
   } catch {}
   // a constrained device's first visit starts on the low budget, a little under its own pixels
-  if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 0.55, grassDistance: 0.35 });
+  if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 0.5, grassDistance: 0 });
   return fitSettings(s);
 }
 
