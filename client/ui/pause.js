@@ -303,7 +303,7 @@ export class Pause {
     };
     const p = lastProgress();
     const pending = p?.pending || 0;
-    count(this.perks.hint, pending, [pending ? 'to spend' : '', p?.level ? `Lv ${p.level}` : ''].filter(Boolean).join(' · '));
+    count(this.perks.hint, pending, [pending ? 'to spend' : '', p?.prestige ? `P${p.prestige}` : '', p?.level ? `Lv ${p.level}` : ''].filter(Boolean).join(' · '));
     const a = achievementsView();
     this.ach.hint.textContent = a.loading || a.error ? '' : `${Object.keys(a.unlocked).length} / ${ACH_TOTAL}`;
     const b = bestiaryView();

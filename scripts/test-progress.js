@@ -18,7 +18,7 @@ import { readHeader, readGlobal, readSelf } from '../client/net/decode.js';
 import { createPlayerState, copyPlayerState, simulatePlayer, hashPlayerState } from '../shared/playersim.js';
 import { BTN, PLAYER_MAX_HP, SPRINT_SPEED } from '../shared/constants.js';
 import { ZTYPE, ITEM, WEAPONS } from '../shared/defs.js';
-import { XP, XPS, XP_SRC, LEVEL_CAP, PICK_LEVELS, PERK_POINTS, KEYSTONE_LEVEL, TIER, TIER_LEVELS, BRANCHES, PERKS, PERK_BY_ID, PERK_CAP, xpToNext, xpForLevel, levelOf, levelInfo, picksEarned, perkLock, perkDependents, perksValid, fitPerks, perkMods, perkMask, perkIds, killXp, progressView } from '../shared/progress.js';
+import { XP, XPS, XP_SRC, LEVEL_CAP, PRESTIGE_MAX, PICK_LEVELS, PERK_POINTS, KEYSTONE_LEVEL, TIER, TIER_LEVELS, TIER_PRESTIGE, BRANCHES, PERKS, PERK_BY_ID, PERK_CAP, xpToNext, xpForLevel, levelOf, levelInfo, picksEarned, perkLock, perkDependents, perksValid, fitPerks, perkMods, perkMask, perkIds, perkFromParts, killXp, progressView, canPrestige, prestigeXp } from '../shared/progress.js';
 
 let failed = 0;
 function check(name, ok, detail = '') {
@@ -35,30 +35,32 @@ const idOf = (name) => PERKS.find((p) => p.name === name).id;
   let ok = levelOf(0) === 1 && levelOf(xpForLevel(2) - 1) === 1 && levelOf(xpForLevel(2)) === 2 && levelOf(1e12) === LEVEL_CAP;
   for (let l = 1; l < LEVEL_CAP; l++) ok = ok && xpForLevel(l + 1) - xpForLevel(l) === xpToNext(l) && levelOf(xpForLevel(l)) === l;
   check('the curve: level L to L + 1 is 200 + 120 L XP, and levelOf is its inverse', ok && xpToNext(1) === 320, `${xpForLevel(LEVEL_CAP)} to the cap`);
-  const top = levelInfo(1e9);
-  check('at the cap there is no next level', top.level === LEVEL_CAP && top.need === 0 && top.frac === 1);
-  check('ten perk points, the last at the top level', PICK_LEVELS.join() === '2,4,6,9,12,15,18,21,25,30' && PERK_POINTS === 10 && picksEarned(1) === 0 && picksEarned(2) === 1 && picksEarned(20) === 7 && picksEarned(LEVEL_CAP) === PERK_POINTS);
+  const top = levelInfo(xpForLevel(LEVEL_CAP));
+  check('at the cap there is no next level', top.level === LEVEL_CAP && top.need === 0 && top.frac === 1 && LEVEL_CAP === 6000);
+  check('level 100 earns 24 perk points, the level keeps climbing, and each prestige earns one more', PERK_POINTS === 24 && picksEarned(1) === 0 && picksEarned(2) === 1 && picksEarned(30) === 10 && picksEarned(100) === PERK_POINTS && picksEarned(150) === PERK_POINTS + 1 && picksEarned(100, 1) === PERK_POINTS + 1);
+  check('prestige opens at each hundred levels, up to 60, and the XP bonus follows', canPrestige(xpForLevel(100), 0) && !canPrestige(xpForLevel(99), 0) && !canPrestige(xpForLevel(199), 1) && canPrestige(xpForLevel(200), 1) && !canPrestige(xpForLevel(LEVEL_CAP), PRESTIGE_MAX) && PRESTIGE_MAX === 60 && prestigeXp(0) === 1 && prestigeXp(1) === 1.5 && prestigeXp(2) === 2 && prestigeXp(60) === 2);
   check('kill XP: by kind, a boss, a headshot on top', killXp(ZTYPE.WALKER) === XP.kill && killXp(ZTYPE.TANK) === 30 && killXp(ZTYPE.SPITTER, false, true) === 17 && killXp(ZTYPE.BOSS_BRUTE, true, true) === XP.boss);
-  check('the tree fits a bitmask, ids unique', PERKS.length <= 31 && PERKS.every((p) => p.id >= 0 && p.id <= 30) && new Set(PERKS.map((p) => p.id)).size === PERKS.length && PERKS.every((p) => PERK_BY_ID[p.id] === p));
-  check('a third of the tree at most: there are three perks for every point', PERKS.length >= 3 * PERK_POINTS);
-  check('a mask and its ids go round', perkIds(perkMask([0, 5, 19, 30])).join() === '0,5,19,30' && perkMask([99, 'x']) === 0);
+  check('the tree fits a 128-bit mask, ids unique', PERKS.length <= 128 && PERKS.every((p) => p.id >= 0 && p.id < 128) && new Set(PERKS.map((p) => p.id)).size === PERKS.length && PERKS.every((p) => PERK_BY_ID[p.id] === p));
+  check('a climb has more perks to choose from than points', PERKS.length > PERK_POINTS);
+  check('a mask and its ids go round, past bit 63', perkIds(perkMask([0, 5, 19, 30, 31, 60, 61])).join() === '0,5,19,30,31,60,61' && perkMask([200, 'x']) === 0n && perkFromParts(1, 1, 1, 0) === (1n | (1n << 32n) | (1n << 64n)));
 
   // the shape of the tree
   let shape = true;
   for (let g = 0; g < BRANCHES; g++) {
     const br = PERKS.filter((p) => p.group === g);
-    if (br.length !== 5 || br.filter((p) => p.tier === 0).length !== 2 || br.some((p) => p.tier > 2)) shape = false;
+    if (br.length !== 16 || br.filter((p) => p.tier === 0).length !== 2 || br.some((p) => p.tier > 13)) shape = false;
     // every perk below the first tier needs the one right above it, in its own branch
     for (const p of br) if (p.tier > 0 && !(p.req.length === 1 && PERK_BY_ID[p.req[0]].group === g && PERK_BY_ID[p.req[0]].tier === p.tier - 1 && PERK_BY_ID[p.req[0]].col === p.col)) shape = false;
   }
   const combos = PERKS.filter((p) => p.tier === TIER.COMBO);
   const keys = PERKS.filter((p) => p.keystone);
-  check('five branches of five perks, three tiers deep, each needing the one above it', shape);
+  check('five branches, fourteen tiers deep, each later perk needing the one above it', shape);
+  check('tiers 4-6 open on the way to 100, tiers 7-14 at prestige 1, 2, 3, 5, 10, 20, 40 and 60', TIER_LEVELS.slice(3, 14).join() === '40,70,100,100,200,300,500,1000,2000,4000,6000' && TIER_PRESTIGE.slice(3, 14).join() === '0,0,0,1,2,3,5,10,20,40,60');
   check('a combination needs a tier 2 perk from each of two branches', combos.length === 3 && combos.every((p) => p.req.length === 2 && p.req.every((r) => PERK_BY_ID[r].tier === 1) && PERK_BY_ID[p.req[0]].group !== PERK_BY_ID[p.req[1]].group));
   check('a keystone needs any tier 3 perk', keys.length === 3 && keys.every((p) => p.level === KEYSTONE_LEVEL && p.reqAny.length === BRANCHES && p.reqAny.every((r) => PERK_BY_ID[r].tier === 2)));
   check('a perk opens at its tier\'s level', PERKS.every((p) => p.level === TIER_LEVELS[p.tier]));
   // every tier is in reach the moment it opens: a branch's tier 3, a combination, a keystone
-  check('...and the points to get there are earned by then', picksEarned(TIER_LEVELS[2]) >= 3 && picksEarned(TIER_LEVELS[TIER.COMBO]) >= 5 && picksEarned(KEYSTONE_LEVEL) >= 4);
+  check('...and the points to get there are earned by then', picksEarned(TIER_LEVELS[2]) >= 3 && picksEarned(TIER_LEVELS[TIER.COMBO]) >= 5 && picksEarned(KEYSTONE_LEVEL) >= 4 && picksEarned(40) >= 4 && picksEarned(100) >= 6);
 
   const T = idOf;
   const at = (lv) => xpForLevel(lv);
@@ -68,10 +70,18 @@ const idOf = (name) => PERKS.find((p) => p.name === name).id;
   const medic = [T('Thick Skin'), T('Field Medic'), T('Guardian Angel'), T('Rally')];
   check('a combination: both of what it needs', perkLock(medic.slice(0, 3), T('Combat Medic'), 30) === 'needs' && perkLock(medic, T('Combat Medic'), 14) === '' && perkLock(medic, T('Combat Medic'), 13) === 'level');
   check('what needs a perk: the ones below it, and a keystone left with no tier 3', perkDependents(path3, T('Field Medic')).join() === String(T('Hardened')) && perkDependents([...path3, T('Last Stand')], T('Hardened')).join() === String(T('Last Stand')) && perkDependents(path3, T('Hardened')).length === 0);
-  check('sets that could not be had are refused, in any order', perksValid([T('Field Medic'), T('Thick Skin')], at(6)) && !perksValid([T('Field Medic')], 1e9) && !perksValid([0], 0) && !perksValid([0, 0], 1e9) && !perksValid([99], 1e9) && !perksValid([...path3, T('Last Stand')], at(20) - 1) && perksValid([...path3, T('Last Stand')], at(20)) && !perksValid([...path3, T('Last Stand'), T('Adrenaline')], 1e9) && !perksValid([0, 1, 4, 5, 9, 10, 11, 13, 14, 15, 3], 1e9));
-  check('a stored set is fitted to the tree: what it cannot have dropped, the rest kept', fitPerks([T('Hardened'), T('Field Medic'), T('Thick Skin'), 99, 0], at(12)).join() === [T('Thick Skin'), T('Field Medic'), T('Hardened')].join() && fitPerks([T('Field Medic'), T('Deep Lungs')], 1e9).join() === String(T('Deep Lungs')) && fitPerks([0, 1, 4, 5, 9, 10, 11, 13, 14, 15, 3, 2], 1e9).length === PERK_POINTS && fitPerks('x', 1e9).length === 0);
+  check('sets that could not be had are refused, in any order', perksValid([T('Field Medic'), T('Thick Skin')], at(6)) && !perksValid([T('Field Medic')], 1e9) && !perksValid([0], 0) && !perksValid([0, 0], 1e9) && !perksValid([99], 1e9) && !perksValid([...path3, T('Last Stand')], at(20) - 1) && perksValid([...path3, T('Last Stand')], at(20)) && !perksValid([...path3, T('Last Stand'), T('Adrenaline')], 1e9) && !perksValid(Array.from({ length: PERK_POINTS + 1 }, (_, i) => i), 1e9));
+  check('a stored set is fitted to the tree: what it cannot have dropped, the rest kept', fitPerks([T('Hardened'), T('Field Medic'), T('Thick Skin'), 99, 0], at(12)).join() === [T('Thick Skin'), T('Field Medic'), T('Hardened')].join() && fitPerks([T('Field Medic'), T('Deep Lungs')], 1e9).join() === String(T('Deep Lungs')) && fitPerks([0, 1, 4, 5, 9, 10, 11, 13, 14, 15, 3, 2], 1e9).length === 12 && fitPerks('x', 1e9).length === 0);
 
-  const all = perkMods(perkMask(PERKS.filter((p) => p.tier < TIER.COMBO).map((p) => p.id)));
+  const hide = idOf('Iron Hide');
+  const climb = [T('Thick Skin'), T('Field Medic'), T('Hardened')];
+  check('tier 4 opens at level 40, and needs the tier 3 perk', perkLock(climb, hide, 39) === 'level' && perkLock(climb.slice(0, 2), hide, 40) === 'needs' && perkLock(climb, hide, 40) === '');
+  const prestigePerk = PERKS.find((p) => p.tier === 6 && p.group === 0);
+  const toPrestige = [...climb, hide, PERKS.find((p) => p.tier === 4 && p.group === 0).id, PERKS.find((p) => p.tier === 5 && p.group === 0).id];
+  check('a prestige tier stays shut until that prestige, even at level 100', perkLock(toPrestige, prestigePerk.id, 100, 0) === 'level' && perkLock(toPrestige, prestigePerk.id, 100, 1) === '');
+  check('prestige keeps the level, so the perks already open stay open', perksValid([...climb, hide], at(100), 1) && perkLock([], T('Thick Skin'), 100, 1) === '' && fitPerks([...climb, hide], at(40), 1).join() === [...climb, hide].join());
+
+  const all = perkMods(perkMask(PERKS.filter((p) => p.tier < 3).map((p) => p.id)));
   const over = Object.entries(all).filter(([key, v]) => (key === 'hp' ? v > 100 * PERK_CAP : !['extraFind', 'gather', 'reviveHp', 'reviveXp', 'xp', 'killStamina', 'killHeal', 'reviveSelf', 'secondChance'].includes(key) && Math.abs(v - 1) > PERK_CAP + 1e-9));
   check("no stat moves more than the cap through the branches' perks", !over.length, JSON.stringify(over));
   // a combination does all it says on top of what it needs, even with every branch perk taken (Combat Medic and Pack
@@ -88,7 +98,9 @@ const idOf = (name) => PERKS.find((p) => p.name === name).id;
   check('Treasure Hunter makes the extra find one in two', perkMods(perkMask([T('Keen Eye'), T('Treasure Hunter')])).extraFind === 0.5);
   check('no perks: every number its base', perkMods(0).reload === 1 && perkMods(0).hp === 0 && perkMods(0).xp === 1 && Object.isFrozen(perkMods(0)));
   const v = progressView(xpForLevel(4) + 10, [0]);
-  check('the view: level, points earned, spent and waiting, the next one', v.level === 4 && v.picks === 2 && v.points === PERK_POINTS && v.pending === 1 && v.nextPick === 6 && !('offer' in v));
+  check('the view: level, points earned, spent and waiting, the next one', v.level === 4 && v.picks === 2 && v.points === 2 && v.pending === 1 && v.nextPick === 6 && !v.canPrestige && !('offer' in v));
+  const topped = progressView(xpForLevel(100), [], 0);
+  check('at 100 the view offers a prestige', topped.level === 100 && topped.canPrestige && topped.prestige === 0);
 }
 
 // ---------------------------------------------------------------- the simulation
@@ -125,9 +137,9 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
     };
     check('Quick Hands: a reload takes 15% less time', Math.abs(reloadIn(perkMask([idOf('Quick Hands')])) - WEAPONS[ITEM.PISTOL].reload * 0.85) < 1e-9 && reloadIn(0) === WEAPONS[ITEM.PISTOL].reload);
     const a = createPlayerState();
-    a.perks = 5;
+    a.perks = 5n;
     const b = copyPlayerState(createPlayerState(), a);
-    check('the perks are part of the simulated state: copied, and in the fingerprint', b.perks === 5 && hashPlayerState(a) !== hashPlayerState({ ...a, perks: 0, weapons: a.weapons, mags: a.mags, ammo: a.ammo }));
+    check('the perks are part of the simulated state: copied, and in the fingerprint', b.perks === 5n && hashPlayerState(a) !== hashPlayerState({ ...a, perks: 0n, weapons: a.weapons, mags: a.mags, ammo: a.ammo }));
     const z = run(perkMask([idOf('Fleet Foot')]), BTN.FWD | BTN.SPRINT, 30, (s) => (s.zombie = 1)).s;
     const z0 = run(0, BTN.FWD | BTN.SPRINT, 30, (s) => (s.zombie = 1)).s;
     check('a turned player has no perks', z.z === z0.z && z.x === z0.x);
@@ -158,7 +170,7 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
             const flags = r.u8();
             r.u16();
             r.u16();
-            const level = r.u8();
+            const level = r.u16();
             if (flags & 2) {
               r.i16();
               r.i16();
@@ -168,7 +180,7 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
             ids.push(id);
           }
           for (const _ of ids) r.u8(); // (their characters)
-          for (const id of ids) c.perks.set(id, r.u32());
+          for (const id of ids) c.perks.set(id, perkFromParts(r.u32(), r.u32(), r.u32(), r.u32()));
         } else if (t === S2C.SNAPSHOT) {
           const flags = readHeader(r, c.hdr || (c.hdr = {}));
           if (flags & SNAP.GLOBAL) readGlobal(r, c.glob || (c.glob = {}));
@@ -261,9 +273,9 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
   check('...and the client hears of them with the state it predicts from', Ann.self.perks === A.state.perks, `${Ann.self.perks}`);
   game.startNight();
   game.setProgress(A, { perks: [] });
-  check('a pick (or a respec) during a night waits for dawn', A.perks === perkMask([tough, lungs]) && A.perksNext === 0 && Ann.chats.some((t) => /dawn/.test(t)));
+  check('a pick (or a respec) during a night waits for dawn', A.perks === perkMask([tough, lungs]) && A.perksNext === 0n && Ann.chats.some((t) => /dawn/.test(t)));
   game.startDay();
-  check('...and comes into force then', A.perks === 0 && A.maxHp === PLAYER_MAX_HP && A.perksNext === -1);
+  check('...and comes into force then', A.perks === 0n && A.maxHp === PLAYER_MAX_HP && A.perksNext === -1);
   game.setProgress(A, { perks: [idOf('Second Chance')] });
   game.startNight();
   game.godMode = false;
@@ -313,7 +325,7 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
 {
   const stats = new PlayerStats();
   const told = [];
-  const api = new Progress({ stats, changed: (key, perks) => told.push([key, perks.join()]) });
+  const api = new Progress({ stats, changed: (key, change) => told.push([key, (change.perks || change).join()]) });
   const g = { guestId: uid(9) };
   const err = async (p) => {
     try {
@@ -349,6 +361,13 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
   const saved = JSON.parse(stats.serialize()).players[sha(uid(9))];
   check('the file keeps the XP, the picks and the respecs', saved.xp === xpForLevel(6) && saved.respecs === 1 && saved.perks.join() === String(idOf('Mentor')));
   check('stored picks are fitted to the level and the tree when read, junk dropped', cleanPerks([1, 2, 3, 4, 5], xpForLevel(4)).join() === '1,4' && cleanPerks([3, 3], 1e9).length === 0 && cleanPerks([1, 1], 1e9).join() === '1' && cleanPerks('x', 1e9).length === 0);
+  check('prestige is refused before level 100', (await err(api.prestige(g))) === 409);
+  stats.bump(rec, 'xp', xpForLevel(100) - rec.xp);
+  await api.pick(g, idOf('Thick Skin'));
+  v = await api.prestige(g);
+  check('at 100, prestige keeps the level and the perks', v.prestige === 1 && v.xp === xpForLevel(100) && v.level === 100 && v.perks.includes(idOf('Mentor')) && v.perks.includes(idOf('Thick Skin')) && rec.xp === xpForLevel(100) && rec.prestige === 1, JSON.stringify(v));
+  check('the saved file keeps the prestige and the XP', JSON.parse(stats.serialize()).players[sha(uid(9))].prestige === 1 && JSON.parse(stats.serialize()).players[sha(uid(9))].xp === xpForLevel(100));
+  check('...and a second prestige waits for level 200', (await err(api.prestige(g))) === 409);
 }
 
 // ---------------------------------------------------------------- the database's store
@@ -385,6 +404,10 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
   check('an account\'s profile by its name, any case: level, perks, the record', prof?.username === 'Guesty' && prof.level === levelOf(xpForLevel(3) + 100) && prof.perks.join() === String(picked) && prof.stats.kills === 0 && !('email' in prof) && (await stats.profile('nobody')) === null, JSON.stringify(prof));
   const board = await stats.board(acct, new Set([acct]));
   check('the board says each player\'s level', board.rows.find((r) => r.flags & 1)?.level === levelOf(xpForLevel(3) + 100));
+  await db.query('UPDATE player_stats SET xp = $2 WHERE key = $1', [`u:${user}`, xpForLevel(100)]);
+  const up = await api.prestige({ userId: user });
+  const prest = (await db.query('SELECT xp, prestige, perks FROM player_stats WHERE key = $1', [`u:${user}`])).rows[0];
+  check('the database keeps a prestige: the XP and the picks stay', up.prestige === 1 && up.xp === xpForLevel(100) && prest.xp === xpForLevel(100) && prest.prestige === 1 && prest.perks.map(Number).join() === String(picked), JSON.stringify(prest));
   await stats.close();
   await db.close?.();
 }
@@ -455,6 +478,12 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
     check('a pick through the API reaches the game the player is in: their simulation has it', v.status === 200 && ok, `${c.self.perks} / ${perkMask([perk])}`);
     v = await api('/api/progress/pick', { guestId, perk });
     check('...and the same pick again is refused', v.status === 409);
+    chat(`/xp ${xpForLevel(100)}`);
+    for (let i = 0; i < 100 && !(ok = c.prog?.xp >= xpForLevel(100)); i++) await sleep(50);
+    await sleep(2200);
+    v = await api('/api/progress/prestige', { guestId });
+    for (let i = 0; i < 100 && !(ok = c.prog?.xp >= xpForLevel(100)); i++) await sleep(50);
+    check('a prestige at 100 keeps the XP the game is showing, and the pick stays', v.status === 200 && v.body.prestige === 1 && v.body.level >= 100 && v.body.perks.join() === String(perk) && ok, JSON.stringify({ body: v.body, prog: c.prog }));
     ws.close();
   } finally {
     proc.kill('SIGTERM');

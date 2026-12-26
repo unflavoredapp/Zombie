@@ -51,7 +51,7 @@ export function plain(obj, skip = null) {
   return out;
 }
 function data(v, depth) {
-  if (v === null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (v === null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'bigint') return v;
   if (typeof v !== 'object' || depth > 6 || ArrayBuffer.isView(v)) return undefined;
   if (Array.isArray(v)) return v.map((x) => data(x, depth + 1) ?? null);
   if (v instanceof Set) return { [SET]: [...v].map((x) => data(x, depth + 1)).filter((x) => x !== undefined) };
@@ -177,6 +177,10 @@ export function loadGame(g, s) {
     over(p, rest);
     p.loadoutEntered = false; // (a save from a build before PLAYER_SKIP had it says true)
     p.state = over(createPlayerState(), state);
+    // a save from before the 64-bit mask stored the perks as a number
+    if (typeof p.perks !== 'bigint') p.perks = BigInt(p.perks || 0);
+    if (typeof p.state.perks !== 'bigint') p.state.perks = BigInt(p.state.perks || 0);
+    if (typeof p.perksNext === 'bigint' || p.perksNext >= 0) p.perksNext = BigInt(p.perksNext);
     copyPlayerState(p.shadow, p.state);
     p.splitKeep = new Map(splitKeep);
     p.invDirty = true;

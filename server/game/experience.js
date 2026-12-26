@@ -4,7 +4,7 @@
 // what this run earns goes to the client as it changes (sendProgress).
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
 import { S2C, CHATF, PROGF, Writer, writeBoard } from '../../shared/protocol.js';
-import { XP, XPS, XP_SRC, levelOf, perkMask } from '../../shared/progress.js';
+import { XP, XPS, XP_SRC, levelOf, perkMask, prestigeXp } from '../../shared/progress.js';
 import { playerMods } from '../loadouts.js';
 
 const WEDGED_FOR = 15; // s one of the dead has been after a survivor without getting anywhere (z.wedgeT): its kill earns no XP
@@ -33,10 +33,18 @@ export const methods = {
     // (one brought over from the last server has theirs: the record already holds this run's XP, xpRun has it too)
     if (m.first && p.xpLoaded) return;
     if (m.first) {
-      p.xpBase = Math.max(0, m.xp | 0);
+      p.xpBase = Math.max(0, Math.floor(+m.xp || 0));
+      p.prestige = Math.max(0, m.prestige | 0);
       p.best = Math.max(0, m.best | 0);
       p.xpLoaded = true;
       this.playersDirty = true;
+    } else if (m.prestigeUp) {
+      // prestige: the level and the XP stay, the next tier opens, and the XP bonus follows the new prestige
+      p.prestige = Math.max(0, m.prestige | 0);
+      p.progDirty = true;
+      this.playersDirty = true;
+      const bonus = p.prestige >= 2 ? 'double XP' : 'half again as much XP';
+      this.sendChat(p, 0, CHATF.SYSTEM, `Prestige ${p.prestige}: your level stays, and you earn ${bonus}.`);
     }
     if (Array.isArray(m.perks)) {
       const mask = perkMask(m.perks);
@@ -58,7 +66,7 @@ export const methods = {
   // The perks in force for a player are these now: into the simulation (s.perks: the client hears of it as of any
   // change to the state) and onto their health
   applyPerks(p, mask) {
-    p.perks = mask >>> 0;
+    p.perks = typeof mask === 'bigint' ? mask : BigInt(mask || 0);
     p.state.perks = p.perks;
     this.playersDirty = true; // (the player list carries everyone's perks, for their profile)
     if (!p.alive || p.zombie) return;
@@ -81,13 +89,13 @@ export const methods = {
     this.creditXp(p, src, this.xpScaled(p, n));
   },
   xpScaled(p, n) {
-    return Math.round(n * playerMods(p).xp * this.diff.xp);
+    return Math.round(n * playerMods(p).xp * this.diff.xp * prestigeXp(p.prestige));
   },
   // n XP already scaled, for `src`
   creditXp(p, src, n) {
     if (n <= 0) return;
     const was = this.levelOf(p);
-    p.xpRun[src] = (p.xpRun[src] | 0) + n; // (| 0: a run brought over from a build that had fewer sources)
+    p.xpRun[src] = (p.xpRun[src] || 0) + n;
     this.records.bump(p.rec, 'xp', n);
     p.progDirty = true;
     if (this.levelOf(p) !== was) this.playersDirty = true;
@@ -148,7 +156,7 @@ export const methods = {
     w.u8(S2C.PROGRESS);
     w.varu(this.xpOf(p));
     w.u8((p.xpLoaded ? PROGF.LOADED : 0) | (p.rec ? PROGF.KEPT : 0));
-    for (let i = 0; i < XP_SRC.length; i++) w.varu(p.xpRun[i] | 0);
+    for (let i = 0; i < XP_SRC.length; i++) w.varu(Math.max(0, Math.floor(p.xpRun[i] || 0)));
     p.session.conn.send(w.bytes());
     this.stats.bytesOut += w.o;
     this.stats.msgsOut++;

@@ -10,11 +10,12 @@
 // seconds, a row per player at most per write (flush). The rest - games, deaths, downs, headshots, the furthest day,
 // time played - come with each stint of a match as it ends (addStint, from matchstore.js).
 import { BOARD_STATS, BOARDF, BOARD_TOP } from '../shared/protocol.js';
-import { levelOf } from '../shared/progress.js';
+import { levelOf, PRESTIGE_MAX, xpForLevel, prestigeAt } from '../shared/progress.js';
 import { idKey, cleanPerks, cleanName } from './stats.js';
 
 const FLUSH_MS = 2000;
 const STAT_MAX = 0x7fffffff;
+const XP_MAX = 0xffffffff; // XP is a bigint now: the climb to level 6000 passes a signed 32-bit integer
 // The key a player's record is filed under: 'u:<account id>' signed in, else 'g:<guest key>' (stats.js idKey of their
 // browser's id); '' for nobody
 const recordKey = (userId, guestKey) => (userId ? `u:${userId}` : guestKey ? `g:${guestKey}` : '');
@@ -54,7 +55,7 @@ export class DbStats {
   // stat: one of BOARD_STATS, 'xp' or 'crossings' (map 1 beaten: migrations/023)
   bump(rec, stat, n = 1) {
     if (!rec || !(stat === 'xp' || stat === 'crossings' || BOARD_STATS.includes(stat))) return;
-    rec.add[stat] = Math.min(STAT_MAX, (rec.add[stat] || 0) + n);
+    rec.add[stat] = Math.min(stat === 'xp' ? XP_MAX : STAT_MAX, (rec.add[stat] || 0) + n);
     this.dirty.add(rec);
   }
 
@@ -71,9 +72,10 @@ export class DbStats {
   async progress(rec) {
     if (!rec) return null;
     await this.flushing;
-    const r = (await this.db.query('SELECT xp, perks, best_day FROM player_stats WHERE key = $1', [rec.key])).rows[0];
-    const xp = Math.min(STAT_MAX, (r?.xp || 0) + (rec.add.xp || 0));
-    return { xp, perks: cleanPerks(r?.perks, xp), best: Math.max(r?.best_day || 0, rec.add.best || 0) };
+    const r = (await this.db.query('SELECT xp, perks, best_day, prestige FROM player_stats WHERE key = $1', [rec.key])).rows[0];
+    const xp = Math.min(XP_MAX, (r?.xp || 0) + (rec.add.xp || 0));
+    const prestige = r?.prestige || 0;
+    return { xp, prestige, perks: cleanPerks(r?.perks, xp, prestige), best: Math.max(r?.best_day || 0, rec.add.best || 0) };
   }
 
   // A player's progress for the API, by who asks (signed in: userId, else guestId, the browser's id) -> Promise of
@@ -82,9 +84,10 @@ export class DbStats {
     const key = recordKey(userId, idKey(guestId));
     if (!key) return null;
     await this.flush();
-    const r = (await this.db.query('SELECT xp, perks, respecs, crossings FROM player_stats WHERE key = $1', [key])).rows[0];
+    const r = (await this.db.query('SELECT xp, perks, respecs, crossings, prestige FROM player_stats WHERE key = $1', [key])).rows[0];
     const xp = r?.xp || 0;
-    return { key, xp, perks: cleanPerks(r?.perks, xp), respecs: r?.respecs || 0, stored: r ? r.perks.map(Number) : [], map1: (r?.crossings || 0) > 0 };
+    const prestige = r?.prestige || 0;
+    return { key, xp, prestige, perks: cleanPerks(r?.perks, xp, prestige), respecs: r?.respecs || 0, stored: r ? r.perks.map(Number) : [], map1: (r?.crossings || 0) > 0 };
   }
 
   // Whether they have beaten map 1 (driven off the island with their team), which opens the games that start on the
@@ -105,6 +108,14 @@ export class DbStats {
     return r.rowCount === 1;
   }
 
+  async prestige(prog) {
+    await this.flush();
+    const need = prestigeAt(prog.prestige || 0);
+    if (!need) return false;
+    const r = await this.db.query('UPDATE player_stats SET prestige = prestige + 1 WHERE key = $1 AND prestige = $2 AND prestige < $3 AND xp >= $4', [prog.key, prog.prestige || 0, PRESTIGE_MAX, xpForLevel(need)]);
+    return r.rowCount === 1;
+  }
+
   // Writes what was counted since the last time: one statement for every player who scored. A write that fails
   // keeps its counts for the next one.
   async flush() {
@@ -119,14 +130,14 @@ export class DbStats {
       .query(
         `INSERT INTO player_stats (key, user_id, name, kills, nights, wins, revives, xp, best_day, crossings, map1_at)
          SELECT key, user_id, name, kills, nights, wins, revives, xp, best_day, crossings, CASE WHEN crossings > 0 THEN now() END
-           FROM jsonb_to_recordset($1::jsonb) AS x(key text, user_id uuid, name text, kills int, nights int, wins int, revives int, xp int, best_day int, crossings int)
+           FROM jsonb_to_recordset($1::jsonb) AS x(key text, user_id uuid, name text, kills int, nights int, wins int, revives int, xp bigint, best_day int, crossings int)
          ON CONFLICT (key) DO UPDATE SET
            name = EXCLUDED.name,
            kills = LEAST(${STAT_MAX}, player_stats.kills + EXCLUDED.kills),
            nights = LEAST(${STAT_MAX}, player_stats.nights + EXCLUDED.nights),
            wins = LEAST(${STAT_MAX}, player_stats.wins + EXCLUDED.wins),
            revives = LEAST(${STAT_MAX}, player_stats.revives + EXCLUDED.revives),
-           xp = LEAST(${STAT_MAX}, player_stats.xp + EXCLUDED.xp),
+           xp = LEAST(${XP_MAX}, player_stats.xp + EXCLUDED.xp),
            best_day = GREATEST(player_stats.best_day, EXCLUDED.best_day),
            crossings = LEAST(${STAT_MAX}, player_stats.crossings + EXCLUDED.crossings),
            map1_at = COALESCE(player_stats.map1_at, EXCLUDED.map1_at),
@@ -168,7 +179,7 @@ export class DbStats {
     const seen = new Set();
     const row = (key, name, vals) => {
       seen.add(key);
-      const r = { name, flags: (me && key === me.key ? BOARDF.ME : 0) | (hereKeys.has(key) ? BOARDF.HERE : 0), level: levelOf(vals.xp | 0) };
+      const r = { name, flags: (me && key === me.key ? BOARDF.ME : 0) | (hereKeys.has(key) ? BOARDF.HERE : 0), level: levelOf(vals.xp || 0) };
       for (const k of BOARD_STATS) r[k] = Math.max(0, vals[k] | 0);
       if (r.flags & BOARDF.ME) {
         const mine = ranks?.rows[0];
@@ -216,10 +227,10 @@ export class DbStats {
       // (XP adds up; the account keeps its own picks if it has any, else takes the guest's - valid either way, since
       // the XP only grew)
       await t.query(
-        `INSERT INTO player_stats (key, user_id, name, kills, nights, wins, revives, games, deaths, downs, headshots, boss_kills, best_day, play_seconds, first_seen, xp, perks, respecs, crossings, map1_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+        `INSERT INTO player_stats (key, user_id, name, kills, nights, wins, revives, games, deaths, downs, headshots, boss_kills, best_day, play_seconds, first_seen, xp, perks, respecs, crossings, map1_at, prestige)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          ON CONFLICT (key) DO UPDATE SET
-           xp = LEAST(${STAT_MAX}, player_stats.xp + EXCLUDED.xp),
+           xp = LEAST(${XP_MAX}, player_stats.xp + EXCLUDED.xp),
            perks = CASE WHEN cardinality(player_stats.perks) > 0 THEN player_stats.perks ELSE EXCLUDED.perks END,
            respecs = GREATEST(player_stats.respecs, EXCLUDED.respecs),
            kills = player_stats.kills + EXCLUDED.kills, nights = player_stats.nights + EXCLUDED.nights,
@@ -228,8 +239,9 @@ export class DbStats {
            downs = player_stats.downs + EXCLUDED.downs, headshots = player_stats.headshots + EXCLUDED.headshots,
            boss_kills = player_stats.boss_kills + EXCLUDED.boss_kills, best_day = GREATEST(player_stats.best_day, EXCLUDED.best_day),
            play_seconds = player_stats.play_seconds + EXCLUDED.play_seconds, first_seen = LEAST(player_stats.first_seen, EXCLUDED.first_seen),
-           crossings = player_stats.crossings + EXCLUDED.crossings, map1_at = LEAST(player_stats.map1_at, EXCLUDED.map1_at)`,
-        [`u:${userId}`, userId, username, guest.kills, guest.nights, guest.wins, guest.revives, guest.games, guest.deaths, guest.downs, guest.headshots, guest.boss_kills, guest.best_day, guest.play_seconds, guest.first_seen, guest.xp, guest.perks, guest.respecs, guest.crossings, guest.map1_at]
+           crossings = player_stats.crossings + EXCLUDED.crossings, map1_at = LEAST(player_stats.map1_at, EXCLUDED.map1_at),
+           prestige = GREATEST(player_stats.prestige, EXCLUDED.prestige)`,
+        [`u:${userId}`, userId, username, guest.kills, guest.nights, guest.wins, guest.revives, guest.games, guest.deaths, guest.downs, guest.headshots, guest.boss_kills, guest.best_day, guest.play_seconds, guest.first_seen, guest.xp, guest.perks, guest.respecs, guest.crossings, guest.map1_at, guest.prestige || 0]
       );
       // the matches they played as a guest are theirs too
       await t.query('UPDATE match_players SET user_id = $1, guest_key = NULL WHERE guest_key = $2', [userId, g]);
@@ -263,7 +275,8 @@ export class DbStats {
       since: r.created_at,
       xp,
       level: levelOf(xp),
-      perks: cleanPerks(r.perks, xp),
+      prestige: r.prestige || 0,
+      perks: cleanPerks(r.perks, xp, r.prestige || 0),
       stats: { kills: n(r.kills), nights: n(r.nights), wins: n(r.wins), revives: n(r.revives), games: n(r.games), deaths: n(r.deaths), downs: n(r.downs), headshots: n(r.headshots), bossKills: n(r.boss_kills), bestDay: n(r.best_day), playSeconds: n(r.play_seconds) },
     };
   }

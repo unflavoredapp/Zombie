@@ -35,7 +35,10 @@
 //   56: the pledge window and its Skull buys (C2S.PLEDGE, S2C.PLEDGE)
 //   57: co-op roles (shared/roles.js): ZSTATUS.MARKED, s.drag (bit 2 of SELF.RIDE's arms byte), a scouted byte at the end of the global state, NOTIFY.SCOUTED
 //   58: an admin's god mode and noclip (s.god bit 3 and s.noclip bit 4 of SELF.RIDE's arms byte)
-export const PROTOCOL_VERSION = 58;
+//   59: a perk mask of 64 bits (two u32s in SELF.RIDE and in the player list), for the tiers past level 30
+//   60: the level keeps climbing past 100 (a u16 in S2C.PLAYERS and in each S2C.BOARD row) and a perk mask of 128 bits
+//       (four u32s), for the prestige tiers
+export const PROTOCOL_VERSION = 60;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -209,10 +212,10 @@ export const CHATF = {
   SYSTEM: 1,
   ZOMBIE: 2, // the speaker is a player-zombie
 };
-// S2C.PLAYERS: u8 count, then per player u16 id, str name, u8 status, u8 flags (PLF), u16 kills, u16 ping, u8 level
+// S2C.PLAYERS: u8 count, then per player u16 id, str name, u8 status, u8 flags (PLF), u16 kills, u16 ping, u16 level
 // (progress.js), and with PLF.WAYPOINT their field-map waypoint: i16 x, i16 z (1/64 m), u8 place (zone id, 255 = none);
 // then, after them all, a u8 character per player in the same order (shared/characters.js: a server from before the
-// roster sends none), then a u32 per player of the perks in force (progress.js: a mask of ids; older servers send none)
+// roster sends none), then four u32s per player of the perks in force (progress.js: a 128-bit mask of ids; older servers send none)
 export const PLF = { ON_AIR: 1, WAYPOINT: 2 }; // keying the walkie-talkie (radioKeyed): heard by everyone; has a waypoint set
 
 export const ENT = uniqueIds('ENT', {
@@ -531,7 +534,7 @@ export function readInput(r) {
 }
 
 // ---------------------------------------------------------------- leaderboard
-// S2C.BOARD: varu players on record, varu row count, then per row str name, u8 flags (BOARDF), u8 level (progress.js),
+// S2C.BOARD: varu players on record, varu row count, then per row str name, u8 flags (BOARDF), u16 level (progress.js),
 // one varu per BOARD_STATS entry and, on the recipient's own row (BOARDF.ME), their place in each of those stats
 // (varu; 0: none, nothing scored there yet). The rows are the best BOARD_TOP by each stat, everybody in the game and the recipient,
 // in no order: the client sorts them. A row names nobody but by the name they play under - the id a player joins
@@ -553,7 +556,7 @@ export function writeBoard(w, total, rows) {
   for (const row of rows) {
     w.str(row.name);
     w.u8(row.flags);
-    w.u8(Math.max(1, Math.min(255, row.level | 0)));
+    w.u16(Math.max(1, Math.min(65535, row.level | 0)));
     for (const k of BOARD_STATS) w.varu(row[k]);
     if (row.flags & BOARDF.ME) for (const rank of row.ranks) w.varu(rank);
   }
@@ -568,7 +571,7 @@ export function readBoard(r) {
     const flags = r.u8();
     row.me = !!(flags & BOARDF.ME);
     row.here = !!(flags & BOARDF.HERE);
-    row.level = r.u8();
+    row.level = r.u16();
     for (const k of BOARD_STATS) row[k] = r.varu();
     if (row.me) row.ranks = BOARD_STATS.map(() => r.varu());
     rows.push(row);

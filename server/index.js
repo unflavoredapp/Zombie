@@ -184,10 +184,10 @@ const progress = new Progress({
   stats,
   changed: (key, perks) => {
     lobby.progressChanged(key, perks);
-    cluster?.publish({ t: 'progress', key, perks });
+    cluster?.publish({ t: 'progress', key, ...(perks && typeof perks === 'object' && !Array.isArray(perks) ? perks : { perks }) });
   },
 });
-cluster?.on('progress', (m) => lobby.progressChanged(m.key, m.perks));
+cluster?.on('progress', (m) => lobby.progressChanged(m.key, m));
 
 // ---------------------------------------------------------------- static files (prod build)
 const files = new Map(); // the client's files (http/static.js loadDir)

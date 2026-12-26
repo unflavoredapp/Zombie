@@ -12,7 +12,7 @@
 // The Spotter's mark and the Runner's drag each need two survivors acting together: one marks and the others shoot,
 // one drags and the others cover. Every role shows over its holder's head and in the player list (client), so a
 // team knows who to call for. All numbers are first guesses. scripts/test-roles.js holds the rules.
-import { PERKS } from './progress.js';
+import { PERKS, perkHas } from './progress.js';
 
 // role ids are the perk branches' groups (progress.js PERK_GROUPS 0..4), in that order
 export const ROLE = { GUARDIAN: 0, SPOTTER: 1, SCOUT: 2, MEDIC: 3, RUNNER: 4 };
@@ -42,14 +42,14 @@ const KEYS = ROLES.map((r) => PERKS.filter((p) => p.group === r.id && p.tier >= 
 // The roles a set of perks (a mask of ids, as s.perks) holds: a bitmask of ROLE ids
 const cache = new Map();
 export function rolesOf(perks) {
-  perks >>>= 0;
-  let m = cache.get(perks);
+  const key = typeof perks === 'bigint' ? perks : BigInt(perks || 0);
+  let m = cache.get(key);
   if (m !== undefined) return m;
   m = 0;
   KEYS.forEach((ids, r) => {
-    if (ids.some((id) => perks & (1 << id))) m |= 1 << r;
+    if (ids.some((id) => perkHas(key, id))) m |= 1 << r;
   });
-  cache.set(perks, m);
+  cache.set(key, m);
   return m;
 }
 

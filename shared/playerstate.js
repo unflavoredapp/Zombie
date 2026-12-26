@@ -75,7 +75,7 @@ export function createPlayerState() {
     pass: 0,
     passN: 0,
     // the perks they picked (progress.js: a bitmask of perk ids), set by the server. What they do here is perkMods
-    perks: 0,
+    perks: 0n,
     // an admin's own switches (server/game/commands.js /god and /noclip). God is the server's rule; noclip is
     // simulated here so the client prediction walks through walls with the server. Both ride the SELF.RIDE arms byte.
     god: 0,
@@ -179,7 +179,13 @@ export function hashPlayerState(s) {
   if (s.hmg) mix(0x686d67);
   if (s.pet) mix(0x636174);
   if (s.drag) mix(0x647267);
-  if (s.perks) mix(s.perks);
+  if (s.perks) {
+    const m = typeof s.perks === 'bigint' ? s.perks : BigInt(s.perks || 0);
+    mix(Number(m & 0xffffffffn));
+    mix(Number((m >> 32n) & 0xffffffffn));
+    mix(Number((m >> 64n) & 0xffffffffn));
+    mix(Number((m >> 96n) & 0xffffffffn));
+  }
   if (s.god || s.noclip) mix((s.god ? 1 : 0) | (s.noclip ? 2 : 0));
   return (h ^ (h >>> 8) ^ (h >>> 16) ^ (h >>> 24)) & 255;
 }

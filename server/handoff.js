@@ -34,10 +34,12 @@ const INF = '\u0000Infinity';
 const NINF = '\u0000-Infinity';
 const replacer = (key, v) => {
   if (typeof v === 'number') return v === Infinity ? INF : v === -Infinity ? NINF : Number.isNaN(v) ? null : v;
+  if (typeof v === 'bigint') return BIG + v.toString();
   if (ArrayBuffer.isView(v)) return Array.from(v, (x) => (x === Infinity ? INF : x === -Infinity ? NINF : x));
   return v;
 };
-const reviver = (key, v) => (v === INF ? Infinity : v === NINF ? -Infinity : v);
+const BIG = '\u0000bigint:';
+const reviver = (key, v) => (v === INF ? Infinity : v === NINF ? -Infinity : typeof v === 'string' && v.startsWith(BIG) ? BigInt(v.slice(BIG.length)) : v);
 export const encode = (obj) => gzipSync(JSON.stringify(obj, replacer));
 export const decode = (buf) => JSON.parse(gunzipSync(buf).toString('utf8'), reviver);
 

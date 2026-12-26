@@ -13,7 +13,7 @@
 // The Perks panel (progress.js) owns one.
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
-import { PERKS, PERK_BY_ID, PERK_GROUPS, BRANCHES, TIER, TIER_NAMES, TIER_LEVELS, PICK_LEVELS, PERK_POINTS, PERK_CAP, NO_PERKS, perkLock, perkDependents, perkMods, perkMask } from '../../shared/progress.js';
+import { PERKS, PERK_BY_ID, PERK_GROUPS, BRANCHES, TIER, TIER_NAMES, TIER_LEVELS, TIER_PRESTIGE, PICK_LEVELS, PERK_POINTS, PERK_CAP, NO_PERKS, perkLock, perkDependents, perkMods, perkMask } from '../../shared/progress.js';
 import { ROLES, ROLE_TIER } from '../../shared/roles.js';
 
 export const BRANCH_ICON = ['heart', 'headshot', 'search', 'cross', 'bolt', 'star', 'link'];
@@ -62,9 +62,9 @@ export const perkShort = (p) => PERK_SHORT[p.id] ?? p.text;
 // ---------------------------------------------------------------- what a perk is to you
 // What a perk is to someone with `owned` at `level`: { state: 'own' | 'open' | 'full' | 'lock', line }, the line
 // saying why in a few words
-export function perkStatus(id, owned, level) {
+export function perkStatus(id, owned, level, prestige = 0) {
   const p = PERK_BY_ID[id];
-  const why = perkLock(owned, id, level);
+  const why = perkLock(owned, id, level, prestige);
   const needs = p.keystone ? 'Needs any tier 3 perk' : p.req.length ? `Needs ${andList(names(p.req))}` : '';
   switch (why) {
     case 'owned':
@@ -72,7 +72,7 @@ export function perkStatus(id, owned, level) {
     case '':
       return { state: 'open', line: 'Open: a point takes it' };
     case 'level':
-      return { state: 'lock', line: `Unlocks at level ${p.level}${needs ? ` · ${needs.toLowerCase()}` : ''}` };
+      return { state: 'lock', line: `${p.prestige ? `Prestige ${p.prestige}, ` : ''}unlocks at level ${p.level}${needs ? ` · ${needs.toLowerCase()}` : ''}` };
     case 'needs':
       return { state: 'lock', line: needs };
     case 'keystone':
@@ -95,7 +95,7 @@ export function takeBackWhy(owned, id) {
 function perkKind(p, { after = false } = {}) {
   if (p.keystone) return `Keystone · level ${p.level} · one per survivor`;
   if (p.tier === TIER.COMBO) return `Combination · level ${p.level}`;
-  const head = `${PERK_GROUPS[p.group]} · ${TIER_NAMES[p.tier]} · level ${p.level}`;
+  const head = `${PERK_GROUPS[p.group]} · ${TIER_NAMES[p.tier]} · ${p.prestige ? `prestige ${p.prestige}, ` : ''}level ${p.level}`;
   return after && p.req.length ? `${head} · after ${andList(names(p.req))}` : head;
 }
 
@@ -206,7 +206,7 @@ function fillChange(box, owned, id) {
 const ROW_ORDER = [0, 3, 4, 1, 2]; // the branches top to bottom: each combination between the two it needs
 const STATE_GLYPH = { own: 'check', open: 'plus', full: 'plus', lock: 'lock' };
 const STATE_WORD = { own: 'Taken', open: 'Open', full: 'No point', lock: 'Locked' };
-const NARROW = 58; // rem: below this the timeline (the least it fits in, ux-perks.css .prk-grid) gives way to the list
+const NARROW = 96; // rem: below this the timeline (the least it fits in, ux-perks.css .prk-grid) gives way to the list
 
 export class PerkTree {
   // onPick(id), onUnpick(id): its buttons
@@ -251,7 +251,7 @@ export class PerkTree {
     for (let t = 0; t <= TIER.KEYSTONE; t++) {
       const h = el('div', 'prk-colh', grid);
       h.style.gridArea = `1 / ${t + 2}`;
-      el('b', '', h, `LV ${TIER_LEVELS[t]}`);
+      el('b', '', h, TIER_PRESTIGE[t] ? `P${TIER_PRESTIGE[t]} · ${TIER_LEVELS[t]}` : `LV ${TIER_LEVELS[t]}`);
       el('span', '', h, TIER_NAMES[t]);
       this.colHeads.push({ h, away: el('em', '', h, '') });
     }
@@ -271,7 +271,7 @@ export class PerkTree {
       const cols = [0, 1].sort((a, b) => lean(a) - lean(b));
       const top = 2 + i * 2;
       const band = el('div', 'prk-band', grid);
-      band.style.gridArea = `${top} / 1 / span 2 / 5`;
+      band.style.gridArea = `${top} / 1 / span 2 / -1`;
       const lab = el('div', 'prk-brh', grid);
       lab.style.gridArea = `${top} / 1 / span 2`;
       const name = el('div', 'prk-brh-n', lab);
@@ -357,9 +357,10 @@ export class PerkTree {
 
   // ---------------------------------------------------------------- state
   // owned: the perk ids they have; level: theirs
-  set(owned, level) {
+  set(owned, level, prestige = 0) {
     this.owned = owned.slice();
     this.level = level;
+    this.prestige = prestige;
     this._render();
   }
 
@@ -391,7 +392,7 @@ export class PerkTree {
     const owned = this.owned;
     for (const [id, { card, base, glyph: g, link }] of this.cards) {
       const p = PERK_BY_ID[id];
-      const st = perkStatus(id, owned, this.level);
+      const st = perkStatus(id, owned, this.level, this.prestige);
       card.className = `${base} ${st.state}` + (id === this.sel ? ' sel' : '');
       g.innerHTML = glyph(STATE_GLYPH[st.state]);
       card.setAttribute('aria-label', `${p.name}: ${p.text}. ${st.line}`);
@@ -405,11 +406,13 @@ export class PerkTree {
     }
     // the columns not open yet, and how far off the next is
     let first = true;
+    const prestige = this.prestige || 0;
     TIER_LEVELS.forEach((lv, t) => {
       const { h, away } = this.colHeads[t];
-      const shut = this.level < lv;
+      const need = TIER_PRESTIGE[t] || 0;
+      const shut = prestige < need || (prestige === need && this.level < lv);
       h.classList.toggle('shut', shut);
-      away.textContent = shut && first ? `${lv - this.level} level${lv - this.level === 1 ? '' : 's'} away` : '';
+      away.textContent = shut && first ? (prestige < need ? `prestige ${need}` : `${lv - this.level} level${lv - this.level === 1 ? '' : 's'} away`) : '';
       if (shut) first = false;
     });
     this._renderBar();
@@ -453,12 +456,12 @@ export class PerkTree {
       this.barIco.innerHTML = glyph('question');
       this.barName.textContent = 'Pick a perk out';
       this.barKind.textContent = 'Click any card';
-      this.barText.textContent = `Levels up to 30 earn ${PERK_POINTS} perk points in all. Spend them down a branch to open its next tier, on two branches for a combination; any tier 3 perk opens a keystone.`;
+      this.barText.textContent = `Level 100 earns ${PERK_POINTS} perk points, and the level keeps climbing after that. Spend them down a branch to open its next tier. At each hundred levels, prestige keeps your level and opens the next tier.`;
       this.barThen.textContent = '';
       this.barFx.hidden = true;
       return;
     }
-    const st = perkStatus(id, this.owned, this.level);
+    const st = perkStatus(id, this.owned, this.level, this.prestige);
     this.bar.className = 'prk-bar ' + st.state + (p.keystone ? ' key' : '');
     this.barIco.innerHTML = glyph(p.icon);
     this.barName.textContent = p.name;
@@ -494,7 +497,7 @@ export class PerkTree {
 
   _renderList() {
     const owned = this.owned;
-    const open = (i) => this._tabPerks(i).filter((p) => perkStatus(p.id, owned, this.level).state === 'open').length;
+    const open = (i) => this._tabPerks(i).filter((p) => perkStatus(p.id, owned, this.level, this.prestige).state === 'open').length;
     if (this.tab < 0) {
       this.tab = 0;
       for (let i = 0; i < BRANCHES + 2; i++)
@@ -520,7 +523,7 @@ export class PerkTree {
         tier = p.tier;
         const h = el('div', 'prk-rows-h', rows);
         el('b', '', h, TIER_NAMES[tier]);
-        el('span', '', h, `open from level ${TIER_LEVELS[tier]}`);
+        el('span', '', h, TIER_PRESTIGE[tier] ? `prestige ${TIER_PRESTIGE[tier]}, level ${TIER_LEVELS[tier]}` : `open from level ${TIER_LEVELS[tier]}`);
         if (tier === TIER.KEYSTONE) el('span', 'prk-rows-hr', h, 'any tier 3 perk opens them · one only');
         else if (tier === TIER.COMBO) el('span', 'prk-rows-hr', h, 'a tier 2 perk from two branches');
         else if (tier > 0) el('span', 'prk-rows-hr', h, 'each needs the one before it');
@@ -530,7 +533,7 @@ export class PerkTree {
   }
 
   _row(parent, p) {
-    const st = perkStatus(p.id, this.owned, this.level);
+    const st = perkStatus(p.id, this.owned, this.level, this.prestige);
     const row = el('div', `prk-row ${st.state}` + (p.keystone ? ' key' : '') + (p.id === this.sel ? ' sel' : ''), parent);
     const main = button('prk-row-main', row);
     main.dataset.id = String(p.id);
@@ -548,7 +551,7 @@ export class PerkTree {
     const act = el('div', 'prk-row-act', row);
     const word = el('span', 'prk-row-st', act);
     svgEl('i', 'prk-st', word, glyph(STATE_GLYPH[st.state]));
-    el('span', '', word, st.state === 'lock' ? (perkLock(this.owned, p.id, this.level) === 'level' ? `Level ${p.level}` : 'Locked') : STATE_WORD[st.state]);
+      el('span', '', word, st.state === 'lock' ? (perkLock(this.owned, p.id, this.level, this.prestige) === 'level' ? (p.prestige ? `P${p.prestige} · ${p.level}` : `Level ${p.level}`) : 'Locked') : STATE_WORD[st.state]);
     if (st.state === 'own' && this.onUnpick) {
       const why = takeBackWhy(this.owned, p.id);
       const b = button('btn btn-ghost prk-row-btn', act, 'Take back');

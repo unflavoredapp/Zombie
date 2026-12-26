@@ -203,7 +203,7 @@ export class ProfilePanel extends Panel {
     }
 
     // the perks in force: theirs as this game has them, branch by branch
-    const ids = perkIds(p.perks >>> 0);
+    const ids = perkIds(p.perks || 0);
     this.perksH.textContent = ids.length ? `Perks · ${ids.length}` : 'Perks';
     this.perks.textContent = '';
     if (!ids.length) el('p', 'ac-note', this.perks, p.self ? 'You have no perks in force yet: spend your points from Perks.' : 'No perks in force.');
@@ -226,7 +226,7 @@ export class ProfilePanel extends Panel {
     this.coll.textContent = '';
     if (!mine) return;
     const found = this.ui.cards?.c?.s;
-    const perks = lastProgress()?.perks || perkIds(this.p.perks >>> 0);
+    const perks = lastProgress()?.perks || perkIds(this.p.perks || 0);
     for (const [label, t] of [
       ['Bestiary', bestiaryTally(bestiaryView().mask)],
       ['Loadout items', this.loadoutTally],

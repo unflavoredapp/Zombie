@@ -130,7 +130,7 @@ export class Roster {
     // (the health of a row moves its place in the list: a rebuild then, but not for every point lost)
     const rowKey = (i) => {
       const p = list[i];
-      return [i, p.id, p.name, st(i), p.kills | 0, Math.round((p.ping || 0) / 5), p.talking ? 1 : 0, p.radio ? 1 : 0, p.self ? 1 : 0, friend[i] ? 1 : 0, p.level | 0, p.perks >>> 0].join('|');
+      return [i, p.id, p.name, st(i), p.kills | 0, Math.round((p.ping || 0) / 5), p.talking ? 1 : 0, p.radio ? 1 : 0, p.self ? 1 : 0, friend[i] ? 1 : 0, p.level | 0, String(p.perks || 0)].join('|');
     };
     const key = [down, up, out].map((g) => g.map(rowKey).join(';')).join('/') + (this.pinned ? '!' : '');
     if (key !== this.key) {

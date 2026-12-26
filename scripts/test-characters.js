@@ -179,7 +179,7 @@ const client = (code, name, pid, char, look = null) =>
           const flags = r.u8();
           r.u16();
           r.u16();
-          r.u8(); // (their level)
+          r.u16(); // (their level)
           if (flags & 2) {
             r.i16();
             r.i16();
@@ -215,7 +215,7 @@ try {
   check('a value out of range is clamped to the default for the id', charOf(ann, cy.id) === defaultCharacter(cy.id), `${charOf(ann, cy.id)} vs ${defaultCharacter(cy.id)}`);
   check('two players may be the same character (names tell them apart)', charOf(ann, dee.id) === 3 && ann.list.find((p) => p.id === dee.id).name !== ann.list.find((p) => p.id === ann.id).name);
   check('the last id in range is kept', charOf(ben, eve.id) === CHARACTER_COUNT - 1);
-  check('one character byte per player after the list (then four of perks)', ann.trailing === ann.list.length * 5, `${ann.trailing} for ${ann.list.length}`);
+  check('one character byte per player after the list (then sixteen of perks)', ann.trailing === ann.list.length * 17, `${ann.trailing} for ${ann.list.length}`);
   check('a client from before the roster reads the same players, ignoring the bytes', JSON.stringify(ann.oldList) === JSON.stringify(ann.list.map(({ char, ...p }) => p)));
 
   // a drop and a rejoin: the same body, the same character, whatever the new JOIN asks for
@@ -249,7 +249,7 @@ try {
   const heard = (c, id) => (c.looks.get(id) ? [...c.looks.get(id)] : null);
   check('a JOIN with a look: everyone hears its canonical bytes', [fay, ben, eve, gus, hal].every((c) => same(heard(c, fay.id), bytesA)), JSON.stringify([heard(ben, fay.id)?.length, bytesA.length]));
   check('...and the player list has them as the roster survivor sent beside it', charOf(ben, fay.id) === 4 && charOf(hal, fay.id) === 4);
-  check('...which is still one character byte per player after the list', ben.trailing === ben.list.length * 5, `${ben.trailing} for ${ben.list.length}`);
+  check('...which is still one character byte per player after the list', ben.trailing === ben.list.length * 17, `${ben.trailing} for ${ben.list.length}`);
   check('a newcomer hears the look of one who was there before them', same(heard(hal, fay.id), bytesA));
   check('bytes after the character that are not a look: no look, the character', !ben.looks.has(gus.id) && !ben.looks.has(hal.id) && charOf(ben, gus.id) === 2 && charOf(ben, hal.id) === 1);
   // dropped and back, asking for another look: the same body, the same look

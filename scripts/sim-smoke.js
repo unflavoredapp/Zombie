@@ -13,6 +13,7 @@ import { PHASE, BTN, NOISE, TALK_RANGE, SLOT_RADIO, INTERACT_REACH, PICK_RADIUS,
 import { STRUCT, ITEM, WEAPONS, AMMO, SUPPLIES, SUPPLY_NEED, NOTIFY, ZTYPE, CANIM, ZANIM, ZONE, SOUND, CONT, CONSUMABLES, LOOT_TABLES, CONT_TABLES, CONT_DEFS, PROJ, ZOMBIE_DEFS, STRUCT_DEFS, THROWABLES, BURN, EVT, KILLER, structPickRadius } from '../shared/defs.js';
 import { readSnapshot } from '../client/net/decode.js';
 import { createPlayerState, copyPlayerState, simulatePlayer, radioKeyed } from '../shared/playersim.js';
+import { perkFromParts } from '../shared/progress.js';
 import { MAP_HALF, WATER_LEVEL } from '../shared/constants.js';
 import { COL, BOX, footprintContains } from '../shared/collision.js';
 import { HARVEST, harvestAt, harvestPrompt, strippedKey, needLines } from '../client/game/harvest.js';
@@ -76,14 +77,14 @@ function client(name) {
           const onAir = !!(flags & PLF.ON_AIR);
           const kills = r.u16();
           r.u16();
-          const level = r.u8();
+          const level = r.u16();
           const way = flags & PLF.WAYPOINT ? { x: r.i16() / 64, z: r.i16() / 64, zone: r.u8() } : null;
           c.roster.set(id, { status, onAir, kills, level, way });
         }
         // then a character per player, in the same order (shared/characters.js)
         for (const p of c.roster.values()) p.character = r.u8();
         // ...and their perks in force (shared/progress.js)
-        for (const p of c.roster.values()) p.perks = r.u32();
+        for (const p of c.roster.values()) p.perks = perkFromParts(r.u32(), r.u32(), r.u32(), r.u32());
         if (r.left !== 0) throw new Error(`${name}: ${r.left} trailing player list bytes`);
       }
     },

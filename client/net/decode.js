@@ -3,6 +3,7 @@ import { ENT, SNAP, SELF, PFLAG, UPOS, UEXT, UEXT_ABS, dqpos, dqangle16, dqangle
 import { CMDS_PER_PACKET, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_DOWNED, SERVER_DT, PIN_FACE } from '../../shared/constants.js';
 import { EVT, AMMO_ITEMS, PROJ } from '../../shared/defs.js';
 import { ACH_STATS } from '../../shared/achievements.js';
+import { perkFromParts } from '../../shared/progress.js';
 
 const FIELD_COUNT = { [ENT.PLAYER]: 10, [ENT.ZOMBIE]: 9, [ENT.ITEM]: 4, [ENT.STRUCTURE]: 6, [ENT.PROJECTILE]: 3, [ENT.CRATE]: 4, [ENT.AREA]: 3, [ENT.CACHE]: 4, [ENT.CAT]: 6, [ENT.DEER]: 5, [ENT.FAIR]: 9, [ENT.GUN]: 8, [ENT.HANDCAR]: 5, [ENT.VEHICLE]: 9 };
 const BIT_SLOTS = {
@@ -131,7 +132,7 @@ export function readSelf(r, out, flags) {
   if (out.cart === undefined) out.cart = out.cartS = out.cartV = 0;
   if (out.hmg === undefined) out.hmg = out.pet = out.drag = out.god = out.noclip = 0;
   if (out.drive === undefined) out.drive = out.driveK = out.dyaw = out.dsteer = out.dfuel = out.ddead = out.dhold = out.pass = out.passN = 0;
-  if (out.perks === undefined) out.perks = 0;
+  if (out.perks === undefined) out.perks = 0n;
   if (out.shove === undefined) out.shove = 0;
   if (!(flags & SNAP.SELF)) return false;
   const mask = r.u8();
@@ -198,7 +199,7 @@ export function readSelf(r, out, flags) {
     out.drag = (arms >> 2) & 1;
     out.god = (arms >> 3) & 1;
     out.noclip = (arms >> 4) & 1;
-    out.perks = r.u32();
+    out.perks = perkFromParts(r.u32(), r.u32(), r.u32(), r.u32());
     // (at the wheel of a vehicle, or carried in one: shared/vehicles.js)
     out.drive = r.u16();
     const dk = r.u8();

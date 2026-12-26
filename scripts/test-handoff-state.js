@@ -171,7 +171,8 @@ const t1 = performance.now();
 const B = new Game({ dayLength: 3600, log: quiet, restore: decode(buf), cards: new LocalCards(cardService) });
 console.log(`      (restored in ${(performance.now() - t1).toFixed(0)} ms, the valley included)`);
 
-const same = (name, a, b) => check(name, JSON.stringify(a) === JSON.stringify(b), `\n   was ${JSON.stringify(a)?.slice(0, 300)}\n   now ${JSON.stringify(b)?.slice(0, 300)}`);
+const show = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
+const same = (name, a, b) => check(name, show(a) === show(b), `\n   was ${show(a)?.slice(0, 300)}\n   now ${show(b)?.slice(0, 300)}`);
 same('the valley, the clock and the phase', [A.seed, A.tick, A.time, A.phase, A.day, A.timeLeft], [B.seed, B.tick, B.time, B.phase, B.day, B.timeLeft]);
 same("the run's progress: supplies, schematics, hints", [A.supplies, A.unlocked, A.supplyHints, A.supplyFound], [B.supplies, B.unlocked, B.supplyHints, B.supplyFound]);
 same("the night's waves and what is left of them", A.waves, B.waves);

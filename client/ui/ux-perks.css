@@ -9,7 +9,7 @@
 }
 
 .stn-ui .prk-panel .set-card {
-  width: min(80rem, 96vw);
+  width: min(96rem, 96vw);
   max-height: 94vh;
 }
 
@@ -45,7 +45,13 @@
 }
 
 .stn-ui .prk-panel .xpb-t {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--bone);
+}
+
+.stn-ui .prk-panel .xpb-bar {
+  min-height: 6px;
+  background: rgba(230, 223, 207, 0.18);
 }
 
 .stn-ui .prk-panel .xpb-lv small {
@@ -126,6 +132,15 @@
   position: relative;
 }
 
+.stn-ui .prk-tl {
+  overflow-x: auto;
+}
+
+.stn-ui .prk-panel .pg-pips {
+  flex-wrap: wrap;
+  max-width: 14rem;
+}
+
 .stn-ui .prk.narrow .prk-tl,
 .stn-ui .prk:not(.narrow) .prk-ls {
   display: none;
@@ -134,7 +149,7 @@
 .stn-ui .prk-grid {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(7rem, 0.7fr) repeat(4, minmax(9rem, 1fr)) minmax(8.5rem, 0.95fr);
+  grid-template-columns: minmax(7rem, 0.7fr) repeat(15, minmax(8rem, 1fr)) minmax(8.5rem, 0.95fr);
   column-gap: 1.2rem;
   row-gap: 0.35rem;
   padding-bottom: 0.6rem;
@@ -1150,6 +1165,30 @@
   .stn-ui .prk-panel .pg-top {
     order: 3;
     flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .stn-ui .prk-panel .pg-xpb,
+  .stn-ui .prk-panel .pg-pts {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .stn-ui .prk-panel .xpb-t {
+    white-space: normal;
+  }
+
+  .stn-ui .prk-row {
+    grid-template-columns: 1fr;
+  }
+
+  .stn-ui .prk-row-act {
+    align-items: flex-start;
+  }
+
+  .stn-ui .prk-row-why {
+    max-width: none;
+    text-align: left;
   }
 }
 
