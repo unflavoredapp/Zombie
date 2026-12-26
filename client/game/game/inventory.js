@@ -158,6 +158,11 @@ export const methods = {
       onHoverStructure: (t) => this.pointBuildMenu(t),
       onSelectThrowable: (item) => this.conn.action(ACT.SELECT_THROWABLE, item),
       onCloseInventory: () => this.state === 'playing' && this.toggleInventory(false),
+      onSpawn: () => {
+        if (!this.admin) return;
+        this.ui.showPause(false);
+        this.toggleSpawn(true);
+      },
       onChatSend: (text) => {
         if (this.devCommand(text)) return;
         this.conn.chat(text);

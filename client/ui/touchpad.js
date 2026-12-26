@@ -59,10 +59,15 @@ const MORE = [
   { act: 'board', icon: 'trophy' },
   { act: 'bestiary', icon: 'skull' },
   { act: 'cards', icon: 'cards' },
+  { act: 'spawn', icon: 'hammer', label: 'SPAWN' },
 ];
 const MOVES = ['forward', 'back', 'left', 'right'];
 
 export class TouchPad {
+  // the spawn menu is an admin's, and a phone has no ` key: MORE shows SPAWN once the server says so
+  setAdmin(on) {
+    if (this.btns?.spawn) this.btns.spawn.node.hidden = !on;
+  }
   constructor(game) {
     this.game = game;
     this.input = game.input;
@@ -102,8 +107,9 @@ export class TouchPad {
       const n = svgEl('div', 'tbtn tb-sm', this.more, glyph(b.icon, 'tb-ico'));
       el('span', 'tb-txt', n, b.label || TOUCH_LABELS[b.act]);
       n.dataset.act = b.act;
-      this.btns[b.act] = { def: { ...b, kind: 'hold', more: true }, node: n };
+      this.btns[b.act] = { def: { ...b, kind: b.act === 'spawn' ? 'tap' : 'hold', more: true }, node: n };
     }
+    this.btns.spawn.node.hidden = true;
 
     // ---- turn the phone (in play, held upright)
     this.turn = el('div', 'tp-turn', ui.root);
@@ -259,6 +265,11 @@ export class TouchPad {
       return void this.game.onKey('Escape', []);
     }
     if (act === 'more') return this.showMore(this.more.hidden);
+    if (act === 'spawn') {
+      this.showMore(false);
+      if (this.game.admin) this.game.toggleSpawn(true);
+      return;
+    }
     if (kind === 'tap') return this.tap(act);
     if (kind === 'toggle') {
       this.crouched = !this.crouched;

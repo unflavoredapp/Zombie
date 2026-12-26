@@ -144,6 +144,9 @@ export class Pause {
     this.notes = row(g, 'map', 'Field notes', () => this.ui.fieldNotes.show());
     this.notes.hint.textContent = 'Tonight · tracked';
     row(g, 'cards', 'Dead Hand', () => this.ui.cb.onCards());
+    this.spawnRow = row(g, 'hammer', 'Spawn', () => this.ui.cb.onSpawn?.());
+    this.spawnRow.b.hidden = true;
+    this.spawnRow.hint.textContent = 'Admin';
     g = group('Options');
     row(g, 'gear', 'Settings', () => this.ui.settingsPanel.show()).hint.textContent = 'Mouse · sound · video';
     row(g, 'keyboard', 'Keys & controls', () => this.ui.settingsPanel.show('keys')).hint.textContent = 'Every control';
@@ -432,6 +435,10 @@ export class Pause {
   _syncHit() {
     const hp = this.ui.hud.c.hp;
     this.hitHp.textContent = hp >= 0 ? `${hp} health` : '';
+  }
+
+  setAdmin(on) {
+    if (this.spawnRow) this.spawnRow.b.hidden = !on;
   }
 
   show(on) {
