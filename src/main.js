@@ -1,62 +1,119 @@
 import "./styles.css";
-import { createMatch } from "./match.js";
-import { WEAPONS } from "./weapons.js";
+import { createWorldGame } from "./match.js";
+import { emptySong, playSong } from "./song.js";
 
 const canvas = document.getElementById("view");
 const ui = document.getElementById("ui");
 const touch = { x: 0, z: 0 };
-let match = null;
-let screen = "menu";
-let pick = "vale";
+let game = null;
+let song = emptySong();
+const SAVE = "drillgg-life";
+
+function loadLife() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVE) || "null");
+  } catch {
+    return null;
+  }
+}
 
 function menu() {
-  screen = "menu";
+  const life = loadLife();
   ui.innerHTML = `<section class="menu">
-    <p class="kicker">Browser shooter · bots fill empty seats</p>
+    <p class="kicker">Chicago · open world · one life</p>
     <h1>drillgg</h1>
-    <p class="tag">10-player Deathmatch. 5v5 Domination. No install.</p>
-    <label>Loadout
-      <select id="gun">${WEAPONS.map((gun) => `<option value="${gun.id}" ${gun.id === pick ? "selected" : ""}>${gun.name} · ${gun.kind}</option>`).join("")}</select>
-    </label>
-    <button data-mode="deathmatch">Deathmatch</button>
-    <button data-mode="domination">Domination</button>
-    <p class="muted">Desktop: WASD move, mouse look, click fire, right mouse aim, R reload. Phone: left stick, drag to look, Fire.</p>
+    <p class="tag">Link with a crew, cut drill songs, and watch for opps. One life.</p>
+    <label>Name <input id="name" maxlength="16" value="${life && life.alive ? life.name : "Rook"}" /></label>
+    <button id="start">${life && life.alive ? "Continue life" : "Start a life"}</button>
+    <p class="muted">WASD move, mouse look, click fire, E to crew up or open the studio. Die and that life is over.</p>
   </section>`;
-  ui.querySelector("#gun").addEventListener("change", (e) => {
-    pick = e.target.value;
-  });
-  ui.querySelectorAll("[data-mode]").forEach((button) => {
-    button.addEventListener("click", () => begin(button.dataset.mode));
-  });
+  ui.querySelector("#start").onclick = () => {
+    const name = ui.querySelector("#name").value.trim() || "Rook";
+    localStorage.setItem(SAVE, JSON.stringify({ name, alive: true }));
+    begin(name);
+  };
 }
 
-function begin(mode) {
-  screen = "play";
-  ui.innerHTML = playHud();
-  bindTouch();
-  match.setWeapon(pick);
-  match.start(mode);
-}
-
-function playHud() {
-  return `<div class="hud">
+function begin(name) {
+  ui.innerHTML = `<div class="hud">
     <canvas id="minimap" width="140" height="140"></canvas>
     <div class="score" id="score"></div>
     <div class="feed" id="feed"></div>
-    <div class="vitals"><b id="hp">100</b><span id="ammo"></span></div>
+    <div class="vitals"><b id="hp">100</b><span id="meta"></span></div>
+    <div class="prompt" id="prompt"></div>
     <div class="cross">+</div>
     <div class="touch-layer">
       <div class="stick" id="stick"><i></i></div>
       <button id="fire">Fire</button>
-      <button id="aim">Aim</button>
-      <button id="reload">Reload</button>
+      <button id="use">Use</button>
     </div>
     <div class="over" id="over" hidden></div>
   </div>`;
+  bindTouch();
+  game.start(name);
+}
+
+function studio() {
+  ui.innerHTML = `<section class="menu studio">
+    <p class="kicker">Song session</p>
+    <h1>drillgg</h1>
+    <label>Title <input id="title" maxlength="24" value="${song.title}" /></label>
+    <label>Hook <input id="hook" maxlength="48" value="${song.hook}" /></label>
+    <label>BPM <input id="bpm" type="number" min="120" max="160" value="${song.bpm}" /></label>
+    ${["kick", "snare", "hat"].map((lane) => `<div class="lane"><b>${lane}</b>${song[lane].map((on, i) => `<button data-lane="${lane}" data-step="${i}" class="${on ? "on" : ""}"></button>`).join("")}</div>`).join("")}
+    <button id="play">Play beat</button>
+    <button id="save">Save song</button>
+    <button id="leave">Back to the block</button>
+  </section>`;
+  ui.querySelectorAll("[data-lane]").forEach((button) => {
+    button.onclick = () => {
+      const lane = button.dataset.lane;
+      const step = Number(button.dataset.step);
+      song[lane][step] = !song[lane][step];
+      button.classList.toggle("on", song[lane][step]);
+    };
+  });
+  ui.querySelector("#play").onclick = () => {
+    song.title = ui.querySelector("#title").value || song.title;
+    song.hook = ui.querySelector("#hook").value || song.hook;
+    song.bpm = Number(ui.querySelector("#bpm").value) || 142;
+    playSong(song);
+  };
+  ui.querySelector("#save").onclick = () => {
+    song.title = ui.querySelector("#title").value || song.title;
+    song.hook = ui.querySelector("#hook").value || song.hook;
+    song.bpm = Number(ui.querySelector("#bpm").value) || 142;
+    game.saveSong(song);
+    song = emptySong();
+    showHud();
+  };
+  ui.querySelector("#leave").onclick = () => {
+    game.resume();
+    showHud();
+  };
+}
+
+function showHud() {
+  ui.innerHTML = `<div class="hud">
+    <canvas id="minimap" width="140" height="140"></canvas>
+    <div class="score" id="score"></div>
+    <div class="feed" id="feed"></div>
+    <div class="vitals"><b id="hp">100</b><span id="meta"></span></div>
+    <div class="prompt" id="prompt"></div>
+    <div class="cross">+</div>
+    <div class="touch-layer">
+      <div class="stick" id="stick"><i></i></div>
+      <button id="fire">Fire</button>
+      <button id="use">Use</button>
+    </div>
+    <div class="over" id="over" hidden></div>
+  </div>`;
+  bindTouch();
 }
 
 function bindTouch() {
   const stick = ui.querySelector("#stick");
+  if (!stick) return;
   const knob = stick.querySelector("i");
   let sid = null;
   let lookId = null;
@@ -85,7 +142,6 @@ function bindTouch() {
     knob.style.transform = "translate(0, 0)";
   };
   stick.addEventListener("pointerup", endStick);
-  stick.addEventListener("pointercancel", endStick);
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") return;
     lookId = e.pointerId;
@@ -94,71 +150,66 @@ function bindTouch() {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerId !== lookId) return;
-    match.look(e.clientX - lx, e.clientY - ly);
+    game.look(e.clientX - lx, e.clientY - ly);
     lx = e.clientX;
     ly = e.clientY;
   });
-  canvas.addEventListener("pointerup", (e) => {
-    if (e.pointerId === lookId) lookId = null;
-  });
-  ui.querySelector("#fire").addEventListener("pointerdown", () => match.setFire(true));
-  ui.querySelector("#fire").addEventListener("pointerup", () => match.setFire(false));
-  ui.querySelector("#aim").addEventListener("pointerdown", () => match.setAds(true));
-  ui.querySelector("#aim").addEventListener("pointerup", () => match.setAds(false));
-  ui.querySelector("#reload").addEventListener("click", () => match.reload());
+  ui.querySelector("#fire").onpointerdown = () => game.setFire(true);
+  ui.querySelector("#fire").onpointerup = () => game.setFire(false);
+  ui.querySelector("#use").onclick = () => game.use();
 }
 
 function paint(hud) {
-  if (screen !== "play") return;
   const score = ui.querySelector("#score");
   if (!score) return;
-  const clock = `${Math.floor(hud.time / 60)}:${String(Math.floor(hud.time % 60)).padStart(2, "0")}`;
-  if (hud.match === "deathmatch") score.innerHTML = `<b>DEATHMATCH</b><span>${clock}</span><span>YOU ${hud.kills}</span>`;
-  else score.innerHTML = `<b>DOMINATION</b><span>${clock}</span><span>${Math.floor(hud.allyScore)} – ${Math.floor(hud.rivalScore)}</span>`;
-  ui.querySelector("#hp").textContent = String(Math.ceil(hud.health));
-  ui.querySelector("#ammo").textContent = `${hud.gun.name}  ${hud.mag} / ${hud.reserve}`;
+  score.innerHTML = `<b>${hud.name}</b><span>${hud.crew.length} crew</span><span>${hud.songs} songs</span>`;
+  ui.querySelector("#hp").textContent = String(Math.ceil(hud.hp));
+  ui.querySelector("#meta").textContent = "ONE LIFE";
+  ui.querySelector("#prompt").textContent = hud.prompt;
   ui.querySelector("#feed").innerHTML = hud.feed.map((line) => `<div>${line}</div>`).join("");
-  const over = ui.querySelector("#over");
-  if (hud.mode === "over") {
-    over.hidden = false;
-    over.innerHTML = `<strong>${hud.over}</strong><button id="again">Back</button>`;
-    over.querySelector("#again").onclick = () => menu();
-  }
   drawMinimap(hud);
 }
 
 function drawMinimap(hud) {
-  const canvasMap = ui.querySelector("#minimap");
-  if (!canvasMap) return;
-  const ctx = canvasMap.getContext("2d");
-  ctx.fillStyle = "#1b2428";
+  const map = ui.querySelector("#minimap");
+  if (!map) return;
+  const ctx = map.getContext("2d");
+  ctx.fillStyle = "#152026";
   ctx.fillRect(0, 0, 140, 140);
-  const plot = (x, z) => [70 + x * 1.35, 70 + z * 1.35];
-  if (hud.match === "domination") {
-    for (const point of hud.points) {
-      const [x, y] = plot(point.x, point.z);
-      ctx.fillStyle = point.owner === "ally" ? "#4d8dff" : point.owner === "rival" ? "#e25b45" : "#d7c27a";
-      ctx.fillRect(x - 4, y - 4, 8, 8);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(point.id, x + 6, y + 3);
-    }
+  const plot = (x, z) => [70 + x * 0.55, 70 + z * 0.55];
+  const studio = plot(hud.studio.x, hud.studio.z);
+  ctx.fillStyle = "#e08a2c";
+  ctx.fillRect(studio[0] - 3, studio[1] - 3, 6, 6);
+  for (const who of hud.people) {
+    if (!who.alive) continue;
+    const [x, y] = plot(who.x, who.z);
+    ctx.fillStyle = who.role === "opp" ? "#e25b45" : who.role === "joined" ? "#4d8dff" : "#d7c27a";
+    ctx.fillRect(x - 2, y - 2, 4, 4);
   }
-  for (const actor of hud.actors) {
-    if (!actor.alive) continue;
-    const [x, y] = plot(actor.x, actor.z);
-    ctx.fillStyle = actor.name === "You" ? "#f2f2f2" : actor.team === "rival" ? "#e25b45" : "#d7c27a";
-    ctx.beginPath();
-    ctx.arc(x, y, actor.name === "You" ? 3.5 : 2.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const me = plot(hud.x, hud.z);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(me[0] - 3, me[1] - 3, 6, 6);
 }
 
-match = createMatch(canvas, {
+function died(summary) {
+  localStorage.removeItem(SAVE);
+  const over = ui.querySelector("#over");
+  if (!over) return;
+  over.hidden = false;
+  over.innerHTML = `<strong>${summary.name} is out</strong><p>One life. Songs: ${summary.songs.join(", ") || "none"}. Crew: ${summary.crew.join(", ") || "none"}.</p><button id="again">New life</button>`;
+  over.querySelector("#again").onclick = () => menu();
+}
+
+game = createWorldGame(canvas, {
   touchMove: touch,
   onHud: paint,
+  onStudio: studio,
+  onDeath: died,
 });
 menu();
 window.__drillgg = {
-  start: (mode) => begin(mode || "deathmatch"),
-  hud: () => match.hud(),
+  start: (name) => begin(name || "Rook"),
+  hud: () => game.hud(),
+  use: () => game.use(),
+  hurt: () => game.summary(),
 };

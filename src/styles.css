@@ -3,23 +3,29 @@
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1014; color: #eef3f4; font-family: Oswald, Arial, sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#ui button, #ui select, #ui label, .menu, .over, .touch-layer button, .stick { pointer-events: auto; }
-.menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px)); background: rgba(8, 12, 16, 0.88); border: 1px solid rgba(255,255,255,0.12); padding: 22px; }
-.menu h1 { margin: 0; font-size: 64px; letter-spacing: 0.08em; }
+#ui button, #ui input, #ui label, .menu, .over, .touch-layer button, .stick { pointer-events: auto; }
+.menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; background: rgba(8, 12, 16, 0.9); border: 1px solid rgba(255,255,255,0.12); padding: 22px; }
+.menu h1 { margin: 0; font-size: 64px; letter-spacing: 0.04em; }
 .kicker { margin: 0; color: #f0a24a; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
 .tag, .muted { color: #b7c2c6; }
-.menu label { display: grid; gap: 6px; margin: 14px 0; }
-.menu select, .menu button { font: inherit; padding: 10px 12px; }
-.menu button { display: block; width: 100%; margin-top: 8px; border: 0; background: #e08a2c; color: #1a1208; cursor: pointer; }
+.menu label { display: grid; gap: 6px; margin: 12px 0; }
+.menu input, .menu button { font: inherit; padding: 10px 12px; }
+.menu button, .lane button { border: 0; background: #243038; color: #eef3f4; cursor: pointer; }
+.menu > button, #start, #save { background: #e08a2c; color: #1a1208; }
+.menu > button { display: block; width: 100%; margin-top: 8px; }
+.lane { display: grid; grid-template-columns: 52px repeat(16, 1fr); gap: 3px; align-items: center; margin: 6px 0; }
+.lane button { height: 22px; padding: 0; }
+.lane button.on { background: #e08a2c; }
 .hud { position: absolute; inset: 0; }
-#minimap { position: absolute; top: 12px; left: 12px; width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); }
+#minimap { position: absolute; top: 12px; left: 12px; width: 140px; height: 140px; border: 2px solid rgba(255,255,255,0.35); }
 .score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; background: rgba(0,0,0,0.45); padding: 6px 12px; }
 .feed { position: absolute; top: 52px; right: 14px; text-align: right; font-size: 14px; text-shadow: 0 1px 3px #000; }
 .vitals { position: absolute; left: 16px; bottom: 16px; background: rgba(0,0,0,0.5); padding: 8px 12px; }
 .vitals b { font-size: 32px; margin-right: 10px; }
+.prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); text-shadow: 0 1px 4px #000; }
 .cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 22px; }
 .touch-layer { display: none; }
-.over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; background: rgba(0,0,0,0.55); text-align: center; }
+.over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; background: rgba(0,0,0,0.62); text-align: center; padding: 24px; }
 .over button { font: inherit; padding: 8px 16px; }
 @media (pointer: coarse) {
   .touch-layer { display: block; }
@@ -27,7 +33,6 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   .stick i { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(255,255,255,0.45); }
   .touch-layer button { position: absolute; right: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.45); color: white; font: inherit; }
   #fire { width: 78px; height: 78px; bottom: 18px; }
-  #aim { width: 54px; height: 54px; bottom: 28px; right: 104px; }
-  #reload { width: 54px; height: 54px; bottom: 108px; }
+  #use { width: 54px; height: 54px; bottom: 108px; }
   .vitals { bottom: 150px; }
 }

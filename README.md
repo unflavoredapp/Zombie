@@ -1,13 +1,6 @@
 # drillgg
 
-A browser first-person shooter. No install. Bots fill empty seats.
-
-## Modes
-
-- **Deathmatch**: 10 players, first to 30 kills or the highest score when the 8 minute clock ends.
-- **Domination**: 5v5. Hold points A, B, and C. First team to 200.
-
-39 guns, each with its own damage, fire rate, magazine, spread, and headshot multiplier. Hits use a body capsule and a smaller head sphere.
+An open-world drill game set in a fictional Chicago. One life. Link with a crew, cut a drill song in the studio, and watch for opps.
 
 ## Play
 
@@ -16,10 +9,10 @@ npm install
 npm run dev
 ```
 
-Desktop: WASD move, mouse look, click to fire, right mouse to aim, R to reload, 1 2 3 to swap the first three guns.
+WASD move, mouse look, click to fire, E to join a nearby crew member or open the studio. The studio has a 16-step beat, a hook, and playback. If you die, that life is over.
 
-Phone: left stick moves, drag the view to look, Fire, Aim, and Reload sit on the right.
+Bots fill the crew and the opposing side. Live players need a match server, which this build does not run yet.
 
 ## Hosted paths
 
-`/zombie` and `/studio` both open this game. The valley survival run and the map studio are no longer part of this build.
+`/zombie` and `/studio` open drillgg.

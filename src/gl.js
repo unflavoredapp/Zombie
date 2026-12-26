@@ -26,7 +26,7 @@ void main() {
   vec3 n = normalize(vN);
   float key = max(dot(n, normalize(vec3(0.35, 0.85, 0.25))), 0.0);
   float fill = max(dot(n, normalize(vec3(-0.4, 0.35, -0.3))), 0.0);
-  vec3 lit = vC * (0.74 + key * 0.32 + fill * 0.12);
+  vec3 lit = vC * (1.05 + key * 0.18 + fill * 0.08);
   float dist = length(vW - uEye);
   float fog = clamp((dist - 28.0) / 55.0, 0.0, 0.72);
   gl_FragColor = vec4(mix(lit, uFog, fog), 1.0);
@@ -161,7 +161,7 @@ export function createRenderer(canvas) {
       return w / h;
     },
     begin(viewProj, eye) {
-      gl.clearColor(0.62, 0.7, 0.74, 1);
+      gl.clearColor(0.7, 0.76, 0.8, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -170,7 +170,7 @@ export function createRenderer(canvas) {
       gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 24, 0);
       gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, 24, 12);
       gl.uniform3fv(loc.eye, eye);
-      gl.uniform3f(loc.fog, 0.55, 0.62, 0.66);
+      gl.uniform3f(loc.fog, 0.7, 0.76, 0.8);
       this.viewProj = viewProj;
     },
     box(x, y, z, sx, sy, sz, color, yaw = 0) {

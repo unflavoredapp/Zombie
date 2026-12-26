@@ -1,72 +1,67 @@
-export function createYard() {
+export function createChicago() {
   const solids = [];
   const boxes = [];
 
   function box(x, y, z, sx, sy, sz, color, solid = true) {
     boxes.push({ x, y, z, sx, sy, sz, color });
-    if (solid) {
-      solids.push({
-        minx: x - sx / 2,
-        maxx: x + sx / 2,
-        minz: z - sz / 2,
-        maxz: z + sz / 2,
-        miny: y - sy / 2,
-        maxy: y + sy / 2,
-      });
-    }
+    if (!solid) return;
+    solids.push({
+      minx: x - sx / 2,
+      maxx: x + sx / 2,
+      minz: z - sz / 2,
+      maxz: z + sz / 2,
+      miny: y - sy / 2,
+      maxy: y + sy / 2,
+    });
   }
 
-  box(0, -0.5, 0, 92, 1, 92, [0.36, 0.34, 0.28], false);
-  box(0, 0.02, 0, 10, 0.04, 78, [0.28, 0.27, 0.24], false);
+  box(0, -0.4, 0, 220, 0.8, 220, [0.22, 0.23, 0.24], false);
+  box(78, -0.2, 0, 48, 0.4, 220, [0.16, 0.28, 0.38], false);
 
-  const walls = [
-    [0, 2, -44, 92, 4, 2],
-    [0, 2, 44, 92, 4, 2],
-    [-44, 2, 0, 2, 4, 92],
-    [44, 2, 0, 2, 4, 92],
+  for (let i = -3; i <= 3; i++) {
+    box(i * 22, 0.03, 0, 8, 0.05, 180, [0.18, 0.18, 0.19], false);
+    box(0, 0.03, i * 22, 180, 0.05, 8, [0.18, 0.18, 0.19], false);
+  }
+
+  const blocks = [
+    [-33, -33, 14, 18, 12, 0.42, 0.28, 0.24],
+    [-33, 11, 12, 22, 14, 0.36, 0.3, 0.28],
+    [-11, -33, 16, 28, 12, 0.4, 0.34, 0.3],
+    [-11, 33, 14, 16, 12, 0.34, 0.32, 0.3],
+    [11, -11, 14, 20, 14, 0.38, 0.3, 0.26],
+    [33, -33, 12, 24, 14, 0.32, 0.34, 0.38],
+    [33, 11, 14, 18, 12, 0.4, 0.32, 0.28],
+    [11, 33, 16, 14, 10, 0.36, 0.3, 0.26],
+    [-33, 33, 12, 12, 12, 0.44, 0.3, 0.24],
+    [33, 33, 12, 26, 12, 0.3, 0.32, 0.36],
+    [-55, -11, 12, 20, 12, 0.38, 0.28, 0.24],
+    [-55, 22, 14, 16, 12, 0.34, 0.3, 0.28],
+    [55, -22, 12, 18, 12, 0.36, 0.32, 0.3],
   ];
-  for (const wall of walls) box(...wall, [0.42, 0.4, 0.36]);
+  for (const [x, z, sx, sy, sz, r, g, b] of blocks) {
+    box(x, sy / 2, z, sx, sy, sz, [r, g, b]);
+  }
 
-  box(-22, 3.2, -18, 16, 6.4, 12, [0.45, 0.38, 0.3]);
-  box(24, 2.6, -16, 14, 5.2, 10, [0.4, 0.42, 0.38]);
-  box(-26, 2.2, 18, 12, 4.4, 14, [0.48, 0.4, 0.32]);
-  box(20, 3.4, 20, 18, 6.8, 12, [0.38, 0.4, 0.44]);
-  box(0, 5.5, -8, 6, 11, 6, [0.5, 0.52, 0.48]);
-  box(0, 11.4, -8, 8, 1.2, 8, [0.35, 0.37, 0.4]);
+  box(-8, 2.2, 8, 10, 4.4, 8, [0.18, 0.16, 0.2]);
+  box(-8, 4.6, 8, 11, 0.4, 9, [0.55, 0.18, 0.16]);
 
-  const crates = [
-    [-8, 0.7, 6], [-6.4, 0.7, 7.2], [10, 0.7, -4], [11.6, 0.7, -2.6],
-    [-14, 0.7, -2], [16, 0.7, 8], [4, 0.7, 16], [-4, 0.7, -22],
-    [28, 0.7, 4], [-30, 0.7, 6], [8, 0.7, 28], [-10, 0.7, 30],
-  ];
-  for (const [x, y, z] of crates) box(x, y, z, 1.6, 1.4, 1.6, [0.46, 0.34, 0.2]);
-
-  box(-18, 1.1, 2, 8, 2.2, 2.2, [0.32, 0.36, 0.3]);
-  box(14, 1.1, -28, 2.2, 2.2, 9, [0.34, 0.3, 0.26]);
+  const lamps = [[-11, -11], [11, -11], [-11, 11], [11, 11], [-33, -11], [33, 11]];
+  for (const [x, z] of lamps) box(x, 2.4, z, 0.25, 4.8, 0.25, [0.15, 0.15, 0.16]);
 
   return {
     solids,
     boxes,
+    studio: { x: -8, z: 8 },
     spawns: {
-      ffa: [
-        [0, 0, 32], [28, 0, -28], [-28, 0, 28], [28, 0, 28],
-        [0, 0, -30], [0, 0, 30], [-30, 0, 0], [30, 0, 0],
-        [-14, 0, 4], [14, 0, 10],
-      ],
-      ally: [[-30, 0, -24], [-30, 0, -16], [-24, 0, -30], [-18, 0, -30], [-30, 0, -8]],
-      rival: [[30, 0, 24], [30, 0, 16], [24, 0, 30], [18, 0, 30], [30, 0, 8]],
+      player: [0, 0, -8],
+      crew: [[-2.5, 0, -6], [2.5, 0, -6], [-3, 0, -10], [3, 0, -10], [0, 0, -5]],
+      opps: [[28, 0, -28], [36, 0, 20], [-40, 0, 24], [20, 0, 36], [-28, 0, -40], [40, 0, -8]],
     },
-    points: [
-      { id: "A", x: -20, z: -16 },
-      { id: "B", x: 0, z: 2 },
-      { id: "C", x: 20, z: 18 },
-    ],
   };
 }
 
-export function blocked(solids, x, z, radius, y = 0) {
+export function blocked(solids, x, z, radius) {
   for (const solid of solids) {
-    if (y > solid.maxy + 0.2 || y + 1.7 < solid.miny) continue;
     const nx = Math.max(solid.minx, Math.min(x, solid.maxx));
     const nz = Math.max(solid.minz, Math.min(z, solid.maxz));
     const dx = x - nx;
@@ -77,12 +72,10 @@ export function blocked(solids, x, z, radius, y = 0) {
 }
 
 export function moveWithCollision(solids, pos, dx, dz, radius) {
-  const nextX = pos.x + dx;
-  if (!blocked(solids, nextX, pos.z, radius, pos.y)) pos.x = nextX;
-  const nextZ = pos.z + dz;
-  if (!blocked(solids, pos.x, nextZ, radius, pos.y)) pos.z = nextZ;
-  pos.x = Math.max(-42, Math.min(42, pos.x));
-  pos.z = Math.max(-42, Math.min(42, pos.z));
+  if (!blocked(solids, pos.x + dx, pos.z, radius)) pos.x += dx;
+  if (!blocked(solids, pos.x, pos.z + dz, radius)) pos.z += dz;
+  pos.x = Math.max(-100, Math.min(58, pos.x));
+  pos.z = Math.max(-100, Math.min(100, pos.z));
 }
 
 export function raySolids(solids, origin, dir, maxDist) {
