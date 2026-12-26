@@ -233,7 +233,10 @@ html.touch .stn-ui .layer-touch.on {
   pointer-events: auto;
 }
 html.touch .stn-ui .tp-turn.on {
-  display: flex;
+  display: none;
+}
+html.touch .stn-ui .tp-turn-ico {
+  display: none;
 }
 .stn-ui .tp-turn-ico svg {
   width: 56px;
@@ -266,6 +269,8 @@ html.touch .stn-ui .weap {
   inset: 0;
   display: block;
   pointer-events: none;
+  max-width: none;
+  width: auto;
 }
 html.touch .stn-ui .weap::before {
   display: none;
@@ -504,5 +509,84 @@ html.touch .stn-ui .compass {
   }
   html.touch .stn-ui .tp-top {
     gap: 4px;
+  }
+}
+
+/* Phone HUD on both corners. The right thumb keeps the bottom-right buttons, so the weapon,
+   the rounds and the six slots sit above that cluster instead of under it. */
+html.touch .stn-ui .clock {
+  min-width: 0;
+  width: auto;
+  max-width: 44vw;
+}
+html.touch .stn-ui .top-right {
+  top: 48px;
+  right: 8px;
+}
+html.touch .stn-ui .slots {
+  top: auto;
+  left: auto;
+  right: 8px;
+  bottom: 196px;
+  transform: none;
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  gap: 4px;
+  justify-content: end;
+}
+html.touch .stn-ui.conn-on .slots {
+  top: auto;
+}
+html.touch .stn-ui .slot {
+  width: 40px;
+  height: 36px;
+}
+html.touch .stn-ui .ammo {
+  left: auto;
+  right: 8px;
+  bottom: 276px;
+  transform: none;
+  align-items: flex-end;
+}
+html.touch .stn-ui .w-name {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+html.touch .stn-ui .a-mag {
+  font-size: 26px;
+}
+html.touch .stn-ui .vitals {
+  max-width: 46vw;
+  bottom: 118px;
+}
+@media (max-width: 720px), (orientation: portrait) {
+  html.touch .stn-ui.hud-compact .obj.slim .obj-head,
+  html.touch .stn-ui.hud-compact .obj.slim .obj-list {
+    display: flex;
+  }
+  html.touch .stn-ui.hud-compact .obj.slim {
+    max-width: min(168px, 46vw);
+    max-height: none;
+    overflow: visible;
+  }
+  html.touch .stn-ui .obj.slim .obj-dir {
+    -webkit-line-clamp: 3;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  html.touch .stn-ui .slots {
+    bottom: 168px;
+    grid-template-columns: repeat(6, 36px);
+  }
+  html.touch .stn-ui .slot {
+    width: 36px;
+    height: 32px;
+  }
+  html.touch .stn-ui .ammo {
+    bottom: 208px;
+  }
+  html.touch .stn-ui .vitals {
+    bottom: 8px;
   }
 }
