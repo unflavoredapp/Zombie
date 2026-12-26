@@ -4,7 +4,7 @@
 // Each bot prints a line every 15 s and a summary at the end.
 import { C2S, S2C, SNAP, ACT, PROTOCOL_VERSION, ENT, Writer, Reader, qangle16, dqangle16, qpitch, dqpitch, writeInput, usePos, dqpos } from '../shared/protocol.js';
 import { BTN, CMD_DT, CMDS_PER_PACKET, INVENTORY_MAX, PHASE } from '../shared/constants.js';
-import { ITEM, ITEM_DEFS } from '../shared/defs.js';
+import { ITEM, ITEM_DEFS, WEAPONS, NOTIFY } from '../shared/defs.js';
 import { worldFor } from '../shared/worlds.js';
 import { createPlayerState, simulatePlayer, copyPlayerState, hashPlayerState } from '../shared/playersim.js';
 import { readHeader, readGlobal, readSelf, readEntities, readEvents } from '../client/net/decode.js';
@@ -41,6 +41,7 @@ function runBot(idx) {
       searched: 0,
       picked: 0,
       kills: 0,
+      shots: 0,
       downs: 0,
       died: false,
       stuck: 0,
@@ -86,8 +87,11 @@ function runBot(idx) {
       },
       damage() {},
       killfeed() {},
-      notify(text) {
-        if (text) st.log.push(String(text).slice(0, 80));
+      notify(msg, arg) {
+        st.log.push(`${msg}:${arg ?? 0}`);
+        if (msg === NOTIFY.SHOT_HORDE) st.heardHorde = (st.heardHorde || 0) + 1;
+        if (msg === NOTIFY.RUN_PLAN) st.sawPlan = true;
+        if (msg === NOTIFY.DAY_SURPRISE) st.sawSurprise = (st.sawSurprise || 0) + 1;
       },
       explosion() {},
       pickup() {
@@ -259,7 +263,12 @@ function runBot(idx) {
         if (heal) sendUse(heal.i);
       }
 
-      const gunSlot = pred.weapons?.[0] ? 0 : pred.weapons?.[1] ? 1 : 2;
+      const reserveOf = (slot) => {
+        const id = pred.weapons?.[slot];
+        const ammo = id && WEAPONS[id] ? WEAPONS[id].ammo : -1;
+        return ammo >= 0 ? (pred.ammo?.[ammo] ?? st.self.ammo?.[ammo] ?? 0) : 0;
+      };
+      const gunSlot = (pred.mags?.[1] ?? 0) > 0 || reserveOf(1) > 0 ? 1 : (pred.mags?.[0] ?? 0) > 0 || reserveOf(0) > 0 ? 0 : 2;
       const w = new Writer(64);
       w.u8(C2S.INPUT);
       w.u16(lastTick - 2);
@@ -277,7 +286,7 @@ function runBot(idx) {
           if (aim.d > reach && !st.holdId) buttons |= BTN.FWD | BTN.SPRINT;
           if (aim.kind === 'fight') {
             pitch = Math.atan2(aim.y + 1.1 - (pred.y + 1.62), Math.max(0.4, aim.d));
-            if (aim.d < (gunSlot === 2 ? 2.3 : 16)) buttons |= BTN.ATTACK;
+            if (aim.d < (gunSlot === 2 ? 2.4 : 22)) buttons |= BTN.ATTACK;
             if (gunSlot < 2 && (pred.mags?.[gunSlot] ?? 1) <= 0) buttons |= BTN.RELOAD;
           }
         } else {
@@ -299,6 +308,12 @@ function runBot(idx) {
         pending.push({ seq, cmd, state: snap });
         if (pending.length > 120) pending.shift();
         cmds.push({ seq, buttons, qyaw: qy, qpitch: qp, slot });
+      }
+      if (gunSlot < 2) {
+        const mag = pred.mags?.[gunSlot] ?? 0;
+        if (st.lastMagSlot === gunSlot && st.lastMag != null && mag < st.lastMag) st.shots += st.lastMag - mag;
+        st.lastMag = mag;
+        st.lastMagSlot = gunSlot;
       }
       writeInput(w, cmds, hashPlayerState(pred), false, 0);
       ws.send(w.bytes());
@@ -324,5 +339,23 @@ function runBot(idx) {
 const results = await Promise.all(Array.from({ length: N }, (_, i) => runBot(i)));
 const searched = results.reduce((a, r) => a + r.searched, 0);
 const kills = results.reduce((a, r) => a + r.kills, 0);
-console.log(`summary ${TEAM ? 'team' : 'solo'}: bots=${results.length} searched=${searched} kills=${kills} dead=${results.filter((r) => r.died).length}`);
+const shots = results.reduce((a, r) => a + (r.shots || 0), 0);
+const dead = results.filter((r) => r.died).length;
+console.log(`summary ${TEAM ? 'team' : 'solo'}: bots=${results.length} searched=${searched} kills=${kills} shots=${shots} dead=${dead}`);
+const notes = [];
+const heardHorde = results.some((r) => r.heardHorde);
+const sawPlan = results.some((r) => r.sawPlan);
+const sawSurprise = results.some((r) => r.sawSurprise);
+if (shots === 0) notes.push('Nobody fired. The bots never got a loaded gun onto a target, so the fight and the shot-horde cannot be judged from this run.');
+else if (shots > Math.max(8, kills * 8)) notes.push('Shots ran ahead of kills. A clearer hit marker and a reload prompt would help, especially on a phone.');
+if (searched < results.length * 4) notes.push('The crew searched little. The objective should point at the nearest unsearched container, not only the supplies.');
+if (dead) notes.push('Someone died. Keep the horde warning and a revive marker on screen long enough for the team to answer.');
+if (!dead && kills > 0) notes.push('The crew survived the opening. Keep the plan on the objective until the first supply is found.');
+if (shots > 0 && !heardHorde) notes.push('Shots were fired, but no horde warning showed up in the bot log. The pull needs to be obvious when a gun goes off.');
+if (!sawPlan) notes.push('The opening plan never showed up in the bot log. Put the plan on the objective, not only in a toast.');
+if (SECONDS >= 150 && !sawSurprise) notes.push('The day went by without the unexpected pack. The surprise should still land if the first spawn finds nowhere to stand.');
+const bags = results.map((r) => r.bag || '');
+if (bags.some((b) => b && b !== 'empty' && b.split(',').length >= 6)) notes.push('A bag filled up. Show free slots on the phone HUD, and let a full bag drop the least useful stack with one tap.');
+if (!notes.length) notes.push('This run did not turn up a HUD or inventory problem the bots could see.');
+for (const n of notes) console.log('suggest: ' + n);
 process.exit(0);

@@ -439,7 +439,7 @@ try {
   s = await st();
   check('Send sends it, and play goes on', said && s.pad && !(await p.evaluate(() => window.__game.ui.isTyping())), { said, s });
 
-  // ---- held upright: the turn-your-phone card
+  // ---- held upright: the turn-your-phone card. Mobile play is landscape.
   await p.setViewport({ width: H, height: W, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await sleep(1500);
   const turn = await p.evaluate(() => document.querySelector('.tp-turn').classList.contains('on'));

@@ -5,6 +5,7 @@
 import { SERVER_TICK_RATE, HISTORY_TICKS, PHASE, PLAYER_MAX_HP, FLASHLIGHT_MAX, SLOT_PISTOL, SLOT_MELEE, SLOT_BUILD } from '../../shared/constants.js';
 import { ITEM, AMMO, NOTIFY } from '../../shared/defs.js';
 import { C2S, S2C, ENT, REJECT_REASON, LEFT_CODE, CHATF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, usePos } from '../../shared/protocol.js';
+import { WORLD } from '../../shared/acts.js';
 import { XP_SRC } from '../../shared/progress.js';
 import { createPlayerState } from '../../shared/playersim.js';
 import { ClientView } from '../snapshot.js';
@@ -368,6 +369,7 @@ export const methods = {
     // what the team has used up before they came (a run this join started has cleared it: NEW_GAME says so)
     this.tellUsedUp(p.id);
     this.notify(NOTIFY.PLAYER_JOINED, p.id);
+    if (this.runPlan && this.day === 1 && this.act === WORLD.ISLAND) this.notify(NOTIFY.RUN_PLAN, 0, p.id);
     this.tellFriendCodes(p);
     this.tellLooks(p);
     p.greeted =this.allow(this.greets, 2 * this.maxPlayers, GREET_EVERY);

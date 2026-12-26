@@ -134,6 +134,9 @@ export const NOTIFY = uniqueIds('NOTIFY', {
   VEH_OFF: 76, // (to the rider) arg = VEH_OFF: what took them off it
   SUPPLY_HINT: 77, // a team that has found no supply yet is told on the radio where one is. arg = the hint (shared/supplyhelp.js)
   SCOUTED: 78, // a Scout has come near where a car supply is hidden: it is on the compass now. arg = the hint (shared/roles.js)
+  RUN_PLAN: 79, // day 1 has begun: the plan for the run
+  SHOT_HORDE: 80, // an unsilenced shot called the dead. arg = how many came
+  DAY_SURPRISE: 81, // day 1's unexpected pack. arg = 1 the first, 2 the second
 });
 
 // NOTIFY.VEH_NEED / VEH_OFF: why

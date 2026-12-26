@@ -5,7 +5,7 @@
 // The herd that wanders the roads by day is in herd.js.
 import { MAP_SIZE, STEP_HEIGHT, PHASE, PLAYER_RADIUS, MAX_ENTITIES, HORDE_SPAWN_MIN, HORDE_SPAWN_MAX, NOISE_RUSH, NOISE_SPEED_MIN, NOISE_MEMORY, NOISE_MEMORY_MAX } from '../shared/constants.js';
 import { HISTORY_TICKS, LEG_HP, STUMBLE_SPEED, HOBBLE_SPEED, CRAWL_SPEED, CRAWL_SPEED_MIN, CRAWL_SPEED_MAX, CRAWL_SLOW, CRAWL_HEAD_Y } from '../shared/constants.js';
-import { ZTYPE, ZOMBIE_DEFS, ZANIM, SOUND, KILLER, EVT, IMPACT, ZONE, BURN, HEARD_MIN, HEARD_IDS } from '../shared/defs.js';
+import { ZTYPE, ZOMBIE_DEFS, ZANIM, SOUND, KILLER, EVT, NOTIFY, IMPACT, ZONE, BURN, HEARD_MIN, HEARD_IDS } from '../shared/defs.js';
 import { ENT } from '../shared/protocol.js';
 import { resolveBody, groundAt, deepWaterAt, raycastWorld, footprintContains, COL } from '../shared/collision.js';
 import { eyeHeight } from '../shared/playersim.js';
@@ -100,6 +100,7 @@ export class Zombies {
     this.fieldRR = 0;
     this.maintainT = 0;
     this.opener = false; // this run's opening walker has been seen to (spawnOpener)
+    this.shotPackT = 0; // s until this valley may answer another loud shot with a fresh pack
     this.humansCache = [];
     this.crowdList = []; // the dead after someone, counted for the flow fields (nav.js setCrowd)
     this.lights = []; // this tick's burning point lights, flat [x, y, z, radius, ...]
@@ -290,12 +291,13 @@ export class Zombies {
 
   // ---------------------------------------------------------------- handoff (gamestate.js: the zombies themselves are saved there)
   save() {
-    return { packSeq: this.packSeq, maintainT: this.maintainT, opener: this.opener, herds: this.herds.save() };
+    return { packSeq: this.packSeq, maintainT: this.maintainT, opener: this.opener, shotPackT: this.shotPackT, herds: this.herds.save() };
   }
   load(s) {
     this.packSeq = s.packSeq;
     this.maintainT = s.maintainT;
     this.opener = s.opener ?? true; // (a save from before it: a run under way has had its first minute)
+    this.shotPackT = s.shotPackT || 0;
     this.herds.load(s.herds);
   }
 
@@ -752,11 +754,60 @@ export class Zombies {
     return heard;
   }
 
+  // A loud shot: whoever heard it runs at the shooter. A pack also comes, spaced so a magazine does not fill
+  // the valley, and held back while the night already has a crowd or the day-1 plan is still being read.
+  // A silencer, a quiet bolt, or the flamethrower keeps the quieter hearing and calls nobody new.
+  answerShot(p, x, z, quiet, loud = NOISE.GUNSHOT) {
+    const g = this.g;
+    for (const e of g.zombies) {
+      if (e.dead || e.alertT <= 0) continue;
+      if (Math.hypot(e.alertX - x, e.alertZ - z) > 12) continue;
+      e.alertRush = 1;
+      e.alertT = Math.max(e.alertT, 24);
+    }
+    if (quiet || !p || p.zombie) return 0;
+    // the first stretch of day 1 is the plan and the opening walker: a shot still turns the dead who heard it
+    if (g.day === 1 && g.phase === PHASE.DAY && g.dayLen - g.timeLeft < 40) return 0;
+    if (this.shotPackT > 0) return 0;
+    const humans = g.humans();
+    const night = g.phase === PHASE.NIGHT;
+    const want = night ? 3 : g.day === 1 ? Math.min(4, 2 + humans.length) : Math.min(6, 3 + humans.length);
+    g.makeZombieRoom(want, humans);
+    // day population already sits near the cap; after making room, a full valley calls nobody new
+    if (g.zombies.length >= 118) return 0;
+    if (night && g.zombies.length > 108) return 0;
+    let spawned = 0;
+    for (let i = 0; i < want && g.zombies.length < 120; i++) {
+      const sp = this.pickSpawnAround(x, z, humans, 34, 56);
+      if (!sp) break;
+      const type = g.rng() < (night ? 0.5 : 0.35) ? ZTYPE.RUNNER : ZTYPE.WALKER;
+      const e = this.spawn(type, sp.x, sp.z, { horde: true, hpMul: 1 + 0.04 * g.day });
+      if (!e) continue;
+      e.target = p.id;
+      e.targetT = 0.2;
+      e.aggroId = p.id;
+      e.aggroT = 28;
+      e.alertX = x;
+      e.alertZ = z;
+      e.alertLvl = 1;
+      e.alertRush = 1;
+      e.alertT = 28;
+      spawned++;
+    }
+    if (!spawned) return 0; // nowhere to stand: the next shot may try again
+    this.shotPackT = night ? 10 : 7;
+    g.notify(NOTIFY.SHOT_HORDE, spawned);
+    g.sound(SOUND.ZOMBIE_GROWL, x, p.state.y, z, 80);
+    g.globalDirty = true;
+    return spawned;
+  }
+
   // ---------------------------------------------------------------- main update
   update(dt) {
     const g = this.g;
     const humans = g.humans();
     this.humansCache = humans;
+    if (this.shotPackT > 0) this.shotPackT -= dt;
     // Sweep the corpses before the hash is built: it stores indices into g.zombies, so a splice any later would
     // leave everything that asks forNear this tick (a blast, a fire, a trap, the crowd's own spacing) looking at
     // the wrong zombies, or at none.

@@ -148,6 +148,20 @@ export const methods = {
         ui.notify('The noise is drawing the dead. Move!', 'sub', 4);
         a.stinger?.('boss');
         break;
+      case NOTIFY.RUN_PLAN:
+        ui.notify('THE PLAN', 'big', 5);
+        ui.notify('Stay together. Search for the car supplies before dark. A loud shot turns the dead who hear it, and a pack follows. A silencer or a crossbow stays quiet.', 'sub', 8);
+        break;
+      case NOTIFY.SHOT_HORDE:
+        ui.notify('THEY HEARD THAT', 'danger', 3);
+        ui.notify(`${arg} of the dead are coming to the shot.`, 'sub', 4);
+        a.stinger?.('boss');
+        break;
+      case NOTIFY.DAY_SURPRISE:
+        ui.notify(arg === 2 ? 'THEY ARE COMING BACK' : 'SOMETHING WOKE THEM', 'danger', 4);
+        ui.notify(arg === 2 ? 'A second pack heard the valley. Keep moving, and watch the trees.' : 'A pack is coming through the trees. This was not the plan.', 'sub', 5);
+        a.stinger?.('boss');
+        break;
       case NOTIFY.HERD:
         ui.notify('THE HERD HAS SEEN YOU', 'danger', 4);
         ui.notify(`${arg} of them, all coming at a run. Sprint out of their sight or stand and fight.`, 'sub', 5);

@@ -172,8 +172,11 @@ export class Combat {
     );
     // the dead come to the noise
     let noise = def.noise || NOISE.GUNSHOT;
-    if (p.silenced & (1 << p.state.slot)) noise *= 0.3; // a crafted silencer on the gun in hand
+    const silenced = !!(p.silenced & (1 << p.state.slot));
+    if (silenced) noise *= 0.3; // a crafted silencer on the gun in hand
     g.zm.noise(ox, oz, noise, p.state.y, p, HEARD.GUNSHOT);
+    // a quiet bolt, a silencer, and the flamethrower's stream do not call a pack; a loud shot turns whoever heard it
+    g.zm.answerShot(p, ox, oz, silenced || !!def.quiet || !!def.flame, noise);
     if (def.flame) return this.flame(p, ev, def);
     if (def.rocket) return this.launch(p, ev, def);
     if (def.skyflare) return this.skyflare(p, ev);
