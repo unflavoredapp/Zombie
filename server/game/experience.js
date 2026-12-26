@@ -13,7 +13,7 @@ export const methods = {
   // What a joining player has earned before: their XP, the furthest day they have seen and the perks they picked.
   // The file-kept records answer at once; a game in a room's worker hears from the network thread (onProgress).
   loadProgress(p) {
-    if (!p.rec) return this.setProgress(p, { first: true, xp: 0, perks: [], best: 0 }); // (nothing kept: nothing to load)
+    if (!p.rec) return this.setProgress(p, { first: true, xp: 0, perks: [], best: 0, prestige: 0 }); // (nothing kept: nothing to load)
     if (this.records.remote) return;
     const got = this.records.progress?.(p.rec);
     if (got && typeof got.then === 'function') got.then((v) => v && this.players.get(p.id) === p && this.setProgress(p, { first: true, ...v }));
@@ -38,6 +38,7 @@ export const methods = {
       p.best = Math.max(0, m.best | 0);
       p.xpLoaded = true;
       this.playersDirty = true;
+      this.ach?.loaded(p, m);
     } else if (m.prestigeUp) {
       // prestige: the level and the XP stay, the next tier opens, and the XP bonus follows the new prestige
       p.prestige = Math.max(0, m.prestige | 0);

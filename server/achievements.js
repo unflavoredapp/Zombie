@@ -12,7 +12,8 @@
 //               the game hears of it in the chat.
 import { SERVER_TICK_RATE, ESCAPE_RADIUS } from '../shared/constants.js';
 import { ITEM, ZTYPE, ZONE, CONT, KILLER, EVT } from '../shared/defs.js';
-import { ACH_STATS, ACH_STAT_INDEX, ACH_BY_ID, ACHF, KILL_FEATS } from '../shared/achievements.js';
+import { ACH_STATS, ACH_STAT_INDEX, ACH_STAT_MAX, ACH_BY_ID, ACHIEVEMENTS, ACHF, KILL_FEATS, KIND_FEATS, BLAST_FEATS, isFeat } from '../shared/achievements.js';
+import { prestigeXp } from '../shared/progress.js';
 import { swimming } from '../shared/swim.js';
 import { handcars } from '../shared/handcar.js';
 import { WORLD } from '../shared/acts.js';
@@ -78,6 +79,7 @@ export class AchievementTracker {
     if (!p || n <= 0) return;
     const st = this.of(p);
     st.add[stat] = (st.add[stat] || 0) + n;
+    if (!p.account) this.guestCount(p, stat, n);
   }
 
   feat(p, id) {
@@ -86,6 +88,82 @@ export class AchievementTracker {
     if (st.sent.has(id)) return;
     st.sent.add(id);
     st.feats.add(id);
+    if (!p.account) this.guestFeat(p, id);
+  }
+
+  // A guest's XP is paid here, from counts the server saw. The browser still keeps the list it shows.
+  // Progress arrives as they join (loaded); anything earned before that waits.
+  loaded(p, m = {}) {
+    if (!p || p.account || p.achLoaded) return;
+    p.achLoaded = true;
+    if (!p.rec) return;
+    const stats = {};
+    const raw = m.achStats && typeof m.achStats === 'object' ? m.achStats : {};
+    for (const k of ACH_STATS) stats[k] = Math.max(0, Math.min(ACH_STAT_MAX, Math.floor(+raw[k] || 0)));
+    stats.kills = Math.max(stats.kills, Math.floor(+m.boardKills || 0));
+    stats.nights = Math.max(stats.nights, Math.floor(+m.boardNights || 0));
+    stats.revives = Math.max(stats.revives, Math.floor(+m.boardRevives || 0));
+    p.achStats = stats;
+    p.achPaid = new Set(Array.isArray(m.achPaid) ? m.achPaid.filter((id) => ACH_BY_ID.has(id)) : []);
+    p.achDay = Math.max(0, m.achDay | 0);
+    const today = Math.floor(Date.now() / 86400000);
+    if (p.achDay < today) {
+      p.achDay = today;
+      stats.days = Math.min(ACH_STAT_MAX, (stats.days || 0) + 1);
+    }
+    const wait = p.achWait;
+    p.achWait = null;
+    if (wait) {
+      for (const k of ACH_STATS) if (wait.add[k]) stats[k] = Math.min(ACH_STAT_MAX, stats[k] + wait.add[k]);
+      for (const id of wait.feats) this.payGuest(p, id);
+    }
+    this.payGuestCounters(p);
+    this.keepGuest(p);
+  }
+
+  guestCount(p, stat, n) {
+    if (!p.rec || !ACH_STATS.includes(stat)) return;
+    if (!p.achLoaded) {
+      const wait = (p.achWait ||= { add: {}, feats: [] });
+      wait.add[stat] = (wait.add[stat] || 0) + n;
+      return;
+    }
+    p.achStats[stat] = Math.min(ACH_STAT_MAX, (p.achStats[stat] || 0) + n);
+    this.payGuestCounters(p);
+    this.keepGuest(p);
+  }
+
+  guestFeat(p, id) {
+    if (!p.rec || !isFeat(id)) return;
+    if (!p.achLoaded) {
+      const wait = (p.achWait ||= { add: {}, feats: [] });
+      if (!wait.feats.includes(id)) wait.feats.push(id);
+      return;
+    }
+    this.payGuest(p, id);
+    this.keepGuest(p);
+  }
+
+  payGuestCounters(p) {
+    for (const a of ACHIEVEMENTS) if (a.stat && (p.achStats[a.stat] || 0) >= a.goal) this.payGuest(p, a.id);
+  }
+
+  payGuest(p, id) {
+    const a = ACH_BY_ID.get(id);
+    if (!a || !p.rec || p.achPaid.has(id)) return;
+    p.achPaid.add(id);
+    const n = Math.round(a.xp * prestigeXp(p.prestige));
+    if (n <= 0) return;
+    const was = this.g.levelOf(p);
+    this.g.records.bump(p.rec, 'xp', n);
+    p.xpBase = (p.xpBase || 0) + n;
+    p.progDirty = true;
+    if (this.g.levelOf(p) !== was) this.g.playersDirty = true;
+  }
+
+  keepGuest(p) {
+    if (!p.rec || !this.g.records.achKeep) return;
+    this.g.records.achKeep(p.rec, p.achStats, [...p.achPaid], p.achDay);
   }
 
   // What the player has earned since the last time goes out: to their browser, or for an account to the network thread
@@ -113,8 +191,8 @@ export class AchievementTracker {
           w.u8(ACH_STAT_INDEX[k]);
           w.varu(Math.min(0x7fffffff, Math.floor(add[k])));
         }
-        w.u8(feats.length);
-        for (const id of feats) w.u8(ACH_BY_ID.get(id).n);
+        w.u16(feats.length);
+        for (const id of feats) w.u16(ACH_BY_ID.get(id).n);
       },
       { to: p.id },
     );
@@ -127,19 +205,26 @@ export class AchievementTracker {
   }
 
   // The network thread has written an account's progress: these unlocked (ids). Told to the player, and to the game
-  achieved(userId, ids) {
+  achieved(userId, ids, xp = 0) {
     const g = this.g;
     const list = ids.map((id) => ACH_BY_ID.get(id)).filter(Boolean);
-    if (!list.length) return;
     for (const p of g.players.values()) {
       if (p.account !== userId) continue;
+      // the network thread already put this XP on the record; the level on screen follows it
+      if (xp > 0) {
+        const was = g.levelOf(p);
+        p.xpBase = (p.xpBase || 0) + xp;
+        p.progDirty = true;
+        if (g.levelOf(p) !== was) g.playersDirty = true;
+      }
+      if (!list.length) break;
       g.emit(
         (w) => {
           w.u8(EVT.ACHIEVE);
           w.u8(ACHF.ACCOUNT);
           w.u8(0);
-          w.u8(list.length);
-          for (const a of list) w.u8(a.n);
+          w.u16(list.length);
+          for (const a of list) w.u16(a.n);
         },
         { to: p.id },
       );
@@ -303,12 +388,16 @@ export class AchievementTracker {
     if (kind) this.feat(a, kind);
     if (z.boss && !sunKill && !z.onFire) this.feat(a, 'kill_boss');
     if (z.ztype === ZTYPE.TANK) this.feat(a, 'kill_tank');
+    const seen = KIND_FEATS[z.ztype];
+    if (seen) this.feat(a, seen);
     if (z.ward && !this.g.zombies.some((o) => o.ward && !o.dead)) this.feat(a, 'clinic_clear');
   }
 
   // Combat.explode: what one blast killed (owner: who set it off)
   blast(owner, weapon, kills) {
-    if (owner && kills >= BLAST_KILLS && (weapon === ITEM.GRENADE || weapon === ITEM.PIPEBOMB)) this.feat(owner, 'grenade_5');
+    if (owner && (weapon === ITEM.GRENADE || weapon === ITEM.PIPEBOMB)) {
+      for (const [need, id] of BLAST_FEATS) if (kills >= need) this.feat(owner, id);
+    }
   }
 
   // Game.useItem / the throw: a consumable used, a throwable thrown

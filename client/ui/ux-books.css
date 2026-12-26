@@ -121,6 +121,9 @@
   grid-template-columns: auto auto;
   gap: 3px clamp(8px, calc(14 * var(--u)), 16px);
 }
+.stn-ui .ach-panel .bk-tiers {
+  grid-template-columns: auto auto auto;
+}
 
 .stn-ui .bstscr .bk-book .bk-tiers {
   grid-template-columns: auto;
@@ -327,6 +330,12 @@
 }
 
 /* ------------------------------------------------------------------ achievements */
+.stn-ui .bk-book .bk-xp {
+  font: var(--bk-xs) / 1.1 var(--f-mono);
+  color: var(--amber);
+  letter-spacing: 0.04em;
+}
+
 .stn-ui .bk-book .bk-tierlabel {
   font: var(--bk-xs) / 1 var(--f-mono);
   letter-spacing: 0.14em;
@@ -564,6 +573,12 @@
 .stn-ui .bk-book .bk-step.got .bk-step-n,
 .stn-ui .bk-book .bk-step.next .bk-step-n {
   color: var(--tc);
+}
+.stn-ui .bk-book .bk-track.dense .bk-step-n {
+  display: none;
+}
+.stn-ui .bk-book .bk-track.dense .bk-step.next .bk-step-n {
+  display: block;
 }
 
 .stn-ui .bk-book .bk-pin-sm::before {
@@ -1008,6 +1023,9 @@
 }
 
 @media (max-width: 700px) {
+  .stn-ui .bk-book .bk-track.dense .bk-step-n {
+    display: none;
+  }
   .stn-ui .bk-book .bk-page-grid {
     grid-template-columns: 1fr;
   }

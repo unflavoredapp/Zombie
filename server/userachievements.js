@@ -12,6 +12,7 @@
 // browser's guest record merged in when it signs in (merge: the greater of each count, every unlock of either). The
 // merge is taken on trust - a browser can say anything - so it only ever reaches these two tables, never the board.
 import { ACH_STATS, ACH_STAT_MAX, ACHIEVEMENTS, ACH_BY_ID, isFeat, sanitizeProgress } from '../shared/achievements.js';
+import { prestigeXp } from '../shared/progress.js';
 import { HttpError } from './http.js';
 import { Allowance } from './allowance.js';
 
@@ -24,9 +25,10 @@ const whole = (v) => (typeof v === 'number' && v > 0 ? Math.min(Math.floor(v), A
 const blank = () => ({ add: {}, feats: new Set(), strangers: new Set(), together: new Set(), day: false, rooms: new Set() });
 
 export class AchievementStore {
-  constructor({ db, log = () => {} }) {
+  constructor({ db, log = () => {}, stats = null }) {
     this.db = db;
     this.log = log;
+    this.stats = stats;
     this.q = new Map(); // account id -> what came in for it since the last write (blank)
     this.flushing = null;
     this.soonT = null;
@@ -89,8 +91,14 @@ export class AchievementStore {
     this.q = new Map();
     this.flushing = this.write(batch)
       .then(
-        ({ unlocked, routes }) => {
-          for (const [user, ids] of unlocked) for (const room of routes.get(user) || []) room.achieved?.(user, ids);
+        async ({ unlocked, routes }) => {
+          const users = new Set([...unlocked.keys(), ...routes.keys()]);
+          for (const user of users) {
+            const ids = unlocked.get(user) || [];
+            const xp = await this.settle(user);
+            if (!ids.length && !(xp > 0)) continue;
+            for (const room of routes.get(user) || []) room.achieved?.(user, ids, xp);
+          }
         },
         (err) => {
           this.log(`achievements: could not write ${batch.size} account(s) (${err.message}); trying again`);
@@ -194,6 +202,28 @@ export class AchievementStore {
       }
     });
     return { unlocked, routes };
+  }
+
+  // Pay XP once for every unlock the server saw on this account (source 'game') that has not paid yet.
+  // A guest merge is not paid here. -> the XP just added
+  async settle(userId, rec) {
+    if (!this.stats || !userId) return 0;
+    const paid = await this.db.query(
+      `UPDATE user_achievements SET xp_paid = true
+         WHERE user_id = $1 AND source = 'game' AND NOT xp_paid
+       RETURNING achievement_id`,
+      [userId],
+    );
+    let xp = 0;
+    for (const row of paid.rows) xp += ACH_BY_ID.get(row.achievement_id)?.xp || 0;
+    if (!xp) return 0;
+    const key = `u:${userId}`;
+    const held = rec || this.stats.recs?.get(key);
+    const row = (await this.db.query('SELECT prestige FROM player_stats WHERE key = $1', [key])).rows[0];
+    const n = Math.round(xp * prestigeXp(row?.prestige || 0));
+    if (held) this.stats.bump(held, 'xp', n);
+    else await this.db.query('UPDATE player_stats SET xp = LEAST(4294967295, xp + $2) WHERE key = $1', [key, n]);
+    return n;
   }
 
   // ---------------------------------------------------------------- the profile page

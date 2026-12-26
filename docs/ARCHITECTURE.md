@@ -371,9 +371,9 @@ JSON file (`server/stats.js`).
 
 ## Achievements
 
-- **The list** is `shared/achievements.js`: each achievement has an `id` (its name in storage), an `n` (its number
-  on the wire, a u8), a group, a tier (bronze / silver / gold / platinum), an icon and maybe `secret`. Neither id
-  nor number is ever changed or reused. A **counter** has a `stat` and a `goal` and unlocks once the player's lifetime
+- **The list** is `shared/achievements.js` (the later ones in `shared/achievements-more.js`): each achievement has an `id` (its name in storage), an `n` (its number
+  on the wire, a u16), a group, a tier (bronze / silver / gold / platinum / majestic / legendary / mythic), an icon, the XP it pays, and maybe `secret`. Neither id
+  nor number is ever changed or reused. There are 300. Unlocking one pays that XP once, scaled by prestige. A **counter** has a `stat` and a `goal` and unlocks once the player's lifetime
   count of that stat (`ACH_STATS`: kills, nights, escapes, headshots, revives, crafted, salvaged, trees, distance,
   days) reaches it; a **feat** has none and unlocks when the server sees it happen. The pure rules are there too:
   `applyAchievements` (counts and feats in, what newly unlocked out), `sanitizeProgress`, `mergeProgress`.

@@ -8,7 +8,7 @@ export default {
   // a step past the pistol
   recipe: { n: 1, cost: { [ITEM.GUNPARTS]: 2, [ITEM.SCRAP]: 4, [ITEM.TAPE]: 1 }, station: 'bench' },
   salvage: { [ITEM.GUNPARTS]: 1, [ITEM.SCRAP]: 2 },
-  feat: null,
+  feat: 'kill_mp5',
   hole: 0.75,
   shotSound: 'MP5',
   kick: [0.8, 0.04],

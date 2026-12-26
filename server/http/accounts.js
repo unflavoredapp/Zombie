@@ -83,7 +83,7 @@ export function accountRoutes(route, { auth, stats, matches, achievements, socia
   });
   // What this browser earned as a guest, { stats, unlocked: { id: ms } }, merged into your account (the greater of each
   // count, every unlock of either) -> your achievements, as GET. Taken on trust: it never touches the leaderboard
-  route('post', '/api/achievements/merge', async (ctx, b) => ({ body: await achievements.merge((await signedIn(auth, ctx)).id, b) }), { body: true, max: 16384 });
+  route('post', '/api/achievements/merge', async (ctx, b) => ({ body: await achievements.merge((await signedIn(auth, ctx)).id, b) }), { body: true, max: 65536 });
 
   // your keybinds, as your account keeps them: { binds: { action: [primary, secondary] } | null, updatedAt: ms (0: never
   // saved) }. Only what differs from the defaults (shared/binds.js). Without accounts on this server: { accounts: false }
