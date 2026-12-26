@@ -75,6 +75,7 @@ export function playerFlags(p) {
   if (p.downed) f |= PFLAG.DOWNED;
   if (p.revivedBy) f |= PFLAG.REVIVING;
   if (p.backpackItem && p.alive && !p.zombie) f |= PFLAG.BACKPACK;
+  if (p.spectateId) f |= PFLAG.SPECTATE;
   return f | (s.ride << PRIDE_SHIFT); // (the seat of a ride at the fair: fair.js)
 }
 

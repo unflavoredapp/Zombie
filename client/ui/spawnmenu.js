@@ -221,6 +221,14 @@ export class SpawnMenu {
     this.clipOn = true;
     this.godBtn.addEventListener('click', () => this.togglePower('god'));
     this.clipBtn.addEventListener('click', () => this.togglePower('noclip'));
+    this.watchBtn = button('spawn-power', powers, 'Spectate');
+    this.watchBtn.type = 'button';
+    this.watchBtn.title = 'Watch the next survivor. Click again for the one after. Shift-click to stop';
+    this.watchBtn.addEventListener('click', (ev) => {
+      this.onSpawn?.(ev.shiftKey ? '/spectate off' : '/spectate next');
+      this.say(ev.shiftKey ? 'Spectating off' : 'Spectating the next survivor');
+      this.ui?.sound?.('ui_click');
+    });
     this.paintPowers();
 
     const top = el('div', 'spawn-top', frame);

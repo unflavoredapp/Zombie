@@ -171,7 +171,9 @@ export class Combat {
       { except: p.id, x: ox, z: oz, r: 320 },
     );
     // the dead come to the noise
-    g.zm.noise(ox, oz, def.noise || NOISE.GUNSHOT, p.state.y, p, HEARD.GUNSHOT);
+    let noise = def.noise || NOISE.GUNSHOT;
+    if (p.silenced & (1 << p.state.slot)) noise *= 0.3; // a crafted silencer on the gun in hand
+    g.zm.noise(ox, oz, noise, p.state.y, p, HEARD.GUNSHOT);
     if (def.flame) return this.flame(p, ev, def);
     if (def.rocket) return this.launch(p, ev, def);
     if (def.skyflare) return this.skyflare(p, ev);

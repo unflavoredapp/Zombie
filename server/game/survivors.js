@@ -254,12 +254,17 @@ export const methods = {
       if (p.burning && this.updateFire(p, dt)) continue;
       if (p.downed) {
         if (!p.revivedBy && !this.safe(p) && !this.roles.guarded(p)) p.bleed -= dt * playerMods(p).bleed; // (a held player's clock stops, and a guarded one's)
-        if (p.bleed <= 0) this.killPlayer(p, p.lastSrc || { kind: KILLER.WORLD });
+        // a defibrillator in their own hands can still finish while they are down
+        if (p.useItem && s.using) {
+          p.useItem.t += dt;
+          if (p.useItem.t >= p.useItem.total) this.finishUse(p);
+        }
+        if (p.bleed <= 0 && p.downed) this.killPlayer(p, p.lastSrc || { kind: KILLER.WORLD });
         if (p.revivedBy) {
           const rv = this.players.get(p.revivedBy);
           if (!rv || !rv.hold || rv.hold.target !== p.id) p.revivedBy = 0;
         }
-        continue;
+        if (p.downed) continue;
       }
       // healing
       if (this.time - p.lastDamageT > HEAL_DELAY * this.diff.healDelay && p.hp < p.maxHp) {

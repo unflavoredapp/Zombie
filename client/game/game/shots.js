@@ -130,7 +130,8 @@ export const methods = {
       this.shakeView(0.012);
       return;
     }
-    this.audio.playLocal(def.sound || 'pistol');
+    const hushed = !!(this.inventory.silenced & (1 << this.prediction.state.slot));
+    this.audio.playLocal(def.sound || 'pistol', hushed ? { volume: 0.35 } : undefined);
     const kick = SHOT_KICK[ev.weapon];
     if (!def.quiet) {
       this.vm.getMuzzle(_v);

@@ -81,7 +81,7 @@ export const HEAL_RATE = 0.4; // hp per second passive
 export const HEAL_RATE_CAMPFIRE = 2.4;
 
 // Downed / revive (co-op): at 0 HP a survivor with living teammates goes down instead of dying
-export const DOWN_TIME = 30; // seconds until a downed survivor bleeds out
+export const DOWN_TIME = 45; // seconds until a downed survivor bleeds out
 export const DOWN_CRAWL_SPEED = 0.9;
 export const REVIVE_TIME = 3.5; // hold [E] on a downed teammate
 export const REVIVE_HP = 40;

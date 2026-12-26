@@ -2,8 +2,8 @@
 // grid, unequip, wornGear), using a consumable over its time (useItem, finishUse, endUse) and taking back the last
 // thing they put down (undoDrop).
 import { FLASHLIGHT_MAX, SLOT_THROW, SLOT_BUILD, INVENTORY_SIZE } from '../../shared/constants.js';
-import { ITEM_DEFS, WEAPONS, CONSUMABLES, useWasted, SOUND, NOTIFY, salvageOf } from '../../shared/defs.js';
-import { WORN, WORN_DO, UNDO_NO } from '../../shared/protocol.js';
+import { ITEM, ITEM_DEFS, WEAPONS, CONSUMABLES, useWasted, SOUND, NOTIFY, salvageOf, isFirearm } from '../../shared/defs.js';
+import { WORN, WORN_DO, UNDO_NO, CHATF } from '../../shared/protocol.js';
 import { DRAW_TIME } from '../../shared/playersim.js';
 import { invCap, removeItem, takeFrom, countItem, freeSlot, slotMag, setSlotMag } from '../inventory.js';
 import { playerMods } from '../loadouts.js';
@@ -30,6 +30,7 @@ export const methods = {
     // (it keeps its magazine, as a weapon stored in the backpack does)
     p.inv[i] = { item: wpn, count: 1, mag: slotMag(s, slot), ...(p.loadoutWeapons[slot] ? { loadout: p.loadoutWeapons[slot] } : {}) };
     p.loadoutWeapons[slot] = null;
+    this.returnSilencer(p, slot);
     s.weapons[slot] = 0;
     setSlotMag(s, slot, 0);
     if (s.slot === slot) s.reloadT = 0; // (a reload under way must not finish on an empty hand)
@@ -42,7 +43,8 @@ export const methods = {
     const s = p.state;
     const def = ITEM_DEFS[it.item];
     if (!def) return;
-    if (p.downed) return; // (only a teammate gets a downed survivor back up: nothing in their own pack does)
+    if (p.downed && it.item !== ITEM.DEFIB) return; // (a medkit does not get them up: a defibrillator does)
+    if (it.item === ITEM.SILENCER) return this.fitSilencer(p, idx);
     if (def.cat === 'cons') {
       const c = CONSUMABLES[it.item];
       if (!c || useWasted(it.item, { hp: p.hp, maxHp: p.maxHp, battery: p.battery, downed: p.downed, stamina: s.stamina, exhausted: s.exhausted })) return;
@@ -85,6 +87,7 @@ export const methods = {
       const cur = s.weapons[slot];
       const curMag = slotMag(s, slot);
       const curLoadout = p.loadoutWeapons[slot] || null;
+      this.returnSilencer(p, slot);
       s.weapons[slot] = it.item;
       p.loadoutWeapons[slot] = it.loadout || null;
       setSlotMag(s, slot, it.mag || 0);
@@ -100,6 +103,26 @@ export const methods = {
       this.syncThrow(p);
       return;
     }
+  },
+
+  // A silencer comes back off the gun in `slot` into the pack, or onto the ground if the pack is full.
+  returnSilencer(p, slot) {
+    if (!(p.silenced & (1 << slot))) return;
+    p.silenced &= ~(1 << slot);
+    if (this.giveItem(p, ITEM.SILENCER, 1) < 1) this.dropInFront(p, ITEM.SILENCER, 1, { spread: 0.2 });
+    p.invDirty = true;
+  },
+
+  // Use a crafted silencer on the firearm in hand. The slot keeps it until that gun is put away or swapped.
+  fitSilencer(p, idx) {
+    const s = p.state;
+    const gun = s.weapons[s.slot];
+    if (!isFirearm(gun)) return this.sendChat(p, 0, CHATF.SYSTEM, 'Hold a gun to fit the silencer.');
+    if (p.silenced & (1 << s.slot)) return this.sendChat(p, 0, CHATF.SYSTEM, 'That gun already has a silencer.');
+    takeFrom(p.inv, idx, 1);
+    p.silenced = (p.silenced || 0) | (1 << s.slot);
+    p.invDirty = true;
+    this.sound(SOUND.CRAFT, s.x, s.y + 1, s.z, 12, p.id);
   },
 
   // ACT.WORN: the armor or the backpack being worn (which: WORN.*) taken off into the grid, dropped in front of the
@@ -172,12 +195,19 @@ export const methods = {
     p.state.switchT = DRAW_TIME; // the weapon comes back out
     if (countItem(p.inv, u.item) <= 0) return;
     const c = CONSUMABLES[u.item];
+    // a teammate got them up while the defibrillator was in their hands: it stays in the pack
+    if (c.revive && !p.downed) return;
     // from the stack it was taken from (the one clicked in the grid; [H] and [B] ask for the smallest, as removeItem
     // takes), if that still holds it, and what is left consolidated either way
     if (p.inv[u.idx]?.item === u.item) takeFrom(p.inv, u.idx, 1);
     else removeItem(p.inv, u.item, 1);
     this.track.used(p, u.item);
     p.invDirty = true;
+    if (c.revive) {
+      this.revive(p, null);
+      this.sound(SOUND.HEAL, p.state.x, p.state.y + 1, p.state.z, 12);
+      return;
+    }
     if (c.heal) p.hp = Math.min(p.maxHp, p.hp + c.heal);
     if (c.stamina) {
       p.state.stamina = 100;

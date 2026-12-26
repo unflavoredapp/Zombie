@@ -44,6 +44,8 @@ function client(name, pid = '') {
         r.u8();
         r.u8();
         c.backpack = r.u8();
+        r.u8(); // silenced weapon slots
+        r.u16(); // spectate target
         c.invMsgs++;
         if (r.left !== 0) throw new Error(`${name}: ${r.left} trailing inventory bytes`);
       }
@@ -405,7 +407,7 @@ check('a survivor has 24 slots, and an inventory is always 34 long', invCap(a) =
   check('a dropped survivor comes back wearing their backpack, its slots as they were', held && D2.id === d.id && d.backpackItem === ITEM.BACKPACK && D2.backpack === ITEM.BACKPACK && D2.slots[INVENTORY_SIZE + 1]?.item === ITEM.TAPE && invCap(d) === INVENTORY_MAX, `held ${held}, same body ${D2.id === d.id}, worn ${d.backpackItem}, told ${D2.backpack}`);
 }
 
-check('every inventory sent was INVENTORY_MAX slots and the backpack byte (no trailing bytes)', A.invMsgs > 0 && B.invMsgs > 0 && BACKPACK_SLOTS === 10);
+check('every inventory sent was INVENTORY_MAX slots, the backpack byte, the silenced mask and the spectate target', A.invMsgs > 0 && B.invMsgs > 0 && BACKPACK_SLOTS === 10);
 
 console.log(fails.length ? `\n${fails.length} FAILED:\n  ${fails.join('\n  ')}` : '\nall backpack checks passed');
 process.exit(fails.length ? 1 : 0);

@@ -122,6 +122,10 @@ export const methods = {
       const d = this.debugCam;
       cam.position.set(d.x, d.y, d.z);
       cam.rotation.set(d.pitch, d.yaw, 0);
+    } else if (this.inventory.spectate) {
+      // watching another survivor: behind them, looking the way they face.
+      // The pose is sampled at this frame's render tick. rx is still last frame's until the entities update.
+      this.placeSpectateCamera();
     } else if (self.alive) {
       if (inVeh) cam.position.set(this.vehicles.eye.x, this.vehicles.eye.y - this.quake * 0.03 * shakeK, this.vehicles.eye.z); // (carried: the seat's eye)
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY, rp.z);
@@ -140,6 +144,35 @@ export const methods = {
       cam.position.set(rp.x, rp.y + 0.35, rp.z);
       cam.rotation.set(0.9, this.input.yaw, 0.4);
     }
+  },
+
+  // Chase camera on the survivor being watched. drawn: the body has already been placed this frame (rx),
+  // otherwise sample the same render tick the body is about to be drawn at.
+  placeSpectateCamera(drawn = false) {
+    const e = this.entities.ents.get(this.inventory.spectate);
+    if (!e) return false;
+    let x = e.rx;
+    let y = e.ry;
+    let z = e.rz;
+    let yaw = e.ryaw || 0;
+    if (!drawn && e.samples) {
+      const at = e.samples.sample(this.renderTick, this.entities.tmp);
+      x = at.x;
+      y = at.y;
+      z = at.z;
+      yaw = at.yaw;
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+    const cam = this.camera;
+    const bx = x + Math.sin(yaw) * 2.6;
+    const by = y + 1.85;
+    const bz = z + Math.cos(yaw) * 2.6;
+    cam.position.set(bx, by, bz);
+    const dx = x - bx;
+    const dy = y + 1.15 - by;
+    const dz = z - bz;
+    cam.rotation.set(Math.atan2(dy, Math.hypot(dx, dz) || 1e-6), Math.atan2(-dx, -dz), 0);
+    return true;
   },
 
   // Aiming down the sights: the field of view eases in to the gun's zoom (out a little at a sprint), and the look
@@ -179,7 +212,7 @@ export const methods = {
     }
     const stroking = this.cat.holding && !!(buttons & BTN.ATTACK) && !this.ui.inventoryOpen && !this.ui.mapOpen; // (the cat in our arms, the fire button held)
     this.cat.update(dt, stroking);
-    this.vm.setVisible(self.alive && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.vehicles.handsOn && !swim);
+    this.vm.setVisible(self.alive && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.vehicles.handsOn && !swim);
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: hspeed, sprint: !!s.sprinting, onGround: !!s.onGround, crouch: !!s.crouch, aiming, lookDX, lookDY, time, loaded: s.mags[0] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
     const vmCam = this.renderer.vmCamera;

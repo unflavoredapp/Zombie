@@ -27,6 +27,13 @@ export const methods = {
     const armorMax = r.u8();
     this.inventory.armor = armorItem ? { item: armorItem, points: armor, max: armorMax } : null;
     this.inventory.backpack = r.u8(); // the backpack worn (0: none): it opens the locked slots of the grid
+    this.inventory.silenced = r.left ? r.u8() : 0; // weapon slots with a silencer fitted
+    const watch = r.left >= 2 ? r.u16() : 0;
+    if (watch !== this.inventory.spectate) {
+      this.inventory.spectate = watch;
+      const name = watch ? this.players.get(watch)?.name : '';
+      this.ui.notify(watch ? `Spectating ${name || 'a survivor'}` : 'Spectating off', 'info', 2);
+    }
     this.pushInventoryToUI(true);
   },
 
@@ -62,7 +69,12 @@ export const methods = {
   quickHeal() {
     const inv = this.inventory.slots;
     const hp = this.self.hp;
-    if (this.prediction.state.downed) return void this.ui.notify('Only a teammate can get you up', 'warning', 1.5);
+    if (this.prediction.state.downed) {
+      const idx = smallestStack(inv, ITEM.DEFIB);
+      if (idx >= 0 && this.useConsumable(idx, ITEM.DEFIB)) this.audio.playLocal('heal');
+      else this.ui.notify(idx >= 0 ? 'Only a teammate can get you up' : 'Down. A teammate, or a defibrillator, can get you up', 'warning', 1.5);
+      return;
+    }
     const order = hp < 45 ? [ITEM.MEDKIT, ITEM.VENISON, ITEM.BANDAGE, ITEM.TUNA, ITEM.PAINKILLERS] : HEAL_ITEMS;
     for (const item of order) {
       const idx = smallestStack(inv, item); // (the stack the server would take from: removeItem)
@@ -93,7 +105,7 @@ export const methods = {
     if (!c) return false;
     const s = this.prediction.state;
     if (useWasted(item, { hp: this.self.hp, maxHp: this.self.maxHp, battery: this.self.battery, downed: s.downed, stamina: s.stamina, exhausted: s.exhausted })) {
-      this.ui.notify(c.flashlight ? 'Flashlight battery is full' : s.downed ? 'Only a teammate can get you up' : c.heal ? 'Health is full' : 'Stamina is already full', 'toast', 1.5);
+      this.ui.notify(c.flashlight ? 'Flashlight battery is full' : c.revive ? (s.downed ? 'You are already up' : 'A defibrillator is for when you are down') : s.downed ? 'Only a teammate can get you up' : c.heal ? 'Health is full' : 'Stamina is already full', 'toast', 1.5);
       return false;
     }
     this.sendCommands(0, true);
