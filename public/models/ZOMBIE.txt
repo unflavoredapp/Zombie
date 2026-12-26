@@ -1,0 +1,9 @@
+Walker model used by Survive the Night.
+
+"Zombie" by jungle_jim
+https://sketchfab.com/3d-models/zombie-14bf1066ad8345b3adc6f63c02db9554
+Author: https://sketchfab.com/jungle_jim
+License: Creative Commons Attribution 4.0, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+The game file public/models/walker.glb is adapted from that model: transforms applied, scaled to about 1.78 m, turned to face the player, and reduced to 9000 triangles. The source download is tools/source/zombie_jungle_jim.glb. Rebuild with blender -b -P tools/pack_walker.py.
