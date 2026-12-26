@@ -198,7 +198,7 @@ body {
   inset: -60%;
   background-image: var(--noise);
   background-size: 200px;
-  opacity: 0.08;
+  opacity: 0.03;
   pointer-events: none;
   animation: stn-grain 0.8s steps(6) infinite;
 }
@@ -230,7 +230,7 @@ body {
   inset: 0;
   background-image: var(--noise);
   background-size: 180px;
-  opacity: 0.05;
+  opacity: 0.02;
   pointer-events: none;
 }
 

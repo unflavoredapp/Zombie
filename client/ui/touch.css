@@ -448,6 +448,27 @@ html.touch .stn-ui .bk-tkind-key {
   display: none;
 }
 
+/* the spawn menu is taller than a phone on its side: fill the screen, and let a tap spawn */
+html.touch .stn-ui .spawn-frame {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  padding: 8px 10px;
+}
+html.touch .stn-ui .spawn-side {
+  width: 112px;
+}
+html.touch .stn-ui .spawn-field {
+  font-size: 16px;
+}
+html.touch .stn-ui .spawn-foot .map-keys {
+  display: none;
+}
+html.touch .stn-ui .spawn-status:empty::before {
+  content: 'Tap an item to spawn it';
+  color: var(--bone-dim);
+}
+
 /* a short phone: the objective stays one line, so the card does not cover the stick */
 html.touch .stn-ui.hud-compact .obj.slim .obj-list,
 html.touch .stn-ui.hud-compact .obj.slim .obj-next,

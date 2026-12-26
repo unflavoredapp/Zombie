@@ -10,6 +10,7 @@ import { ITEM, ITEM_DEFS, AMMO_MAX, ZTYPE, ZOMBIE_DEFS } from '../../shared/defs
 import { el, svgEl, lsGet, lsSet, replay, iconButton, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { keyHint } from './keycap.js';
+import { touchMode } from '../game/touchmode.js';
 
 // (a fixed key, not a keybind: the menu is not everybody's, so it has no place in the settings' list)
 export const SPAWN_KEY = 'Backquote';
@@ -204,7 +205,7 @@ export class SpawnMenu {
     el('span', 'spawn-tag', head, 'Admin');
     this.count = el('span', 'map-coords', head, '');
     const close = iconButton('set-close btn-icon map-close', head, glyph('xmark'));
-    close.title = 'Close (` or Esc)';
+    close.title = touchMode() ? 'Close' : 'Close (` or Esc)';
     close.setAttribute('aria-label', 'Close spawn menu');
     close.addEventListener('click', () => this.onClose?.());
 
@@ -291,7 +292,8 @@ export class SpawnMenu {
       this.render();
       // what was searched last stays, selected: Enter spawns it again, a letter starts a new search. (Focused on the
       // next tick, so the key that opened the menu is not typed into it)
-      setTimeout(() => {
+      // a phone's keyboard would cover the list, so the search stays unfocused until it is tapped
+      if (!touchMode()) setTimeout(() => {
         if (!this.open) return;
         this.input.focus({ preventScroll: true });
         this.input.select();

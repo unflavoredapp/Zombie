@@ -181,10 +181,10 @@ void main() {
   // vignette
   float vig = smoothstep(0.85, 0.2, r2 * (1.6 + uNight * 0.6));
   col *= mix(0.35, 1.0, vig);
-  // film grain + subtle flicker
+  // film grain + subtle flicker. Kept light so the valley and the menus stay readable.
   float g = hash(uv * uRes + fract(uTime * 13.7) * 100.0) - 0.5;
   // (PS1 mode: far less of it. At that size a grain is a blob, and it would bury the dither pattern)
-  col += g * (0.022 + uNight * 0.012 + uLowHealth * 0.02) * (1.0 - l * 0.5) * (1.0 - 0.7 * uPs1);
+  col += g * (0.007 + uNight * 0.004 + uLowHealth * 0.006) * (1.0 - l * 0.35) * (1.0 - 0.7 * uPs1);
   col *= 0.985 + 0.015 * sin(uTime * 37.0);
   // dead: fade to dark red
   col = mix(col, col * vec3(0.5, 0.1, 0.1), uDead * 0.6);

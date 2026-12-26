@@ -53,6 +53,8 @@ export const methods = {
     this.room = info.room; // { code, name, inviteOnly }: what the invite link points at
     this.myId = info.id;
     this.admin = info.admin;
+    this.touchpad?.setAdmin(this.admin);
+    this.ui.pause?.setAdmin(this.admin);
     this.voice.setMyId(info.id);
     this.ensureViewModel();
     this.entities.clear();
@@ -87,7 +89,7 @@ export const methods = {
       this.stripped.clear(); // (the first snapshot says which are)
       this.regrowTrees(); // (and which trees are down: on a rejoin the valley is the one we left)
       if (!resume) this.waypoint = null;
-      if (this.admin && !resume) this.ui.addChat('', 'Admin: the key under Esc ( ` ~ ) opens the spawn menu.', { system: true });
+      if (this.admin && !resume) this.ui.addChat('', touchMode() ? 'Admin: MORE, then SPAWN, opens the spawn menu.' : 'Admin: the key under Esc ( ` ~ ) opens the spawn menu.', { system: true });
       joinedGame(!!accountState().user); // (a guest's achievements count the days played on here; an account's, the server)
       joinedBestiary(); // (whose bestiary this game keeps: its first EVT.BESTIARY says)
     } finally {
@@ -103,6 +105,8 @@ export const methods = {
     this.moving = false;
     this.ui.setConnectionStatus('');
     this.state = 'menu';
+    this.touchpad?.setAdmin(false);
+    this.ui.pause?.setAdmin(false);
     this.perksUp = false; // (the panel itself may stay up over the splash: it is the splash's too)
     this.achUp = false;
     this.ui.pledge.set({ open: false }); // (the window was the game's: it is gone with it)
