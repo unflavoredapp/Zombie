@@ -4,9 +4,12 @@
 // client only shows it.
 //
 // XP is stored and the level is worked out from it (levelOf), so the curve can be retuned without touching anyone's
-// record. Each of PICK_LEVELS earns a perk point, PERK_POINTS in all, spent on the perk tree (PERKS): five branches
-// of three tiers, combinations that need a perk from two branches, and keystones. What the chosen perks do is perkMods,
-// read by the player simulation (s.perks, a bitmask of perk ids) and by the server's rules.
+// record. The level keeps climbing past 100, to LEVEL_CAP. Each of PICK_LEVELS earns a perk point, and each prestige
+// earns one more, spent on the perk tree (PERKS): five branches, later tiers that open by level and by prestige,
+// combinations that need a perk from two branches, and keystones. At every hundred levels the survivor can prestige,
+// up to PRESTIGE_MAX: the level and the XP stay, the perks stay, and the next tier opens. Prestige 1 earns half again
+// as much XP; prestige 2 and after earn double. What the chosen perks do is perkMods, read by the player simulation
+// (s.perks, a bitmask of perk ids) and by the server's rules.
 import { ZTYPE, ZOMBIE_DEFS } from './defs.js';
 
 // ---------------------------------------------------------------- XP
@@ -39,7 +42,15 @@ export function killXp(ztype, boss, headshot) {
 }
 
 // ---------------------------------------------------------------- levels
-export const LEVEL_CAP = 30;
+// The level keeps climbing. The first prestige opens at 100, and each one after at the next hundred, up to 60.
+// Prestige does not reset the level or the XP. After the last prestige the level can still reach LEVEL_CAP.
+export const LEVEL_CAP = 6000;
+export const PRESTIGE_MAX = 60;
+export const PRESTIGE_EVERY = 100;
+// the level the next prestige asks for, or 0 when there is no next one
+export const prestigeAt = (prestige = 0) => ((prestige | 0) < PRESTIGE_MAX ? PRESTIGE_EVERY * ((prestige | 0) + 1) : 0);
+// XP multiplier: prestige 1 is half again, prestige 2 and after is double
+export const prestigeXp = (prestige = 0) => ((prestige | 0) >= 2 ? 2 : (prestige | 0) >= 1 ? 1.5 : 1);
 // XP from level L to L + 1
 export const xpToNext = (level) => 200 + 120 * level;
 // the XP a level starts at (level 1: 0)
@@ -62,26 +73,35 @@ export function levelInfo(xp) {
   return { level, into, need, frac: Math.min(1, into / need) };
 }
 
+export const canPrestige = (xp, prestige = 0) => {
+  const need = prestigeAt(prestige);
+  return need > 0 && levelOf(xp) >= need;
+};
+
 // ---------------------------------------------------------------- perks
-// A perk point at each of these levels: PERK_POINTS in all, so a survivor at the top level has a third of the tree
-export const PICK_LEVELS = [2, 4, 6, 9, 12, 15, 18, 21, 25, 30];
-export const PERK_POINTS = PICK_LEVELS.length;
-export const picksEarned = (level) => PICK_LEVELS.filter((l) => l <= level).length;
-// The tree's rows: a branch's three tiers, then the combinations, then the keystones. A perk opens at its row's level.
-export const TIER = { COMBO: 3, KEYSTONE: 4 };
-export const TIER_LEVELS = [2, 6, 12, 14, 20];
-export const TIER_NAMES = ['Tier 1', 'Tier 2', 'Tier 3', 'Combination', 'Keystone'];
+// A perk point at each of these levels, and one more for each prestige. The level does not start again, so the
+// points already earned stay.
+export const PICK_LEVELS = [2, 4, 6, 9, 12, 15, 18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+for (let l = 150; l <= LEVEL_CAP; l += 50) PICK_LEVELS.push(l);
+export const PERK_POINTS = 24; // points earned by level 100, before any prestige
+export const picksEarned = (level, prestige = 0) => PICK_LEVELS.filter((l) => l <= level).length + Math.max(0, Math.min(PRESTIGE_MAX, prestige | 0));
+// The tree's rows: a branch's tiers, then the combinations, then the keystones. Tiers 4-6 open later on the way to
+// 100. Tiers 7-14 open at prestige 1, 2, 3, 5, 10, 20, 40 and 60. A perk opens at its row's level and its row's prestige.
+export const TIER = { COMBO: 14, KEYSTONE: 15 };
+export const TIER_LEVELS = [2, 6, 12, 40, 70, 100, 100, 200, 300, 500, 1000, 2000, 4000, 6000, 14, 20];
+export const TIER_PRESTIGE = [0, 0, 0, 0, 0, 0, 1, 2, 3, 5, 10, 20, 40, 60, 0, 0];
+export const TIER_NAMES = ['Tier 1', 'Tier 2', 'Tier 3', 'Tier 4', 'Tier 5', 'Tier 6', 'Tier 7', 'Tier 8', 'Tier 9', 'Tier 10', 'Tier 11', 'Tier 12', 'Tier 13', 'Tier 14', 'Combination', 'Keystone'];
 export const KEYSTONE_LEVEL = TIER_LEVELS[TIER.KEYSTONE];
 // groups 0..BRANCHES-1 are the tree's branches; the keystones and the combinations stand below them
 export const PERK_GROUPS = ['Survivor', 'Gunner', 'Scavenger', 'Support', 'Movement', 'Keystone', 'Combination'];
 export const BRANCHES = 5;
 const G = { SURVIVOR: 0, GUNNER: 1, SCAVENGER: 2, SUPPORT: 3, MOVEMENT: 4, KEYSTONE: 5, COMBO: 6 };
 
-// The tree. `id` is what a record stores and the bit in s.perks: never reuse or renumber one, and no id past 30 (the
-// mask is 31 bits). In a branch, `tier` is its row and `col` (0, 1) its side; `req` are the perks it needs, all of
+// The tree. `id` is what a record stores and the bit in s.perks: never reuse or renumber one. The mask is 128 bits,
+// sent as four u32s. In a branch, `tier` is its row and `col` (0, 1) its side; `req` are the perks it needs, all of
 // them, and a keystone needs any one of `reqAny` (the tier 3 perks). `mods` are the changes to perkMods' BASE, each a
 // multiplier or (hp, reviveHp, extraFind, gather, killStamina, killHeal, reviveSelf) an amount. `icon` is a glyph of
-// client/ui/icons.js.
+// client/ui/icons.js. Later tiers use amounts the 25% limit does not swallow.
 export const PERKS = [
   // Survivor: hard to put down
   { id: 0, group: G.SURVIVOR, tier: 0, col: 0, req: [], icon: 'heart', name: 'Thick Skin', text: '+10 max health', mods: { hp: 10 } },
@@ -122,10 +142,104 @@ export const PERKS = [
   { id: 18, group: G.KEYSTONE, tier: TIER.KEYSTONE, col: 1, keystone: true, req: [], icon: 'bolt', name: 'Adrenaline', text: 'Every kill gives you back 10 stamina', mods: { killStamina: 10 } },
   { id: 19, group: G.KEYSTONE, tier: TIER.KEYSTONE, col: 2, keystone: true, req: [], icon: 'sun', name: 'Second Chance', text: 'Once a night, a blow that would put you down leaves you on 1 health', mods: { secondChance: 1 } },
 ];
+// Later branch tiers. Each needs the tier 3 perk of its branch (or the tier before it, further on). One a branch,
+// on the left, so the path stays a chain.
+const LATER = [
+  // tier, level comes from TIER_LEVELS. names, text, mods, icon
+  [
+    ['Iron Hide', '+8 max health', { hp: 8 }, 'heart'],
+    ['Bandolier', 'Every kill gives you back 3 health', { killHeal: 3 }, 'skull'],
+    ['Deep Pockets', 'A one in five chance of more sticks or scrap from every chop and salvage', { gather: 0.2 }, 'axe'],
+    ['Steady Hands', 'Reviving a teammate gives you back 10 health', { reviveSelf: 10 }, 'cross'],
+    ['Trail Legs', 'Every kill gives you back 4 stamina', { killStamina: 4 }, 'bolt'],
+  ],
+  [
+    ['Thick Blood', '+6 max health', { hp: 6 }, 'heart'],
+    ['Finisher', 'Every kill gives you back 3 health', { killHeal: 3 }, 'skull'],
+    ['Magpie', 'A one in five chance of an extra find in every container you search', { extraFind: 0.2 }, 'eye'],
+    ['Field Hospital', 'Teammates you revive get up with 10 more health', { reviveHp: 10 }, 'flag'],
+    ['Long March', 'Every kill gives you back 4 stamina', { killStamina: 4 }, 'compass'],
+  ],
+  [
+    ['Unbroken', '+10 max health', { hp: 10 }, 'shield'],
+    ['Blooded', 'Every kill gives you back 4 health', { killHeal: 4 }, 'skull'],
+    ['Prospector', 'Everything you do earns 5% more XP', { xp: 1.05 }, 'trophy'],
+    ['Lifeline', 'Reviving a teammate gives you back 10 health', { reviveSelf: 10 }, 'heart'],
+    ['Trailwise', 'Every kill gives you back 5 stamina', { killStamina: 5 }, 'arrowRight'],
+  ],
+  [
+    ['Iron Will', '+8 max health', { hp: 8 }, 'shield'],
+    ['Killer Instinct', 'Every kill gives you back 3 health', { killHeal: 3 }, 'skull'],
+    ['Forager', 'A one in five chance of more sticks or scrap from every chop and salvage', { gather: 0.2 }, 'axe'],
+    ['Combat Nurse', 'Teammates you revive get up with 10 more health', { reviveHp: 10 }, 'cross'],
+    ['Pathfinder', 'Every kill gives you back 4 stamina', { killStamina: 4 }, 'compass'],
+  ],
+  [
+    ['Veteran Hide', '+8 max health', { hp: 8 }, 'shield'],
+    ['Veteran Sight', 'Every kill gives you back 4 health', { killHeal: 4 }, 'headshot'],
+    ['Veteran Haul', 'Everything you do earns 5% more XP', { xp: 1.05 }, 'trophy'],
+    ['Veteran Care', 'Reviving a teammate gives you back 12 health', { reviveSelf: 12 }, 'heart'],
+    ['Veteran Stride', 'Every kill gives you back 5 stamina', { killStamina: 5 }, 'compass'],
+  ],
+  [
+    ['Legend Hide', '+12 max health', { hp: 12 }, 'shield'],
+    ['Legend Sight', 'Every kill gives you back 5 health', { killHeal: 5 }, 'skull'],
+    ['Legend Haul', 'Everything you do earns 8% more XP', { xp: 1.08 }, 'trophy'],
+    ['Legend Care', 'Teammates you revive get up with 15 more health', { reviveHp: 15 }, 'flag'],
+    ['Legend Stride', 'Every kill gives you back 6 stamina', { killStamina: 6 }, 'arrowRight'],
+  ],
+  [
+    ['Mythic Hide', '+8 max health', { hp: 8 }, 'shield'],
+    ['Mythic Sight', 'Every kill gives you back 4 health', { killHeal: 4 }, 'headshot'],
+    ['Mythic Haul', 'A one in five chance of more sticks or scrap from every chop and salvage', { gather: 0.2 }, 'axe'],
+    ['Mythic Care', 'Reviving a teammate gives you back 12 health', { reviveSelf: 12 }, 'heart'],
+    ['Mythic Stride', 'Every kill gives you back 5 stamina', { killStamina: 5 }, 'compass'],
+  ],
+  [
+    ['Ancient Hide', '+10 max health', { hp: 10 }, 'shield'],
+    ['Ancient Sight', 'Every kill gives you back 5 health', { killHeal: 5 }, 'skull'],
+    ['Ancient Haul', 'Everything you do earns 6% more XP', { xp: 1.06 }, 'trophy'],
+    ['Ancient Care', 'Teammates you revive get up with 12 more health', { reviveHp: 12 }, 'flag'],
+    ['Ancient Stride', 'Every kill gives you back 6 stamina', { killStamina: 6 }, 'arrowRight'],
+  ],
+  [
+    ['Eternal Hide', '+10 max health', { hp: 10 }, 'heart'],
+    ['Eternal Sight', 'Every kill gives you back 5 health', { killHeal: 5 }, 'skull'],
+    ['Eternal Haul', 'A one in four chance of an extra find in every container you search', { extraFind: 0.25 }, 'eye'],
+    ['Eternal Care', 'Reviving a teammate gives you back 14 health', { reviveSelf: 14 }, 'cross'],
+    ['Eternal Stride', 'Every kill gives you back 6 stamina', { killStamina: 6 }, 'compass'],
+  ],
+  [
+    ['Apex Hide', '+12 max health', { hp: 12 }, 'shield'],
+    ['Apex Sight', 'Every kill gives you back 6 health', { killHeal: 6 }, 'skull'],
+    ['Apex Haul', 'Everything you do earns 8% more XP', { xp: 1.08 }, 'trophy'],
+    ['Apex Care', 'Teammates you revive get up with 15 more health', { reviveHp: 15 }, 'flag'],
+    ['Apex Stride', 'Every kill gives you back 7 stamina', { killStamina: 7 }, 'arrowRight'],
+  ],
+  [
+    ['Last Hide', '+15 max health', { hp: 15 }, 'shield'],
+    ['Last Sight', 'Every kill gives you back 8 health', { killHeal: 8 }, 'skull'],
+    ['Last Haul', 'Everything you do earns 10% more XP', { xp: 1.1 }, 'trophy'],
+    ['Last Care', 'Reviving a teammate gives you back 16 health', { reviveSelf: 16 }, 'heart'],
+    ['Last Stride', 'Every kill gives you back 8 stamina', { killStamina: 8 }, 'compass'],
+  ],
+];
+const BRANCH_TOP = [20, 21, 23, 25, 27]; // the tier 3 perk each later tier continues
+let nextId = 31;
+for (let t = 0; t < LATER.length; t++) {
+  const tier = 3 + t;
+  for (let g = 0; g < BRANCHES; g++) {
+    const [name, text, mods, icon] = LATER[t][g];
+    const req = t === 0 ? BRANCH_TOP[g] : nextId - BRANCHES;
+    const col = PERKS.find((p) => p.id === req)?.col ?? 0;
+    PERKS.push({ id: nextId++, group: g, tier, col, req: [req], icon, name: name.trim(), text, mods });
+  }
+}
 const TOPS = PERKS.filter((p) => p.tier === 2).map((p) => p.id);
 export const PERK_BY_ID = [];
 for (const p of PERKS) {
   p.level = TIER_LEVELS[p.tier];
+  p.prestige = TIER_PRESTIGE[p.tier] || 0;
   if (p.keystone) p.reqAny = TOPS;
   PERK_BY_ID[p.id] = p;
 }
@@ -143,45 +257,66 @@ export const NO_PERKS = Object.freeze({ ...BASE });
 
 // What a set of perks (a bitmask of ids, as s.perks) does: one frozen object per mask, so it costs nothing to ask
 // every command.
+export function perkHas(mask, id) {
+  const m = typeof mask === 'bigint' ? mask : BigInt(mask || 0);
+  return id >= 0 && id < 128 && (m & (1n << BigInt(id))) !== 0n;
+}
+
 export function perkMods(mask) {
-  mask >>>= 0;
+  mask = typeof mask === 'bigint' ? mask : BigInt(mask || 0);
   if (!mask) return NO_PERKS;
   let m = cache.get(mask);
   if (m) return m;
   m = { ...BASE };
-  const add = (combos) => {
+  const add = (keep) => {
     for (const p of PERKS) {
-      if (!(mask & (1 << p.id)) || (p.tier === TIER.COMBO) !== combos) continue;
+      if (!perkHas(mask, p.id) || !keep(p)) continue;
       for (const [k, v] of Object.entries(p.mods)) {
         if (MULS.includes(k)) m[k] *= v;
         else m[k] += v;
       }
     }
   };
-  add(false);
+  add((p) => p.tier < 3);
   for (const k of CAPPED) m[k] = Math.max(1 - PERK_CAP, Math.min(1 + PERK_CAP, m[k]));
   m.hp = Math.min(m.hp, Math.round(100 * PERK_CAP));
-  add(true); // the combinations, on top of the cap
+  add((p) => p.tier >= 3); // later tiers, keystones and combinations, on top of the cap
   cache.set(mask, Object.freeze(m));
   return m;
 }
 
-export const perkMask = (ids) => (Array.isArray(ids) ? ids.reduce((m, id) => (PERK_BY_ID[id] ? m | (1 << id) : m), 0) >>> 0 : 0);
-export const perkIds = (mask) => PERK_BY_ID.filter((p) => p && mask & (1 << p.id)).map((p) => p.id);
+export function perkMask(ids) {
+  let m = 0n;
+  if (!Array.isArray(ids)) return m;
+  for (const id of ids) if (PERK_BY_ID[id]) m |= 1n << BigInt(id);
+  return m;
+}
+export const perkIds = (mask) => PERK_BY_ID.filter((p) => p && perkHas(mask, p.id)).map((p) => p.id);
+// the four u32s the wire carries for a mask
+export function perkParts(mask) {
+  const m = typeof mask === 'bigint' ? mask : BigInt(mask || 0);
+  return [0, 1, 2, 3].map((i) => Number((m >> BigInt(i * 32)) & 0xffffffffn));
+}
+export const perkFromParts = (...parts) => parts.reduce((m, p, i) => m | (BigInt((p ?? 0) >>> 0) << BigInt(i * 32)), 0n);
 
 // does a set of perks (ids) have what this perk needs?
 export const perkNeedsMet = (p, have) => p.req.every((r) => have.includes(r)) && (!p.reqAny || p.reqAny.some((r) => have.includes(r)));
 
+// A perk opens at its level and its prestige. The level does not start again, so a perk once open stays open.
+export function perkReady(p, level, prestige = 0) {
+  return (prestige | 0) >= (p.prestige || 0) && level >= p.level;
+}
+
 // Why someone at `level` with `owned` (ids) cannot take this perk now, '' when they can: 'unknown', 'owned', 'level'
 // (below the perk's level), 'needs' (a perk it needs is missing), 'keystone' (they have one) or 'points' (none left)
-export function perkLock(owned, id, level) {
+export function perkLock(owned, id, level, prestige = 0) {
   const p = Number.isInteger(id) ? PERK_BY_ID[id] : null;
   if (!p) return 'unknown';
   if (owned.includes(id)) return 'owned';
-  if (level < p.level) return 'level';
+  if (!perkReady(p, level, prestige)) return 'level';
   if (!perkNeedsMet(p, owned)) return 'needs';
   if (p.keystone && owned.some((o) => PERK_BY_ID[o]?.keystone)) return 'keystone';
-  if (owned.length >= picksEarned(level)) return 'points';
+  if (owned.length >= picksEarned(level, prestige)) return 'points';
   return '';
 }
 
@@ -194,14 +329,14 @@ export function perkDependents(owned, id) {
 // Is this a set of perks a player with this much XP can have? Known, none twice, no more than their level has earned
 // points for, each at or under their level with what it needs in the set, and at most one keystone. The order is
 // not looked at.
-export function perksValid(ids, xp) {
+export function perksValid(ids, xp, prestige = 0) {
   const level = levelOf(xp);
-  if (!Array.isArray(ids) || ids.length > picksEarned(level)) return false;
+  if (!Array.isArray(ids) || ids.length > picksEarned(level, prestige)) return false;
   if (new Set(ids).size !== ids.length) return false;
   let keys = 0;
   for (const id of ids) {
     const p = Number.isInteger(id) ? PERK_BY_ID[id] : null;
-    if (!p || level < p.level || !perkNeedsMet(p, ids)) return false;
+    if (!p || !perkReady(p, level, prestige) || !perkNeedsMet(p, ids)) return false;
     if (p.keystone && ++keys > 1) return false;
   }
   return true;
@@ -209,14 +344,14 @@ export function perksValid(ids, xp) {
 
 // As much of a stored set as a player with this much XP can still have (the tree or the curve may have changed
 // since it was picked): the perks taken in their order, each once what it needs is in, until the points run out
-export function fitPerks(ids, xp) {
+export function fitPerks(ids, xp, prestige = 0) {
   const level = levelOf(xp);
   const want = Array.isArray(ids) ? ids.map(Number) : [];
   const out = [];
   for (let grew = true; grew; ) {
     grew = false;
     for (const id of want) {
-      if (perkLock(out, id, level)) continue;
+      if (perkLock(out, id, level, prestige)) continue;
       out.push(id);
       grew = true;
     }
@@ -226,9 +361,10 @@ export function fitPerks(ids, xp) {
 
 // What a player's progress amounts to, as the API and the Perks panel show it: points earned (picks), unspent
 // (pending), the level of the next one
-export function progressView(xp, perks) {
+export function progressView(xp, perks, prestige = 0) {
+  prestige = Math.max(0, Math.min(PRESTIGE_MAX, prestige | 0));
   const info = levelInfo(xp);
-  const earned = picksEarned(info.level);
+  const earned = picksEarned(info.level, prestige);
   const nextPick = PICK_LEVELS.find((l) => l > info.level) || 0;
-  return { xp, ...info, perks: perks.slice(), picks: earned, points: PERK_POINTS, pending: Math.max(0, earned - perks.length), nextPick };
+  return { xp, prestige, ...info, perks: perks.slice(), picks: earned, points: earned, pending: Math.max(0, earned - perks.length), nextPick, nextPrestige: prestigeAt(prestige), xpMul: prestigeXp(prestige), canPrestige: canPrestige(xp, prestige) };
 }

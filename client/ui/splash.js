@@ -292,7 +292,7 @@ export class Splash {
     if (user) {
       this.avatar.textContent = (user.username || '?').slice(0, 1).toUpperCase();
       this.whoName.textContent = user.username;
-      this.whoSub.textContent = [v ? `Level ${v.level}` : '', runs].filter(Boolean).join(' · ') || 'Your account';
+      this.whoSub.textContent = [v ? `${v.prestige ? `Prestige ${v.prestige} · ` : ''}Level ${v.level}` : '', runs].filter(Boolean).join(' · ') || 'Your account';
       this.xp.hidden = !v;
       if (v) this.xpFill.style.width = `${Math.round(Math.max(0, Math.min(1, v.frac || 0)) * 100)}%`;
     } else {

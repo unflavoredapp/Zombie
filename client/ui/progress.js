@@ -13,7 +13,7 @@ import { PerkPick } from './perkpick.js';
 import { tabbed } from './screentabs.js';
 import { PERK_BY_ID, LEVEL_CAP, levelInfo } from '../../shared/progress.js';
 import './ux-perks.css';
-import { fetchProgress, pickPerk, unpickPerk, respecPerks, onProgress, lastProgress } from '../net/progress.js';
+import { fetchProgress, pickPerk, unpickPerk, respecPerks, prestigeUp, onProgress, lastProgress } from '../net/progress.js';
 import { accountState } from '../net/account.js';
 
 // A level badge and a bar to the next level, kept up to date with set(xp)
@@ -28,11 +28,12 @@ export function xpBar(parent, cls = '') {
   const txt = el('span', 'xpb-t', right, '');
   return {
     root,
-    set(xp) {
+    set(xp, prestige = 0) {
       const i = levelInfo(xp);
       n.textContent = String(i.level);
       fill.style.transform = `scaleX(${i.frac})`;
-      txt.textContent = i.need ? `${num(i.into)} / ${num(i.need)} XP to level ${i.level + 1}` : `${num(xp)} XP · top level`;
+      const climb = prestige ? ` · prestige ${prestige}` : '';
+      txt.textContent = i.need ? `${num(i.into)} / ${num(i.need)} XP to ${i.level + 1}${climb}` : `${num(xp)} XP · level ${LEVEL_CAP}${climb}`;
       return i;
     },
   };
@@ -45,6 +46,7 @@ function pips(parent) {
     root,
     set(v) {
       root.textContent = '';
+      if (v.points > 36) return;
       for (let i = 0; i < v.points; i++) el('i', i < v.perks.length ? 'spent' : i < v.picks ? 'free' : '', root);
     },
   };
@@ -88,6 +90,11 @@ export class ProgressPanel extends Panel {
     this.respecT = el('span', '', this.respec, 'Start over');
     this.respec.title = 'Every point back, to spend again';
     this.respec.addEventListener('click', () => this._respec());
+    this.prestige = button('btn btn-ghost', this.foot, 'Prestige');
+    this.prestigeT = this.prestige.querySelector('span') || this.prestige;
+    this.prestige.title = 'Your level stays, and the next perk tier opens';
+    this.prestige.addEventListener('click', () => this._prestige());
+    this.prestigeT0 = 0;
     el('span', 'gb-gap', this.foot);
     const close = button('btn btn-ghost', this.foot, 'Close');
     close.addEventListener('click', () => this.hide());
@@ -172,6 +179,22 @@ export class ProgressPanel extends Panel {
     this._act(() => respecPerks());
   }
 
+  _prestige() {
+    if (this.busy || !this.view?.canPrestige) return;
+    const now = performance.now();
+    if (now - this.prestigeT0 > 4000) {
+      this.prestigeT0 = now;
+      this.prestige.textContent = 'Prestige now?';
+      setTimeout(() => {
+        if (performance.now() - this.prestigeT0 >= 4000) this.prestige.textContent = 'Prestige';
+      }, 4100);
+      return;
+    }
+    this.prestigeT0 = 0;
+    this.prestige.textContent = 'Prestige';
+    this._act(() => prestigeUp(), () => this.ui.notify?.(`Prestige ${this.view.prestige}`, 'toast', 3));
+  }
+
   setMode(mode) {
     this.mode = mode;
     this.render();
@@ -195,12 +218,13 @@ export class ProgressPanel extends Panel {
       this.sub.textContent = '';
       this.note.hidden = true;
       this.respec.hidden = true;
+      this.prestige.hidden = true;
       this.emptyT.textContent = this.err || 'Asking the server…';
       this.emptySub.textContent = this.err ? 'Your XP is kept on the server: it needs to be reachable to spend perk points.' : '';
       return;
     }
-    this.bar.set(v.xp);
-    this.sub.textContent = v.level >= LEVEL_CAP ? 'Top level' : '';
+    this.bar.set(v.xp, v.prestige || 0);
+    this.sub.textContent = v.prestige ? `Prestige ${v.prestige}${v.level >= LEVEL_CAP ? ' · top level' : ''}` : v.level >= LEVEL_CAP ? 'Top level' : '';
     this.ptsBig.textContent = v.pending ? String(v.pending) : '';
     this.ptsH.textContent = v.pending ? `point${v.pending === 1 ? '' : 's'} to spend` : `${v.perks.length} of ${v.points} spent`;
     this.ptsN.textContent = (v.pending ? `${v.perks.length} of ${v.points} spent` : '') + (v.nextPick ? `${v.pending ? ' · ' : ''}next at level ${v.nextPick}` : v.pending ? '' : 'every point earned');
@@ -211,13 +235,20 @@ export class ProgressPanel extends Panel {
     const lines = [];
     if (this.err) lines.push(this.err);
     if (!v.picks) lines.push('Your first perk point comes at level 2: earn XP by killing the dead, reviving teammates and seeing the night through.');
+    if (v.canPrestige) lines.push(`Level ${v.nextPrestige}: prestige and keep your level. Your perks stay, a point is earned, and the next tier opens.`);
+    else if (v.prestige >= 60) lines.push('The last prestige. The level keeps climbing.');
+    else if (v.nextPrestige) lines.push(`Next prestige at level ${v.nextPrestige}.`);
+    if (v.prestige === 1) lines.push('Prestige 1: half again as much XP.');
+    else if (v.prestige >= 2) lines.push('Prestige 2 and after: double XP.');
     this.guest.hidden = !!accountState().user;
     this.note.textContent = lines.join(' ');
     this.note.hidden = !lines.length;
     this.note.classList.toggle('bad', !!this.err);
-    if (quick) this.quick.set(v.perks, v.level);
-    else this.tree.set(v.perks, v.level);
+    if (quick) this.quick.set(v.perks, v.level, v.prestige || 0);
+    else this.tree.set(v.perks, v.level, v.prestige || 0);
     this.respec.hidden = !v.perks.length;
     this.respec.disabled = this.busy;
+    this.prestige.hidden = !v.canPrestige;
+    this.prestige.disabled = this.busy;
   }
 }

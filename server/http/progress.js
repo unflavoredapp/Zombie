@@ -17,4 +17,5 @@ export function progressRoutes(route, { auth, progress }) {
   route('post', '/api/progress/unpick', async (ctx, b) => ({ body: await progress.unpick(await progressWho(ctx, b), b.perk) }), { body: true });
   // { guestId? }: every point back, to be spent again
   route('post', '/api/progress/respec', async (ctx, b) => ({ body: await progress.respec(await progressWho(ctx, b)) }), { body: true });
+  route('post', '/api/progress/prestige', async (ctx, b) => ({ body: await progress.prestige(await progressWho(ctx, b)) }), { body: true });
 }

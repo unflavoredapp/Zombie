@@ -127,7 +127,7 @@ for (const [g, c] of [[ember, en], [night, nt], [black, bl]]) {
     const got = g.xpOf(p) - was;
     const fresh = (p.xpRun[XPS.fresh] | 0) - freshWas;
     check(`${g.diff.name}${perks.length ? ' with Quick Study' : ''}: 150 kills earn the XP they always did, the fresh-night bonus part of it`, got === want && fresh > 0, `${got} vs ${want}, bonus ${fresh}`);
-    p.perks = 0;
+    p.perks = 0n;
   }
 }
 const p = nt.p;

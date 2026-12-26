@@ -54,10 +54,11 @@ export class PerkPick {
     });
   }
 
-  set(owned, level) {
+  set(owned, level, prestige = 0) {
     this.owned = owned.slice();
     this.level = level;
-    if (this.sel >= 0 && perkStatus(this.sel, this.owned, level).state !== 'open') this.sel = -1;
+    this.prestige = prestige;
+    if (this.sel >= 0 && perkStatus(this.sel, this.owned, level, prestige).state !== 'open') this.sel = -1;
     this._render();
   }
 
@@ -67,7 +68,7 @@ export class PerkPick {
   }
 
   _render() {
-    const open = PERKS.filter((p) => perkStatus(p.id, this.owned, this.level).state === 'open');
+    const open = PERKS.filter((p) => perkStatus(p.id, this.owned, this.level, this.prestige).state === 'open');
     const going = open.filter((p) => p.tier > 0).sort((a, b) => b.tier - a.tier);
     const fresh = open.filter((p) => p.tier === 0);
     this.going.textContent = '';

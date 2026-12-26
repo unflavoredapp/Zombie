@@ -430,9 +430,10 @@ export class Room {
   }
 
   // a player's picks changed (/api/progress/pick): whoever plays on that record in this game gets them
-  progressChanged(key, perks) {
+  progressChanged(key, change) {
     if (this.closed) return;
-    for (const [tok, rec] of this.recs) if (rec && rec.key === key) this.worker.postMessage({ t: 'progress', tok, perks });
+    const msg = change && typeof change === 'object' && !Array.isArray(change) ? change : { perks: change };
+    for (const [tok, rec] of this.recs) if (rec && rec.key === key) this.worker.postMessage({ t: 'progress', tok, ...msg });
   }
 
   board(m) {

@@ -62,7 +62,7 @@ function client(game, name, pid = '', character = CHARACTER_NONE, look = null) {
           const flags = r.u8();
           r.u16();
           r.u16();
-          r.u8();
+          r.u16();
           if (flags & PLF.WAYPOINT) {
             r.i16();
             r.i16();
@@ -218,7 +218,7 @@ const nearHead = (game) => game.zombies.filter((z) => !z.dead && Math.hypot(z.x 
   // ---- the arrival
   check('the team stands at the bridgehead', [a, b, c].every((p) => near(p, w.start, 16)) && w.zoneAt(a.state.x, a.state.z) === ZONE.BRIDGEHEAD, [a, b, c].map((p) => `${p.state.x | 0},${p.state.z | 0}`).join(' '));
   check(`...with none of the dead within ${START_CLEAR} m of it`, !nearHead(game).length, nearHead(game).map((z) => `${z.x | 0},${z.z | 0}`).join(' '));
-  check('what a survivor carried came over with them: weapons, rounds, backpack, armour, perks, kills', kitOf(a) === before && a.perks === 5 && a.kills === kills, `${kitOf(a)}\n      ${before}`);
+  check('what a survivor carried came over with them: weapons, rounds, backpack, armour, perks, kills', kitOf(a) === before && a.perks == 5 && a.kills === kills, `${kitOf(a)}\n      ${before}`);
   check('...and a well-stocked one gets nothing from the bridgehead cache', !notes.some((n) => n[0] === NOTIFY.CACHE && n[2] === a.id));
   const floor = (p) => p.state.weapons[SLOT_PISTOL] === BRIDGEHEAD.PISTOL && p.state.mags[1] === WEAPONS[ITEM.PISTOL].mag && p.state.ammo[AMMO.P9] === Math.min(BRIDGEHEAD.ROUNDS, BRIDGEHEAD.MAGS * WEAPONS[ITEM.PISTOL].mag) && countItem(p.inv, ITEM.BANDAGE) === BRIDGEHEAD.BANDAGES && p.state.weapons[SLOT_MELEE] === BRIDGEHEAD.MELEE && p.state.weapons[SLOT_BUILD] === BRIDGEHEAD.BUILD && !p.state.weapons[SLOT_PRIMARY];
   const all = CACHE_GAVE.PISTOL | CACHE_GAVE.AMMO | CACHE_GAVE.BANDAGE | CACHE_GAVE.MELEE | CACHE_GAVE.BUILD;

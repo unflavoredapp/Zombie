@@ -3,7 +3,7 @@ import { ZONE_NAMES } from '../../../shared/defs.js';
 import { ENT, PFLAG, CHATF, PLF, PROGF, dqpos } from '../../../shared/protocol.js';
 import { characterFor, defaultCharacter } from '../../../shared/characters.js';
 import { decode, lookKey } from '../../../shared/appearance.js';
-import { levelOf, picksEarned, XP_SRC } from '../../../shared/progress.js';
+import { levelOf, picksEarned, XP_SRC, perkFromParts } from '../../../shared/progress.js';
 import { ROLE, GUARD, DRAG, hasRole } from '../../../shared/roles.js';
 import { bindTag, bindLabel } from '../binds.js';
 import { lookWarm } from '../../render/models/characters.js';
@@ -63,7 +63,7 @@ export const methods = {
       const onAir = !!(flags & PLF.ON_AIR);
       const kills = r.u16();
       const ping = r.u16();
-      const level = r.u8();
+      const level = r.u16();
       let way = null;
       if (flags & PLF.WAYPOINT) {
         const x = dqpos(r.i16());
@@ -83,7 +83,7 @@ export const methods = {
     const order = [...seen];
     for (const id of order) this.players.get(id).character = r.left > 0 ? characterFor(r.u8(), id) : defaultCharacter(id);
     // ...then everyone's perks in force (a server from before them sends none)
-    for (const id of order) this.players.get(id).perks = r.left >= 4 ? r.u32() : 0;
+    for (const id of order) this.players.get(id).perks = r.left >= 16 ? perkFromParts(r.u32(), r.u32(), r.u32(), r.u32()) : 0n;
     for (const id of [...this.players.keys()]) if (!seen.has(id)) this.players.delete(id);
     // (a count that went down was reset by the server for the new run: the run's kills then count from there)
     if (this.run) this.run.kills0 = Math.min(this.run.kills0, this.players.get(this.myId)?.kills ?? Infinity);

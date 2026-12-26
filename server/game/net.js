@@ -7,6 +7,7 @@ import { STRUCT, SCHEMATICS, AMMO_ITEMS, EVT } from '../../shared/defs.js';
 import { S2C, SNAP, SELF, PLF, Writer, qpos } from '../../shared/protocol.js';
 import { CROSSING } from '../../shared/acts.js';
 import { copyPlayerState, samePlayerState, snapPlayerState } from '../../shared/playersim.js';
+import { perkParts } from '../../shared/progress.js';
 import { writeEntities, stageEntities } from '../snapshot.js';
 import { invCap, tidyStacks, sortInventory } from '../inventory.js';
 import { defaultCharacter } from '../../shared/characters.js';
@@ -166,7 +167,9 @@ export const methods = {
       c.f32(s.cartS);
       c.f32(s.cartV);
       c.u8(s.hmg | (s.pet << 1) | (s.drag << 2) | (s.god << 3) | (s.noclip << 4));
-      c.u32(s.perks);
+      {
+        for (const part of perkParts(s.perks)) c.u32(part);
+      }
       c.u16(s.drive);
       c.u8(s.driveK | (s.dhold << 4) | (s.ddead ? 128 : 0));
       c.f32(s.dyaw);
@@ -326,7 +329,7 @@ export const methods = {
       w.u8((p.onAir ? PLF.ON_AIR : 0) | (wp ? PLF.WAYPOINT : 0));
       w.u16(p.kills + p.zkills);
       w.u16(Math.min(9999, Math.round(p.ping)));
-      w.u8(this.levelOf(p));
+      w.u16(this.levelOf(p));
       if (wp) {
         w.i16(qpos(wp.x));
         w.i16(qpos(wp.z));
@@ -337,7 +340,9 @@ export const methods = {
     // end of the list and never sees these
     for (const p of this.players.values()) w.u8(p.character ?? defaultCharacter(p.id));
     // ...then each one's perks in force (progress.js: a mask of ids), for their profile card
-    for (const p of this.players.values()) w.u32(p.perks >>> 0);
+    for (const p of this.players.values()) {
+      for (const part of perkParts(p.perks)) w.u32(part);
+    }
     this.playersDirty = false;
     const prev = this.listBytes;
     let same = !!prev && prev.length === w.o;

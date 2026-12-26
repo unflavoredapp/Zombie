@@ -440,7 +440,7 @@ export const methods = {
       xpRun: new Array(XP_SRC.length).fill(0),
       xpLoaded: false,
       best: 0, // the furthest day they have ever seen dawn on (from the record)
-      perks: 0, // the perks in force (a bitmask of ids; s.perks carries it into the simulation)
+      perks: 0n, // the perks in force (a bitmask of ids; s.perks carries it into the simulation)
       perksNext: -1, // picked during a night: in force from dawn (-1: nothing waiting)
       nightKills: 0, // kills this night (or day): the first XP.killsFull carry the fresh-night bonus
       nightRevives: 0,

@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { writeFile, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { BOARD_STATS, BOARDF, BOARD_TOP } from '../shared/protocol.js';
-import { levelOf, fitPerks } from '../shared/progress.js';
+import { levelOf, fitPerks, canPrestige } from '../shared/progress.js';
 
 // what a browser sends: a UUID, as crypto.randomUUID writes one. Anything else is nobody (bots, tests, junk)
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -36,13 +36,13 @@ export const idKey = (id) => (typeof id === 'string' && ID.test((id = id.toLower
 const whole = (v) => (typeof v === 'number' && v > 0 ? Math.min(Math.floor(v), STAT_MAX) : 0);
 // a stored name, as handleJoin would have let it through (dbstats.js too)
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _\-.#]/gu, '').trim().slice(0, 16) : '') || 'Survivor';
-const scored = (rec) => rec.xp > 0 || rec.crossings > 0 || BOARD_STATS.some((k) => rec[k] > 0);
+const scored = (rec) => rec.xp > 0 || (rec.prestige || 0) > 0 || (rec.perks && rec.perks.length) || rec.crossings > 0 || BOARD_STATS.some((k) => rec[k] > 0);
 // what bump counts besides the board's stats
 const COUNTED = ['xp', 'crossings'];
 
 // Stored picks as a player with this much XP may have them: the curve or the tree may have changed since, so what
 // they could not have now (past their points, missing what it needs, junk) is left out and the rest kept
-export const cleanPerks = (perks, xp) => fitPerks(perks, xp);
+export const cleanPerks = (perks, xp, prestige = 0) => fitPerks(perks, xp, prestige);
 
 export class PlayerStats {
   constructor(opts = {}) {
@@ -71,7 +71,8 @@ export class PlayerStats {
       const rec = { key, name: cleanName(r.name), seen: Number.isFinite(r.seen) && r.seen > 0 ? Math.floor(r.seen) : 0, on: 0 };
       for (const k of BOARD_STATS) rec[k] = whole(r[k]);
       rec.xp = whole(r.xp);
-      rec.perks = cleanPerks(r.perks, rec.xp);
+      rec.prestige = Math.max(0, Math.min(60, whole(r.prestige)));
+      rec.perks = cleanPerks(r.perks, rec.xp, rec.prestige);
       rec.respecs = whole(r.respecs);
       rec.best = whole(r.best);
       rec.crossings = whole(r.crossings);
@@ -93,6 +94,7 @@ export class PlayerStats {
       for (const k of BOARD_STATS) out[k] = rec[k];
       out.seen = rec.seen;
       out.xp = rec.xp;
+      if (rec.prestige) out.prestige = rec.prestige;
       if (rec.perks.length) out.perks = rec.perks;
       if (rec.respecs) out.respecs = rec.respecs;
       if (rec.best) out.best = rec.best;
@@ -138,7 +140,7 @@ export class PlayerStats {
     if (!key) return null;
     let rec = this.recs.get(key);
     if (!rec) {
-      rec = { key, name, seen: 0, on: 0, xp: 0, perks: [], respecs: 0, best: 0, crossings: 0 };
+      rec = { key, name, seen: 0, on: 0, xp: 0, prestige: 0, perks: [], respecs: 0, best: 0, crossings: 0 };
       for (const k of BOARD_STATS) rec[k] = 0;
       this.recs.set(key, rec);
     }
@@ -173,7 +175,7 @@ export class PlayerStats {
   // ---------------------------------------------------------------- progress (shared/progress.js)
   // What a game needs to know of a player as they join: { xp, perks, best }
   progress(rec) {
-    return rec ? { xp: rec.xp, perks: rec.perks.slice(), best: rec.best } : null;
+    return rec ? { xp: rec.xp, prestige: rec.prestige || 0, perks: rec.perks.slice(), best: rec.best } : null;
   }
 
   // A player's progress for the API, by who asks: { key, xp, perks, respecs } (a guest with nothing on record: all
@@ -182,7 +184,7 @@ export class PlayerStats {
     const key = idKey(guestId);
     if (!key) return null;
     const rec = this.recs.get(key);
-    return { key, xp: rec?.xp || 0, perks: rec ? rec.perks.slice() : [], respecs: rec?.respecs || 0, map1: (rec?.crossings || 0) > 0 };
+    return { key, xp: rec?.xp || 0, prestige: rec?.prestige || 0, perks: rec ? rec.perks.slice() : [], respecs: rec?.respecs || 0, map1: (rec?.crossings || 0) > 0 };
   }
 
   // Whether they have beaten map 1 (driven off the island with their team): who by the key a JOIN or a request makes
@@ -197,6 +199,15 @@ export class PlayerStats {
     if (!rec) return false;
     rec.perks = perks.slice();
     rec.respecs = whole(respecs);
+    this.dirty = true;
+    return true;
+  }
+
+  // The next prestige: the count goes up by one. The level, the XP and the perks stay.
+  prestige(prog) {
+    const rec = this.recs.get(prog.key);
+    if (!rec || (rec.prestige || 0) !== (prog.prestige || 0) || !canPrestige(rec.xp, rec.prestige || 0)) return false;
+    rec.prestige = (rec.prestige || 0) + 1;
     this.dirty = true;
     return true;
   }

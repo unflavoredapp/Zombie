@@ -523,17 +523,19 @@ carries `balance`). Everything bought is an ordinary run item, gone with the run
 ## Experience, levels and perks
 
 A player earns XP over every game they play, and perk points with it to spend on a perk tree. The rules are
-`shared/progress.js` (both ends): the XP table (`XP`), the curve (`xpToNext(L) = 200 + 120 L` to `LEVEL_CAP` 30), the
-levels a point comes at (`PICK_LEVELS`: `PERK_POINTS`, 10, the last at 30), the tree (`PERKS`) and what a set of perks
-does (`perkMods(mask)`: one frozen object per mask; no ordinary stat past `PERK_CAP`, 25%).
+`shared/progress.js` (both ends): the XP table (`XP`), the curve (`xpToNext(L) = 200 + 120 L` to `LEVEL_CAP` 6000), the
+levels a point comes at (`PICK_LEVELS`: 24 by level 100, then one every 50 levels; each prestige earns one more), the tree (`PERKS`) and what a set of perks
+does (`perkMods(mask)`: one frozen object per mask; no ordinary stat past `PERK_CAP`, 25%, on the first three tiers).
+The first prestige opens at level 100, and each one after at the next hundred, up to 60. Prestige keeps the level and
+the XP, the perks stay, and the next prestige tier opens. Prestige 1 earns half again as much XP; prestige 2 and after
+earn double.
 
-- **The tree**: 31 perks, so a survivor at the top level has a third of them. Five branches (Survivor, Gunner,
-  Scavenger, Support, Movement), each two perks wide and three tiers deep, where every perk below the first tier needs
-  the one above it (`req`); three combinations, each needing a tier 2 perk from two branches; three keystones, one per
-  survivor, each needing any tier 3 perk (`reqAny`). A tier opens at its level (`TIER_LEVELS`: 2, 6, 12, combinations
-  14, keystones 20), and the points to reach it are earned by then. `perkLock(owned, id, level)` says why a perk cannot
-  be taken (`level`, `needs`, `keystone`, `points`, `owned`), `perkDependents` which owned perks need one, `perksValid`
-  whether a set could be had (order not looked at). An `id` is a bit of the mask: never reuse or renumber one, none past 30.
+- **The tree**: five branches (Survivor, Gunner, Scavenger, Support, Movement), three tiers deep at first, then one
+  perk a branch at tiers 4-6 (levels 40, 70, 100) and at tiers 7-14 (prestige 1, 2, 3, 5, 10, 20, 40 and 60). Every
+  perk below the first tier needs the one above it (`req`). Three combinations need a tier 2 perk from two branches;
+  three keystones, one per survivor, need any tier 3 perk (`reqAny`). A tier opens at its level and its prestige
+  (`TIER_LEVELS`, `TIER_PRESTIGE`). `perkLock(owned, id, level, prestige)` says why a perk cannot be taken (`level`,
+  `needs`, `keystone`, `points`, `owned`). An `id` is a bit of a 128-bit mask: never reuse or renumber one.
 - **XP is stored, the level is worked out** (`levelOf`), so the curve can be retuned without touching a record. It is
   awarded on the server only, where the board's stats are bumped (`Game.award`, times Quick Study's `xp`): kills by kind
   (`killXp`: half as the kill, the other half as the fresh-night bonus (`XPS.fresh`) on the first `XP.killsFull` in one night or day, nothing for one of the dead that has been after a survivor
@@ -553,13 +555,14 @@ does (`perkMods(mask)`: one frozen object per mask; no ordinary stat past `PERK_
   `hashPlayerState` and the `SELF.RIDE` chunk like any other. The rest are the server's rules (max health, damage taken,
   item use, search and revive holds, extra finds, gathering, drops, headshots, melee, noticing, knockdown stun, health
   back on a kill or a revive, bleeding, Second Chance).
-- **Spending points** is the API's (`server/progress.js`: `POST /api/progress`, `/pick`, `/unpick`, `/respec`; a guest
-  posts their browser id): a point on any perk `perkLock` allows, a point back from one nothing else they have needs,
-  or every point back (free). A change reaches every game the record is being played in (`Lobby.progressChanged`); one
-  made during a night (or the final stand) waits for dawn (`p.perksNext`).
+- **Spending points** is the API's (`server/progress.js`: `POST /api/progress`, `/pick`, `/unpick`, `/respec`,
+  `/prestige`; a guest posts their browser id): a point on any perk `perkLock` allows, a point back from one nothing
+  else they have needs, every point back (free), or a prestige at the next hundred levels. A change reaches every game the record is
+  being played in (`Lobby.progressChanged`); a pick made during a night (or the final stand) waits for dawn
+  (`p.perksNext`). A prestige keeps that game's XP and level.
 - **On the wire**: `S2C.PROGRESS` (XP on record with this run's in it, `PROGF`, this run's XP by `XP_SRC`) when it
-  changed, once a second at most, in the same write as the tick's snapshot; a level byte per player in `S2C.PLAYERS`
-  and per row in `S2C.BOARD`, and after the player list's characters a u32 per player of the perks in force. The
+  changed, once a second at most, in the same write as the tick's snapshot; a level u16 per player in `S2C.PLAYERS`
+  and per row in `S2C.BOARD`, and after the player list's characters four u32s per player of the perks in force. The
   client shows a level-up as it happens, the level in the Tab list and on the board, a level block in the inventory,
   the Perks panel (`client/ui/progress.js` with the tree, `client/ui/perktree.js`: every perk at once, the locked ones
   greyed with a padlock, a tooltip on hover with what it does and what opens it, a click to pick one out and spend a
