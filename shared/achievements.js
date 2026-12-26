@@ -36,14 +36,20 @@ export const ACHF = { ACCOUNT: 1 };
 
 export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'];
 
-// XP an unlock pays, before the prestige bonus. Every one is well past 10,000, and a harder tier or a longer
-// count pays more.
-const TIER_XP = { bronze: 25000, silver: 80000, gold: 220000, platinum: 600000, majestic: 1500000, legendary: 4000000, mythic: 12000000 };
-export function achievementXp(a) {
-  const base = TIER_XP[a.tier] || TIER_XP.bronze;
-  const reach = a.stat ? Math.log10(Math.max(a.goal, 10)) : 1.15;
-  const secret = a.secret ? 1.35 : 1;
-  return Math.max(15000, Math.round((base * (0.72 + reach * 0.22) * secret) / 1000) * 1000);
+// XP an unlock pays, before the prestige bonus. The easiest pays 150, the hardest pays 20,000, and a harder
+// tier, a longer count, or a secret pays more in between.
+export const ACH_XP_MIN = 150;
+export const ACH_XP_MAX = 20000;
+const TIER_RANK = Object.fromEntries(ACH_TIERS.map((t, i) => [t, i]));
+function achievementReach(a) {
+  const tier = TIER_RANK[a.tier] ?? 0;
+  const reach = a.stat ? Math.log10(Math.max(a.goal, 1)) : 0.35;
+  return tier * 1.15 + reach * 0.22 + (a.secret ? 0.28 : 0);
+}
+export function achievementXp(a, lo, hi) {
+  const span = hi - lo;
+  const t = span > 0 ? (achievementReach(a) - lo) / span : 0;
+  return Math.round(ACH_XP_MIN + t * (ACH_XP_MAX - ACH_XP_MIN));
 }
 export const ACH_GROUPS = [
   ['progress', 'Progression'],
@@ -142,7 +148,12 @@ export const ACHIEVEMENTS = [
   F(68, 'dinner_bell', 'secret', 'silver', 'Dinner Bell', 'Ring the chapel bell at night.', 'horde', { secret: true }),
   ...MORE_ACHIEVEMENTS,
 ];
-for (const a of ACHIEVEMENTS) a.xp = achievementXp(a);
+{
+  const reaches = ACHIEVEMENTS.map(achievementReach);
+  const lo = Math.min(...reaches);
+  const hi = Math.max(...reaches);
+  for (const a of ACHIEVEMENTS) a.xp = achievementXp(a, lo, hi);
+}
 
 export const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const ACH_BY_N = [];
