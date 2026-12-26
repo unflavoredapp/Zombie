@@ -48,6 +48,8 @@ Painted plates, portraits, and item icons live in `public/art/`. Blender-built v
 
 Valley rocks, logs, barrels, crates, the tent, fence, campfire, and workbench come from Kenney's Survival Kit (CC0), packed and muted in Blender. Loot on the ground uses original Blender models for the jerry can, toolbox, battery, tire, ammo, bandage, and the rest of the kit. Rebuild those files with `blender -b -P tools/build_prop_assets.py`.
 
+The walker is adapted from "Zombie" by jungle_jim on Sketchfab, CC BY 4.0. Credit is in `public/models/ZOMBIE.txt`. Rebuild `public/models/walker.glb` with `blender -b -P tools/pack_walker.py`.
+
 - `load_valley.jpg` — Harlan Valley loading plate
 - `menu_road.jpg`, `host_cabin.jpg`, `squad_tent.jpg` — menu backdrops
 - `locker_table.jpg` — inventory, recipes, and achievement backdrop
