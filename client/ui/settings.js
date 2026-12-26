@@ -27,7 +27,7 @@ const TABS = [
     desc: 'How the world is drawn. The game stays in view behind this page, so you can see a change as you make it.',
     rows: [
       { head: 'Performance' },
-      { k: 'quality', label: 'Quality', type: 'seg', options: ['low', 'medium', 'high', 'ultra'], hint: 'Shadows, sun rays, ambient occlusion, grass density, view distance' },
+      { k: 'quality', label: 'Quality', type: 'seg', options: ['low', 'medium', 'high', 'ultra'], hint: 'Shadows, sun rays, ambient occlusion, grass density, view distance. A phone stays on Low.' },
       // (not a setting of its own: the grass distance slider all the way down. Turned off, the grass is back as far
       // out as it is by default)
       {

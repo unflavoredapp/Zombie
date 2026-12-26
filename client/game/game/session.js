@@ -118,6 +118,11 @@ export const methods = {
     this.entities.clear();
     this.rockets.clear();
     this.skyflares.clear();
+    // a phone's menu does not keep the valley. The next join builds its own, and the peak stays one world.
+    if (touchMode() && this.world) {
+      this.unloadWorld();
+      this.audio?.releaseRecordings?.();
+    }
     this.voice.closeAll();
     this.radio.reset();
     // the splash is see-through and the next join starts from this UI: take down whatever the game had up

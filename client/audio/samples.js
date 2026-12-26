@@ -3,6 +3,7 @@
 // Everything here is optional: files are fetched + decoded in the background after init and every consumer falls
 // back to the procedural banks while a recording is missing (still loading, fetch or decode failed, no Ogg Vorbis
 // support), so without them the game still has every sound, synthesised.
+import { constrainedDevice } from '../game/lowmem.js';
 
 let URLS = {};
 try {
@@ -158,15 +159,12 @@ export const REC = {
 
 const FETCH_CONCURRENCY = 3;
 const EVICT_AFTER = 120; // s a lazy recording may sit unused before its decoded buffer is dropped
+const EVICT_PHONE = 25; // a phone lets a decoded recording go sooner: the decoded bank is what fills the tab
 
 // A phone decodes a recording only when a sound asks for it. Decoding the whole bank as the valley loads is what
 // pushes Safari over its memory limit a few seconds after Join, and the tab comes back as a reload.
 function leanAudio() {
-  try {
-    return (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
-  } catch {
-    return false;
-  }
+  return constrainedDevice();
 }
 const keptBytes = (key) => !!(REC[key]?.lazy || leanAudio());
 
@@ -336,9 +334,17 @@ export class Recordings {
 
   /** drop decoded lazy recordings nobody used for a while (their compressed bytes stay cached) */
   evict(now) {
+    const after = leanAudio() ? EVICT_PHONE : EVICT_AFTER;
     for (const key of this.buf.keys()) {
-      if (keptBytes(key) && this.bytes.has(key) && now - (this.used.get(key) || 0) > EVICT_AFTER) this.buf.delete(key);
+      if (keptBytes(key) && this.bytes.has(key) && now - (this.used.get(key) || 0) > after) this.buf.delete(key);
     }
+  }
+
+  /** a phone leaving a game: the decoded recordings go, the compressed bytes stay for the next decode */
+  releaseDecoded() {
+    if (!leanAudio()) return;
+    this.buf.clear();
+    this.used.clear();
   }
 
   status() {

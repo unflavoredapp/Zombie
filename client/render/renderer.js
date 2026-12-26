@@ -453,16 +453,24 @@ export class GameRenderer {
     const pw = Math.floor(w * pr);
     const ph = Math.floor(h * pr);
     this.rt.setSize(pw, ph);
-    this.passes.setSize(pw, ph);
+    const q = QUALITY[this.quality];
+    if (q.ao || q.godrays) this.passes.setSize(pw, ph);
+    else this.passes.shrink();
     this.postMat.uniforms.uRes.value.set(pw, ph);
     if (this.ps1) G.uPs1.value.set(pw / 2, ph / 2, PS1_FOG * this.ps1Strength, 0);
     else G.uPs1.value.set(0, 0, 0, 0);
-    // bloom at half (bright pass) and quarter (blur) resolution of the CSS size
-    const bw = Math.max(4, Math.floor(w / 2));
-    const bh = Math.max(4, Math.floor(h / 2));
-    this.bloomA.setSize(bw, bh);
-    this.bloomB.setSize(Math.max(4, bw >> 1), Math.max(4, bh >> 1));
-    this.bloomC.setSize(Math.max(4, bw >> 1), Math.max(4, bh >> 1));
+    // bloom at half (bright pass) and quarter (blur) resolution of the CSS size. Low draws none of it.
+    if (q.bloom) {
+      const bw = Math.max(4, Math.floor(w / 2));
+      const bh = Math.max(4, Math.floor(h / 2));
+      this.bloomA.setSize(bw, bh);
+      this.bloomB.setSize(Math.max(4, bw >> 1), Math.max(4, bh >> 1));
+      this.bloomC.setSize(Math.max(4, bw >> 1), Math.max(4, bh >> 1));
+    } else {
+      this.bloomA.setSize(4, 4);
+      this.bloomB.setSize(4, 4);
+      this.bloomC.setSize(4, 4);
+    }
     this.brightMat.uniforms.uTexel.value.set(0.5 / pw, 0.5 / ph);
   }
 

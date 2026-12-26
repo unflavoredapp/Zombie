@@ -16,7 +16,8 @@ import { serverPath } from './net/api.js';
 import { PROTOCOL_VERSION } from '../shared/protocol.js';
 import { refreshAccount } from './net/account.js';
 import { startAchievementsSync } from './net/achievements.js';
-import { linkedCode, inviteLink, showCodeInAddress, gameInfo, listGames } from './net/lobby.js';
+import { linkedCode, recentGame, inviteLink, showCodeInAddress, gameInfo, listGames } from './net/lobby.js';
+import { constrainedDevice } from './game/lowmem.js';
 import { comeBack } from './net/comeback.js';
 import { moveBack as movedBack, joinVerdict, pageBuild, mayReload, reloadedInto, RELOAD_LOOP_TEXT } from './net/moveback.js';
 import { setMaxAnisotropy } from './render/textures.js';
@@ -222,6 +223,13 @@ function forgetPlaying() {
     localStorage.removeItem(PLAYING_KEY);
   } catch {}
 }
+function rememberPlaying() {
+  try {
+    if (game?.state === 'playing' && game.room) localStorage.setItem(PLAYING_KEY, JSON.stringify({ code: game.room.code, name: lastName, t: Date.now() }));
+  } catch {}
+}
+// Safari can kill the tab between the 5 s saves. Write the seat down as the page goes.
+addEventListener('pagehide', rememberPlaying);
 
 // the inventory's and the build menu's hooks, passed on as they are to the game in play (Game.uiCallbacks)
 const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory'];
@@ -317,8 +325,20 @@ const callbacks = {
 const ui = new UI(document.getElementById('ui'), callbacks);
 const settings = ui.getSettings();
 const renderer = new GameRenderer(document.getElementById('game'), settings.quality || 'medium');
-setMaxAnisotropy(Math.min(8, renderer.renderer.capabilities.getMaxAnisotropy()));
-setCharAnisotropy(Math.min(8, renderer.renderer.capabilities.getMaxAnisotropy()));
+// A lost graphics context leaves a blank canvas. A reload puts the player back in the held seat.
+renderer.canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  rememberPlaying();
+  let tries = 0;
+  try {
+    tries = +sessionStorage.getItem('stn.gl') || 0;
+    sessionStorage.setItem('stn.gl', String(tries + 1));
+  } catch {}
+  if (tries < 2) location.reload();
+});
+const aniso = Math.min(constrainedDevice() ? 2 : 8, renderer.renderer.capabilities.getMaxAnisotropy());
+setMaxAnisotropy(aniso);
+setCharAnisotropy(aniso);
 game = new Game({ renderer, ui, audio, settings });
 lobbyCards = new LobbyCardsClient({ ui, audio, name: () => ui.splash.playerName() });
 applySettings(settings);
@@ -386,13 +406,15 @@ game.onDrop = (code) => rejoin(code);
 game.onMove = (code) => moveBack(code); // (a deploy: the game moved to the next server)
 try {
   const was = JSON.parse(localStorage.getItem(PLAYING_KEY) || 'null');
-  if (was && was.code && was.code === linkedCode() && Date.now() - was.t < REJOIN_MS) {
+  const back = recentGame(was, linkedCode());
+  if (back) {
     // reloaded for a deploy's new client: still "in the game" under the modal, not on the splash with a Join button
     if (sessionStorage.getItem(MOVED_KEY) === '1') {
       ui.hideSplash();
       ui.showUpdating(true);
     }
-    setTimeout(() => rejoin(was.code, was.name), 300);
+    if (!linkedCode()) showCodeInAddress(back);
+    setTimeout(() => rejoin(back, was.name), 300);
   }
 } catch {}
 

@@ -247,10 +247,15 @@ export const methods = {
 
   // (the server deals a new map every playthrough, so worlds come and go for as long as the page is open)
   unloadWorld() {
-    this.scene.remove(this.terrain, this.water);
-    this.terrain.userData.dispose();
-    this.water.geometry.dispose();
-    this.water.material.dispose();
+    if (this.terrain) {
+      this.scene.remove(this.terrain);
+      this.terrain.userData.dispose();
+    }
+    if (this.water) {
+      this.scene.remove(this.water);
+      this.water.geometry.dispose();
+      this.water.material.dispose();
+    }
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();
@@ -278,6 +283,10 @@ export const methods = {
     this.impacts?.wrecks.clear(); // (what it lifted out of the static world goes with that world)
     this.staticWorld?.dispose();
     this.foliage?.dispose();
+    this.staticWorld = null;
+    this.foliage = null;
+    this.terrain = null;
+    this.water = null;
     this.fair.setWorld(null);
     this.handcar.setWorld(null);
     this.vehicles.setWorld(null);
