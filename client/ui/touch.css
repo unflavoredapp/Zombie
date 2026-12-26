@@ -455,8 +455,16 @@ html.touch .stn-ui.hud-compact .obj.slim .obj-head {
   display: none;
 }
 html.touch .stn-ui.hud-compact .obj.slim {
-  max-width: min(220px, 42vw);
-  max-height: 4.6em;
+  max-width: min(156px, 28vw);
+  max-height: 3.4em;
+  overflow: hidden;
+}
+html.touch .stn-ui .obj.slim .obj-dir {
+  font-size: 11px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 

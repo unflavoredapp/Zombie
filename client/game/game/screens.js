@@ -3,6 +3,7 @@
 import { PHASE, ESCAPE_RADIUS } from '../../../shared/constants.js';
 import { bindPair, bindLabel } from '../binds.js';
 import { screenLeft } from '../../ui/screentabs.js';
+import { touchMode } from '../touchmode.js';
 
 const BOARD_EVERY = 4000; // ms between two requests for the leaderboard while it is open
 
@@ -308,6 +309,13 @@ export const methods = {
   // ...and once it is down and the next run is on, a pointer it let go is taken back as after any pause, with a click
   pointerAfterEnd() {
     if (this.state !== 'playing' || this.input.locked || this.ui.isTyping()) return;
+    // A phone has no mouse to click back in with. The next run puts the stick and buttons back up.
+    if (touchMode()) {
+      this.ui.showPause(false);
+      this.input.enabled = true;
+      this.input.requestLock();
+      return;
+    }
     this.ui.showPause(true);
     this.input.enabled = false;
   },

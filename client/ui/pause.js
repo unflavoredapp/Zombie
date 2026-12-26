@@ -66,7 +66,7 @@ export class Pause {
     svgEl('i', 'pm-hit-ico', hit, glyph('hazard'));
     el('b', 'pm-hit-t', hit, 'You’re taking hits');
     this.hitHp = el('span', 'pm-hit-hp', hit, '');
-    el('span', 'pm-hit-go', hit, 'Click anywhere to fight');
+    el('span', 'pm-hit-go', hit, document.documentElement.classList.contains('touch') ? 'Tap Back to the game to fight' : 'Click anywhere to fight');
 
     const rail = el('div', 'pm-rail', root);
     const head = el('div', 'pm-head', rail);
