@@ -1,5 +1,6 @@
 import "./styles.css";
 import { createOutbreak } from "./outbreak.js";
+import { loadModels } from "./glb.js";
 import { MAPS } from "./maps.js";
 
 const canvas = document.getElementById("view");
@@ -9,7 +10,7 @@ let game = null;
 
 function menu() {
   ui.innerHTML = `<section class="menu">
-    <p class="kicker">Co-op campaign · bots · missions</p>
+    <p class="kicker">Forest campaign · bots · missions</p>
     <h1>Ztranded</h1>
     <p class="tag">Three survivors follow you. Clear each map's mission and get out.</p>
     <div class="maps">${MAPS.map((map) => `<button data-map="${map.id}"><b>${map.name}</b><span>${map.blurb}</span></button>`).join("")}</div>
@@ -22,12 +23,13 @@ function menu() {
 
 function begin(mapId) {
   ui.innerHTML = `<div class="hud">
-    <canvas id="minimap" width="140" height="140"></canvas>
-    <div class="score" id="score"></div>
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div class="compass" id="compass">N</div>
+    <div class="clock" id="clock"></div>
     <div class="mission" id="mission"></div>
-    <div class="feed" id="feed"></div>
     <div class="squad" id="squad"></div>
     <div class="vitals"><b id="hp">100</b><span id="ammo"></span></div>
+    <div class="gunhud" id="gunhud"></div>
     <div class="prompt" id="prompt"></div>
     <div class="cross">+</div>
     <div class="touch-layer">
@@ -91,15 +93,19 @@ function bindTouch() {
 }
 
 function paint(hud) {
-  const score = ui.querySelector("#score");
-  if (!score) return;
-  score.textContent = `${hud.map}   ${hud.kills} kills`;
   const mission = ui.querySelector("#mission");
-  mission.innerHTML = `<b>${hud.objective}</b><span>Step ${Math.min(hud.step + 1, hud.steps)} / ${hud.steps}</span>${hud.hold ? `<i style="width:${Math.round(hud.hold * 100)}%"></i>` : ""}`;
+  if (!mission) return;
+  const left = Math.max(0, 240 - Math.round((hud.night || 0) * 240));
+  const clock = ui.querySelector("#clock");
+  clock.innerHTML = `<b>${hud.night > 0.72 ? "NIGHT" : "DAY 1"}</b><span>${hud.night > 0.72 ? "Hold until the extract" : "NIGHTFALL IN " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")}</span><em>${hud.kills} kills</em>`;
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const heading = ((hud.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  ui.querySelector("#compass").textContent = dirs[Math.round(heading / (Math.PI / 4)) % 8];
+  mission.innerHTML = `<small>ESCAPE</small><b>${hud.objective}</b><span>Step ${Math.min(hud.step + 1, hud.steps)} / ${hud.steps} · ${hud.map}</span>${hud.hold ? `<i style="width:${Math.round(hud.hold * 100)}%"></i>` : ""}`;
   ui.querySelector("#hp").textContent = String(Math.ceil(hud.hp));
-  ui.querySelector("#ammo").textContent = hud.reload ? "RELOAD" : `${hud.mag} / ${hud.reserve}`;
+  ui.querySelector("#ammo").textContent = hud.map;
+  ui.querySelector("#gunhud").innerHTML = `<b>RIFLE</b><span>${hud.reload ? "RELOAD" : hud.mag + " / " + hud.reserve}</span>`;
   ui.querySelector("#prompt").textContent = hud.prompt;
-  ui.querySelector("#feed").innerHTML = hud.feed.map((line) => `<div>${line}</div>`).join("");
   ui.querySelector("#squad").innerHTML = hud.bots.map((bot) => `<div class="${bot.down ? "down" : ""}">${bot.name} ${bot.down ? "DOWN" : Math.ceil(bot.hp)}</div>`).join("");
   drawMinimap(hud);
 }
@@ -108,9 +114,14 @@ function drawMinimap(hud) {
   const map = ui.querySelector("#minimap");
   if (!map) return;
   const ctx = map.getContext("2d");
-  ctx.fillStyle = "#152026";
-  ctx.fillRect(0, 0, 140, 140);
-  const plot = (x, z) => [70 + x * 0.7, 70 + z * 0.7];
+  ctx.clearRect(0, 0, 160, 160);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(80, 80, 76, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#d7c7a1";
+  ctx.fillRect(0, 0, 160, 160);
+  const plot = (x, z) => [80 + x * 0.85, 80 + z * 0.85];
   for (const zombie of hud.zombies) {
     const [x, y] = plot(zombie.x, zombie.z);
     ctx.fillStyle = "#7dba62";
@@ -127,8 +138,16 @@ function drawMinimap(hud) {
     ctx.fillRect(x - 3, y - 3, 6, 6);
   }
   const me = plot(hud.x, hud.z);
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(me[0] - 3, me[1] - 3, 6, 6);
+  ctx.fillStyle = "#1d4f91";
+  ctx.beginPath();
+  ctx.arc(me[0], me[1], 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = "rgba(255,255,255,0.7)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(80, 80, 76, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 function ended(result) {
@@ -139,12 +158,17 @@ function ended(result) {
   over.querySelector("#again").onclick = () => menu();
 }
 
-game = createOutbreak(canvas, {
-  touchMove: touch,
-  onHud: paint,
-  onEnd: ended,
-});
-menu();
+async function boot() {
+  ui.innerHTML = `<section class="menu"><p class="kicker">Loading the valley</p><h1>Ztranded</h1></section>`;
+  const models = await loadModels().catch(() => ({}));
+  game = createOutbreak(canvas, {
+    touchMove: touch,
+    onHud: paint,
+    onEnd: ended,
+  }, models);
+  menu();
+}
+boot();
 window.__outbreak = {
   start: (id) => begin(id || "ward"),
   hud: () => game.hud(),

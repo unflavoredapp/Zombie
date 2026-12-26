@@ -1,42 +1,53 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1014; color: #eef3f4; font-family: Oswald, Arial, sans-serif; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101418; color: #f3efe6; font-family: Oswald, Arial, sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button { pointer-events: auto; }
-.menu { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; background: rgba(8, 12, 16, 0.92); border: 1px solid rgba(255,255,255,0.12); padding: 22px; }
+.menu { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; background: rgba(12, 14, 16, 0.88); border: 1px solid rgba(255,255,255,0.12); padding: 22px; }
 .menu h1 { margin: 0; font-size: 56px; letter-spacing: 0.03em; }
-.kicker { margin: 0; color: #d7a15a; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
-.tag, .muted { color: #b7c2c6; }
+.kicker { margin: 0; color: #d7c7a1; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
+.tag, .muted { color: #c5c0b6; }
 .maps { display: grid; gap: 8px; margin: 14px 0; }
-.maps button { text-align: left; border: 0; background: #243038; color: #eef3f4; padding: 10px 12px; cursor: pointer; font: inherit; }
+.maps button { text-align: left; border: 0; background: #2a3034; color: #f3efe6; padding: 10px 12px; cursor: pointer; font: inherit; }
 .maps b { display: block; }
-.maps span { color: #b7c2c6; font-size: 14px; }
+.maps span { color: #c5c0b6; font-size: 14px; }
 .hud { position: absolute; inset: 0; }
-#minimap { position: absolute; top: 12px; left: 12px; width: 140px; height: 140px; border: 2px solid rgba(255,255,255,0.35); }
-.score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.45); padding: 6px 12px; }
-.mission { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); min-width: 240px; background: rgba(0,0,0,0.5); padding: 8px 12px; text-align: center; }
-.mission span { display: block; color: #b7c2c6; font-size: 13px; }
-.mission i { display: block; height: 4px; margin-top: 6px; background: #d7a15a; }
-.feed { position: absolute; top: 52px; right: 14px; text-align: right; font-size: 14px; text-shadow: 0 1px 3px #000; }
-.squad { position: absolute; left: 16px; top: 164px; background: rgba(0,0,0,0.45); padding: 8px 10px; font-size: 14px; }
+#minimap { position: absolute; top: 14px; left: 14px; width: 148px; height: 148px; border-radius: 50%; }
+.compass { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); letter-spacing: 0.2em; text-shadow: 0 1px 4px #000; }
+.clock { position: absolute; top: 14px; right: 16px; text-align: right; text-shadow: 0 1px 4px #000; }
+.clock b { display: block; font-size: 28px; }
+.clock span, .clock em { display: block; color: #efe6d2; font-style: normal; }
+.mission { position: absolute; top: 174px; left: 14px; width: min(280px, calc(100% - 28px)); background: rgba(16, 16, 16, 0.62); padding: 10px 12px; }
+.mission small { letter-spacing: 0.14em; color: #efe6d2; }
+.mission b, .mission span { display: block; }
+.mission span { color: #c5c0b6; font-size: 13px; }
+.mission i { display: block; height: 4px; margin-top: 6px; background: #d7c7a1; }
+.squad { position: absolute; left: 14px; top: 268px; font-size: 13px; text-shadow: 0 1px 3px #000; }
 .squad .down { color: #e08a7a; }
-.vitals { position: absolute; left: 16px; bottom: 16px; background: rgba(0,0,0,0.5); padding: 8px 12px; }
-.vitals b { font-size: 32px; margin-right: 10px; }
+.vitals { position: absolute; left: 16px; bottom: 16px; background: rgba(10, 10, 10, 0.55); padding: 8px 12px; min-width: 120px; }
+.vitals b { font-size: 34px; margin-right: 8px; }
+.gunhud { position: absolute; right: 16px; bottom: 16px; text-align: right; background: rgba(10, 10, 10, 0.55); padding: 8px 12px; }
+.gunhud b, .gunhud span { display: block; }
+.gunhud span { font-size: 28px; }
 .prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); text-shadow: 0 1px 4px #000; }
-.cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 22px; }
+.cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 18px; color: #f2f2f2; }
 .touch-layer { display: none; }
 .over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; background: rgba(0,0,0,0.62); text-align: center; padding: 24px; pointer-events: auto; }
 .over[hidden] { display: none; }
 .over button { font: inherit; padding: 8px 16px; }
 @media (pointer: coarse) {
   .touch-layer { display: block; }
-  .stick { position: absolute; left: 18px; bottom: 24px; width: 108px; height: 108px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); }
+  .stick { position: absolute; left: 16px; bottom: 92px; width: 108px; height: 108px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); }
   .stick i { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(255,255,255,0.45); }
   .touch-layer button { position: absolute; right: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.45); color: white; font: inherit; }
-  #fire { width: 78px; height: 78px; bottom: 18px; }
-  #use { width: 54px; height: 54px; bottom: 108px; }
-  .vitals { bottom: 150px; }
+  #fire { width: 74px; height: 74px; bottom: 18px; }
+  #use { width: 52px; height: 52px; bottom: 102px; }
   #minimap { width: 92px; height: 92px; }
-  .squad { top: 112px; }
+  .mission { top: 114px; width: 190px; }
+  .squad { top: 198px; left: 130px; }
+  .clock b { font-size: 20px; }
+  .vitals { bottom: 16px; }
+  .gunhud { right: 108px; bottom: 78px; }
+  .prompt { bottom: 28%; }
 }
