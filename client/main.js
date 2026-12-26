@@ -4,7 +4,7 @@ import { GameRenderer } from './render/renderer.js';
 import { comfort, REDUCED_FLASH } from './render/comfort.js';
 import { UI } from './ui/ui.js';
 import { DEFAULT_SETTINGS, loadSettings } from './ui/settingsstore.js';
-import { applyTouchSetting, installTouchGestures } from './game/touchmode.js';
+import { applyTouchSetting, installTouchGestures, touchMode } from './game/touchmode.js';
 import { AudioEngine } from './audio/audio.js';
 import { Game } from './game/game.js';
 import { loadBinds, askLayout } from './game/binds.js';
@@ -206,7 +206,7 @@ async function canJoinHere(code, name) {
   try {
     if (code) localStorage.setItem(PLAYING_KEY, JSON.stringify({ code, name, t: Date.now() }));
   } catch {}
-  if (code) location.href = `/?game=${encodeURIComponent(code)}`;
+  if (code) location.href = `${location.pathname}?game=${encodeURIComponent(code)}`;
   else location.reload();
   return false;
 }
@@ -359,6 +359,9 @@ function applySettings(s) {
 async function preload() {
   // ...but not before the splash has had a frame on screen (on a fast link the seed can be here before the first frame
   // is out), and a step at a time (Game.loadWorldSoon): built in one go it held the page for seconds
+  // A phone joins into the valley itself. Building one behind the splash as well doubles the memory, and Safari
+  // reloads the tab when that spike lands.
+  if (touchMode()) return;
   const painted = new Promise((done) => {
     requestAnimationFrame(() => setTimeout(done, 0)); // (a timer set from a frame callback runs after that frame's paint)
     setTimeout(done, 500); // a tab opened in the background gets no frame: build there anyway
@@ -456,7 +459,7 @@ function frame(now) {
     renderer.render(game.post, game.state === 'playing');
     showScene();
     // a few seconds into a shot of the walk, faded all the way in, the shaders all built
-    if (!stillKept && game.state === 'menu' && !game.warm && game.tour?.t > 6 && ui.splash.cutK === 0) keepStill();
+    if (!touchMode() && !stillKept && game.state === 'menu' && !game.warm && game.tour?.t > 6 && ui.splash.cutK === 0) keepStill();
   }
   const t2 = performance.now();
   game.cpuUpdateMs = (game.cpuUpdateMs || 0) * 0.95 + (t1 - t0) * 0.05;

@@ -159,6 +159,17 @@ export const REC = {
 const FETCH_CONCURRENCY = 3;
 const EVICT_AFTER = 120; // s a lazy recording may sit unused before its decoded buffer is dropped
 
+// A phone decodes a recording only when a sound asks for it. Decoding the whole bank as the valley loads is what
+// pushes Safari over its memory limit a few seconds after Join, and the tab comes back as a reload.
+function leanAudio() {
+  try {
+    return (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+const keptBytes = (key) => !!(REC[key]?.lazy || leanAudio());
+
 const urlOf = (key) => URLS[`./samples/${key}.ogg`];
 
 export class Recordings {
@@ -240,7 +251,7 @@ export class Recordings {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         this.bytes.set(key, await r.arrayBuffer());
         this._fetched++;
-        if (!REC[key].lazy || this.wanted.has(key)) this._decode(key);
+        if (!keptBytes(key) || this.wanted.has(key)) this._decode(key);
       } catch (err) {
         this._fail(key, err);
         // offline / files not deployed: give up instead of failing every request
@@ -289,7 +300,7 @@ export class Recordings {
         this.buf.set(key, buf);
         this.decoded++;
         if (this.ctx) this.used.set(key, this.ctx.currentTime);
-        if (!REC[key].lazy) this.bytes.delete(key);
+        if (!keptBytes(key)) this.bytes.delete(key);
       },
       (err) => {
         this.decoding.delete(key);
@@ -326,7 +337,7 @@ export class Recordings {
   /** drop decoded lazy recordings nobody used for a while (their compressed bytes stay cached) */
   evict(now) {
     for (const key of this.buf.keys()) {
-      if (REC[key].lazy && this.bytes.has(key) && now - (this.used.get(key) || 0) > EVICT_AFTER) this.buf.delete(key);
+      if (keptBytes(key) && this.bytes.has(key) && now - (this.used.get(key) || 0) > EVICT_AFTER) this.buf.delete(key);
     }
   }
 

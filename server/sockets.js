@@ -211,6 +211,7 @@ export function gameSockets(app, { lobby, store, builds, auth, stats, netMetrics
       // a seat taken by a socket that went before its JOIN came: how, and how soon (a browser that gave up on the
       // handshake shows as 1006 a round trip in; the client tries again, connection.js)
       if (d.room && !d.heard) log(`socket in game ${d.room.code} closed before it joined (code ${closeCode}, ${Date.now() - d.at} ms)`);
+      else if (d.room) log(`socket in game ${d.room.code} closed (code ${closeCode}, ${Date.now() - d.at} ms)`);
       if (d.counted) {
         const n = (perIp.get(d.ip) || 1) - 1;
         if (n > 0) perIp.set(d.ip, n);

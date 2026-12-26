@@ -41,6 +41,7 @@ import { CardsClient } from './cards.js';
 import { installParts } from './game/index.js';
 import { CRAFT_BURST } from './game/inventory.js';
 import { PING_LIFE } from './game/markers.js';
+import { touchMode } from './touchmode.js';
 
 export class Game {
   constructor({ renderer, ui, audio, settings }) {
@@ -243,7 +244,8 @@ export class Game {
     const time = this.time;
     this.lookWarmer.tick(dt);
     // a warm-up ends here, ahead of this frame's draw: when its programs are built, or now if play has begun
-    if (this.warm && (this.warm.ready || this.state === 'playing')) this.finishPrewarm();
+    // On a phone, finishing the warm-up in one go freezes the page just as play starts. Let the slices keep running.
+    if (this.warm && (this.warm.ready || (this.state === 'playing' && !touchMode()))) this.finishPrewarm();
     const menu = this.state === 'menu' || !this.world;
     this.touchpad.update();
     this.renderer.setCenter(menu ? this.ui.splash.sceneX : 0.5); // (beside the splash's menu, the scene is off-centre)

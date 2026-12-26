@@ -407,6 +407,41 @@ html.touch .stn-ui .layer-touch.on ~ * .mmap {
   pointer-events: auto;
   touch-action: none;
 }
+/* the survivor guide sits under the compass on a desktop. On a short phone that card covers the view: keep it a strip. */
+html.touch .stn-ui .coach {
+  top: 46px;
+  min-width: 0;
+  width: min(340px, calc(100vw - 300px));
+  max-height: 68px;
+  overflow: hidden;
+  padding: 5px 8px 6px;
+}
+html.touch .stn-ui .coach-title {
+  margin-top: 1px;
+  font-size: 15px;
+}
+html.touch .stn-ui .coach-text {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* a short phone: the objective stays one line, so the card does not cover the stick */
+html.touch .stn-ui.hud-compact .obj.slim .obj-list,
+html.touch .stn-ui.hud-compact .obj.slim .obj-next,
+html.touch .stn-ui.hud-compact .obj.slim .obj-head {
+  display: none;
+}
+html.touch .stn-ui.hud-compact .obj.slim {
+  max-width: min(220px, 42vw);
+  max-height: 4.6em;
+  overflow: hidden;
+}
+
 /* the compass, narrowed to leave the top right to the row of buttons */
 html.touch .stn-ui .compass {
   width: max(200px, min(calc(600 * var(--u)), calc(100vw - 440px)));

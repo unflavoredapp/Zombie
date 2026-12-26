@@ -15,6 +15,7 @@ import { joinedBestiary } from '../../net/bestiary.js';
 import { warmSurvivor } from '../../render/models/characters.js';
 import { recordRun } from '../../ui/records.js';
 import { finishOnboarding } from '../../ui/firstrun.js';
+import { touchMode } from '../touchmode.js';
 
 const MOVING_NOTE_MS = 400; // a deploy that takes longer than this to bring us back says so (onMoving)
 const RUN_JOIN_GRACE = 60; // seconds into day one by which a player must have joined for the run to go on their record
@@ -54,7 +55,11 @@ export const methods = {
     this.admin = info.admin;
     this.voice.setMyId(info.id);
     this.ensureViewModel();
-    this.loadWorld(info.seed, info.act);
+    // A phone builds the valley a slice at a time. Built in one go, the page stops answering and Safari reloads it.
+    if (touchMode()) {
+      await this.loadWorldSoon(info.seed, info.act);
+      if (!this.world) this.loadWorld(info.seed, info.act);
+    } else this.loadWorld(info.seed, info.act);
     this.entities.clear();
     this.rockets.clear();
     this.skyflares.clear();

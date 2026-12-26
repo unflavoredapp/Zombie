@@ -7,6 +7,7 @@ import { glyph } from './icons.js';
 import { loadRecord } from './records.js';
 import { GameBrowser, GameCreator, phaseText, seatsText, difficultyText } from './games.js';
 import { linkedCode, gameInfo, listGames, getLeaderboard } from '../net/lobby.js';
+import { serverPath } from '../net/api.js';
 import { accountState, onAccountChange, refreshAccount } from '../net/account.js';
 import { playingFriends, unreadCount, onSocialChange } from '../net/friends.js';
 import { achievementsView, onAchievements, ACH_TOTAL } from '../net/achievements.js';
@@ -208,7 +209,7 @@ export class Splash {
     this.auctionBtn = link('Auction', () => this.ui.auction.show());
     link('Leaderboard', () => this._showLeaderboard());
     // (/stats, client/stats/), in a tab of its own
-    const gs = link('Server stats ↗', () => window.open('/stats', '_blank', 'noopener'));
+    const gs = link('Server stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
     gs.title = 'Every game on this server, in a new tab';
 
     onAccountChange(() => {

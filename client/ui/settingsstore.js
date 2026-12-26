@@ -93,7 +93,7 @@ export function loadSettings() {
     s = JSON.parse(lsGet(KEY, 'null'));
   } catch {}
   // a phone's first visit: the settings a phone can run (the low preset, at a little under its own pixels)
-  if (!s && touchDevice()) return sanitizeSettings({ quality: 'low', renderScale: 0.85, grassDistance: 0.7 });
+  if (!s && touchDevice()) return sanitizeSettings({ quality: 'low', renderScale: 0.7, grassDistance: 0.45 });
   return sanitizeSettings(s);
 }
 
