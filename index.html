@@ -2,49 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#070605" />
-    <meta name="format-detection" content="telephone=no" />
-    <title>Survive the Night</title>
-    <meta property="og:title" content="Survive the Night" />
-    <meta property="og:image" content="./og.jpg" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070605'/%3E%3Cpath d='M6 22 L16 6 L26 22 Z' fill='%239b2c2c'/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1014" />
+    <title>Ztranded</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c1014'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%238fbf6a'/%3E%3C/svg%3E" />
+    <meta property="og:title" content="Ztranded" />
+    <meta property="og:description" content="Open-world zombie survival. Finish the mission with your bots." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600&display=swap" rel="stylesheet" />
     <script>
       (function () {
         var path = location.pathname;
         var base = "./";
-        if (path === "/zombie" || path.indexOf("/zombie/") === 0) base = "/zombie/";
-        else if (path === "/studio" || path.indexOf("/studio/") === 0) base = "/studio/";
+        if (path === "/ztranded" || path.indexOf("/ztranded/") === 0) base = "/ztranded/";
+        else if (path === "/zombie" || path.indexOf("/zombie/") === 0) base = "/ztranded/";
+        else if (path === "/studio" || path.indexOf("/studio/") === 0) base = "/ztranded/";
         document.write('<base href="' + base + '">');
       })();
     </script>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
-    <div id="app">
-      <canvas id="view"></canvas>
-      <div id="grain" aria-hidden="true"></div>
-      <div id="vignette" aria-hidden="true"></div>
-      <div id="ui"></div>
-      <div id="touch" hidden></div>
-      <div id="rotate" hidden>
-        <p>Rotate your iPhone to landscape</p>
-        <span>Movement and look controls need the wide view.</span>
-      </div>
-    </div>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
