@@ -44,7 +44,9 @@ The same build serves two FairDump paths:
 
 ## Asset set
 
-Painted plates, portraits, and item icons live in `public/art/`. Blender-built valley models live in `public/models/`, with procedural Three.js meshes as the fallback.
+Painted plates, portraits, and item icons live in `public/art/`. Blender-built valley models live in `public/models/`, with JavaScript procedural meshes as the fallback until those files load.
+
+Valley rocks, logs, barrels, crates, the tent, fence, campfire, and workbench come from Kenney's Survival Kit (CC0), packed and muted in Blender. Loot on the ground uses original Blender models for the jerry can, toolbox, battery, tire, ammo, bandage, and the rest of the kit. Rebuild those files with `blender -b -P tools/build_prop_assets.py`.
 
 - `load_valley.jpg` — Harlan Valley loading plate
 - `menu_road.jpg`, `host_cabin.jpg`, `squad_tent.jpg` — menu backdrops

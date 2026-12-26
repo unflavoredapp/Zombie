@@ -1,5 +1,6 @@
 import * as THREE from "./engine/index.js";
 import { pineGeometries } from "./models.js";
+import { createLootMesh, LOOT_MODEL } from "./props.js";
 import { asphaltTexture, groundTexture, needleTexture } from "./textures.js";
 
 function mergeNeedleCards(geometries) {
@@ -248,6 +249,7 @@ export function createWorld(scene, quality) {
 
   const bench = addBox(1.6, 0.9, 0.7, 2.4, 0.45, -4.6, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 0.85 }));
   bench.userData.bench = true;
+  bench.userData.placeholder = "bench";
 
   // Roadside shelter and a stalled pickup, matching the Harlan Valley approach.
   const shelterWood = new THREE.MeshStandardMaterial({ map: wood, color: 0xb08962, roughness: 0.86 });
@@ -363,37 +365,10 @@ export function createWorld(scene, quality) {
     group.add(body);
   }
 
-  const lootKinds = {
-    wood: 0x8a6232,
-    scrap: 0x8d949c,
-    fuel: 0xb23a2a,
-    ammo: 0xc2a15a,
-    bandage: 0xd9d2c5,
-    cloth: 0xcfc3ae,
-    parts: 0x7f8b78,
-    battery: 0x3d4a38,
-    tire: 0x1a1a1a,
-    plugs: 0xb9b2a4,
-    belt: 0x4a4038,
-    jerry: 0xa33b2b,
-    scrapkit: 0x8d949c,
-    toolbox: 0x6a4a32,
-    tape: 0xc4b48a,
-    leather: 0x6a4630,
-    rifle: 0x3d3428,
-  };
-
   function spawnLoot(kind, x, z) {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(kind === "fuel" ? 0.35 : 0.55, kind === "fuel" ? 0.55 : 0.4, 0.4),
-      new THREE.MeshStandardMaterial({
-        color: lootKinds[kind],
-        emissive: lootKinds[kind],
-        emissiveIntensity: 0.15,
-        roughness: 0.6,
-      })
-    );
-    mesh.position.set(x, 0.28, z);
+    const mesh = createLootMesh(kind);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = (x * 1.3 + z * 0.7) % (Math.PI * 2);
     group.add(mesh);
     loot.push({ kind, x, z, mesh, taken: false });
   }
@@ -424,10 +399,102 @@ export function createWorld(scene, quality) {
       const kind = kinds[i % kinds.length];
       spawnLoot(kind, spot[0] + (Math.random() - 0.5), spot[1] + (Math.random() - 0.5));
     });
+    spawnLoot("ammo", 10.6, 31.4);
+    spawnLoot("bandage", 5.4, 30.2);
+    spawnLoot("jerry", 9.8, 11.6);
     spawnLoot("rifle", 4.2, -3.2);
     spawnLoot("tape", -3.4, -2.2);
     spawnLoot("leather", 5.5, 1.4);
     if (extraScrap) spawnLoot("scrap", -10, 2);
+    dressLoot();
+  }
+
+  let valleyAssets = null;
+
+  function placeModel(source, x, z, yaw = 0) {
+    const node = source.clone(true);
+    node.position.set(x, 0, z);
+    node.rotation.y = yaw;
+    group.add(node);
+    return node;
+  }
+
+  function dressLoot() {
+    if (!valleyAssets) return;
+    for (const item of loot) {
+      if (item.taken) continue;
+      const key = LOOT_MODEL[item.kind];
+      const source = key && valleyAssets[key];
+      if (!source) continue;
+      group.remove(item.mesh);
+      const model = source.clone(true);
+      model.position.set(item.x, 0.02, item.z);
+      model.rotation.y = (item.x * 1.3 + item.z * 0.7) % (Math.PI * 2);
+      model.scale.setScalar(1.35);
+      group.add(model);
+      item.mesh = model;
+    }
+  }
+
+  function dressValley(assets) {
+    const rocks = [assets.rock_a, assets.rock_b, assets.rock_c].filter(Boolean);
+    const rockSpots = [
+      [12.6, 30.4, 0.4], [3.2, 27.1, 1.2], [13.8, 18.5, 2.1], [2.4, 14.2, 0.3],
+      [-6.8, 9.4, 1.7], [15.2, 6.2, 2.6], [-9.5, 1.8, 0.8], [16.4, -2.4, 1.4],
+      [-14.2, -8.6, 2.2], [18.1, -14.5, 0.6], [-7.4, -18.2, 1.1], [11.8, -22.6, 2.4],
+      [-18.6, 16.4, 0.9], [20.4, 12.2, 1.8], [-3.6, 22.5, 2.8], [6.2, -26.4, 0.2],
+    ];
+    rockSpots.forEach((spot, i) => {
+      const source = rocks[i % rocks.length];
+      if (!source) return;
+      placeModel(source, spot[0], spot[1], spot[2]);
+      solids.push({ minx: spot[0] - 0.45, maxx: spot[0] + 0.45, minz: spot[1] - 0.45, maxz: spot[1] + 0.45 });
+    });
+
+    const logs = [
+      [assets.log, 14.8, 24.2, 1.1],
+      [assets.log, -11.4, 6.6, 0.4],
+      [assets.log_small, 4.8, 19.6, 2.2],
+      [assets.log_small, -15.6, -2.2, 1.6],
+      [assets.stump, 13.2, 11.4, 0.2],
+      [assets.stump, -8.8, 14.8, 1.4],
+      [assets.stump, 17.6, -9.2, 0.7],
+    ];
+    for (const [source, x, z, yaw] of logs) {
+      if (source) placeModel(source, x, z, yaw);
+    }
+
+    if (assets.barrel) {
+      placeModel(assets.barrel, 10.6, 8.2, 0.3);
+      placeModel(assets.barrel, -14.6, 10.4, 1.1);
+      placeModel(assets.barrel_open || assets.barrel, 16.8, -15.2, 0.6);
+      solids.push({ minx: 10.2, maxx: 11.0, minz: 7.8, maxz: 8.6 });
+      solids.push({ minx: -15.0, maxx: -14.2, minz: 10.0, maxz: 10.8 });
+    }
+    if (assets.crate) {
+      placeModel(assets.crate, 9.4, 11.2, 0.4);
+      placeModel(assets.crate_large || assets.crate, -4.6, -4.8, 0.2);
+      placeModel(assets.chest || assets.crate, -15.8, 13.6, 0.8);
+    }
+    if (assets.campfire) {
+      placeModel(assets.campfire, -3.0, 8.7, 0.2);
+      const fire = new THREE.PointLight(0xff9a4a, 1.6, 9, 2);
+      fire.position.set(-3.0, 0.7, 8.7);
+      group.add(fire);
+    }
+    if (assets.fence) {
+      for (let i = 0; i < 6; i++) placeModel(assets.fence, 3.15, 20.5 - i * 1.25, Math.PI / 2);
+    }
+    if (assets.tent) placeModel(assets.tent, -18.4, 8.6, 0.5);
+    if (assets.bedroll) placeModel(assets.bedroll, 12.2, 27.4, 1.2);
+    if (assets.bucket) placeModel(assets.bucket, 5.4, -6.4, 0.3);
+    if (assets.planks) placeModel(assets.planks, -2.2, -5.4, 0.4);
+    if (assets.woodpile) placeModel(assets.woodpile, 1.6, -5.8, 1.1);
+    if (assets.workbench) {
+      hidePlaceholder("bench");
+      placeModel(assets.workbench, 2.4, -4.6, 0.15);
+    }
+    dressLoot();
   }
 
   function refreshBoards(windowState) {
@@ -466,6 +533,8 @@ export function createWorld(scene, quality) {
 
   function applyAssets(assets) {
     if (!assets) return;
+    valleyAssets = assets;
+    dressValley(assets);
     if (assets.pine) {
       hidePlaceholder("trees");
       const variants = [assets.pine, assets.pine_b || assets.pine];
