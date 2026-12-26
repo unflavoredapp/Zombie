@@ -3,6 +3,7 @@ import { ACHIEVEMENTS, LIGHTS, PERKS, RECIPES, SUPPLIES, SURVIVORS } from "./dat
 import { loadGameModels } from "./assets.js";
 import { createKnife, createPistol, createRifle, createWalker } from "./models.js";
 import { createWorld, resolveCollision } from "./world.js";
+import { activeMap, assetInfo, loadMaps, newPlacement, saveMaps } from "./mapstore.js";
 
 const DAY_LEN = 264;
 const NIGHT_LEN = 55;
@@ -18,6 +19,7 @@ function perkMods(profile) {
 }
 
 let walkerTemplate = null;
+let modelAssets = null;
 
 function makeZombieMesh() {
   if (walkerTemplate) {
@@ -112,7 +114,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
 
   loadGameModels()
     .then((assets) => {
+      modelAssets = assets;
       world.applyAssets(assets);
+      refreshMap();
       if (assets.walker) walkerTemplate = assets.walker;
       if (assets.rifle) {
         while (rifle.children.length) rifle.remove(rifle.children[0]);
@@ -225,6 +229,54 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
 
   const zombies = [];
   const raycaster = new THREE.Raycaster();
+  let mapStore = loadMaps();
+  let studioTool = "place";
+  let studioAsset = "crate";
+  let studioSelected = "";
+  let studioQuery = "";
+  const studioHold = { x: 0, z: 0, up: 0 };
+  const studioLook = { x: 0, y: 0 };
+  const selectMark = new THREE.Mesh(
+    new THREE.TorusGeometry(1.05, 0.08, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0xe0c48a, emissive: 0xe0c48a, emissiveIntensity: 0.8, roughness: 0.4 })
+  );
+  selectMark.rotation.x = -Math.PI / 2;
+  selectMark.position.y = 0.06;
+  selectMark.visible = false;
+  scene.add(selectMark);
+
+  function currentMap() {
+    return activeMap(mapStore);
+  }
+
+  function persistMap() {
+    saveMaps(mapStore);
+    refreshMap();
+  }
+
+  function refreshMap() {
+    const map = currentMap();
+    const stamped = {
+      ...map,
+      placements: (map.placements || []).map((item) => ({
+        ...item,
+        solid: item.solid != null ? item.solid : assetInfo(item.asset).solid,
+      })),
+    };
+    world.applyStudioMap(stamped, modelAssets);
+    syncSelectMark();
+  }
+
+  function syncSelectMark() {
+    const item = (currentMap().placements || []).find((entry) => entry.id === studioSelected);
+    if (!item || state.mode !== "studio") {
+      selectMark.visible = false;
+      return;
+    }
+    selectMark.visible = true;
+    selectMark.position.set(item.x, 0.05, item.z);
+    selectMark.scale.setScalar(Math.max(1, assetInfo(item.asset).solid || 1));
+  }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -368,6 +420,8 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       world.refreshBoards(w);
     }
     world.scatterLoot(!!survivor.bonus.scrapFind);
+    refreshMap();
+    state.noClip = false;
     clearZombies();
     spawnDay();
     flashlight.intensity = 0;
@@ -390,9 +444,133 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.mode = "attract";
     state.running = false;
     state.paused = false;
+    state.noClip = false;
+    selectMark.visible = false;
     clearZombies();
     input.setUiMode(true);
     audio.setNight(true);
+    refreshMap();
+  }
+
+  function enterStudio() {
+    state.mode = "studio";
+    state.running = true;
+    state.paused = false;
+    state.noClip = true;
+    state.yaw = 0.15;
+    state.pitch = -0.42;
+    state.pos.set(10, 7.5, 32);
+    clearZombies();
+    flashlight.intensity = 0;
+    input.setUiMode(true);
+    audio.setNight(false);
+    refreshMap();
+  }
+
+  function studioPick(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
+    raycaster.setFromCamera(ndc, camera);
+    const origin = raycaster.ray.origin;
+    const dir = raycaster.ray.direction;
+    if (Math.abs(dir.y) < 0.0001) return null;
+    const t = -origin.y / dir.y;
+    if (t < 0 || t > 90) return null;
+    const x = Math.max(-72, Math.min(72, origin.x + dir.x * t));
+    const z = Math.max(-72, Math.min(72, origin.z + dir.z * t));
+    let best = null;
+    let bestD = 1.35;
+    for (const item of currentMap().placements || []) {
+      const d = Math.hypot(item.x - x, item.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = item;
+      }
+    }
+    if (best && studioTool !== "place") return { kind: "placement", id: best.id, x, z };
+    return { kind: "ground", x, z };
+  }
+
+  function studioClick(clientX, clientY) {
+    if (state.mode !== "studio") return;
+    const hit = studioPick(clientX, clientY);
+    if (!hit) return;
+    const map = currentMap();
+    if (hit.kind === "placement") {
+      studioSelected = hit.id;
+      if (studioTool !== "move") studioTool = "select";
+      syncSelectMark();
+      return;
+    }
+    if (studioTool === "move" && studioSelected) {
+      const item = map.placements.find((entry) => entry.id === studioSelected);
+      if (item) {
+        item.x = hit.x;
+        item.z = hit.z;
+        persistMap();
+      }
+      return;
+    }
+    if (studioTool === "select") {
+      studioSelected = "";
+      syncSelectMark();
+      return;
+    }
+    if (!modelAssets || !modelAssets[studioAsset]) return;
+    const placed = newPlacement(studioAsset, hit.x, hit.z);
+    placed.solid = assetInfo(studioAsset).solid;
+    map.placements.push(placed);
+    studioSelected = placed.id;
+    persistMap();
+  }
+
+  function updateStudio(dt) {
+    const lookX = studioLook.x;
+    const lookY = studioLook.y;
+    studioLook.x = 0;
+    studioLook.y = 0;
+    const sens = profile.settings.sensitivity * 0.0022;
+    state.yaw -= lookX * sens;
+    state.pitch -= lookY * sens;
+    state.pitch = Math.max(-1.35, Math.min(1.15, state.pitch));
+
+    const move = input.moveVector();
+    const x = move.x + studioHold.x;
+    const z = move.z + studioHold.z;
+    const sprinting = move.sprint;
+    const speed = sprinting ? 16 : 9;
+    const sin = Math.sin(state.yaw);
+    const cos = Math.cos(state.yaw);
+    state.pos.x += (x * cos + z * sin) * speed * dt;
+    state.pos.z += (-x * sin + z * cos) * speed * dt;
+    state.pos.x = Math.max(-74, Math.min(74, state.pos.x));
+    state.pos.z = Math.max(-74, Math.min(74, state.pos.z));
+    const rise = studioHold.up + (input.actionDown("jump") ? 1 : 0) - (input.actionDown("crouch") ? 1 : 0);
+    state.pos.y = Math.max(0.4, Math.min(32, state.pos.y + rise * 10 * dt));
+
+    camera.position.set(state.pos.x, state.pos.y + 1.5, state.pos.z);
+    camera.rotation.set(0, 0, 0);
+    camera.rotateY(state.yaw);
+    camera.rotateX(state.pitch);
+    camera.fov = profile.settings.fov;
+    camera.updateProjectionMatrix();
+
+    gun.setVisible(false);
+    knife.setVisible(false);
+    rifle.setVisible(false);
+    viewFill.intensity = 0.2;
+    hemi.intensity = 0.82;
+    ambient.intensity = 0.38;
+    sun.intensity = 0.7;
+    sun.color.set(0xd5dde2);
+    scene.fog.density = 0.018;
+    scene.background.set(0x9aa3a8);
+    scene.fog.color.copy(scene.background);
+    world.cabinLight.intensity = currentMap().base === "blank" ? 0 : 0.35;
+    syncSelectMark();
   }
 
   function eyeHeight() {
@@ -402,6 +580,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   function nearestLoot() {
     let best = null;
     let bestD = 2.1;
+    if (world.lootOn === false) return null;
     for (const item of world.loot) {
       if (item.taken) continue;
       const d = Math.hypot(item.x - state.pos.x, item.z - state.pos.z);
@@ -414,6 +593,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   }
 
   function nearestWindow() {
+    if (world.lootOn === false) return null;
     let best = null;
     let bestD = 2.2;
     for (const w of world.windows) {
@@ -855,9 +1035,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = 1.4;
     flashlight.intensity = 0;
-    gun.visible = false;
-    knife.visible = false;
-    rifle.visible = false;
+    gun.setVisible(false);
+    knife.setVisible(false);
+    rifle.setVisible(false);
     viewFill.intensity = 0;
   }
 
@@ -1015,9 +1195,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     muzzle.intensity = Math.max(0, muzzle.intensity - dt * 18);
     gun.position.z += (-0.5 - gun.position.z) * Math.min(1, dt * 12);
     gun.position.y = -0.26 + Math.sin(performance.now() * 0.008) * (move.moving ? 0.012 : 0.004);
-    gun.visible = state.weapon === "pistol" && !state.downed;
-    knife.visible = state.weapon === "knife" && !state.downed;
-    rifle.visible = state.weapon === "rifle" && !state.downed;
+    gun.setVisible(state.weapon === "pistol" && !state.downed);
+    knife.setVisible(state.weapon === "knife" && !state.downed);
+    rifle.setVisible(state.weapon === "rifle" && !state.downed);
     if (aiming && state.weapon === "pistol") gun.position.set(0.02, -0.14, -0.4);
     else gun.position.x = 0.26;
     if (aiming && state.weapon === "rifle") rifle.position.set(0.01, rifle.userData.asset ? -0.1 : -0.12, -0.4);
@@ -1149,6 +1329,7 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       acc = 0;
     }
     if (state.mode === "attract" || state.mode === "ended") updateAttract(now);
+    else if (state.mode === "studio") updateStudio(raw);
     else updateRun(raw);
     renderer.render(scene, camera);
   }
@@ -1160,7 +1341,11 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   return {
     startRun,
     enterAttract,
+    enterStudio,
     resize,
+    get mode() {
+      return state.mode;
+    },
     resume() {
       state.paused = false;
       input.setUiMode(false);
@@ -1318,6 +1503,126 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       state.phase = "day";
       state.phaseTime = DAY_LEN;
       updateDayNight(0);
+    },
+    addStudioLook(dx, dy) {
+      studioLook.x += dx;
+      studioLook.y += dy;
+    },
+    studioClick,
+    setStudioTool(tool) {
+      if (tool === "place" || tool === "select" || tool === "move") studioTool = tool;
+    },
+    setStudioAsset(id) {
+      if (!assetInfo(id)) return;
+      studioAsset = id;
+      studioTool = "place";
+    },
+    studioRotate() {
+      const item = currentMap().placements.find((entry) => entry.id === studioSelected);
+      if (!item) return;
+      item.yaw = (item.yaw || 0) + Math.PI / 12;
+      persistMap();
+    },
+    studioScale(delta) {
+      const item = currentMap().placements.find((entry) => entry.id === studioSelected);
+      if (!item) return;
+      item.scale = Math.max(0.4, Math.min(3, (item.scale || 1) + delta));
+      persistMap();
+    },
+    studioDelete() {
+      const map = currentMap();
+      map.placements = map.placements.filter((entry) => entry.id !== studioSelected);
+      studioSelected = "";
+      persistMap();
+    },
+    studioDuplicate() {
+      const map = currentMap();
+      const item = map.placements.find((entry) => entry.id === studioSelected);
+      if (!item) return;
+      const copy = newPlacement(item.asset, item.x + 1.2, item.z + 1.2);
+      copy.yaw = item.yaw || 0;
+      copy.scale = item.scale || 1;
+      copy.solid = item.solid;
+      map.placements.push(copy);
+      studioSelected = copy.id;
+      persistMap();
+    },
+    setStudioHold(axis, value) {
+      if (axis === "x" || axis === "z" || axis === "up") studioHold[axis] = value;
+    },
+    selectMap(id) {
+      if (!mapStore.maps.some((map) => map.id === id)) return;
+      mapStore.active = id;
+      studioSelected = "";
+      persistMap();
+    },
+    createMap(base) {
+      const id = `map${Date.now().toString(36)}`;
+      mapStore.maps.push({
+        id,
+        name: base === "blank" ? "New Map" : "Valley Additions",
+        base: base === "blank" ? "blank" : "valley",
+        placements: [],
+      });
+      mapStore.active = id;
+      studioSelected = "";
+      persistMap();
+    },
+    renameMap(name) {
+      currentMap().name = String(name || "Map").trim().slice(0, 28) || "Map";
+      persistMap();
+    },
+    deleteMap() {
+      if (currentMap().id === "harlan") {
+        currentMap().placements = [];
+        persistMap();
+        return;
+      }
+      mapStore.maps = mapStore.maps.filter((map) => map.id !== mapStore.active);
+      mapStore.active = "harlan";
+      studioSelected = "";
+      persistMap();
+    },
+    exportMap() {
+      return JSON.stringify({ active: mapStore.active, maps: mapStore.maps }, null, 2);
+    },
+    importMap(text) {
+      const raw = JSON.parse(text);
+      if (!raw || !Array.isArray(raw.maps) || !raw.maps.length) throw new Error("Map file is empty.");
+      mapStore = {
+        active: raw.active || raw.maps[0].id,
+        maps: raw.maps.map((map) => ({
+          id: String(map.id || `map${Date.now().toString(36)}`),
+          name: String(map.name || "Map").slice(0, 28),
+          base: map.base === "blank" ? "blank" : "valley",
+          placements: Array.isArray(map.placements) ? map.placements : [],
+        })),
+      };
+      if (!mapStore.maps.some((map) => map.id === "harlan")) mapStore.maps.unshift({ id: "harlan", name: "Harlan Valley", base: "valley", placements: [] });
+      if (!mapStore.maps.some((map) => map.id === mapStore.active)) mapStore.active = mapStore.maps[0].id;
+      studioSelected = "";
+      persistMap();
+    },
+    editorState() {
+      const map = currentMap();
+      const selected = (map.placements || []).find((item) => item.id === studioSelected) || null;
+      return {
+        maps: mapStore.maps.map((item) => ({ id: item.id, name: item.name, base: item.base, count: (item.placements || []).length })),
+        active: map.id,
+        name: map.name,
+        base: map.base,
+        tool: studioTool,
+        asset: studioAsset,
+        query: studioQuery,
+        selected,
+        count: (map.placements || []).length,
+        ready: !!modelAssets,
+        x: state.pos.x,
+        z: state.pos.z,
+      };
+    },
+    setStudioQuery(query) {
+      studioQuery = String(query || "");
     },
     studioState() {
       return {

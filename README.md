@@ -38,9 +38,9 @@ Progress, settings, and key binds save in the browser.
 The same build serves two FairDump paths:
 
 - `/zombie` is the playable game
-- `/studio` opens the run with the spawn panel: god mode, no clip, item and zombie grants, level, achievements, and time
+- `/studio` opens the valley studio. Place the existing map assets, add onto Harlan Valley, or start a new map. Saved maps load into the game.
 
-`B` opens that panel during a run.
+`B` still opens the in-run spawn panel during a run.
 
 ## Asset set
 

@@ -54,6 +54,71 @@ const ui = createUI(uiRoot, profile, {
   studioState() {
     return game.studioState();
   },
+  editorState() {
+    return game.editorState();
+  },
+  openStudio() {
+    game.enterStudio();
+    input.setUiMode(true);
+    ui.setScreen("studio");
+    watchStudioReady();
+  },
+  leaveStudio() {
+    game.enterAttract();
+    ui.setScreen("title");
+    input.setUiMode(true);
+  },
+  playStudio() {
+    beginRun({ mode: "escape", difficulty: "nightfall" });
+  },
+  selectMap(id) {
+    game.selectMap(id);
+  },
+  createMap(base) {
+    game.createMap(base);
+  },
+  deleteMap() {
+    game.deleteMap();
+  },
+  renameMap(name) {
+    game.renameMap(name);
+  },
+  setStudioTool(tool) {
+    game.setStudioTool(tool);
+  },
+  setStudioAsset(id) {
+    game.setStudioAsset(id);
+  },
+  setStudioQuery(query) {
+    game.setStudioQuery(query);
+  },
+  studioRotate() {
+    game.studioRotate();
+  },
+  studioScale(delta) {
+    game.studioScale(delta);
+  },
+  studioDuplicate() {
+    game.studioDuplicate();
+  },
+  studioDelete() {
+    game.studioDelete();
+  },
+  setStudioHold(axis, value) {
+    game.setStudioHold(axis, value);
+  },
+  exportMap() {
+    const blob = new Blob([game.exportMap()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "harlan-map.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  },
+  importMap(text) {
+    game.importMap(text);
+  },
   setGodMode(on) {
     game.setGodMode(on);
   },
@@ -182,12 +247,6 @@ function launch(options) {
     ui.setScreen("hud");
     game.startRun(options);
     fit();
-    if (isStudioMount()) {
-      window.setTimeout(() => {
-        game.openOverlay();
-        ui.showSupplies();
-      }, 80);
-    }
   }, 2200);
 }
 
@@ -202,6 +261,52 @@ function beginRun(options) {
   launch(options);
 }
 
+function watchStudioReady() {
+  if (ui.screen !== "studio") return;
+  const state = game.editorState();
+  if (state && state.ready) {
+    ui.refreshStudio();
+    return;
+  }
+  window.setTimeout(watchStudioReady, 300);
+}
+
+let studioPointer = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (game.mode !== "studio") return;
+  studioPointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, dragged: false };
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!studioPointer || studioPointer.id !== e.pointerId || game.mode !== "studio") return;
+  const dx = e.clientX - studioPointer.lx;
+  const dy = e.clientY - studioPointer.ly;
+  studioPointer.lx = e.clientX;
+  studioPointer.ly = e.clientY;
+  if (Math.hypot(e.clientX - studioPointer.x, e.clientY - studioPointer.y) > 5) studioPointer.dragged = true;
+  if (studioPointer.dragged) game.addStudioLook(dx, dy);
+});
+canvas.addEventListener("pointerup", (e) => {
+  if (!studioPointer || studioPointer.id !== e.pointerId) return;
+  const dragged = studioPointer.dragged;
+  studioPointer = null;
+  if (game.mode !== "studio" || dragged) return;
+  game.studioClick(e.clientX, e.clientY);
+  ui.refreshStudio();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (game.mode !== "studio") return;
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  if (e.code === "KeyR") {
+    game.studioRotate();
+    ui.refreshStudio();
+  }
+  if (e.code === "Delete" || e.code === "Backspace") {
+    game.studioDelete();
+    ui.refreshStudio();
+  }
+});
+
 function fit() {
   const vv = window.visualViewport;
   const w = vv ? vv.width : window.innerWidth;
@@ -214,7 +319,7 @@ function fit() {
   canvas.style.height = `${h}px`;
   game.resize();
   const portraitPhone = isTouchPreferred() && h > w && Math.min(w, h) < 900;
-  const playing = game.running && !game.paused && ui.screen === "hud";
+  const playing = game.running && !game.paused && ui.screen === "hud" && game.mode !== "studio";
   rotate.hidden = true;
   void portraitPhone;
   document.body.classList.toggle("touch-device", isTouchPreferred() || input.touchEnabled());
@@ -240,7 +345,10 @@ game.enterAttract();
 fit();
 if (isStudioMount()) {
   profile.coached = true;
-  beginRun({ mode: "escape", difficulty: "nightfall", studio: true });
+  game.enterStudio();
+  input.setUiMode(true);
+  ui.setScreen("studio");
+  watchStudioReady();
 }
 
 window.__survive = {

@@ -203,6 +203,10 @@ export class Object3D {
     fn(this);
     for (const child of this.children) child.traverse(fn);
   }
+  setVisible(on) {
+    this.visible = !!on;
+    for (const child of this.children) child.setVisible(on);
+  }
   getObjectByName(name) {
     if (this.name === name) return this;
     for (const child of this.children) {

@@ -65,6 +65,7 @@ export function createWorld(scene, quality) {
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = quality !== "low";
+  ground.userData.keep = true;
   group.add(ground);
 
   const roadMap = asphaltTexture();
@@ -76,6 +77,7 @@ export function createWorld(scene, quality) {
   road.rotation.x = -Math.PI / 2;
   road.position.set(8, 0.025, 6);
   road.receiveShadow = quality !== "low";
+  road.userData.keep = true;
   group.add(road);
 
   const shoulder = new THREE.MeshStandardMaterial({ color: 0x4a4638, roughness: 0.95 });
@@ -83,6 +85,7 @@ export function createWorld(scene, quality) {
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 78), shoulder);
     edge.rotation.x = -Math.PI / 2;
     edge.position.set(8 + side * 4.2, 0.02, 6);
+    edge.userData.keep = true;
     group.add(edge);
   }
 
@@ -654,22 +657,77 @@ export function createWorld(scene, quality) {
 
   scatterLoot(false);
 
-  return {
+  const placed = new THREE.Group();
+  placed.userData.keep = true;
+  group.add(placed);
+
+  function setBaseVisible(base) {
+    const show = base !== "blank";
+    for (const child of group.children) {
+      if (child.userData.keep) continue;
+      child.visible = show;
+    }
+  }
+
+  function clearPlacements() {
+    while (placed.children.length) placed.remove(placed.children[0]);
+  }
+
+  function applyStudioMap(map, assets) {
+    for (let i = solids.length - 1; i >= 0; i--) {
+      if (solids[i].placement) solids.splice(i, 1);
+    }
+    const blank = !!(map && map.base === "blank");
+    setBaseVisible(blank ? "blank" : "valley");
+    api.lootOn = !blank;
+    for (const item of loot) {
+      if (item.mesh) item.mesh.visible = api.lootOn && !item.taken;
+    }
+    clearPlacements();
+    if (!assets || !map) return;
+    for (const item of map.placements || []) {
+      const source = assets[item.asset];
+      if (!source) continue;
+      const node = source.clone(true);
+      node.position.set(item.x, item.y || 0, item.z);
+      node.rotation.y = item.yaw || 0;
+      node.scale.setScalar(item.scale || 1);
+      node.userData.placementId = item.id;
+      placed.add(node);
+      const radius = item.solid || 0;
+      if (radius > 0) {
+        solids.push({
+          minx: item.x - radius,
+          maxx: item.x + radius,
+          minz: item.z - radius,
+          maxz: item.z + radius,
+          placement: true,
+        });
+      }
+    }
+  }
+
+  const api = {
     group,
+    placed,
     solids,
     loot,
     windows,
     cabinLight,
     car,
     bench: { x: 2.4, z: -4.6 },
+    lootOn: true,
     scatterLoot,
     refreshBoards,
     setCarRepaired,
     applyAssets,
+    applyStudioMap,
     insideCabin(x, z) {
+      if (!api.lootOn) return false;
       return x > -4.7 && x < 4.7 && z > -13.7 && z < -6.3;
     },
   };
+  return api;
 }
 
 export function resolveCollision(pos, radius, solids) {
