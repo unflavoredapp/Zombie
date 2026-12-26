@@ -1,7 +1,7 @@
 // The settings as they are kept: their defaults, the range or the choices each may take, and loading and saving them
 // (localStorage 'stn.settings'). The panel that changes them is settings.js.
 import { lsGet, lsSet, clamp } from './dom.js';
-import { touchDevice } from '../game/touchmode.js';
+import { constrainedDevice } from '../game/lowmem.js';
 
 const KEY = 'stn.settings';
 
@@ -87,14 +87,28 @@ export function sanitizeSettings(s) {
   return out;
 }
 
+// A phone stays on the low preset. A saved Medium or High turns shadows, bloom and sun shafts back on,
+// and that is the climb that gets a Safari tab killed.
+export function fitPhoneSettings(s) {
+  const out = { ...s, quality: 'low' };
+  out.renderScale = Math.min(out.renderScale ?? 1, 0.6);
+  out.grassDistance = Math.min(out.grassDistance ?? 1, 0.35);
+  return out;
+}
+
+export function fitSettings(s) {
+  const out = sanitizeSettings(s);
+  return constrainedDevice() ? fitPhoneSettings(out) : out;
+}
+
 export function loadSettings() {
   let s = null;
   try {
     s = JSON.parse(lsGet(KEY, 'null'));
   } catch {}
-  // a phone's first visit: the settings a phone can run (the low preset, at a little under its own pixels)
-  if (!s && touchDevice()) return sanitizeSettings({ quality: 'low', renderScale: 0.7, grassDistance: 0.45 });
-  return sanitizeSettings(s);
+  // a constrained device's first visit starts on the low budget, a little under its own pixels
+  if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 0.55, grassDistance: 0.35 });
+  return fitSettings(s);
 }
 
 export function saveSettings(s) {

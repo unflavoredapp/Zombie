@@ -13,7 +13,7 @@ import { Splash } from './splash.js';
 import { Pause } from './pause.js';
 import { InvitePanel } from './invite.js';
 import { SettingsPanel } from './settings.js';
-import { loadSettings, saveSettings, sanitizeSettings, DEFAULT_SETTINGS } from './settingsstore.js';
+import { loadSettings, saveSettings, fitSettings, DEFAULT_SETTINGS } from './settingsstore.js';
 import { MapScreen } from './mapscreen.js';
 import { Leaderboard } from './leaderboard.js';
 import { Bestiary } from './bestiary.js';
@@ -178,7 +178,7 @@ export class UI {
   }
 
   _applySettings(s) {
-    this.settings = sanitizeSettings(s);
+    this.settings = fitSettings(s);
     saveSettings(this.settings);
     this.hud.c.fps = undefined; // re-evaluate fps visibility on next frame
     try {

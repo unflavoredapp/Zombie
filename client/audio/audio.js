@@ -112,6 +112,10 @@ export class AudioEngine {
 
   // the page is about to be loaded again (main.js reloadInto): the sound card and the synth workers are let go now,
   // not whenever the browser gets round to the old page
+  releaseRecordings() {
+    this._rec?.releaseDecoded();
+  }
+
   close() {
     clearInterval(this._timer);
     clearInterval(this._duck?.timer);

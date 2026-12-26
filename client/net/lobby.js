@@ -8,6 +8,15 @@ import { call, post } from './api.js';
 
 const CODE = /^[A-Z2-9]{6,10}$/;
 
+// The game a page should go back into after a reload or a killed tab. `was` is the saved { code, name, t }.
+// A bare address (Safari often reopens one) still returns that game. A different ?game= in the address wins.
+export function recentGame(was, linked, now = Date.now(), hold = 60_000) {
+  if (!was || !was.code || !was.name) return '';
+  if (!(now - was.t < hold)) return '';
+  if (linked && linked !== was.code) return '';
+  return was.code;
+}
+
 // the code of the game this page was opened for, or ''
 export function linkedCode() {
   try {

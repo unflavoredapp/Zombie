@@ -303,6 +303,13 @@ export class ScreenPasses {
     this.ph = ph;
   }
 
+  // Low quality draws none of these passes. Their targets go back to a stub so they do not keep a phone-sized buffer.
+  shrink() {
+    for (const t of [this.aoA, this.aoB, this.rayA, this.rayB, this.beam]) t.setSize(4, 4);
+    this.pw = 4;
+    this.ph = 4;
+  }
+
   _run(mat, target) {
     this.quad.material = mat;
     this.r.setRenderTarget(target);
