@@ -39,7 +39,7 @@ const uid = (n) => `7c9e6679-7425-40de-944b-${String(n).padStart(12, '0')}`;
   check(`${ACHIEVEMENTS.length} achievements, each number and id once, numbers fit a u16`, ns.size === ACHIEVEMENTS.length && ids.size === ACHIEVEMENTS.length && ACHIEVEMENTS.length >= 300 && Math.max(...ns) <= 65535 && Math.min(...ns) >= 1);
   check('every counter counts a stat that exists, to a goal above zero', ACHIEVEMENTS.every((a) => !a.stat || (ACH_STATS.includes(a.stat) && a.goal > 0)));
   check('every one has a name, a description, a tier and a group', ACHIEVEMENTS.every((a) => a.name && a.desc && ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'].includes(a.tier) && a.group));
-  check('every tier has achievements, and each unlock pays more than 10,000 XP', ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'].every((t) => ACHIEVEMENTS.some((a) => a.tier === t)) && ACHIEVEMENTS.every((a) => a.xp > 10000));
+  check('every tier has achievements, and each unlock pays 150 to 20,000 XP', ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'].every((t) => ACHIEVEMENTS.some((a) => a.tier === t)) && ACHIEVEMENTS.every((a) => a.xp >= 150 && a.xp <= 20000) && Math.min(...ACHIEVEMENTS.map((a) => a.xp)) === 150 && Math.max(...ACHIEVEMENTS.map((a) => a.xp)) === 20000);
   const badIcons = ACHIEVEMENTS.filter((a) => !(a.icon.startsWith('item:') ? Number.isInteger(+a.icon.slice(5)) : GLYPH_NAMES.includes(a.icon)));
   check('every icon is a glyph or an item', !badIcons.length, badIcons.map((a) => a.id).join());
   check('every weapon kind of kill names a feat', Object.values(KILL_FEATS).every((id) => ACH_BY_ID.get(id) && !ACH_BY_ID.get(id).stat));
