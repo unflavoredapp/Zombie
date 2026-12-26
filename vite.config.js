@@ -6,14 +6,20 @@ function fairdumpRoutes() {
     const q = raw.indexOf("?");
     const path = q === -1 ? raw : raw.slice(0, q);
     const search = q === -1 ? "" : raw.slice(q);
-    if (path === "/zombie" || path === "/studio") {
+    if (path === "/ztranded" || path === "/zombie" || path === "/studio") {
       res.statusCode = 302;
-      res.setHeader("Location", `${path}/${search}`);
+      res.setHeader("Location", `/ztranded/${search}`);
       res.end();
       return;
     }
     if (path.startsWith("/zombie/") || path.startsWith("/studio/")) {
-      const rest = path.replace(/^\/(zombie|studio)/, "") || "/";
+      res.statusCode = 302;
+      res.setHeader("Location", `/ztranded/${path.replace(/^\/(zombie|studio)\//, "")}${search}`);
+      res.end();
+      return;
+    }
+    if (path.startsWith("/ztranded/")) {
+      const rest = path.replace(/^\/ztranded/, "") || "/";
       req.url = (rest === "/" ? "/index.html" : rest) + search;
     }
     next();
