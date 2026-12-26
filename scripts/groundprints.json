@@ -1,0 +1,17 @@
+{
+  "about": "The lie of the land of the maps on record in worldprints.json (server/handoff.js worldPrint ground): see scripts/worldprint.js. Do not edit by hand.",
+  "island": {
+    "1": "42c9c7d6",
+    "2": "e04301cf",
+    "8": "52996ca5",
+    "9": "d60a2506"
+  },
+  "mainland": {
+    "1": "2f2edf7b",
+    "2": "70608b85",
+    "3": "d3a86489",
+    "4": "2d922b86",
+    "5": "64ffca98",
+    "6": "d8b04efb"
+  }
+}
