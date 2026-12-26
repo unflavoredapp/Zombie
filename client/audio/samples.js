@@ -1,9 +1,11 @@
 // Curated CC0 recordings (Freesound; authors in samples/CREDITS.md) layered over the procedural engine: the score,
 // ambience and weather beds, wildlife, footsteps, foley, gunshots, explosions, creature and survivor voices.
-// Everything here is optional: files are fetched + decoded in the background after init and every consumer falls
-// back to the procedural banks while a recording is missing (still loading, fetch or decode failed, no Ogg Vorbis
-// support), so without them the game still has every sound, synthesised.
+// Everything here is optional: the page downloads the files once for the session (sessionpack.js) and they are
+// decoded from those bytes. Every consumer falls back to the procedural banks while a recording is missing
+// (still loading, download or decode failed, no Ogg Vorbis support), so without them the game still has every
+// sound, synthesised.
 import { constrainedDevice } from '../game/lowmem.js';
+import { sessionBytes, startSessionPack } from './sessionpack.js';
 
 let URLS = {};
 try {
@@ -170,6 +172,11 @@ const keptBytes = (key) => !!(REC[key]?.lazy || leanAudio());
 
 const urlOf = (key) => URLS[`./samples/${key}.ogg`];
 
+/** Every recording url this build ships, for the session download. */
+export function sampleUrls() {
+  return [...new Set(Object.values(URLS).filter(Boolean))];
+}
+
 export class Recordings {
   constructor(ctx, enabled = true) {
     this.ctx = ctx;
@@ -219,6 +226,17 @@ export class Recordings {
     else this.wanted.add(key);
   }
 
+  // A phone decoding several recordings at once allocates each one's full sample buffer together, and that
+  // spike is what Safari drops the tab for. One decode finishes before the next starts.
+  _drain() {
+    if (!leanAudio() || this.decoding.size) return;
+    for (const key of this.wanted) {
+      if (!this.bytes.has(key) || this.buf.has(key) || this.failed.has(key)) continue;
+      this._decode(key);
+      return;
+    }
+  }
+
   /** random slice [offset, duration] never repeating the last two takes (whole buffer when unsliced) */
   pick(key, buf) {
     const s = REC[key]?.slices;
@@ -233,9 +251,10 @@ export class Recordings {
     return [s[k * 2], s[k * 2 + 1]];
   }
 
-  /** fetch every file (keys in `first` first); eager ones decode straight away, lazy ones when first wanted */
+  /** take every file from the session download (keys in `first` first); eager ones decode straight away, lazy ones when first wanted */
   async start(first = []) {
     if (!this.enabled) return;
+    startSessionPack(sampleUrls());
     const keys = [...new Set([...first, ...Object.keys(REC)])].filter((k) => REC[k]);
     for (const k of keys) {
       if (!urlOf(k)) this.failed.add(k);
@@ -245,9 +264,10 @@ export class Recordings {
       const key = keys[i++];
       if (this.failed.has(key)) return;
       try {
-        const r = await fetch(urlOf(key));
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        this.bytes.set(key, await r.arrayBuffer());
+        const ab = await sessionBytes(urlOf(key));
+        if (!ab) throw new Error('not downloaded');
+        // the session keeps the master; decodeAudioData detaches the buffer it is given, and _decode slices first
+        this.bytes.set(key, ab);
         this._fetched++;
         if (!keptBytes(key) || this.wanted.has(key)) this._decode(key);
       } catch (err) {
@@ -284,6 +304,10 @@ export class Recordings {
   _decode(key, fallback = false) {
     const ab = this.bytes.get(key);
     if (!ab || this.decoding.has(key)) return;
+    if (leanAudio() && !fallback && this.decoding.size >= 1) {
+      this.wanted.add(key);
+      return;
+    }
     this.decoding.add(key);
     this.wanted.delete(key);
     const dec = fallback ? this.ctx : this._decoder(REC[key].sr);
@@ -299,11 +323,13 @@ export class Recordings {
         this.decoded++;
         if (this.ctx) this.used.set(key, this.ctx.currentTime);
         if (!keptBytes(key)) this.bytes.delete(key);
+        this._drain();
       },
       (err) => {
         this.decoding.delete(key);
         if (!fallback && dec !== this.ctx) return this._decode(key, true);
         this._fail(key, err);
+        this._drain();
         // nothing decodes (e.g. no Ogg Vorbis support): stop wasting bandwidth, stay procedural
         if (!this.decoded && ++this._decodeFails >= 2) this._disable();
       },

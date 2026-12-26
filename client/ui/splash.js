@@ -359,6 +359,11 @@ export class Splash {
     this.ui.cb.onJoin(name, code);
   }
 
+  setJoinNote(text) {
+    if (!this.joining || !text) return;
+    this.joinSub.textContent = text;
+  }
+
   _syncBtn() {
     const full = this.invited && !!this.game?.full;
     this.joinBtn.disabled = this.joining || full;

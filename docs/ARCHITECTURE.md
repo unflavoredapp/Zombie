@@ -1039,7 +1039,7 @@ the keyboard. Nothing changes on the server or the wire: a touch button presses 
   and `compileDepth` the shadow passes' depth programs; the frame loop draws nothing until the scene's are
   built; `Game.warmViews` meanwhile builds one of every view that only exists on demand (which also bakes the
   zombie rigs and the weapon and pickup meshes), and `Game.warmFrame` ends it with one frame nobody sees that
-  draws one of everything. A player who joins sooner gets the rest in one go on the first frame, as before.
+  draws one of everything. A join waits until those programs are built, then play begins.
   The rule this buys: `renderer.info.programs.length` does not grow while playing. Anything new that is created
   on demand with a material of its own (an entity view, a lazily built effect) goes into `warmViews`; what is
   already in a scene, hidden or not, is covered.
@@ -1100,7 +1100,10 @@ the keyboard. Nothing changes on the server or the wire: a touch button presses 
 - **Two layers.** Every sound has a procedural bank (`audio/synth*.js`, rendered in workers at start-up by `banks.js`) and most
   now have a CC0 recording over it (`audio/samples/*.ogg`, table `REC` in `samples.js`: decode rate, `lazy`, and
   the `[start, dur, ...]` slice table of a multi-take sprite). A recording is used once it has decoded; until then,
-  or for good if it fails to load, the procedural bank plays. `R_*` defs in `sound-defs.js` bind a recording to a sound
+  or for good if it fails to load, the procedural bank plays. The files are downloaded when the page opens and the
+  compressed bytes stay for the session (`audio/sessionpack.js`); play reads those bytes and does not fetch them
+  again. A phone still decodes a recording only when a sound asks, one at a time, and drops the decoded buffer
+  when it has sat unused or the page is hidden. The island does not bake the mainland's city textures. `R_*` defs in `sound-defs.js` bind a recording to a sound
   (`vol` is relative to the sound's own, calibrated against the procedural bank it replaces; `layer` keeps the bank
   underneath; `far` crossfades to a distant-perspective recording). To add one: drop the Ogg in `samples/`, add
   its `REC` entry and CREDITS.md row (CC0 only), point an `R_*` def at it.

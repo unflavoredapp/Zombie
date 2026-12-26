@@ -16,6 +16,8 @@ import { warmSurvivor } from '../../render/models/characters.js';
 import { recordRun } from '../../ui/records.js';
 import { finishOnboarding } from '../../ui/firstrun.js';
 import { touchMode } from '../touchmode.js';
+import { sampleUrls } from '../../audio/samples.js';
+import { startSessionPack, whenSessionAssets } from '../../audio/sessionpack.js';
 
 const MOVING_NOTE_MS = 400; // a deploy that takes longer than this to bring us back says so (onMoving)
 const RUN_JOIN_GRACE = 60; // seconds into day one by which a player must have joined for the run to go on their record
@@ -44,6 +46,13 @@ export const methods = {
   // (Connection.url): our own body, not a new player beside it
   async join(name, code = '', { resume = false, back = resume } = {}) {
     if (!resume) this.audio.stinger?.('join');
+    // The recordings are downloaded once for the session. Waiting here keeps that download off the first minutes
+    // of play, where a phone's browser was fetching them while the valley was already in memory.
+    startSessionPack(sampleUrls());
+    this.ui.splash?.setJoinNote('Downloading the sounds…');
+    await whenSessionAssets(45000, (p) => {
+      if (p.total) this.ui.splash?.setJoinNote(`Downloading the sounds… ${p.done}/${p.total}`);
+    });
     // who to be (the splash's picker): a roster survivor, or a custom one - its models built now, under the load, and
     // the roster survivor most like it sent beside it (who an older server makes us)
     const pick = chosenCharacter();
@@ -68,6 +77,12 @@ export const methods = {
         await this.loadWorldSoon(info.seed, info.act);
         if (!this.world) this.loadWorld(info.seed, info.act);
       } else this.loadWorld(info.seed, info.act);
+      // Shaders are built before play draws. On a phone the valley is not built behind the splash, so the compile
+      // lands on Join; play used to start while those programs were still being linked.
+      this.ui.splash?.setJoinNote('Building the shaders…');
+      const warmUntil = performance.now() + 90000;
+      while ((this.warm || this.building) && performance.now() < warmUntil) await new Promise((r) => setTimeout(r, 40));
+      if (this.warm) console.warn('[client] shaders still building as play begins');
       this.clientTick = info.tick;
       this.clockInit = false;
       this.interpExtra = 0;

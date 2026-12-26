@@ -119,7 +119,7 @@ export const methods = {
   loadWorldSoon(seed, act = WORLD.ISLAND) {
     this.finishBuild();
     if (this.seed === seed && this.act === act && this.world) return Promise.resolve();
-    const b = (this.building = { pre: textureSteps(), steps: this.buildWorld(seed, act), done: null });
+    const b = (this.building = { pre: textureSteps(act === WORLD.MAINLAND), steps: this.buildWorld(seed, act), done: null });
     return new Promise((done) => {
       b.done = done;
       const slice = () => {

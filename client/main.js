@@ -23,6 +23,8 @@ import { moveBack as movedBack, joinVerdict, pageBuild, mayReload, reloadedInto,
 import { setMaxAnisotropy } from './render/textures.js';
 import { applyNewPlayer } from './ui/firstrun.js';
 import { setMaxAnisotropy as setCharAnisotropy } from './render/models/charTextures.js';
+import { sampleUrls } from './audio/samples.js';
+import { startSessionPack } from './audio/sessionpack.js';
 
 let game = null;
 let lobbyCards = null;
@@ -229,7 +231,11 @@ function rememberPlaying() {
   } catch {}
 }
 // Safari can kill the tab between the 5 s saves. Write the seat down as the page goes.
-addEventListener('pagehide', rememberPlaying);
+addEventListener('pagehide', () => {
+  rememberPlaying();
+  // iOS can background the page and then drop it. Let the decoded recordings go; the session bytes stay.
+  audio.releaseRecordings();
+});
 
 // the inventory's and the build menu's hooks, passed on as they are to the game in play (Game.uiCallbacks)
 const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory'];
@@ -343,6 +349,8 @@ game = new Game({ renderer, ui, audio, settings });
 lobbyCards = new LobbyCardsClient({ ui, audio, name: () => ui.splash.playerName() });
 applySettings(settings);
 ui.showSplash();
+// Download the recordings now, while the splash is up, and keep the bytes for the session.
+startSessionPack(sampleUrls());
 
 function applyAudioSettings(s) {
   if (!audio.ready) return;
