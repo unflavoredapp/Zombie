@@ -149,6 +149,7 @@ const game = createGame({
     vignette.classList.toggle("hurt", !!state.hurt || !!state.downed);
     if (state.pause) ui.setScreen("pause");
     else ui.setHud(state);
+    document.body.classList.toggle("touch-device", isTouchPreferred() || input.touchEnabled());
     document.body.classList.toggle("touch-play", game.running && !game.paused && input.touchEnabled());
   },
   onEnd(result) {
@@ -206,6 +207,9 @@ function fit() {
   const w = vv ? vv.width : window.innerWidth;
   const h = vv ? vv.height : window.innerHeight;
   document.documentElement.style.setProperty("--vvh", `${h}px`);
+  document.documentElement.style.setProperty("--vvw", `${w}px`);
+  document.documentElement.style.setProperty("--vv-top", `${vv ? vv.offsetTop : 0}px`);
+  document.documentElement.style.setProperty("--vv-left", `${vv ? vv.offsetLeft : 0}px`);
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   game.resize();
@@ -213,6 +217,7 @@ function fit() {
   const playing = game.running && !game.paused && ui.screen === "hud";
   rotate.hidden = true;
   void portraitPhone;
+  document.body.classList.toggle("touch-device", isTouchPreferred() || input.touchEnabled());
   document.body.classList.toggle("touch-play", playing && input.touchEnabled());
 }
 
@@ -224,7 +229,7 @@ document.addEventListener("gesturestart", (e) => e.preventDefault());
 document.body.addEventListener(
   "touchmove",
   (e) => {
-    if (e.target.closest && (e.target.closest(".screen") || e.target.closest(".modal"))) return;
+    if (e.target.closest && e.target.closest(".screen, .modal, .overlay, .pause-panel, .pack-screen, .pack-body, .sheet, .summary-screen")) return;
     if (game.running) e.preventDefault();
   },
   { passive: false }
