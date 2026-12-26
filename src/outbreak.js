@@ -19,7 +19,7 @@ function raySphere(origin, aim, center, radius) {
   return t > 0 ? t : null;
 }
 
-export function createOutbreak(canvas, hooks) {
+export function createOutbreak(canvas, hooks, models = {}) {
   const renderer = createRenderer(canvas);
   const keys = new Set();
   let map = createMap("ward");
@@ -76,7 +76,7 @@ export function createOutbreak(canvas, hooks) {
     state.alive = true;
     state.x = map.spawn[0];
     state.z = map.spawn[1];
-    state.yaw = Math.PI * 0.75;
+    state.yaw = Math.atan2(-(0 - map.spawn[0]), -(0 - map.spawn[1]));
     state.pitch = 0;
     state.mag = 30;
     state.reserve = 240;
@@ -89,8 +89,8 @@ export function createOutbreak(canvas, hooks) {
     state.feed = [];
     state.bots = BOT_NAMES.map((name, i) => ({
       name,
-      x: map.bots[i][0],
-      z: map.bots[i][1],
+      x: map.spawn[0] - 2 + i * 2,
+      z: map.spawn[1] - 3,
       hp: 100,
       down: false,
       bleed: 0,
@@ -206,8 +206,11 @@ export function createOutbreak(canvas, hooks) {
         return;
       }
         const zombie = nearestZombie(bot.x, bot.z, 24);
-      let tx = state.x + Math.sin(i * 2.1) * 2.2;
-      let tz = state.z + Math.cos(i * 2.1) * 2.2;
+      const fx = -Math.sin(state.yaw);
+      const fz = -Math.cos(state.yaw);
+      const side = (i - 1) * 1.6;
+      let tx = state.x - fx * 3.2 + Math.cos(state.yaw) * side;
+      let tz = state.z - fz * 3.2 - Math.sin(state.yaw) * side;
       if (zombie && sees(bot.x, bot.z, zombie.x, zombie.z)) {
         bot.yaw = Math.atan2(-(zombie.x - bot.x), -(zombie.z - bot.z));
         bot.fireCd -= dt;
@@ -375,23 +378,44 @@ export function createOutbreak(canvas, hooks) {
     const aim = dir();
     const view = lookAt(origin, [origin[0] + aim.x, origin[1] + aim.y, origin[2] + aim.z]);
     const proj = perspective(1.15, aspect, 0.08, 180);
-    renderer.begin(multiply(proj, view), origin, map.fog);
-    for (const item of map.boxes) renderer.box(item.x, item.y, item.z, item.sx, item.sy, item.sz, item.color);
-    for (const step of map.objectives) {
-      renderer.box(step.x, 0.08, step.z, step.radius * 0.7, 0.08, step.radius * 0.7, step.kind === "hold" ? [0.75, 0.55, 0.15] : [0.2, 0.55, 0.35]);
+    const night = Math.min(1, state.time / 240);
+    const fog = map.fog.map((c, i) => c * (1 - night * 0.45) + (i === 2 ? 0.04 : 0));
+    renderer.begin(multiply(proj, view), origin, fog, 8, 58);
+    for (const item of map.boxes) {
+      if (item.hidden) continue;
+      renderer.box(item.x, item.y, item.z, item.sx, item.sy, item.sz, item.color);
+    }
+    for (const prop of map.props || []) {
+      if (Math.hypot(prop.x - state.x, prop.z - state.z) > 62) continue;
+      const lift = prop.kind === "cabin" ? 4.5 : prop.kind === "sedan" ? 0.6 : 0;
+      renderer.model(models[prop.kind], prop.x, lift, prop.z, prop.yaw, prop.scale);
     }
     for (const zombie of state.zombies) {
-      if (!zombie.alive) continue;
-      renderer.box(zombie.x, 0.85, zombie.z, 0.5, 1.5, 0.4, [0.28, 0.4, 0.26], zombie.yaw);
-      renderer.box(zombie.x, 1.62, zombie.z, 0.32, 0.32, 0.32, [0.4, 0.48, 0.34], zombie.yaw);
+      if (!zombie.alive) {
+        renderer.model(models.corpse, zombie.x, 0.02, zombie.z, zombie.yaw, 1);
+        continue;
+      }
+      if (models.walker) renderer.model(models.walker, zombie.x, 0.9, zombie.z, zombie.yaw, 3.2);
+      else {
+        renderer.box(zombie.x, 0.85, zombie.z, 0.5, 1.5, 0.4, [0.28, 0.4, 0.26], zombie.yaw);
+      }
     }
     for (const bot of state.bots) {
       if (bot.down === "dead") continue;
-      const color = bot.down ? [0.45, 0.2, 0.18] : [0.2, 0.38, 0.72];
-      renderer.box(bot.x, bot.down ? 0.35 : 0.9, bot.z, 0.5, bot.down ? 0.4 : 1.4, 0.36, color, bot.yaw);
+      if (models.walker) renderer.model(models.walker, bot.x, bot.down ? 0.2 : 0.9, bot.z, bot.yaw, 3.2, bot.down ? [0.7, 0.45, 0.4] : [0.75, 0.85, 1]);
+      else renderer.box(bot.x, bot.down ? 0.35 : 0.9, bot.z, 0.5, bot.down ? 0.4 : 1.4, 0.36, [0.2, 0.38, 0.72], bot.yaw);
     }
-    if (state.alive && state.mode === "play") {
-      renderer.box(state.x + aim.x * 0.4, 1.38 + aim.y * 0.35, state.z + aim.z * 0.4, 0.07, 0.08, 0.42, [0.12, 0.12, 0.13], state.yaw);
+    if (state.alive && state.mode === "play" && models.rifle) {
+      const rightX = Math.cos(state.yaw);
+      const rightZ = -Math.sin(state.yaw);
+      renderer.model(
+        models.rifle,
+        state.x + aim.x * 0.55 + rightX * 0.22,
+        1.42 + aim.y * 0.2,
+        state.z + aim.z * 0.55 + rightZ * 0.22,
+        state.yaw,
+        1,
+      );
     }
   }
 
@@ -415,6 +439,7 @@ export function createOutbreak(canvas, hooks) {
       x: state.x,
       z: state.z,
       yaw: state.yaw,
+      night: Math.min(1, state.time / 240),
       bots: state.bots.map((bot) => ({ name: bot.name, hp: bot.hp, down: !!bot.down, x: bot.x, z: bot.z })),
       zombies: state.zombies.filter((z) => z.alive).map((z) => ({ x: z.x, z: z.z })),
       goal: step ? { x: step.x, z: step.z } : map.extract,
@@ -422,10 +447,17 @@ export function createOutbreak(canvas, hooks) {
   }
 
   let last = performance.now();
+  let carry = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const raw = Math.min(0.25, (now - last) / 1000);
     last = now;
-    update(dt);
+    carry += raw;
+    let steps = 0;
+    while (carry >= 1 / 60 && steps < 5) {
+      update(1 / 60);
+      carry -= 1 / 60;
+      steps += 1;
+    }
     draw();
     if (state.mode === "play") hooks.onHud(hud());
     requestAnimationFrame(frame);

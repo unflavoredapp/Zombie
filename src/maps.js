@@ -1,5 +1,5 @@
-function box(list, solids, x, y, z, sx, sy, sz, color, solid = true) {
-  list.push({ x, y, z, sx, sy, sz, color });
+function box(list, solids, x, y, z, sx, sy, sz, color, solid = true, hidden = false) {
+  list.push({ x, y, z, sx, sy, sz, color, hidden });
   if (!solid) return;
   solids.push({
     minx: x - sx / 2,
@@ -11,10 +11,10 @@ function box(list, solids, x, y, z, sx, sy, sz, color, solid = true) {
 
 function shell(boxes, solids, ground, wall) {
   box(boxes, solids, 0, -0.4, 0, 180, 0.8, 180, ground, false);
-  box(boxes, solids, 0, 3, -78, 156, 6, 1.2, wall);
-  box(boxes, solids, 0, 3, 78, 156, 6, 1.2, wall);
-  box(boxes, solids, -78, 3, 0, 1.2, 6, 156, wall);
-  box(boxes, solids, 78, 3, 0, 1.2, 6, 156, wall);
+  box(boxes, solids, 0, 3, -78, 156, 6, 1.2, wall, true, true);
+  box(boxes, solids, 0, 3, 78, 156, 6, 1.2, wall, true, true);
+  box(boxes, solids, -78, 3, 0, 1.2, 6, 156, wall, true, true);
+  box(boxes, solids, 78, 3, 0, 1.2, 6, 156, wall, true, true);
 }
 
 function block(boxes, solids, x, z, sx, sy, sz, color) {
@@ -45,13 +45,38 @@ export const MAPS = [
 export function createMap(id) {
   const boxes = [];
   const solids = [];
-  if (id === "rail") return railMap(boxes, solids);
-  if (id === "dock") return dockMap(boxes, solids);
-  return wardMap(boxes, solids);
+  const map = id === "rail" ? railMap(boxes, solids) : id === "dock" ? dockMap(boxes, solids) : wardMap(boxes, solids);
+  dressForest(map);
+  return map;
+}
+
+function dressForest(map) {
+  map.fog = [0.54, 0.57, 0.58];
+  map.props = [];
+  let seed = map.id.length * 97;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed % 1000) / 1000;
+  };
+  for (let i = 0; i < 90; i++) {
+    const x = (rand() * 2 - 1) * 68;
+    const z = (rand() * 2 - 1) * 68;
+    if (Math.hypot(x - map.spawn[0], z - map.spawn[1]) < 8) continue;
+    if (blocked(map.solids, x, z, 1.4)) continue;
+    const scale = 0.85 + rand() * 0.55;
+    map.props.push({ kind: rand() > 0.45 ? "pine" : "pine_b", x, z, yaw: rand() * 6.28, scale });
+    map.solids.push({ minx: x - 0.35, maxx: x + 0.35, minz: z - 0.35, maxz: z + 0.35 });
+  }
+  map.props.push({ kind: "cabin", x: map.spawn[0] + 16, z: map.spawn[1] - 4, yaw: 0.4, scale: 1 });
+  map.props.push({ kind: "corpse", x: map.spawn[0] + 3, z: map.spawn[1] + 4, yaw: 1.2, scale: 1 });
+  map.props.push({ kind: "corpse", x: map.spawn[0] - 2, z: map.spawn[1] + 7, yaw: -0.6, scale: 1 });
+  map.props.push({ kind: "sedan", x: map.extract.x - 4, z: map.extract.z - 3, yaw: 0.8, scale: 1 });
+  map.props.push({ kind: "crate", x: map.objectives[0].x + 2, z: map.objectives[0].z + 1, yaw: 0.3, scale: 1 });
+  map.props.push({ kind: "rock_a", x: map.spawn[0] + 5, z: map.spawn[1] - 3, yaw: 0.2, scale: 1.4 });
 }
 
 function wardMap(boxes, solids) {
-  shell(boxes, solids, [0.28, 0.3, 0.28], [0.55, 0.56, 0.54]);
+  shell(boxes, solids, [0.16, 0.18, 0.14], [0.55, 0.56, 0.54]);
   block(boxes, solids, -28, -18, 22, 10, 16, [0.72, 0.74, 0.73]);
   block(boxes, solids, 8, -30, 28, 12, 14, [0.68, 0.7, 0.7]);
   block(boxes, solids, 34, -8, 16, 9, 20, [0.64, 0.66, 0.67]);
@@ -80,7 +105,7 @@ function wardMap(boxes, solids) {
 }
 
 function railMap(boxes, solids) {
-  shell(boxes, solids, [0.24, 0.23, 0.22], [0.4, 0.38, 0.34]);
+  shell(boxes, solids, [0.15, 0.16, 0.13], [0.4, 0.38, 0.34]);
   block(boxes, solids, -20, -24, 30, 8, 12, [0.42, 0.36, 0.3]);
   block(boxes, solids, 24, -16, 18, 10, 22, [0.36, 0.34, 0.32]);
   block(boxes, solids, -36, 10, 12, 7, 26, [0.4, 0.32, 0.26]);
@@ -106,7 +131,7 @@ function railMap(boxes, solids) {
 }
 
 function dockMap(boxes, solids) {
-  shell(boxes, solids, [0.26, 0.28, 0.27], [0.42, 0.4, 0.36]);
+  shell(boxes, solids, [0.14, 0.16, 0.14], [0.42, 0.4, 0.36]);
   box(boxes, solids, 52, -0.15, 0, 40, 0.3, 150, [0.18, 0.32, 0.4], false);
   block(boxes, solids, -24, -30, 16, 8, 14, [0.5, 0.42, 0.34]);
   block(boxes, solids, -8, -8, 12, 6, 12, [0.46, 0.4, 0.34]);
