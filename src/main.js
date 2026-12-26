@@ -4,6 +4,7 @@ import { createGame } from "./game.js";
 import { createInput, isTouchPreferred } from "./input.js";
 import { grantRun, loadProfile, saveProfile } from "./store.js";
 import { createUI } from "./ui.js";
+import { isStudioMount } from "./routes.js";
 
 const canvas = document.getElementById("view");
 const uiRoot = document.getElementById("ui");
@@ -49,6 +50,29 @@ const ui = createUI(uiRoot, profile, {
   openSupplies() {
     game.openOverlay();
     ui.showSupplies();
+  },
+  studioState() {
+    return game.studioState();
+  },
+  setGodMode(on) {
+    game.setGodMode(on);
+  },
+  setNoClip(on) {
+    game.setNoClip(on);
+  },
+  setOneHit(on) {
+    game.setOneHit(on);
+  },
+  setFog(density) {
+    game.setFog(density);
+  },
+  setDifficulty(id) {
+    game.setDifficulty(id);
+  },
+  studioGrant(id, amount) {
+    const result = game.grant(id, amount);
+    saveProfile(profile);
+    return result;
   },
   giveUp() {
     game.giveUp();
@@ -157,7 +181,13 @@ function launch(options) {
     ui.setScreen("hud");
     game.startRun(options);
     fit();
-  }, 1200);
+    if (isStudioMount()) {
+      window.setTimeout(() => {
+        game.openOverlay();
+        ui.showSupplies();
+      }, 80);
+    }
+  }, 2200);
 }
 
 function beginRun(options) {
@@ -181,7 +211,8 @@ function fit() {
   game.resize();
   const portraitPhone = isTouchPreferred() && h > w && Math.min(w, h) < 900;
   const playing = game.running && !game.paused && ui.screen === "hud";
-  rotate.hidden = !(portraitPhone && playing);
+  rotate.hidden = true;
+  void portraitPhone;
   document.body.classList.toggle("touch-play", playing && input.touchEnabled());
 }
 
@@ -202,6 +233,10 @@ document.body.addEventListener(
 ui.setScreen("title");
 game.enterAttract();
 fit();
+if (isStudioMount()) {
+  profile.coached = true;
+  beginRun({ mode: "escape", difficulty: "nightfall", studio: true });
+}
 
 window.__survive = {
   profile,
@@ -221,6 +256,14 @@ window.__survive = {
   },
   spawnFront() {
     game.debugSpawnFront();
+  },
+  studio: () => game.studioState(),
+  grant: (id, amount) => game.grant(id, amount),
+  god(on) {
+    game.setGodMode(on !== false);
+  },
+  noclip(on) {
+    game.setNoClip(on !== false);
   },
   melee() {
     game.debugMelee();

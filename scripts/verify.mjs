@@ -18,9 +18,9 @@ page.on("console", (msg) => {
 });
 
 await page.setViewport({ width: 1280, height: 720 });
-await page.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle0" });
+await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded", timeout: 60000 });
 await page.evaluate(() => localStorage.clear());
-await page.reload({ waitUntil: "networkidle0" });
+await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
 await page.waitForSelector("h1.title");
 await page.screenshot({ path: `${out}/01-menu.png` });
 
@@ -37,14 +37,14 @@ await page.click('[data-go="title"]');
 await page.click('[data-act="quick"]');
 await page.waitForSelector(".load-screen");
 await page.screenshot({ path: `${out}/04-loading.png` });
-await page.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 8000 });
-await new Promise((r) => setTimeout(r, 300));
+await page.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 10000 });
+await new Promise((r) => setTimeout(r, 1600));
 await page.screenshot({ path: `${out}/05-hud.png` });
 const hudText = await page.evaluate(() => document.body.innerText);
 
 const before = await page.evaluate(() => window.__survive.debug());
 await page.keyboard.down("KeyW");
-await new Promise((r) => setTimeout(r, 600));
+await new Promise((r) => setTimeout(r, 1200));
 await page.keyboard.up("KeyW");
 const afterMove = await page.evaluate(() => window.__survive.debug());
 
@@ -83,13 +83,14 @@ const summary = await page.evaluate(() => document.body.innerText.includes("EVER
 const phone = await browser.newPage();
 phone.on("pageerror", (err) => errors.push("phone " + String(err)));
 await phone.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-await phone.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle0" });
+await phone.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded", timeout: 60000 });
 await phone.evaluate(() => localStorage.clear());
-await phone.reload({ waitUntil: "networkidle0" });
+await phone.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
 await phone.click('[data-act="quick"]');
 const coach = await phone.$('[data-act="coach-done"]');
 if (coach) await coach.click();
-await phone.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 8000 });
+await phone.waitForFunction(() => window.__survive.debug().mode === "run", { timeout: 10000 });
+await new Promise((r) => setTimeout(r, 1600));
 const phoneBefore = await phone.evaluate(() => window.__survive.debug());
 await phone.touchscreen.touchStart(150, 280);
 await phone.touchscreen.touchMove(150, 230);

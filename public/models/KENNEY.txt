@@ -1,0 +1,7 @@
+Kenney Survival Kit props used in Survive the Night.
+
+Source: https://kenney.nl/assets/survival-kit
+License: Creative Commons Zero, CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The packed GLB files rock_a, rock_b, rock_c, log, log_small, stump, barrel, barrel_open, crate, crate_large, campfire, fence, tent, workbench, bedroll, planks, woodpile, bucket, and chest are adapted from that kit. Credit is not required.
