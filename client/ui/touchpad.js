@@ -5,7 +5,7 @@
 //     stick pushed out past its ring;
 //   - a drag anywhere else turns the view, and so does a drag that starts on FIRE or AIM (shoot while turning);
 //   - buttons for the right thumb (fire, aim, jump, crouch, reload, use) and, with the hammer out, the build keys;
-//   - a row at the top: the pause menu, the bag, the map, the flashlight, and "more" for the rest of the actions.
+//   - a row at the top: the pause menu, the map, the flashlight, and "more". The bag sits under the health.
 // Every button is an action pressed and let go through Input.pressAction / releaseAction, as its key would be, so the
 // game does with it whatever it does with the key.
 import { el, svgEl } from './dom.js';
@@ -13,7 +13,7 @@ import { glyph } from './icons.js';
 import { WEAPONS, ITEM } from '../../shared/defs.js';
 import { SLOT_BUILD } from '../../shared/constants.js';
 import { currentWeapon } from '../../shared/playersim.js';
-import { touchMode, onTouchMode, TOUCH_LABELS } from '../game/touchmode.js';
+import { touchMode, onTouchMode, portrait, TOUCH_LABELS } from '../game/touchmode.js';
 
 const STICK_R = 54; // px: how far the stick's knob goes from its centre
 const STICK_DEAD = 0.22; // of STICK_R: no move inside this
@@ -101,6 +101,10 @@ export class TouchPad {
       n.dataset.act = b.act;
       this.btns[b.act] = { def: { ...b, kind: 'tap' }, node: n };
     }
+    // the bag sits under the health, in the lower middle, not in the top row
+    const bag = this.btns.inventory.node;
+    bag.classList.add('tb-bag');
+    this.root.appendChild(bag);
     this.more = el('div', 'tp-more', this.root);
     this.more.hidden = true;
     for (const b of MORE) {
@@ -111,10 +115,10 @@ export class TouchPad {
     }
     this.btns.spawn.node.hidden = true;
 
-    // ---- kept off the fight: portrait is playable, so this card never covers the view
+    // ---- turn the phone (in play, held upright)
     this.turn = el('div', 'tp-turn', ui.root);
     svgEl('i', 'tp-turn-ico', this.turn, glyph('arrowRight'));
-    el('div', 'tp-turn-txt', this.turn, 'Portrait is playable');
+    el('div', 'tp-turn-txt', this.turn, 'Turn the phone on its side');
 
     const r = this.root;
     r.addEventListener('pointerdown', (e) => this.down(e));
@@ -362,8 +366,8 @@ export class TouchPad {
       this.root.classList.toggle('on', on);
       if (!on) this.letGo();
     }
-    // Portrait is a way to play. The turn-the-phone card stays off.
-    this.turn.classList.remove('on');
+    // Mobile play is landscape. Held upright, the card asks for the phone on its side.
+    this.turn.classList.toggle('on', tm && g.state === 'playing' && portrait());
     return on;
   }
 

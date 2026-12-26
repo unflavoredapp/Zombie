@@ -439,34 +439,15 @@ try {
   s = await st();
   check('Send sends it, and play goes on', said && s.pad && !(await p.evaluate(() => window.__game.ui.isTyping())), { said, s });
 
-  // ---- held upright: portrait stays playable, with the weapon corner and the buttons above it
+  // ---- held upright: the turn-your-phone card. Mobile play is landscape.
   await p.setViewport({ width: H, height: W, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await sleep(1500);
-  const upright = await p.evaluate(() => {
-    const turn = document.querySelector('.tp-turn');
-    const box = (sel) => {
-      const n = document.querySelector(sel);
-      if (!n) return null;
-      const r = n.getBoundingClientRect();
-      return { t: r.top, b: r.bottom, w: r.width, h: r.height };
-    };
-    return {
-      turn: turn?.classList.contains('on') || false,
-      turnShown: turn ? getComputedStyle(turn).display !== 'none' : false,
-      pad: !!window.__game.touchpad?.on,
-      slots: box('.slots'),
-      ammo: box('.ammo'),
-      jump: box('.tb-jump'),
-      fire: box('.tb-fire'),
-    };
-  });
-  check('held upright, play goes on and the turn card stays off', upright.pad && !upright.turn && !upright.turnShown, upright);
-  check('upright, the slots are large enough to tap', upright.slots && upright.slots.h >= 44 && upright.slots.w >= 44, upright.slots);
-  check('upright, jump sits above the weapon corner', upright.jump && upright.ammo && upright.jump.b <= upright.ammo.t + 2, { jump: upright.jump, ammo: upright.ammo });
+  const turn = await p.evaluate(() => document.querySelector('.tp-turn').classList.contains('on'));
+  check('held upright, the game asks for the phone on its side', turn);
   await shot('18-portrait');
   await p.setViewport({ width: W, height: H, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await sleep(1500);
-  check('...and on its side again, the turn card stays off', !(await p.evaluate(() => document.querySelector('.tp-turn').classList.contains('on'))));
+  check('...and on its side again, it goes', !(await p.evaluate(() => document.querySelector('.tp-turn').classList.contains('on'))));
 
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 } catch (e) {

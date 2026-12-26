@@ -95,16 +95,18 @@ export function onTouchMode(fn) {
   return () => subs.delete(fn);
 }
 
-// The phone held upright. Portrait is a full way to play, the same corners and controls as landscape.
+// The phone held upright: the game wants it on its side (the touch controls' "turn your phone" card)
 export const portrait = () => innerHeight > innerWidth;
 
-// Fullscreen, asked for on a tap (it needs the user's gesture). The screen is not locked on its side: a phone
-// held upright stays in portrait. Android's Chrome gives fullscreen; an iPhone's Safari has no fullscreen for a
-// page (added to the home screen, the page is fullscreen already: index.html's apple-mobile-web-app-capable).
+// Fullscreen and the screen held on its side, asked for on a tap (both need the user's gesture). Android's Chrome gives
+// both; an iPhone's Safari has no fullscreen for a page (added to the home screen, the page is fullscreen already:
+// index.html's apple-mobile-web-app-capable) and no orientation lock, so there it does nothing.
 export function takeScreen() {
   const d = document.documentElement;
+  const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
   try {
-    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {});
+    else lock();
   } catch {
     /* (not offered here) */
   }

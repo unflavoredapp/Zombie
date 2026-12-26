@@ -233,10 +233,7 @@ html.touch .stn-ui .layer-touch.on {
   pointer-events: auto;
 }
 html.touch .stn-ui .tp-turn.on {
-  display: none;
-}
-html.touch .stn-ui .tp-turn-ico {
-  display: none;
+  display: flex;
 }
 .stn-ui .tp-turn-ico svg {
   width: 56px;
@@ -546,19 +543,70 @@ html.touch .stn-ui .ammo {
   right: 8px;
   bottom: 58px;
   transform: none;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: 72px auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-items: end;
+  column-gap: 8px;
+}
+html.touch .stn-ui .w-head {
+  display: contents;
+}
+html.touch .stn-ui .w-ico {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 72px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+}
+html.touch .stn-ui .w-ico svg {
+  width: 100%;
+  height: 100%;
 }
 html.touch .stn-ui .w-name {
   display: block;
+  grid-column: 2;
   font-size: 12px;
   letter-spacing: 0.1em;
+}
+html.touch .stn-ui .ammo-row {
+  grid-column: 2;
+}
+html.touch .stn-ui .a-pips,
+html.touch .stn-ui .a-type {
+  grid-column: 1 / span 2;
+  justify-self: end;
 }
 html.touch .stn-ui .a-mag {
   font-size: 26px;
 }
 html.touch .stn-ui .vitals {
-  max-width: 42vw;
-  bottom: 236px;
+  left: 50%;
+  right: auto;
+  bottom: 74px;
+  width: 200px;
+  transform: translateX(-50%);
+  align-items: center;
+  max-width: 200px;
+}
+html.touch .stn-ui .vitals::before {
+  width: 220px;
+  left: -10px;
+}
+html.touch .stn-ui .tb-bag {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  bottom: 12px;
+  transform: translateX(-50%);
+  --s: 52;
+  z-index: 2;
+}
+html.touch .stn-ui .tb-bag.down {
+  transform: translateX(-50%) scale(0.94);
 }
 /* the right thumb's buttons, lifted above the weapon corner */
 html.touch .stn-ui .tb-fire {
@@ -568,10 +616,10 @@ html.touch .stn-ui .tb-aim {
   --b: 222;
 }
 html.touch .stn-ui .tb-jump {
-  --b: 156;
+  --b: 148;
 }
 html.touch .stn-ui .tb-crouch {
-  --b: 160;
+  --b: 152;
 }
 html.touch .stn-ui .tb-reload {
   --b: 254;
@@ -605,34 +653,35 @@ html.touch .stn-ui .tb-demolish {
 @media (orientation: portrait) {
   html.touch .stn-ui .slots {
     grid-template-columns: repeat(3, 44px);
+    bottom: 148px;
   }
   html.touch .stn-ui .slot {
     width: 44px;
     height: 44px;
   }
   html.touch .stn-ui .ammo {
-    bottom: 104px;
-  }
-  html.touch .stn-ui .tb-fire {
-    --b: 248;
-  }
-  html.touch .stn-ui .tb-aim {
-    --b: 256;
-  }
-  html.touch .stn-ui .tb-jump {
-    --b: 176;
-  }
-  html.touch .stn-ui .tb-crouch {
-    --b: 180;
-  }
-  html.touch .stn-ui .tb-reload {
-    --b: 288;
-  }
-  html.touch .stn-ui .tb-use {
-    --b: 214;
+    bottom: 246px;
   }
   html.touch .stn-ui .vitals {
-    bottom: 268px;
+    bottom: 78px;
+  }
+  html.touch .stn-ui .tb-fire {
+    --b: 330;
+  }
+  html.touch .stn-ui .tb-aim {
+    --b: 338;
+  }
+  html.touch .stn-ui .tb-jump {
+    --b: 318;
+  }
+  html.touch .stn-ui .tb-crouch {
+    --b: 322;
+  }
+  html.touch .stn-ui .tb-reload {
+    --b: 370;
+  }
+  html.touch .stn-ui .tb-use {
+    --b: 322;
   }
 }
 /* ux-hud.css loads after this file and shrinks the slots; keep a thumb-sized tap on a phone */

@@ -8,11 +8,11 @@ mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const game = await startGame(process.cwd(), { seed: 7 });
-  const chrome = await launchChrome({ width: 390, height: 844, life: 600_000 });
-const p = chrome.page;
-try {
+  const chrome = await launchChrome({ width: 844, height: 390, life: 600_000 });
+  const p = chrome.page;
+  try {
   await p.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1');
-  await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await p.goto(game.url, { waitUntil: 'load', timeout: 60000 });
   await sleep(3000);
   await p.evaluate(() => window.__game.ui._applySettings({ ...window.__game.ui.settings, renderScale: 0.5 }));
@@ -65,12 +65,6 @@ try {
         jump: box('.tb-jump'),
       };
     });
-  const portrait = await measure();
-  await p.screenshot({ path: join(out, 'portrait-play.png') });
-  console.log('portrait', JSON.stringify(portrait));
-
-  await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
-  await sleep(1500);
   const landscape = await measure();
   await p.screenshot({ path: join(out, 'landscape-play.png') });
   console.log('landscape', JSON.stringify(landscape));
