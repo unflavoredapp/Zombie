@@ -3,6 +3,21 @@ import { createChicago, moveWithCollision, raySolids } from "./map.js";
 
 const CREW_NAMES = ["Lio", "Nia", "Reese", "Omar", "Pax"];
 const OPP_NAMES = ["Voss", "Kade", "Rin", "Joss", "Bex", "Tarn"];
+const DAY = 8 * 60;
+
+export function freshKit() {
+  return {
+    cash: 10,
+    gun: { name: "Hi-Point", clip: false, ammo: 0 },
+    pockets: [
+      { id: "mild", name: "Black & Mild" },
+      { id: "bud", name: "Reggie dirt bud" },
+      { id: "beer", name: "Half-drank beer" },
+    ],
+    day: 1,
+    dayT: 0,
+  };
+}
 
 function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
@@ -27,6 +42,12 @@ export function createWorldGame(canvas, hooks) {
     songs: [],
     prompt: "",
     feed: [],
+    cash: 10,
+    gun: { name: "Hi-Point", clip: false, ammo: 0 },
+    pockets: [],
+    day: 1,
+    dayT: 0,
+    dryCd: 0,
   };
 
   function person(opts) {
@@ -42,22 +63,39 @@ export function createWorldGame(canvas, hooks) {
     };
   }
 
-  function start(name) {
+  function start(name, saved) {
+    const kit = saved && saved.gun ? saved : freshKit();
     state.mode = "play";
     state.name = name || "Rook";
-    state.hp = 100;
+    state.hp = saved && saved.hp ? saved.hp : 100;
     state.alive = true;
     state.x = city.spawns.player[0];
     state.z = city.spawns.player[2];
     state.yaw = Math.PI;
     state.pitch = 0;
-    state.songs = [];
-    state.feed = [];
+    state.songs = Array.isArray(saved?.songs) ? saved.songs : [];
+    state.cash = kit.cash ?? 10;
+    state.gun = { name: kit.gun.name || "Hi-Point", clip: Boolean(kit.gun.clip), ammo: kit.gun.ammo || 0 };
+    state.pockets = (kit.pockets || freshKit().pockets).map((item) => ({ id: item.id, name: item.name }));
+    state.day = kit.day || 1;
+    state.dayT = kit.dayT || 0;
+    state.dryCd = 0;
+    state.feed = [`${state.name} hits the block with $${state.cash}`];
     state.people = [
       ...city.spawns.crew.map((spot, i) => person({ name: CREW_NAMES[i], role: "crew", x: spot[0], z: spot[2] })),
       ...city.spawns.opps.map((spot, i) => person({ name: OPP_NAMES[i], role: "opp", x: spot[0], z: spot[2] })),
     ];
     canvas.requestPointerLock?.();
+  }
+
+  function useItem(id) {
+    if (state.mode !== "play" || !state.alive) return false;
+    const index = state.pockets.findIndex((item) => item.id === id);
+    if (index < 0) return false;
+    const [item] = state.pockets.splice(index, 1);
+    state.feed.unshift(`Used ${item.name}`);
+    state.feed = state.feed.slice(0, 4);
+    return true;
   }
 
   function eye() {
@@ -135,10 +173,29 @@ export function createWorldGame(canvas, hooks) {
       name: state.name,
       songs: state.songs.map((song) => song.title),
       crew: state.people.filter((who) => who.role === "joined").map((who) => who.name),
+      cash: state.cash,
+      day: state.day,
     };
   }
 
   function shoot() {
+    if (!state.gun.clip) {
+      if (state.dryCd <= 0) {
+        state.feed.unshift("The Hi-Point has no clip");
+        state.feed = state.feed.slice(0, 4);
+        state.dryCd = 0.8;
+      }
+      return;
+    }
+    if (state.gun.ammo <= 0) {
+      if (state.dryCd <= 0) {
+        state.feed.unshift("The Hi-Point is empty");
+        state.feed = state.feed.slice(0, 4);
+        state.dryCd = 0.8;
+      }
+      return;
+    }
+    state.gun.ammo -= 1;
     const origin = eye();
     const aim = dir();
     const wall = raySolids(city.solids, origin, aim, 70);
@@ -189,15 +246,15 @@ export function createWorldGame(canvas, hooks) {
       tz = state.z + 1.4;
     } else if (who.role === "opp" && state.alive) {
       const d = Math.hypot(state.x - who.x, state.z - who.z);
-      if (d < 26) {
+      if (d < 18) {
         tx = state.x;
         tz = state.z;
         who.yaw = Math.atan2(-(state.x - who.x), -(state.z - who.z));
-        if (d < 22 && d > 7) {
+        if (d < 14 && d > 5) {
           who.fireCd -= dt;
           if (who.fireCd <= 0) {
-            who.fireCd = 0.7;
-            hurtPlayer(8, who.name);
+            who.fireCd = 1.15;
+            hurtPlayer(7, who.name);
           }
         }
       }
@@ -232,7 +289,15 @@ export function createWorldGame(canvas, hooks) {
       const cos = Math.cos(state.yaw);
       moveWithCollision(city.solids, state, (mx * cos + mz * sin) * speed * dt, (-mx * sin + mz * cos) * speed * dt, 0.4);
     }
+    state.dayT += dt;
+    if (state.dayT >= DAY) {
+      state.dayT -= DAY;
+      state.day += 1;
+      state.feed.unshift(`Day ${state.day}`);
+      state.feed = state.feed.slice(0, 4);
+    }
     state.fireCd = Math.max(0, state.fireCd - dt);
+    state.dryCd = Math.max(0, state.dryCd - dt);
     if ((state.fireHeld || keys.has("Mouse0")) && state.fireCd <= 0) {
       shoot();
       state.fireCd = 0.16;
@@ -258,7 +323,10 @@ export function createWorldGame(canvas, hooks) {
       renderer.box(who.x, 1.62, who.z, 0.32, 0.32, 0.32, [0.7, 0.56, 0.44], who.yaw);
     }
     if (state.alive) {
-      renderer.box(state.x + aim.x * 0.45, 1.4 + aim.y * 0.4, state.z + aim.z * 0.45, 0.08, 0.1, 0.4, [0.15, 0.16, 0.18], state.yaw);
+      renderer.box(state.x + aim.x * 0.45, 1.4 + aim.y * 0.4, state.z + aim.z * 0.45, 0.08, 0.1, 0.36, [0.15, 0.16, 0.18], state.yaw);
+      if (state.gun.clip) {
+        renderer.box(state.x + aim.x * 0.38, 1.32 + aim.y * 0.34, state.z + aim.z * 0.38, 0.05, 0.12, 0.05, [0.22, 0.22, 0.24], state.yaw);
+      }
     }
   }
 
@@ -271,7 +339,13 @@ export function createWorldGame(canvas, hooks) {
       prompt: state.prompt,
       feed: state.feed,
       songs: state.songs.length,
+      songList: state.songs,
       crew: state.people.filter((who) => who.role === "joined").map((who) => who.name),
+      cash: state.cash,
+      gun: { ...state.gun },
+      pockets: state.pockets.map((item) => ({ ...item })),
+      day: state.day,
+      dayT: state.dayT,
       x: state.x,
       z: state.z,
       people: state.people.map((who) => ({ x: who.x, z: who.z, role: who.role, alive: who.alive })),
@@ -293,6 +367,9 @@ export function createWorldGame(canvas, hooks) {
   window.addEventListener("keydown", (e) => {
     keys.add(e.code);
     if (e.code === "KeyE") use();
+    if (e.code === "Digit1") useItem(state.pockets[0]?.id);
+    if (e.code === "Digit2") useItem(state.pockets[1]?.id);
+    if (e.code === "Digit3") useItem(state.pockets[2]?.id);
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
   window.addEventListener("mousedown", (e) => {
@@ -312,6 +389,7 @@ export function createWorldGame(canvas, hooks) {
   return {
     start,
     use,
+    useItem,
     saveSong,
     resume,
     look(dx, dy) {

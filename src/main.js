@@ -7,6 +7,7 @@ const ui = document.getElementById("ui");
 const touch = { x: 0, z: 0 };
 let game = null;
 let song = emptySong();
+let pocketKey = "";
 const SAVE = "drillgg-life";
 
 function loadLife() {
@@ -22,35 +23,22 @@ function menu() {
   ui.innerHTML = `<section class="menu">
     <p class="kicker">Chicago · open world · one life</p>
     <h1>drillgg</h1>
-    <p class="tag">Link with a crew, cut drill songs, and watch for opps. One life.</p>
+    <p class="tag">You hit the block with a name, $10, a Black & Mild, some Reggie dirt bud, a half-drank beer, and a Hi-Point with no clip and no ammo.</p>
     <label>Name <input id="name" maxlength="16" value="${life && life.alive ? life.name : "Rook"}" /></label>
     <button id="start">${life && life.alive ? "Continue life" : "Start a life"}</button>
-    <p class="muted">WASD move, mouse look, click fire, E to crew up or open the studio. Die and that life is over.</p>
+    <p class="muted">WASD move, mouse look, click to try the empty gun, 1-3 to use what is in your pockets, E to crew up or open the studio. Opps can catch you. Die and that life is over.</p>
   </section>`;
   ui.querySelector("#start").onclick = () => {
     const name = ui.querySelector("#name").value.trim() || "Rook";
-    localStorage.setItem(SAVE, JSON.stringify({ name, alive: true }));
-    begin(name);
+    const saved = life && life.alive ? { ...life, name } : null;
+    begin(name, saved);
   };
 }
 
-function begin(name) {
-  ui.innerHTML = `<div class="hud">
-    <canvas id="minimap" width="140" height="140"></canvas>
-    <div class="score" id="score"></div>
-    <div class="feed" id="feed"></div>
-    <div class="vitals"><b id="hp">100</b><span id="meta"></span></div>
-    <div class="prompt" id="prompt"></div>
-    <div class="cross">+</div>
-    <div class="touch-layer">
-      <div class="stick" id="stick"><i></i></div>
-      <button id="fire">Fire</button>
-      <button id="use">Use</button>
-    </div>
-    <div class="over" id="over" hidden></div>
-  </div>`;
-  bindTouch();
-  game.start(name);
+function begin(name, saved) {
+  showHud();
+  game.start(name, saved);
+  saveLife();
 }
 
 function studio() {
@@ -94,11 +82,13 @@ function studio() {
 }
 
 function showHud() {
+  pocketKey = "";
   ui.innerHTML = `<div class="hud">
     <canvas id="minimap" width="140" height="140"></canvas>
     <div class="score" id="score"></div>
     <div class="feed" id="feed"></div>
     <div class="vitals"><b id="hp">100</b><span id="meta"></span></div>
+    <div class="pockets" id="pockets"></div>
     <div class="prompt" id="prompt"></div>
     <div class="cross">+</div>
     <div class="touch-layer">
@@ -162,12 +152,41 @@ function bindTouch() {
 function paint(hud) {
   const score = ui.querySelector("#score");
   if (!score) return;
-  score.innerHTML = `<b>${hud.name}</b><span>${hud.crew.length} crew</span><span>${hud.songs} songs</span>`;
+  const gun = hud.gun.clip ? `${hud.gun.name} ${hud.gun.ammo}` : "no clip";
+  score.innerHTML = `<b>${hud.name}</b><span>$${hud.cash}</span><span>Day ${hud.day}</span><span>${hud.crew.length} crew</span><span>${hud.songs} songs</span>`;
   ui.querySelector("#hp").textContent = String(Math.ceil(hud.hp));
-  ui.querySelector("#meta").textContent = "ONE LIFE";
+  ui.querySelector("#meta").textContent = `ONE LIFE · ${hud.gun.name} · ${gun}`;
   ui.querySelector("#prompt").textContent = hud.prompt;
   ui.querySelector("#feed").innerHTML = hud.feed.map((line) => `<div>${line}</div>`).join("");
+  const pockets = ui.querySelector("#pockets");
+  const nextKey = hud.pockets.map((item) => item.id).join(",");
+  if (pockets && nextKey !== pocketKey) {
+    pocketKey = nextKey;
+    pockets.innerHTML = `<b>Pockets</b>${hud.pockets.map((item, i) => `<button data-item="${item.id}">${i + 1}  ${item.name}</button>`).join("") || "<span>Empty</span>"}`;
+    pockets.querySelectorAll("[data-item]").forEach((button) => {
+      button.onclick = () => {
+        game.useItem(button.dataset.item);
+        saveLife();
+      };
+    });
+  }
   drawMinimap(hud);
+  if (hud.alive) saveLife(hud);
+}
+
+function saveLife(hud = game?.hud()) {
+  if (!hud || !hud.alive || hud.mode === "menu") return;
+  localStorage.setItem(SAVE, JSON.stringify({
+    name: hud.name,
+    alive: true,
+    hp: hud.hp,
+    cash: hud.cash,
+    gun: hud.gun,
+    pockets: hud.pockets,
+    day: hud.day,
+    dayT: hud.dayT,
+    songs: hud.songList || [],
+  }));
 }
 
 function drawMinimap(hud) {
@@ -196,7 +215,7 @@ function died(summary) {
   const over = ui.querySelector("#over");
   if (!over) return;
   over.hidden = false;
-  over.innerHTML = `<strong>${summary.name} is out</strong><p>One life. Songs: ${summary.songs.join(", ") || "none"}. Crew: ${summary.crew.join(", ") || "none"}.</p><button id="again">New life</button>`;
+  over.innerHTML = `<strong>${summary.name} is out</strong><p>Lasted to day ${summary.day}. Wallet $${summary.cash}. Songs: ${summary.songs.join(", ") || "none"}. Crew: ${summary.crew.join(", ") || "none"}.</p><button id="again">New life</button>`;
   over.querySelector("#again").onclick = () => menu();
 }
 
@@ -211,5 +230,6 @@ window.__drillgg = {
   start: (name) => begin(name || "Rook"),
   hud: () => game.hud(),
   use: () => game.use(),
+  useItem: (id) => game.useItem(id),
   hurt: () => game.summary(),
 };

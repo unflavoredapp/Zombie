@@ -22,10 +22,15 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .feed { position: absolute; top: 52px; right: 14px; text-align: right; font-size: 14px; text-shadow: 0 1px 3px #000; }
 .vitals { position: absolute; left: 16px; bottom: 16px; background: rgba(0,0,0,0.5); padding: 8px 12px; }
 .vitals b { font-size: 32px; margin-right: 10px; }
+.pockets { position: absolute; right: 16px; bottom: 16px; width: min(220px, calc(100% - 32px)); background: rgba(0,0,0,0.55); padding: 8px 10px; display: grid; gap: 4px; pointer-events: auto; }
+.pockets b { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #f0a24a; }
+.pockets button { font: inherit; text-align: left; border: 0; background: #243038; color: #eef3f4; padding: 6px 8px; cursor: pointer; }
+.pockets span { color: #b7c2c6; }
 .prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); text-shadow: 0 1px 4px #000; }
 .cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 22px; }
 .touch-layer { display: none; }
 .over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; background: rgba(0,0,0,0.62); text-align: center; padding: 24px; }
+.over[hidden] { display: none; }
 .over button { font: inherit; padding: 8px 16px; }
 @media (pointer: coarse) {
   .touch-layer { display: block; }
@@ -34,5 +39,13 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   .touch-layer button { position: absolute; right: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.45); color: white; font: inherit; }
   #fire { width: 78px; height: 78px; bottom: 18px; }
   #use { width: 54px; height: 54px; bottom: 108px; }
-  .vitals { bottom: 150px; }
+  #minimap { width: 92px; height: 92px; }
+  .score { top: 112px; left: 12px; right: 12px; transform: none; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+  .feed { top: 148px; left: 12px; right: 168px; text-align: left; font-size: 13px; }
+  .vitals { left: 12px; bottom: 208px; max-width: 168px; }
+  .vitals b { font-size: 26px; }
+  .vitals span { display: block; font-size: 12px; }
+  .pockets { top: 148px; right: 12px; bottom: auto; width: 148px; }
+  .pockets button { padding: 5px 6px; font-size: 13px; }
+  .prompt { bottom: 32%; }
 }
