@@ -407,27 +407,45 @@ html.touch .stn-ui .layer-touch.on ~ * .mmap {
   pointer-events: auto;
   touch-action: none;
 }
-/* the survivor guide sits under the compass on a desktop. On a short phone that card covers the view: keep it a strip. */
+/* the survivor guide sits under the compass on a desktop. On a phone that card covers the aim: one line, title only. */
 html.touch .stn-ui .coach {
-  top: 46px;
+  top: 42px;
   min-width: 0;
-  width: min(340px, calc(100vw - 300px));
-  max-height: 68px;
+  width: min(280px, calc(100vw - 360px));
+  max-height: 28px;
   overflow: hidden;
-  padding: 5px 8px 6px;
+  padding: 4px 8px;
+}
+html.touch .stn-ui .coach-tag,
+html.touch .stn-ui .coach-text {
+  display: none;
 }
 html.touch .stn-ui .coach-title {
-  margin-top: 1px;
-  font-size: 15px;
-}
-html.touch .stn-ui .coach-text {
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  margin-top: 0;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a first sighting of a zombie is a tall card on the right, down over FIRE on a short phone */
+html.touch .stn-ui .ach-toasts {
+  top: 52px;
+  right: 8px;
+}
+html.touch .stn-ui .ach-toast.bk-tkind {
+  width: min(240px, 46vw);
+  min-width: 0;
+  max-height: 72px;
+  overflow: hidden;
+  padding: 6px 8px;
+}
+html.touch .stn-ui .bk-tkind-pic {
+  width: 36px;
+}
+html.touch .stn-ui .bk-tkind .bk-chips,
+html.touch .stn-ui .bk-tkind-key {
+  display: none;
 }
 
 /* a short phone: the objective stays one line, so the card does not cover the stick */

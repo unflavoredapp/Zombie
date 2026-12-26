@@ -364,7 +364,7 @@ export class Splash {
     this.joinBtn.disabled = this.joining || full;
     this.joinTxt.textContent = this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
     // (what the big button does: Lobby.quick takes the busiest public game with a seat, or makes one)
-    this.joinSub.textContent = this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : 'Busiest game with a free seat, or a new one';
+    this.joinSub.textContent = this.joining ? 'Loading the valley…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : 'Busiest game with a free seat, or a new one';
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is the quick join)
   }
 

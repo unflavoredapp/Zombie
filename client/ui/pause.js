@@ -104,7 +104,7 @@ export class Pause {
     const play = el('div', 'pm-play', rail);
     svgEl('i', 'pm-play-ico', play, glyph('arrowRight'));
     el('span', 'pm-play-t', play, 'Click anywhere here to play');
-    el('span', 'pm-play-t pm-play-esc', play, 'Esc can’t close this: click the world to play');
+    el('span', 'pm-play-t pm-play-esc', play, document.documentElement.classList.contains('touch') ? 'Tap Back to the game to play' : 'Esc can’t close this: click the world to play');
     play.addEventListener('click', (e) => {
       e.stopPropagation();
       this.ui.sound('ui_click');

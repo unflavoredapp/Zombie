@@ -14,7 +14,7 @@ export const TOUCH_LABELS = Object.freeze({
   left: 'STICK',
   right: 'STICK',
   jump: 'JUMP',
-  sprint: 'SPRINT',
+  sprint: 'PUSH STICK',
   crouch: 'CROUCH',
   fire: 'FIRE',
   aim: 'AIM',

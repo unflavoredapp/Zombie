@@ -649,6 +649,24 @@
   }
 }
 
+/* a phone on its side: the More row, Server stats last, was cut off under the menu */
+@media (max-height: 430px) and (min-width: 700px) {
+  .stn-ui .layer-menu .splash .sp-page {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  .stn-ui .layer-menu .splash .sp-who {
+    margin-top: 0.35em;
+    padding: 0.25em 0.5em;
+  }
+
+  .stn-ui .layer-menu .splash .sp-more {
+    align-self: end;
+    margin-bottom: 2px;
+  }
+}
+
 /* ---------- a narrow screen: one column, More under the menu */
 @media (max-width: 699px) {
   .stn-ui .layer-menu .splash .sp-page {

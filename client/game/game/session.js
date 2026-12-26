@@ -55,38 +55,44 @@ export const methods = {
     this.admin = info.admin;
     this.voice.setMyId(info.id);
     this.ensureViewModel();
-    // A phone builds the valley a slice at a time. Built in one go, the page stops answering and Safari reloads it.
-    if (touchMode()) {
-      await this.loadWorldSoon(info.seed, info.act);
-      if (!this.world) this.loadWorld(info.seed, info.act);
-    } else this.loadWorld(info.seed, info.act);
     this.entities.clear();
     this.rockets.clear();
     this.skyflares.clear();
-    this.clientTick = info.tick;
-    this.clockInit = false;
-    this.interpExtra = 0;
-    this.introPending = !resume; // until NEW_GAME introduces the run this join started, or lateJoinIntro one already under way
-    if (!resume) {
-      this.runOn = false;
-      this.sawRunEnd = false;
-      this.run = this.runReport = null;
-      this.progress = null; // our XP (onProgress), once the server says
+    // A phone builds the valley a slice at a time. Built in one go, the page stops answering and Safari reloads it.
+    // What the server sends during that build waits: a snapshot applied before the ground exists puts the camera under the map.
+    this.conn.hold();
+    try {
+      if (touchMode()) {
+        await this.loadWorldSoon(info.seed, info.act);
+        if (!this.world) this.loadWorld(info.seed, info.act);
+      } else this.loadWorld(info.seed, info.act);
+      this.clientTick = info.tick;
+      this.clockInit = false;
+      this.interpExtra = 0;
+      this.introPending = !resume; // until NEW_GAME introduces the run this join started, or lateJoinIntro one already under way
+      if (!resume) {
+        this.runOn = false;
+        this.sawRunEnd = false;
+        this.run = this.runReport = null;
+        this.progress = null; // our XP (onProgress), once the server says
+      }
+      this.moving = false;
+      this.ui.setConnectionStatus('');
+      this.state = 'playing';
+      this.joinHold = false; // (what it asked for is the game's now)
+      this.input.enabled = true;
+      this.inputBuffer.clear();
+      this.input.requestLock();
+      if (!resume) this.discovered = new Set([ZONE.CAMP, ZONE.BRIDGEHEAD]); // (where a run, and its second act, begin)
+      this.stripped.clear(); // (the first snapshot says which are)
+      this.regrowTrees(); // (and which trees are down: on a rejoin the valley is the one we left)
+      if (!resume) this.waypoint = null;
+      if (this.admin && !resume) this.ui.addChat('', 'Admin: the key under Esc ( ` ~ ) opens the spawn menu.', { system: true });
+      joinedGame(!!accountState().user); // (a guest's achievements count the days played on here; an account's, the server)
+      joinedBestiary(); // (whose bestiary this game keeps: its first EVT.BESTIARY says)
+    } finally {
+      this.conn.release();
     }
-    this.moving = false;
-    this.ui.setConnectionStatus('');
-    this.state = 'playing';
-    this.joinHold = false; // (what it asked for is the game's now)
-    this.input.enabled = true;
-    this.inputBuffer.clear();
-    this.input.requestLock();
-    if (!resume) this.discovered = new Set([ZONE.CAMP, ZONE.BRIDGEHEAD]); // (where a run, and its second act, begin)
-    this.stripped.clear(); // (the first snapshot says which are)
-    this.regrowTrees(); // (and which trees are down: on a rejoin the valley is the one we left)
-    if (!resume) this.waypoint = null;
-    if (this.admin && !resume) this.ui.addChat('', 'Admin: the key under Esc ( ` ~ ) opens the spawn menu.', { system: true });
-    joinedGame(!!accountState().user); // (a guest's achievements count the days played on here; an account's, the server)
-    joinedBestiary(); // (whose bestiary this game keeps: its first EVT.BESTIARY says)
     return info;
   },
 
