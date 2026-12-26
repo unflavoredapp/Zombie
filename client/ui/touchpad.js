@@ -5,7 +5,7 @@
 //     stick pushed out past its ring;
 //   - a drag anywhere else turns the view, and so does a drag that starts on FIRE or AIM (shoot while turning);
 //   - buttons for the right thumb (fire, aim, jump, crouch, reload, use) and, with the hammer out, the build keys;
-//   - a row at the top: the pause menu, the map, the flashlight, and "more". The bag sits under the health.
+//   - a row at the top: the pause menu, the bag, the map, the flashlight, and "more" for the rest of the actions.
 // Every button is an action pressed and let go through Input.pressAction / releaseAction, as its key would be, so the
 // game does with it whatever it does with the key.
 import { el, svgEl } from './dom.js';
@@ -101,10 +101,6 @@ export class TouchPad {
       n.dataset.act = b.act;
       this.btns[b.act] = { def: { ...b, kind: 'tap' }, node: n };
     }
-    // the bag sits under the health, in the lower middle, not in the top row
-    const bag = this.btns.inventory.node;
-    bag.classList.add('tb-bag');
-    this.root.appendChild(bag);
     this.more = el('div', 'tp-more', this.root);
     this.more.hidden = true;
     for (const b of MORE) {

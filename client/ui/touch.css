@@ -509,8 +509,8 @@ html.touch .stn-ui .compass {
   }
 }
 
-/* Phone HUD on both corners, upright or on its side. The weapon, the rounds and the slots sit in
-   the bottom-right corner, and the thumb buttons sit above that corner so they never cover it. */
+/* Phone HUD, landscape. Health sits in the lower middle, with the weapon slots under it.
+   The pistol picture and the rounds sit in the bottom-right corner, and the thumb buttons sit above them. */
 html.touch .stn-ui .clock {
   min-width: 0;
   width: auto;
@@ -522,14 +522,14 @@ html.touch .stn-ui .top-right {
 }
 html.touch .stn-ui .slots {
   top: auto;
-  left: auto;
-  right: 8px;
+  left: 50%;
+  right: auto;
   bottom: 8px;
-  transform: none;
+  transform: translateX(-50%);
   display: grid;
   grid-template-columns: repeat(6, 44px);
   gap: 4px;
-  justify-content: end;
+  justify-content: center;
 }
 html.touch .stn-ui.conn-on .slots {
   top: auto;
@@ -541,7 +541,7 @@ html.touch .stn-ui .slot {
 html.touch .stn-ui .ammo {
   left: auto;
   right: 8px;
-  bottom: 58px;
+  bottom: 8px;
   transform: none;
   display: grid;
   grid-template-columns: 72px auto;
@@ -586,7 +586,7 @@ html.touch .stn-ui .a-mag {
 html.touch .stn-ui .vitals {
   left: 50%;
   right: auto;
-  bottom: 74px;
+  bottom: 60px;
   width: 200px;
   transform: translateX(-50%);
   align-items: center;
@@ -596,19 +596,12 @@ html.touch .stn-ui .vitals::before {
   width: 220px;
   left: -10px;
 }
-html.touch .stn-ui .tb-bag {
-  position: absolute;
-  left: 50%;
-  right: auto;
-  bottom: 12px;
-  transform: translateX(-50%);
-  --s: 52;
-  z-index: 2;
+/* the car-parts line sits under the aim point; on a short phone that lands on the health */
+html.touch .stn-ui.hud-b .hud-line,
+html.touch .stn-ui .prompt {
+  top: calc(28 * var(--u));
 }
-html.touch .stn-ui .tb-bag.down {
-  transform: translateX(-50%) scale(0.94);
-}
-/* the right thumb's buttons, lifted above the weapon corner */
+/* the right thumb's buttons, lifted above the pistol and the rounds */
 html.touch .stn-ui .tb-fire {
   --b: 214;
 }
@@ -653,17 +646,17 @@ html.touch .stn-ui .tb-demolish {
 @media (orientation: portrait) {
   html.touch .stn-ui .slots {
     grid-template-columns: repeat(3, 44px);
-    bottom: 148px;
+    bottom: 8px;
   }
   html.touch .stn-ui .slot {
     width: 44px;
     height: 44px;
   }
   html.touch .stn-ui .ammo {
-    bottom: 246px;
+    bottom: 8px;
   }
   html.touch .stn-ui .vitals {
-    bottom: 78px;
+    bottom: 108px;
   }
   html.touch .stn-ui .tb-fire {
     --b: 330;

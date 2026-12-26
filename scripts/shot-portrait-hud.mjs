@@ -57,6 +57,7 @@ const game = await startGame(process.cwd(), { seed: 7 });
         map: box('.mmap'),
         obj: box('.obj'),
         vitals: box('.vitals'),
+        bag: box('[data-act="inventory"]'),
         ammo: box('.ammo'),
         mag: box('.a-mag'),
         slots: box('.slots'),
