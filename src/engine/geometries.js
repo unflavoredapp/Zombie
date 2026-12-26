@@ -39,15 +39,32 @@ export class BoxGeometry extends BufferGeometry {
 }
 
 export class PlaneGeometry extends BufferGeometry {
-  constructor(width = 1, height = 1) {
+  constructor(width = 1, height = 1, widthSegments = 1, heightSegments = 1) {
     super();
     const w = width / 2, h = height / 2;
-    const built = geo(
-      [-w, -h, 0, w, -h, 0, w, h, 0, -w, h, 0],
-      [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
-      [0, 0, 1, 0, 1, 1, 0, 1],
-      [0, 1, 2, 0, 2, 3]
-    );
+    const sx = Math.max(1, widthSegments | 0);
+    const sy = Math.max(1, heightSegments | 0);
+    const positions = [], normals = [], uvs = [], indices = [];
+    for (let iy = 0; iy <= sy; iy++) {
+      const v = iy / sy;
+      const y = -h + height * v;
+      for (let ix = 0; ix <= sx; ix++) {
+        const u = ix / sx;
+        positions.push(-w + width * u, y, 0);
+        normals.push(0, 0, 1);
+        uvs.push(u, v);
+      }
+    }
+    for (let iy = 0; iy < sy; iy++) {
+      for (let ix = 0; ix < sx; ix++) {
+        const a = iy * (sx + 1) + ix;
+        const b = a + 1;
+        const c = a + sx + 1;
+        const d = c + 1;
+        indices.push(a, b, d, a, d, c);
+      }
+    }
+    const built = geo(positions, normals, uvs, indices);
     this.attributes = built.attributes;
     this.index = built.index;
   }

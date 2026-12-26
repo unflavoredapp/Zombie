@@ -53,15 +53,15 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1016);
-  scene.fog = new THREE.FogExp2(0x0b1016, 0.028);
+  scene.background = new THREE.Color(0x8d969c);
+  scene.fog = new THREE.FogExp2(0x8d969c, 0.034);
 
   const camera = new THREE.PerspectiveCamera(profile.settings.fov, 1, 0.08, 120);
   scene.add(camera);
 
-  const hemi = new THREE.HemisphereLight(0xc5d2e4, 0x2a3028, 0.4);
+  const hemi = new THREE.HemisphereLight(0xd5dee6, 0x3c4034, 0.72);
   scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0xb7c0cc, 0.28);
+  const ambient = new THREE.AmbientLight(0xc5ced4, 0.34);
   scene.add(ambient);
   const viewFill = new THREE.PointLight(0xffe6c8, 0.28, 3, 2);
   viewFill.position.set(0.2, 0.1, 0.2);
@@ -114,6 +114,21 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     .then((assets) => {
       world.applyAssets(assets);
       if (assets.walker) walkerTemplate = assets.walker;
+      if (assets.rifle) {
+        while (rifle.children.length) rifle.remove(rifle.children[0]);
+        const model = assets.rifle.clone(true);
+        model.traverse((node) => {
+          if (node.isMesh && node.material) {
+            node.material.side = THREE.DoubleSide;
+            node.frustumCulled = false;
+          }
+        });
+        rifle.add(model);
+        rifle.userData.asset = true;
+        rifle.scale.setScalar(1.02);
+        rifle.position.set(0.11, -0.15, -0.4);
+        rifle.rotation.set(0.03, Math.PI, 0);
+      }
     })
     .catch((err) => {
       console.warn("Model load failed, using procedural meshes", err);
@@ -293,9 +308,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.dayIndex = 1;
     state.phaseTime = 0;
     state.nights = 0;
-    state.yaw = 0.4;
-    state.pitch = -0.06;
-    state.pos.set(-11.5, 0, 16.5);
+    state.yaw = 0;
+    state.pitch = -0.02;
+    state.pos.set(8.05, 0, 34.2);
     state.velY = 0;
     state.health = state.maxHealth;
     state.stamina = 100;
@@ -1005,10 +1020,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     rifle.visible = state.weapon === "rifle" && !state.downed;
     if (aiming && state.weapon === "pistol") gun.position.set(0.02, -0.14, -0.4);
     else gun.position.x = 0.26;
-    if (aiming && state.weapon === "rifle") rifle.position.set(0.02, -0.12, -0.46);
+    if (aiming && state.weapon === "rifle") rifle.position.set(0.01, rifle.userData.asset ? -0.1 : -0.12, -0.4);
     else {
-      rifle.position.x = 0;
-      rifle.position.y = -0.28;
+      rifle.position.x = rifle.userData.asset ? 0.12 : 0;
+      rifle.position.y = rifle.userData.asset ? -0.16 : -0.28;
     }
     rifle.position.z += ((aiming && state.weapon === "rifle" ? -0.3 : -0.34) - rifle.position.z) * Math.min(1, dt * 12);
     knife.rotation.x = Math.sin(performance.now() * 0.006) * 0.04;
@@ -1031,13 +1046,13 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     updatePrompt();
 
     const night = state.phase === "night";
-    hemi.intensity = night ? 0.16 : 0.38;
-    ambient.intensity = night ? 0.06 : 0.1;
-    viewFill.intensity = night ? 0.18 : 0.28;
-    sun.intensity = night ? 0.08 : 0.42;
-    sun.color.set(night ? 0x9aafd0 : 0xb7c0c4);
-    scene.fog.density = state.fogLock == null ? (night ? 0.04 : 0.03) : state.fogLock;
-    scene.background.set(night ? 0x0a1016 : 0x6d767c);
+    hemi.intensity = night ? 0.18 : 0.78;
+    ambient.intensity = night ? 0.08 : 0.32;
+    viewFill.intensity = night ? 0.22 : 0.55;
+    sun.intensity = night ? 0.08 : 0.38;
+    sun.color.set(night ? 0x9aafd0 : 0xd5dde2);
+    scene.fog.density = state.fogLock == null ? (night ? 0.05 : 0.046) : state.fogLock;
+    scene.background.set(night ? 0x0a1016 : 0x9aa3a8);
     scene.fog.color.copy(scene.background);
     world.cabinLight.intensity = night ? 1.6 : 0.2;
 

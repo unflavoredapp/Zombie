@@ -16,14 +16,23 @@ function canvasTexture(draw, size = 256, repeat = 1) {
 
 export function groundTexture() {
   return canvasTexture((ctx, size) => {
-    ctx.fillStyle = "#1c2218";
+    ctx.fillStyle = "#3a4030";
     ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < 2800; i++) {
       const x = (i * 47) % size;
       const y = (i * 91) % size;
-      const shade = 28 + (i % 36);
-      ctx.fillStyle = `rgba(${shade}, ${shade + 10}, ${shade - 6}, 0.55)`;
-      ctx.fillRect(x, y, 2 + (i % 3), 2);
+      const shade = 48 + (i % 42);
+      const mud = i % 5 === 0;
+      ctx.fillStyle = mud
+        ? `rgba(${shade + 8}, ${shade - 4}, ${shade - 16}, 0.45)`
+        : `rgba(${shade - 8}, ${shade + 6}, ${shade - 18}, 0.5)`;
+      ctx.fillRect(x, y, 2 + (i % 4), 2 + (i % 3));
+    }
+    for (let i = 0; i < 80; i++) {
+      ctx.fillStyle = `rgba(70, 62, 42, ${0.08 + (i % 5) * 0.02})`;
+      ctx.beginPath();
+      ctx.ellipse((i * 73) % size, (i * 41) % size, 18 + (i % 20), 8 + (i % 9), i, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.strokeStyle = "rgba(18, 22, 14, 0.35)";
     for (let i = 0; i < 120; i++) {
@@ -73,7 +82,9 @@ export function barkTexture() {
 export function needleTexture() {
   return canvasTexture((ctx, size) => {
     ctx.clearRect(0, 0, size, size);
-    ctx.strokeStyle = "#3d5a32";
+    ctx.fillStyle = "#1c3018";
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = "#2c4a28";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(size * 0.5, size * 0.04);

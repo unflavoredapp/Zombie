@@ -35,7 +35,7 @@ html, body {
 }
 
 #app, #view, #ui, #touch, #grain, #vignette { position: fixed; inset: 0; }
-#view { width: 100%; height: 100%; display: block; background: #070605; }
+#view { width: 100%; height: 100%; display: block; background: #070605; image-rendering: auto; }
 #grain {
   pointer-events: none;
   opacity: var(--grain, 0.28);

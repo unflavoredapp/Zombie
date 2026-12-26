@@ -1,6 +1,29 @@
 import * as THREE from "./engine/index.js";
 import { pineGeometries } from "./models.js";
-import { asphaltTexture, groundTexture } from "./textures.js";
+import { asphaltTexture, groundTexture, needleTexture } from "./textures.js";
+
+function mergeNeedleCards(geometries) {
+  const merged = new THREE.BufferGeometry();
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  for (const geo of geometries) {
+    const pos = geo.getAttribute("position");
+    const nor = geo.getAttribute("normal");
+    const uv = geo.getAttribute("uv");
+    const index = geo.getIndex();
+    for (let i = 0; i < index.count; i++) {
+      const v = index.getX(i);
+      positions.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+      normals.push(nor.getX(v), nor.getY(v), nor.getZ(v));
+      uvs.push(uv.getX(v), uv.getY(v));
+    }
+  }
+  merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  return merged;
+}
 
 function canvasTexture(draw, size = 256) {
   const c = document.createElement("canvas");
@@ -33,9 +56,11 @@ export function createWorld(scene, quality) {
   const group = new THREE.Group();
   scene.add(group);
 
+  const groundMap = groundTexture();
+  groundMap.repeat.set(22, 22);
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 140),
-    new THREE.MeshStandardMaterial({ map: groundTexture(), color: 0x8a9078, roughness: 0.95, metalness: 0, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(160, 160, 28, 28),
+    new THREE.MeshStandardMaterial({ map: groundMap, color: 0x8d9078, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = quality !== "low";
@@ -52,19 +77,12 @@ export function createWorld(scene, quality) {
   road.receiveShadow = quality !== "low";
   group.add(road);
 
-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.7 });
+  const shoulder = new THREE.MeshStandardMaterial({ color: 0x4a4638, roughness: 0.95 });
   for (const side of [-1, 1]) {
-    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 78), edgeMat);
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 78), shoulder);
     edge.rotation.x = -Math.PI / 2;
-    edge.position.set(8 + side * 3.45, 0.03, 6);
+    edge.position.set(8 + side * 4.2, 0.02, 6);
     group.add(edge);
-  }
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0xd4b24a, roughness: 0.65 });
-  for (let i = 0; i < 16; i++) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.6), dashMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(8, 0.032, -28 + i * 4.4);
-    group.add(dash);
   }
 
   const sign = new THREE.Group();
@@ -279,7 +297,7 @@ export function createWorld(scene, quality) {
   group.add(truck);
   solids.push({ minx: 12.1, maxx: 14.7, minz: -8.2, maxz: -4.8 });
 
-  const treeCount = quality === "low" ? 90 : quality === "ultra" ? 220 : 170;
+  const treeCount = quality === "low" ? 70 : quality === "ultra" ? 120 : 96;
   const pine = pineGeometries();
   const trunks = new THREE.InstancedMesh(pine.trunk, pine.trunkMat, treeCount);
   const crowns = new THREE.InstancedMesh(pine.needles, pine.needleMat, treeCount);
@@ -293,8 +311,8 @@ export function createWorld(scene, quality) {
     const z = (Math.random() - 0.5) * 90;
     if (Math.hypot(x, z + 10) < 12) continue;
     if (Math.hypot(x - 7, z - 9) < 8) continue;
-    if (Math.abs(x - 8) < 4.1 && z > -20 && z < 36) continue;
-    const scale = 1.15 + Math.random() * 0.7;
+    if (Math.abs(x - 8) < 3.6 && z > -28 && z < 42) continue;
+    const scale = 0.95 + Math.random() * 0.28;
     const yaw = Math.random() * Math.PI;
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.setScalar(scale);
@@ -310,7 +328,7 @@ export function createWorld(scene, quality) {
   crowns.userData.placeholder = "trees";
   group.add(trunks, crowns);
 
-  const grassCount = quality === "low" ? 120 : 280;
+  const grassCount = quality === "low" ? 160 : 340;
   const grass = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(0.18, 0.62),
     new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 1, side: THREE.DoubleSide }),
@@ -327,8 +345,10 @@ export function createWorld(scene, quality) {
 
   const corpseSkin = new THREE.MeshStandardMaterial({ color: 0x6a6458, roughness: 0.9 });
   const corpseCloth = new THREE.MeshStandardMaterial({ color: 0x2a3034, roughness: 0.92 });
-  for (const [cx, cz, yaw] of [[-12.6, 13.4, 0.8], [-11.8, 12.6, -0.4], [-13.2, 12.2, 1.6]]) {
+  const corpseSpots = [[11.4, 28.6, 1.35], [4.4, 22.8, -0.7], [-12.6, 13.4, 0.8]];
+  for (const [cx, cz, yaw] of corpseSpots) {
     const body = new THREE.Group();
+    body.userData.placeholder = "corpse";
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), corpseCloth);
     torso.rotation.z = Math.PI / 2;
     torso.position.y = 0.22;
@@ -448,32 +468,82 @@ export function createWorld(scene, quality) {
     if (!assets) return;
     if (assets.pine) {
       hidePlaceholder("trees");
-      assets.pine.updateMatrixWorld(true);
-      const parts = [];
-      assets.pine.traverse((node) => {
-        if (node.isMesh) parts.push(node);
-      });
-      const planted = new THREE.Object3D();
-      const local = new THREE.Matrix4();
-      for (const part of parts) {
-        const material = part.material;
-        if (material && material.map) {
-          material.alphaTest = Math.max(material.alphaTest || 0, 0.35);
-          material.side = THREE.DoubleSide;
-          material.transparent = false;
-        }
-        const batch = new THREE.InstancedMesh(part.geometry, material, treeSlots.length);
-        treeSlots.forEach((slot, i) => {
-          planted.position.set(slot.x, 0, slot.z);
-          planted.rotation.set(0, slot.yaw, 0);
-          planted.scale.setScalar(slot.scale);
-          planted.updateMatrix();
-          local.multiplyMatrices(planted.matrix, part.matrixWorld);
-          batch.setMatrixAt(i, local);
+      const variants = [assets.pine, assets.pine_b || assets.pine];
+      const buckets = variants.map(() => []);
+      treeSlots.forEach((slot, i) => buckets[i % variants.length].push(slot));
+      variants.forEach((source, variant) => {
+        source.updateMatrixWorld(true);
+        const parts = [];
+        source.traverse((node) => {
+          if (node.isMesh) parts.push(node);
         });
-        batch.castShadow = false;
-        batch.receiveShadow = false;
-        group.add(batch);
+        const planted = new THREE.Object3D();
+        const local = new THREE.Matrix4();
+        const slots = buckets[variant];
+        for (const part of parts) {
+          const material = part.material;
+          if (material && material.map) {
+            material.alphaTest = Math.max(material.alphaTest || 0, 0.4);
+            material.side = THREE.DoubleSide;
+            material.transparent = false;
+          }
+          if (material && material.name === "Bark") material.color.setHex(0x3a2c24);
+          if (material && material.name === "Needles") material.color.setHex(0x6e7864);
+          const batch = new THREE.InstancedMesh(part.geometry, material, slots.length);
+          batch.userData.nearOnly = 30;
+          slots.forEach((slot, i) => {
+            planted.position.set(slot.x, 0, slot.z);
+            planted.rotation.set(0, slot.yaw, 0);
+            planted.scale.setScalar(slot.scale);
+            planted.updateMatrix();
+            local.multiplyMatrices(planted.matrix, part.matrixWorld);
+            batch.setMatrixAt(i, local);
+          });
+          batch.castShadow = false;
+          batch.receiveShadow = false;
+          group.add(batch);
+        }
+      });
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x2a211c, roughness: 0.95 });
+      const needleMat = new THREE.MeshStandardMaterial({
+        map: needleTexture(),
+        color: 0x2a3828,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+        roughness: 0.92,
+      });
+      const farTrunk = new THREE.CylinderGeometry(0.08, 0.2, 15.5, 8);
+      farTrunk.translate(0, 7.75, 0);
+      const farCards = [];
+      for (let i = 0; i < 7; i++) {
+        const card = new THREE.PlaneGeometry(2.4 - i * 0.18, 2.2);
+        card.rotateX(Math.PI / 2 - 0.2);
+        card.rotateY(i * 0.7);
+        card.translate(0, 5.2 + i * 1.35, 0);
+        farCards.push(card);
+      }
+      const plantedFar = new THREE.Object3D();
+      const farTrunks = new THREE.InstancedMesh(farTrunk, barkMat, treeSlots.length);
+      const farNeedles = new THREE.InstancedMesh(mergeNeedleCards(farCards), needleMat, treeSlots.length);
+      treeSlots.forEach((slot, i) => {
+        plantedFar.position.set(slot.x, 0, slot.z);
+        plantedFar.rotation.set(0, slot.yaw, 0);
+        plantedFar.scale.setScalar(slot.scale);
+        plantedFar.updateMatrix();
+        farTrunks.setMatrixAt(i, plantedFar.matrix);
+        farNeedles.setMatrixAt(i, plantedFar.matrix);
+      });
+      farTrunks.userData.farOnly = 26;
+      farNeedles.userData.farOnly = 26;
+      group.add(farTrunks, farNeedles);
+    }
+    if (assets.corpse) {
+      hidePlaceholder("corpse");
+      for (const [cx, cz, yaw] of corpseSpots) {
+        const body = assets.corpse.clone(true);
+        body.position.set(cx, 0, cz);
+        body.rotation.y = yaw;
+        group.add(body);
       }
     }
     if (assets.sedan) {
