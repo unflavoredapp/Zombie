@@ -101,7 +101,7 @@ const stats = db ? new DbStats({ db, log }) : new PlayerStats({ file: STATS_FILE
 const matches = db ? new MatchStore({ db, stats, build: process.env.RAILWAY_GIT_COMMIT_SHA || '', log }) : null;
 await matches?.closeStale().catch((err) => log(`matches: could not close the last run's (${err.message})`));
 // the accounts' achievements (a guest's are kept by their browser, database or not)
-const achievements = db ? new AchievementStore({ db, log }) : null;
+const achievements = db ? new AchievementStore({ db, log, stats }) : null;
 // ...and their bestiaries (the same: a guest's is their browser's)
 const bestiary = db ? new BestiaryStore({ db, log }) : null;
 // Dead Hand's collections, accounts' and guests' alike (usercards.js): in the database, or without one in this

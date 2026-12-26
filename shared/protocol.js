@@ -38,7 +38,8 @@
 //   59: a perk mask of 64 bits (two u32s in SELF.RIDE and in the player list), for the tiers past level 30
 //   60: the level keeps climbing past 100 (a u16 in S2C.PLAYERS and in each S2C.BOARD row) and a perk mask of 128 bits
 //       (four u32s), for the prestige tiers
-export const PROTOCOL_VERSION = 60;
+//   61: achievement numbers on EVT.ACHIEVE are a u16, and how many follow is a u16, now that there are more than 255
+export const PROTOCOL_VERSION = 61;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

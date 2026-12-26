@@ -255,6 +255,7 @@ export class AchievementsPanel extends Panel {
     const foot = el('div', 'bk-near-foot', c);
     el('span', 'bk-near-go', foot, toGo(a, v.stats));
     el('span', `bk-tierlabel tier-${a.tier}`, foot, TIER_NAME[a.tier]);
+    if (a.xp) el('span', 'bk-xp', foot, `+${num(a.xp)} XP`);
     if (!this.friend) trackButton(foot, a, v, this.ui);
   }
 
@@ -262,7 +263,7 @@ export class AchievementsPanel extends Panel {
   renderTracks(v) {
     const g = ACH_GROUPS.find(([k]) => k === 'progress');
     const all = ACHIEVEMENTS.filter((x) => x.group === 'progress');
-    const sec = this.section('Lifetime tracks', `${all.filter((x) => v.unlocked[x.id]).length} / ${all.length} steps · one line per count, a step for each tier`, g[0]);
+    const sec = this.section('Lifetime tracks', `${all.filter((x) => v.unlocked[x.id]).length} / ${all.length} steps · one line per count`, g[0]);
     const grid = el('div', 'bk-tracks', sec);
     for (const k of ACH_STATS) this.track(grid, k, v);
   }
@@ -272,7 +273,7 @@ export class AchievementsPanel extends Panel {
     if (!steps.length) return;
     const have = v.stats[k] || 0;
     const next = steps.find((x) => !v.unlocked[x.id]);
-    const r = el('div', 'bk-track', parent);
+    const r = el('div', `bk-track${steps.length > 8 ? ' dense' : ''}`, parent);
     const lab = el('div', 'bk-track-l', r);
     svgEl('i', 'bk-track-ico', lab, achIcon(steps[0].icon));
     const lt = el('div', 'bk-track-t', lab);
@@ -356,6 +357,7 @@ export class AchievementsPanel extends Panel {
     }
     const foot = el('div', 'bk-card-foot', body);
     el('span', `bk-tierlabel tier-${a.tier}`, foot, TIER_NAME[a.tier]);
+    if (a.xp && !hidden) el('span', 'bk-xp', foot, `+${num(a.xp)} XP`);
     if (at) {
       const w = when(at);
       el('span', 'bk-when', foot, w ? `Unlocked ${w}` : 'Unlocked');

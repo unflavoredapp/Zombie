@@ -118,6 +118,9 @@ class RemoteRecords {
   best(rec, day) {
     if (rec) post({ t: 'rec', op: 'best', tok: rec.tok, day });
   }
+  achKeep(rec, stats, paid, day) {
+    if (rec) post({ t: 'rec', op: 'ach', tok: rec.tok, stats, paid, day });
+  }
   // me: the asking player's record, here: everybody's in this game
   sendBoard(slot, me, here) {
     post({ t: 'board', slot, me: me ? me.tok : 0, here: [...here].map((r) => r.tok) });
@@ -245,7 +248,7 @@ function onMessage(m) {
       game.onProgress(m.tok, m);
       break;
     case 'achieved':
-      game.ach.achieved(m.user, m.ids);
+      game.ach.achieved(m.user, m.ids, m.xp || 0);
       break;
     case 'bestiary':
       game.onBestiary(m.tok, m.mask);

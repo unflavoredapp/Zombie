@@ -36,7 +36,14 @@ export const idKey = (id) => (typeof id === 'string' && ID.test((id = id.toLower
 const whole = (v) => (typeof v === 'number' && v > 0 ? Math.min(Math.floor(v), STAT_MAX) : 0);
 // a stored name, as handleJoin would have let it through (dbstats.js too)
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _\-.#]/gu, '').trim().slice(0, 16) : '') || 'Survivor';
-const scored = (rec) => rec.xp > 0 || (rec.prestige || 0) > 0 || (rec.perks && rec.perks.length) || rec.crossings > 0 || BOARD_STATS.some((k) => rec[k] > 0);
+const scored = (rec) => rec.xp > 0 || (rec.prestige || 0) > 0 || (rec.perks && rec.perks.length) || rec.crossings > 0 || (rec.achPaid && rec.achPaid.length) || BOARD_STATS.some((k) => rec[k] > 0);
+const achStatsOf = (raw) => {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  for (const [k, v] of Object.entries(o)) if (typeof v === 'number' && v > 0) out[k] = Math.min(0x7fffffff, Math.floor(v));
+  return out;
+};
+const achPaidOf = (raw) => (Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === 'string' && id.length < 40))].slice(0, 400) : []);
 // what bump counts besides the board's stats
 const COUNTED = ['xp', 'crossings'];
 
@@ -76,6 +83,9 @@ export class PlayerStats {
       rec.respecs = whole(r.respecs);
       rec.best = whole(r.best);
       rec.crossings = whole(r.crossings);
+      rec.achStats = achStatsOf(r.achStats);
+      rec.achPaid = achPaidOf(r.achPaid);
+      rec.achDay = whole(r.achDay);
       if (scored(rec)) this.recs.set(key, rec);
     }
     this.log(`stats: ${this.recs.size} players on record (${this.file})`);
@@ -99,6 +109,11 @@ export class PlayerStats {
       if (rec.respecs) out.respecs = rec.respecs;
       if (rec.best) out.best = rec.best;
       if (rec.crossings) out.crossings = rec.crossings;
+      if (rec.achPaid?.length) {
+        out.achStats = rec.achStats || {};
+        out.achPaid = rec.achPaid;
+        if (rec.achDay) out.achDay = rec.achDay;
+      }
     }
     return JSON.stringify({ v: 1, players });
   }
@@ -140,7 +155,7 @@ export class PlayerStats {
     if (!key) return null;
     let rec = this.recs.get(key);
     if (!rec) {
-      rec = { key, name, seen: 0, on: 0, xp: 0, prestige: 0, perks: [], respecs: 0, best: 0, crossings: 0 };
+      rec = { key, name, seen: 0, on: 0, xp: 0, prestige: 0, perks: [], respecs: 0, best: 0, crossings: 0, achStats: {}, achPaid: [], achDay: 0 };
       for (const k of BOARD_STATS) rec[k] = 0;
       this.recs.set(key, rec);
     }
@@ -175,7 +190,29 @@ export class PlayerStats {
   // ---------------------------------------------------------------- progress (shared/progress.js)
   // What a game needs to know of a player as they join: { xp, perks, best }
   progress(rec) {
-    return rec ? { xp: rec.xp, prestige: rec.prestige || 0, perks: rec.perks.slice(), best: rec.best } : null;
+    return rec
+      ? {
+          xp: rec.xp,
+          prestige: rec.prestige || 0,
+          perks: rec.perks.slice(),
+          best: rec.best,
+          achStats: rec.achStats || {},
+          achPaid: rec.achPaid || [],
+          achDay: rec.achDay || 0,
+          boardKills: rec.kills || 0,
+          boardNights: rec.nights || 0,
+          boardRevives: rec.revives || 0,
+        }
+      : null;
+  }
+
+  // a guest's achievement counts and the unlocks already paid XP for
+  achKeep(rec, stats, paid, day) {
+    if (!rec) return;
+    rec.achStats = achStatsOf(stats);
+    rec.achPaid = achPaidOf(paid);
+    rec.achDay = Math.max(0, day | 0);
+    this.dirty = true;
   }
 
   // A player's progress for the API, by who asks: { key, xp, perks, respecs } (a guest with nothing on record: all

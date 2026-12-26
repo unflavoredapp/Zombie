@@ -7,7 +7,7 @@ export default {
   stats: { slot: 2, melee: true, damage: 75, rate: 0.55, range: 2.2, altDamage: 125, altRate: 1.0, headMul: 2.0, knock: 1.5, swing: 0.15 },
   recipe: { n: 1, cost: { [ITEM.SCRAP]: 4, [ITEM.LEATHER]: 1, [ITEM.TAPE]: 1 }, station: 'bench' },
   salvage: { [ITEM.SCRAP]: 2, [ITEM.LEATHER]: 1 },
-  feat: null,
+  feat: 'kill_machete',
   blow: 'CHOP',
   pry: 1.3,
 };

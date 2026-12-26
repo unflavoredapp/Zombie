@@ -488,7 +488,7 @@ export function readEvents(r, handler, flags, ents) {
           if (stat) add[stat] = n;
         }
         const ids = [];
-        for (let k = r.u8(); k > 0; k--) ids.push(r.u8());
+        for (let k = r.u16(); k > 0; k--) ids.push(r.u16());
         handler.achieve?.(flags, add, ids);
         break;
       }

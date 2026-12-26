@@ -11,12 +11,13 @@ import { ZOMBIE_DEFS } from '../../shared/defs.js';
 import { achievementsView } from '../net/achievements.js';
 import { bindLabel } from '../game/binds.js';
 import { TIER_NAME, GROUP_TAG, amount, nextOnCount, kindFacts, chips, dangerPips } from './books.js';
+import { num } from './format.js';
 
 const SHOW_S = 4.2; // seconds a banner is up...
 const SHOW_BUSY_S = 2.6; // ...while others wait behind it
 const KIND_S = 6.5; // ...and a bestiary card (it has more to read)
 const CONFETTI = 26;
-const RARE = new Set(['gold', 'platinum']);
+const RARE = new Set(['gold', 'platinum', 'majestic', 'legendary', 'mythic']);
 const isRare = (a) => RARE.has(a.tier) || !!a.secret;
 
 export class AchievementToasts {
@@ -76,6 +77,7 @@ export class AchievementToasts {
     el('div', 'ach-t-kick', txt, a.secret ? 'Secret achievement unlocked' : `Achievement unlocked · ${TIER_NAME[a.tier] || ''}`);
     el('div', 'ach-t-name', txt, a.name);
     el('div', 'ach-t-desc', txt, a.desc);
+    if (a.xp) el('div', 'ach-t-desc', txt, `+${num(a.xp)} XP`);
     // a lifetime count: what the next step on it is, and how far along it the count is
     const nx = nextOnCount(a);
     if (nx) {

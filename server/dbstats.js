@@ -12,6 +12,7 @@
 import { BOARD_STATS, BOARDF, BOARD_TOP } from '../shared/protocol.js';
 import { levelOf, PRESTIGE_MAX, xpForLevel, prestigeAt } from '../shared/progress.js';
 import { idKey, cleanPerks, cleanName } from './stats.js';
+import { ACH_STATS, ACH_STAT_MAX } from '../shared/achievements.js';
 
 const FLUSH_MS = 2000;
 const STAT_MAX = 0x7fffffff;
@@ -72,10 +73,39 @@ export class DbStats {
   async progress(rec) {
     if (!rec) return null;
     await this.flushing;
-    const r = (await this.db.query('SELECT xp, perks, best_day, prestige FROM player_stats WHERE key = $1', [rec.key])).rows[0];
+    const r = (await this.db.query('SELECT xp, perks, best_day, prestige, kills, nights, revives, ach_stats, ach_paid, ach_day FROM player_stats WHERE key = $1', [rec.key])).rows[0];
     const xp = Math.min(XP_MAX, (r?.xp || 0) + (rec.add.xp || 0));
     const prestige = r?.prestige || 0;
-    return { xp, prestige, perks: cleanPerks(r?.perks, xp, prestige), best: Math.max(r?.best_day || 0, rec.add.best || 0) };
+    const achStats = {};
+    const raw = r?.ach_stats && typeof r.ach_stats === 'object' ? r.ach_stats : {};
+    for (const k of ACH_STATS) achStats[k] = Math.max(0, Math.min(ACH_STAT_MAX, Math.floor(+raw[k] || 0)));
+    return {
+      xp,
+      prestige,
+      perks: cleanPerks(r?.perks, xp, prestige),
+      best: Math.max(r?.best_day || 0, rec.add.best || 0),
+      achStats,
+      achPaid: Array.isArray(r?.ach_paid) ? r.ach_paid : [],
+      achDay: r?.ach_day || 0,
+      boardKills: (r?.kills || 0) + (rec.add.kills || 0),
+      boardNights: (r?.nights || 0) + (rec.add.nights || 0),
+      boardRevives: (r?.revives || 0) + (rec.add.revives || 0),
+    };
+  }
+
+  // a guest's achievement counts and the unlocks already paid. Written at once: the next join reads them back
+  async achKeep(rec, stats, paid, day) {
+    if (!rec) return;
+    const clean = {};
+    for (const k of ACH_STATS) clean[k] = Math.max(0, Math.min(ACH_STAT_MAX, Math.floor(+stats?.[k] || 0)));
+    const ids = Array.isArray(paid) ? paid.filter((id) => typeof id === 'string').slice(0, 400) : [];
+    await this.flush();
+    await this.db.query(
+      `INSERT INTO player_stats (key, user_id, name, ach_stats, ach_paid, ach_day)
+         VALUES ($1, $2, $3, $4::jsonb, $5::text[], $6)
+       ON CONFLICT (key) DO UPDATE SET ach_stats = EXCLUDED.ach_stats, ach_paid = EXCLUDED.ach_paid, ach_day = GREATEST(player_stats.ach_day, EXCLUDED.ach_day)`,
+      [rec.key, rec.userId, rec.name, JSON.stringify(clean), ids, Math.max(0, day | 0)],
+    );
   }
 
   // A player's progress for the API, by who asks (signed in: userId, else guestId, the browser's id) -> Promise of

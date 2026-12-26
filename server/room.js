@@ -398,8 +398,8 @@ export class Room {
   }
 
   // an account's achievements unlocked (userachievements.js): the game tells its player
-  achieved(userId, ids) {
-    if (!this.closed && ids.length) this.worker.postMessage({ t: 'achieved', user: userId, ids });
+  achieved(userId, ids, xp = 0) {
+    if (!this.closed && (ids.length || xp > 0)) this.worker.postMessage({ t: 'achieved', user: userId, ids, xp });
   }
 
   record(m) {
@@ -409,10 +409,12 @@ export class Room {
       this.recs.set(m.tok, rec);
       // what they have earned before (progress.js): their level, and the perks they picked - the database's in a moment
       if (rec && stats.progress) {
-        Promise.resolve(stats.progress(rec)).then(
-          (p) => p && !this.closed && this.recs.get(m.tok) === rec && this.worker.postMessage({ t: 'progress', tok: m.tok, first: true, ...p }),
-          (err) => this.lobby.log(`progress of a player could not be read (${err.message})`)
-        );
+        Promise.resolve(m.user && this.lobby.achievements?.settle ? this.lobby.achievements.flush().then(() => this.lobby.achievements.settle(m.user, rec)) : null)
+          .then(() => stats.progress(rec))
+          .then(
+            (p) => p && !this.closed && this.recs.get(m.tok) === rec && this.worker.postMessage({ t: 'progress', tok: m.tok, first: true, ...p }),
+            (err) => this.lobby.log(`progress of a player could not be read (${err.message})`)
+          );
       }
       if (m.user) this.lobby.achievements?.played(m.user, this); // (another day played on, if it is one)
       // the kinds of the dead the account has seen: read once, here, and held by the game from then on
@@ -427,6 +429,7 @@ export class Room {
       this.recs.delete(m.tok);
     } else if (m.op === 'bump') stats.bump(this.recs.get(m.tok), m.stat, m.n);
     else if (m.op === 'best') stats.best?.(this.recs.get(m.tok), m.day);
+    else if (m.op === 'ach') Promise.resolve(stats.achKeep?.(this.recs.get(m.tok), m.stats, m.paid, m.day)).catch((err) => this.lobby.log(`achievement progress could not be kept (${err.message})`));
   }
 
   // a player's picks changed (/api/progress/pick): whoever plays on that record in this game gets them

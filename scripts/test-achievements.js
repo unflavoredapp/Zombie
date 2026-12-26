@@ -36,9 +36,10 @@ const uid = (n) => `7c9e6679-7425-40de-944b-${String(n).padStart(12, '0')}`;
 {
   const ns = new Set(ACHIEVEMENTS.map((a) => a.n));
   const ids = new Set(ACHIEVEMENTS.map((a) => a.id));
-  check(`${ACHIEVEMENTS.length} achievements, each number and id once, numbers fit a byte`, ns.size === ACHIEVEMENTS.length && ids.size === ACHIEVEMENTS.length && Math.max(...ns) <= 255 && Math.min(...ns) >= 1);
+  check(`${ACHIEVEMENTS.length} achievements, each number and id once, numbers fit a u16`, ns.size === ACHIEVEMENTS.length && ids.size === ACHIEVEMENTS.length && ACHIEVEMENTS.length >= 300 && Math.max(...ns) <= 65535 && Math.min(...ns) >= 1);
   check('every counter counts a stat that exists, to a goal above zero', ACHIEVEMENTS.every((a) => !a.stat || (ACH_STATS.includes(a.stat) && a.goal > 0)));
-  check('every one has a name, a description, a tier and a group', ACHIEVEMENTS.every((a) => a.name && a.desc && ['bronze', 'silver', 'gold', 'platinum'].includes(a.tier) && a.group));
+  check('every one has a name, a description, a tier and a group', ACHIEVEMENTS.every((a) => a.name && a.desc && ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'].includes(a.tier) && a.group));
+  check('every tier has achievements, and each unlock pays more than 10,000 XP', ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'].every((t) => ACHIEVEMENTS.some((a) => a.tier === t)) && ACHIEVEMENTS.every((a) => a.xp > 10000));
   const badIcons = ACHIEVEMENTS.filter((a) => !(a.icon.startsWith('item:') ? Number.isInteger(+a.icon.slice(5)) : GLYPH_NAMES.includes(a.icon)));
   check('every icon is a glyph or an item', !badIcons.length, badIcons.map((a) => a.id).join());
   check('every weapon kind of kill names a feat', Object.values(KILL_FEATS).every((id) => ACH_BY_ID.get(id) && !ACH_BY_ID.get(id).stat));
@@ -53,8 +54,10 @@ const uid = (n) => `7c9e6679-7425-40de-944b-${String(n).padStart(12, '0')}`;
   check('...and nothing again the second time', !applyAchievements(rec, { kills: 1 }, ['kill_pistol']).length);
   check("a counter's progress", achProgress(ACH_BY_ID.get('kills_100'), rec.stats).have === 11 && achProgress(ACH_BY_ID.get('kills_10'), rec.stats).have === 10 && achProgress(ACH_BY_ID.get('pacifist'), rec.stats) === null);
   fresh = applyAchievements(rec, { kills: 5000 });
-  check('a jump past several goals unlocks each of them', fresh.join() === 'kills_100,kills_1000', fresh.join());
-  check('counterUnlocks: what the counts reach and is not unlocked yet', counterUnlocks({ nights: 12 }, { nights_1: 1 }).join() === 'nights_10');
+  const killJump = ACHIEVEMENTS.filter((a) => a.stat === 'kills' && a.goal > 10 && a.goal <= 5011).map((a) => a.id);
+  check('a jump past several goals unlocks each of them', fresh.join() === killJump.join(), fresh.join());
+  const nightNext = ACHIEVEMENTS.filter((a) => a.stat === 'nights' && a.goal <= 12 && a.id !== 'nights_1').map((a) => a.id);
+  check('counterUnlocks: what the counts reach and is not unlocked yet', counterUnlocks({ nights: 12 }, { nights_1: 1 }).join() === nightNext.join());
 
   const junk = sanitizeProgress({ stats: { kills: -4, nights: 'x', escapes: 2.9, headshots: 1e30, bogus: 5 }, unlocked: { kills_10: 'yesterday', drowned: 1e30, nope: 5, flare: 1700000000000 } }, 1800000000000);
   check('junk in a record: counts made whole and capped, unknown ids dropped, bad times "some time"', junk.stats.kills === 0 && junk.stats.nights === 0 && junk.stats.escapes === 2 && junk.stats.headshots === 0x7fffffff && !('bogus' in junk.stats) && junk.unlocked.kills_10 === 1 && junk.unlocked.drowned === 1800000000000 && junk.unlocked.flare === 1 && !('nope' in junk.unlocked), JSON.stringify(junk));
@@ -135,7 +138,7 @@ const walker = (game, p, dx = 3) => game.zm.spawn(ZTYPE.WALKER, p.state.x + dx, 
   game.combat.killZombie(walker(game, ann), ann, { weapon: ITEM.KNIFE, melee: true });
   wait(game, 1.1);
   let a = got.of(ann);
-  check('kills with the pistol and the knife: those feats go out within a second, with the counts', a.ids.sort().join() === 'kill_knife,kill_pistol' && a.add.kills === 4 && a.add.headshots === 2, JSON.stringify(a));
+  check('kills with the pistol and the knife: those feats go out within a second, with the counts', ['kill_knife', 'kill_pistol', 'kill_walker'].every((id) => a.ids.includes(id)) && a.add.kills === 4 && a.add.headshots === 2, JSON.stringify(a));
   game.combat.killZombie(walker(game, ann), ann, { weapon: ITEM.PISTOL });
   wait(game, 3.2);
   a = got.of(ann);

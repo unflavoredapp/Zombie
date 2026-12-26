@@ -5,7 +5,7 @@
 //   counters  `stat` + `goal`: unlocked once the player's lifetime count of that stat reaches the goal. The counts
 //             are ACH_STATS, kept per player (an account's in Postgres, a guest's in their browser's localStorage)
 //   feats     no stat: the server sees it happen (server/achievements.js) and says so
-// `n` is the achievement's number on the wire (EVT.ACHIEVE, a u8) and `id` its name in storage: neither is ever
+// `n` is the achievement's number on the wire (EVT.ACHIEVE, a u16) and `id` its name in storage: neither is ever
 // changed or reused. A new achievement takes the next free number.
 //
 // Who keeps what (docs/ARCHITECTURE.md, Achievements):
@@ -16,6 +16,9 @@
 import { ITEM } from './defs.js';
 import { MOUNTED_GUN } from './mountedgun.js';
 import { WEAPON_LIST } from './weapons/index.js';
+import { MORE_ACHIEVEMENTS, KIND_FEATS, BLAST_FEATS } from './achievements-more.js';
+
+export { KIND_FEATS, BLAST_FEATS };
 
 // The lifetime counts. The index is the stat's number on the wire: append only.
 //   kills      the dead put down (zombies and turned players)     nights    nights seen through alive
@@ -31,7 +34,17 @@ export const ACH_STAT_MAX = 0x7fffffff;
 // follow); without it, it is a guest's progress for the browser to add to its own
 export const ACHF = { ACCOUNT: 1 };
 
-export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum'];
+export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'];
+
+// XP an unlock pays, before the prestige bonus. Every one is well past 10,000, and a harder tier or a longer
+// count pays more.
+const TIER_XP = { bronze: 25000, silver: 80000, gold: 220000, platinum: 600000, majestic: 1500000, legendary: 4000000, mythic: 12000000 };
+export function achievementXp(a) {
+  const base = TIER_XP[a.tier] || TIER_XP.bronze;
+  const reach = a.stat ? Math.log10(Math.max(a.goal, 10)) : 1.15;
+  const secret = a.secret ? 1.35 : 1;
+  return Math.max(15000, Math.round((base * (0.72 + reach * 0.22) * secret) / 1000) * 1000);
+}
 export const ACH_GROUPS = [
   ['progress', 'Progression'],
   ['combat', 'Combat'],
@@ -127,7 +140,9 @@ export const ACHIEVEMENTS = [
   F(66, 'turncoat', 'secret', 'silver', 'Turncoat', 'As one of the dead, kill a survivor.', 'claw', { secret: true }),
   F(67, 'car_alarm', 'secret', 'bronze', 'Wake the Neighbours', "Set off a car's alarm.", 'hazard', { secret: true }),
   F(68, 'dinner_bell', 'secret', 'silver', 'Dinner Bell', 'Ring the chapel bell at night.', 'horde', { secret: true }),
+  ...MORE_ACHIEVEMENTS,
 ];
+for (const a of ACHIEVEMENTS) a.xp = achievementXp(a);
 
 export const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const ACH_BY_N = [];

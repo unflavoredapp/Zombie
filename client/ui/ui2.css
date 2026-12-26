@@ -3546,6 +3546,15 @@
 .stn-ui .tier-platinum {
   --tc: #9fe6f2;
 }
+.stn-ui .tier-majestic {
+  --tc: #d7a6ff;
+}
+.stn-ui .tier-legendary {
+  --tc: #ff8a4a;
+}
+.stn-ui .tier-mythic {
+  --tc: #ff5d8f;
+}
 
 /* the banner: top right under the clock, well clear of the crosshair. It takes the killfeed's place, and the
    killfeed steps down out of its way while one is up */

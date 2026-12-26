@@ -20,8 +20,8 @@ import { bestiaryView, onBestiary } from '../net/bestiary.js';
 import { accountState } from '../net/account.js';
 import { bindLabel } from '../game/binds.js';
 
-export const TIER_NAME = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' };
-export const TIER_RANK = { bronze: 0, silver: 1, gold: 2, platinum: 3 };
+export const TIER_NAME = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum', majestic: 'Majestic', legendary: 'Legendary', mythic: 'Mythic' };
+export const TIER_RANK = { bronze: 0, silver: 1, gold: 2, platinum: 3, majestic: 4, legendary: 5, mythic: 6 };
 export const GROUP_TAG = { horde: 'Horde', special: 'Special', boss: 'Boss' };
 export const km = (m) => `${(m >= 10000 ? Math.floor(m / 1000) : Math.floor(m / 100) / 10).toLocaleString('en-US')} km`;
 export const amount = (a, n) => (a.unit === 'm' ? km(n) : num(n));
