@@ -129,7 +129,7 @@ export function readSelf(r, out, flags) {
   if (!out.ammo) out.ammo = AMMO_ITEMS.map(() => 0);
   if (out.ride === undefined) out.ride = out.rideGo = out.rideT = 0;
   if (out.cart === undefined) out.cart = out.cartS = out.cartV = 0;
-  if (out.hmg === undefined) out.hmg = out.pet = out.drag = 0;
+  if (out.hmg === undefined) out.hmg = out.pet = out.drag = out.god = out.noclip = 0;
   if (out.drive === undefined) out.drive = out.driveK = out.dyaw = out.dsteer = out.dfuel = out.ddead = out.dhold = out.pass = out.passN = 0;
   if (out.perks === undefined) out.perks = 0;
   if (out.shove === undefined) out.shove = 0;
@@ -196,6 +196,8 @@ export function readSelf(r, out, flags) {
     out.hmg = arms & 1;
     out.pet = (arms >> 1) & 1;
     out.drag = (arms >> 2) & 1;
+    out.god = (arms >> 3) & 1;
+    out.noclip = (arms >> 4) & 1;
     out.perks = r.u32();
     // (at the wheel of a vehicle, or carried in one: shared/vehicles.js)
     out.drive = r.u16();

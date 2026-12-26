@@ -165,7 +165,7 @@ export const methods = {
       c.u8(s.cart);
       c.f32(s.cartS);
       c.f32(s.cartV);
-      c.u8(s.hmg | (s.pet << 1) | (s.drag << 2));
+      c.u8(s.hmg | (s.pet << 1) | (s.drag << 2) | (s.god << 3) | (s.noclip << 4));
       c.u32(s.perks);
       c.u16(s.drive);
       c.u8(s.driveK | (s.dhold << 4) | (s.ddead ? 128 : 0));

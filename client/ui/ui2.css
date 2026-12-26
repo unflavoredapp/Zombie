@@ -2434,6 +2434,29 @@
   color: var(--amber);
 }
 
+.stn-ui .spawn-powers {
+  display: flex;
+  gap: calc(8 * var(--u));
+  margin-bottom: calc(8 * var(--u));
+}
+
+.stn-ui .spawn-power {
+  flex: 1;
+  min-height: calc(36 * var(--u));
+  padding: calc(6 * var(--u)) calc(10 * var(--u));
+  border: 1px solid rgba(230, 223, 207, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--bone-dim);
+  font: max(12px, calc(14 * var(--u))) / 1.2 var(--f-type);
+  cursor: pointer;
+}
+
+.stn-ui .spawn-power.on {
+  color: var(--bone);
+  border-color: rgba(230, 223, 207, 0.55);
+  background: rgba(230, 223, 207, 0.12);
+}
+
 .stn-ui .spawn-top {
   display: flex;
   align-items: stretch;

@@ -1,7 +1,8 @@
 // The admin spawn menu [`]: every item, zombie and world event the admin commands can make, found by typing a few
 // letters or by browsing a category and clicking. Only a player the server said may run admin commands
 // (WELCOMEF.ADMIN) is offered it, and what it does goes out as those chat commands (/give, /spawn, /supply, ...): the
-// server checks each one itself.
+// server checks each one itself. God mode and noclip start on for an admin; the two buttons at the top send /god
+// and /noclip so either can be turned off.
 //
 // Search: each word typed has to fit the name somewhere - its start, the start of one of its words, its initials
 // ("hq": The Hive Queen), its ITEM / ZTYPE key, its category ("ammo", "boss") or, failing those, its letters in order.
@@ -209,6 +210,19 @@ export class SpawnMenu {
     close.setAttribute('aria-label', 'Close spawn menu');
     close.addEventListener('click', () => this.onClose?.());
 
+    const powers = el('div', 'spawn-powers', frame);
+    this.godBtn = button('spawn-power', powers, 'God: on');
+    this.godBtn.type = 'button';
+    this.godBtn.title = 'God mode: nothing hurts you';
+    this.clipBtn = button('spawn-power', powers, 'Noclip: on');
+    this.clipBtn.type = 'button';
+    this.clipBtn.title = 'Noclip: walk through walls. Jump rises, crouch drops';
+    this.godOn = true;
+    this.clipOn = true;
+    this.godBtn.addEventListener('click', () => this.togglePower('god'));
+    this.clipBtn.addEventListener('click', () => this.togglePower('noclip'));
+    this.paintPowers();
+
     const top = el('div', 'spawn-top', frame);
     const bar = el('label', 'spawn-search', top);
     svgEl('i', 'spawn-search-ico', bar, glyph('search'));
@@ -289,6 +303,7 @@ export class SpawnMenu {
       this.cat = 'all';
       this.recent = loadRecent();
       this.say('');
+      this.paintPowers();
       this.render();
       // what was searched last stays, selected: Enter spawns it again, a letter starts a new search. (Focused on the
       // next tick, so the key that opened the menu is not typed into it)
@@ -299,6 +314,34 @@ export class SpawnMenu {
         this.input.select();
       }, 0);
     } else this.input.blur();
+  }
+
+  // what the server last said (self.god / self.noclip), so the buttons match the body
+  setPowers(god, noclip) {
+    this.godOn = !!god;
+    this.clipOn = !!noclip;
+    this.paintPowers();
+  }
+
+  paintPowers() {
+    if (!this.godBtn) return;
+    this.godBtn.textContent = this.godOn ? 'God: on' : 'God: off';
+    this.godBtn.classList.toggle('on', this.godOn);
+    this.godBtn.setAttribute('aria-pressed', this.godOn ? 'true' : 'false');
+    this.clipBtn.textContent = this.clipOn ? 'Noclip: on' : 'Noclip: off';
+    this.clipBtn.classList.toggle('on', this.clipOn);
+    this.clipBtn.setAttribute('aria-pressed', this.clipOn ? 'true' : 'false');
+  }
+
+  togglePower(which) {
+    const on = which === 'god' ? !this.godOn : !this.clipOn;
+    if (which === 'god') this.godOn = on;
+    else this.clipOn = on;
+    this.paintPowers();
+    this.onSpawn?.(`/${which} ${on ? 'on' : 'off'}`);
+    this.sentT = performance.now();
+    this.say(which === 'god' ? (on ? 'God mode on' : 'God mode off') : on ? 'Noclip on' : 'Noclip off');
+    this.ui.sound('ui_click');
   }
 
   setCat(id) {

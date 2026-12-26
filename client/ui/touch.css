@@ -461,6 +461,10 @@ html.touch .stn-ui .spawn-side {
 html.touch .stn-ui .spawn-field {
   font-size: 16px;
 }
+html.touch .stn-ui .spawn-power {
+  min-height: 40px;
+  font-size: 15px;
+}
 html.touch .stn-ui .spawn-foot .map-keys {
   display: none;
 }

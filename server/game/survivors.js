@@ -116,6 +116,9 @@ export const methods = {
     const s = p.state;
     const fresh = createPlayerState();
     Object.assign(s, fresh);
+    // a respawn rebuilds the simulated state: the admin switches live on the player and go back on
+    s.god = p.god ? 1 : 0;
+    s.noclip = p.noclip ? 1 : 0;
     s.weapons = kit.tools ? STARTER_TOOLS.map((t, slot) => (kit.tools.includes(slot) ? t : 0)) : STARTER_TOOLS.slice(); // (tools: parkKit)
     s.mags = [0, kit.mag];
     this.putAtStart(s);

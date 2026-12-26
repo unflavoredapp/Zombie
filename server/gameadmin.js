@@ -157,6 +157,7 @@ export function adminOp(game, m, ctx) {
       for (const p of game.players.values()) {
         if (!p.account || p.account !== m.user) continue;
         p.admin = m.isAdmin === true || game.devAdmin;
+        game.armAdminPowers(p);
         n++;
       }
       return { ok: true, players: n };
