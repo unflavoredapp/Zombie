@@ -1,14 +1,14 @@
 // Portrait and landscape phone HUD, joined with touch. Writes shots under shots/pr/portrait-hordes/.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { startGame, launchChrome } from './clip/lib.js';
+import { startGame, launchChrome, CHEAP_SETTINGS } from './clip/lib.js';
 
 const out = join('shots', 'pr', 'portrait-hordes');
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const game = await startGame(process.cwd(), { seed: 7 });
-  const chrome = await launchChrome({ width: 844, height: 390, life: 600_000 });
+  const chrome = await launchChrome({ width: 844, height: 390, life: 600_000, storage: { 'stn.settings': CHEAP_SETTINGS } });
   const p = chrome.page;
   try {
   await p.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1');
@@ -57,6 +57,8 @@ const game = await startGame(process.cwd(), { seed: 7 });
         map: box('.mmap'),
         obj: box('.obj'),
         vitals: box('.vitals'),
+        batt: box('.v-flash'),
+        hp: box('.v-hp .v-num'),
         bag: box('[data-act="inventory"]'),
         ammo: box('.ammo'),
         mag: box('.a-mag'),

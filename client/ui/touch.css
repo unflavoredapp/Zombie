@@ -510,7 +510,8 @@ html.touch .stn-ui .compass {
 }
 
 /* Phone HUD, landscape. Health sits in the lower middle, with the weapon slots under it.
-   The pistol picture and the rounds sit in the bottom-right corner, and the thumb buttons sit above them. */
+   The flashlight battery sits in the lower left. The pistol picture and the rounds sit in the bottom-right corner,
+   and the thumb buttons sit above them. */
 html.touch .stn-ui .clock {
   min-width: 0;
   width: auto;
@@ -586,15 +587,69 @@ html.touch .stn-ui .a-mag {
 html.touch .stn-ui .vitals {
   left: 50%;
   right: auto;
-  bottom: 60px;
-  width: 200px;
-  transform: translateX(-50%);
+  bottom: 64px;
+  width: 250px;
+  margin-left: -125px;
+  transform: none;
   align-items: center;
-  max-width: 200px;
+  max-width: 250px;
+  padding: 4px 8px 5px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
 }
 html.touch .stn-ui .vitals::before {
-  width: 220px;
-  left: -10px;
+  display: none;
+}
+/* the phone keeps the health up: the day fade that suits a monitor hides it on a small screen */
+html.touch .stn-ui.hud-b .vitals.steady > .vrow,
+html.touch .stn-ui.hud-b .vitals.steady > .v-flash,
+html.touch .stn-ui .vitals > .v-flash {
+  opacity: 1;
+}
+html.touch .stn-ui .v-hp .v-num {
+  min-width: 46px;
+  width: auto;
+  font-size: 34px;
+  color: #fff;
+}
+html.touch .stn-ui .v-hp .v-stack > .v-bar {
+  width: 168px;
+  min-width: 168px;
+  height: 14px;
+  min-height: 14px;
+  background: rgba(0, 0, 0, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+html.touch .stn-ui .v-hp .v-fill {
+  background: linear-gradient(180deg, #fff, #f0e2c4);
+}
+html.touch .stn-ui .v-st .v-bar {
+  width: 168px;
+  min-width: 168px;
+  height: 6px;
+}
+/* the flashlight battery sits in the lower left, clear of the health */
+html.touch .stn-ui .v-flash {
+  position: fixed;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 13px;
+}
+html.touch .stn-ui .v-flash .batt {
+  width: 32px;
+  height: 16px;
+  min-width: 32px;
+  min-height: 16px;
+  border-color: rgba(255, 255, 255, 0.85);
+}
+html.touch .stn-ui .v-flash .batt-lvl {
+  background: #fff;
 }
 /* the car-parts line sits under the aim point; on a short phone that lands on the health */
 html.touch .stn-ui.hud-b .hud-line,
