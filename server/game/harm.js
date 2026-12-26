@@ -71,7 +71,7 @@ export const methods = {
   },
   damagePlayer(p, amount, src) {
     if (!p.alive || amount <= 0 || this.safe(p)) return; // (dropped and held, or back and not playing yet: nothing hurts them)
-    if (this.godMode && !p.zombie) {
+    if ((this.godMode || p.god || p.state.god) && !p.zombie) {
       // (testing: the survivor takes nothing - the car they sit in still takes what was meant for them)
       if (src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) this.vehicles.shield(p, amount * this.diff.hurt);
       return;
@@ -177,6 +177,8 @@ export const methods = {
   },
 
   killPlayer(p, src, silent = false) {
+    // god mode stops a death. An admin's own /kill and /wipe pass src.force so they can still end the body.
+    if ((p.god || p.state.god) && !p.zombie && !src?.force) return;
     this.putOut(p, false);
     this.track.death(p, src, silent); // (first: what they were when it came)
     this.ach.death(p, src);

@@ -268,6 +268,7 @@ export const methods = {
     const ui = this.ui;
     if (open === ui.spawnOpen || (open && !this.admin)) return;
     if (open) this.shutScreens('map', 'board', 'roster', 'bestiary', 'cards');
+    if (open) ui.spawn.setPowers(!!this.self.god, !!this.self.noclip);
     ui.setSpawnOpen(open);
     this.inputBuffer.clear();
     this.pointerForScreen(open, relock);

@@ -41,13 +41,53 @@ function land(game, p, fromY = 200) {
 }
 
 export const methods = {
+  // First join of an admin: god mode and noclip on. After that the spawn menu (or /god, /noclip) is what changes them,
+  // and a respawn or a resume puts the same choice back on the body.
+  armAdminPowers(p) {
+    if (!p.admin) {
+      if (p.god || p.noclip) {
+        this.setAdminPower(p, 'god', false);
+        this.setAdminPower(p, 'noclip', false);
+      }
+      return;
+    }
+    if (p.powersArmed) {
+      p.state.god = p.god ? 1 : 0;
+      p.state.noclip = p.noclip ? 1 : 0;
+      return;
+    }
+    p.powersArmed = true;
+    this.setAdminPower(p, 'god', true);
+    this.setAdminPower(p, 'noclip', true);
+  },
+
+  setAdminPower(p, key, on) {
+    if (key !== 'god' && key !== 'noclip') return;
+    const was = !!p.noclip;
+    p[key] = !!on;
+    p.state[key] = on ? 1 : 0;
+    p.powersArmed = true;
+    // noclip off: put the feet back on whatever is under them, or they hang where they flew
+    if (key === 'noclip' && was && !on && p.alive) land(this, p, p.state.y + 0.4);
+    p.selfSync = true;
+  },
+
   debugCommand(p, args) {
     const s = p.state;
     const [x0, z0] = [s.x, s.z];
     switch (args[0]) {
       case 'kill':
-        if (p.alive) this.killPlayer(p, { kind: KILLER.WORLD });
+        if (p.alive) this.killPlayer(p, { kind: KILLER.WORLD, force: true });
         break;
+      case 'god':
+      case 'noclip': {
+        // /god [on|off], /noclip [on|off]: an admin's own switches. No word toggles. Both start on the first time
+        // that admin joins; the spawn menu sends these to turn them off.
+        const key = args[0];
+        const want = args[1] === 'on' ? true : args[1] === 'off' ? false : !p[key];
+        this.setAdminPower(p, key, want);
+        break;
+      }
       case 'down':
         if (p.alive && !p.zombie && !p.downed) this.goDown(p);
         break;
@@ -299,7 +339,7 @@ export const methods = {
         break;
       case 'wipe':
         // /wipe: every survivor dies (on the mainland the team goes back to the bridge: restartFromBridge)
-        for (const q of [...this.players.values()]) if (q.alive && !q.zombie) this.killPlayer(q, { kind: KILLER.WORLD }, true);
+        for (const q of [...this.players.values()]) if (q.alive && !q.zombie) this.killPlayer(q, { kind: KILLER.WORLD, force: true }, true);
         this.checkAllDead();
         break;
       case 'tp': {

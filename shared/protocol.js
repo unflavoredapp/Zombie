@@ -34,7 +34,8 @@
 //   55: a recipe's id (ACT.CRAFT) is the item it makes, not its place in RECIPES
 //   56: the pledge window and its Skull buys (C2S.PLEDGE, S2C.PLEDGE)
 //   57: co-op roles (shared/roles.js): ZSTATUS.MARKED, s.drag (bit 2 of SELF.RIDE's arms byte), a scouted byte at the end of the global state, NOTIFY.SCOUTED
-export const PROTOCOL_VERSION = 57;
+//   58: an admin's god mode and noclip (s.god bit 3 and s.noclip bit 4 of SELF.RIDE's arms byte)
+export const PROTOCOL_VERSION = 58;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -106,7 +107,7 @@ export const SNAP = { GLOBAL: 1, SELF: 2, REMOVES: 4, CREATES: 8, UPDATES: 16, E
 // self section: u8 mask, bits 0-4 = the simulated state in 5 chunks (only ever sent with SYNC), STATUS = the
 // server-driven status (hp, armor, battery, ...; its own u8 field mask follows), RIDE = the seat of a ride the
 // player is in, the handcar they are on, whether they carry the mounted gun and the perks they picked (part of the
-// simulated state like bits 0-4: only ever with SYNC),
+// simulated state like bits 0-4: only ever with SYNC). The arms byte also carries an admin's god mode and noclip,
 // SYNC = "this is the authoritative state after the acked command: rebase the prediction on it". Without SYNC the
 // client's own prediction stands.
 export const SELF = { SIM: 0x1f, STATUS: 0x20, RIDE: 0x40, SYNC: 0x80 };

@@ -235,9 +235,15 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   stepShove(s, cmd.buttons, face, pinned, turn, events, dt);
 
   steer(s, wx, wz, wishSpeed, moving, swim, dt);
-  // jumping / zombie leap (not afloat: there is nothing to push off)
-  if (!disabled && !face && s.onGround && !s.pulled && !s.downed && !swim) jumpOrLeap(s, b, pressed, sy, cy, events);
-  moveBody(s, world, swim, riding, carted, events, dt);
+  // an admin with noclip on flies through the world: no jump, no gravity, no colliders (moveNoclip)
+  const clipping = s.noclip && !s.zombie && !riding && !carted && !seated;
+  if (clipping) {
+    moveNoclip(s, b, world, dt);
+  } else {
+    // jumping / zombie leap (not afloat: there is nothing to push off)
+    if (!disabled && !face && s.onGround && !s.pulled && !s.downed && !swim) jumpOrLeap(s, b, pressed, sy, cy, events);
+    moveBody(s, world, swim, riding, carted, events, dt);
+  }
   if (riding) rideCarry(s, world);
   else if (carted) cartCarry(s, world);
   else if (seated) {
@@ -442,6 +448,41 @@ function jumpOrLeap(s, b, pressed, sy, cy, events) {
     s.onGround = 0;
     if (events) events.push({ type: 'jump' });
   }
+}
+
+// Noclip: WASD on the flat, jump rises, crouch drops, sprint is faster. The map edge still holds them.
+const NOCLIP_SPEED = 7;
+const NOCLIP_FAST = 14;
+function moveNoclip(s, b, world, dt) {
+  let fwd = 0;
+  let right = 0;
+  if (b & BTN.FWD) fwd += 1;
+  if (b & BTN.BACK) fwd -= 1;
+  if (b & BTN.RIGHT) right += 1;
+  if (b & BTN.LEFT) right -= 1;
+  const len = Math.hypot(fwd, right);
+  if (len > 0) {
+    fwd /= len;
+    right /= len;
+  }
+  const sy = Math.sin(s.yaw);
+  const cy = Math.cos(s.yaw);
+  const speed = b & BTN.SPRINT ? NOCLIP_FAST : NOCLIP_SPEED;
+  s.vx = (-sy * fwd + cy * right) * speed;
+  s.vz = (-cy * fwd - sy * right) * speed;
+  s.vy = ((b & BTN.JUMP ? 1 : 0) - (b & BTN.CROUCH ? 1 : 0)) * speed;
+  s.x += s.vx * dt;
+  s.y += s.vy * dt;
+  s.z += s.vz * dt;
+  const lim = world.half - 3;
+  if (s.x < -lim) s.x = -lim;
+  if (s.x > lim) s.x = lim;
+  if (s.z < -lim) s.z = -lim;
+  if (s.z > lim) s.z = lim;
+  if (s.y < -40) s.y = -40;
+  if (s.y > 180) s.y = 180;
+  s.crouch = 0;
+  s.onGround = 0;
 }
 
 const _pos = { x: 0, y: 0, z: 0 };

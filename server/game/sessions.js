@@ -95,6 +95,7 @@ export const methods = {
     p.session = session;
     session.player = p;
     p.admin = !!session.conn.user?.isAdmin || this.devAdmin;
+    this.armAdminPowers(p);
     // a new client: it knows nothing yet - everything is sent again as to a newcomer, and its commands count from 0
     p.cmdQueue.length = 0;
     p.lastSeq = 0;
@@ -332,6 +333,7 @@ export const methods = {
     if (!p) return reject(REJECT_REASON.FULL);
     session.player = p;
     p.admin = !!account?.isAdmin || this.devAdmin;
+    this.armAdminPowers(p);
     p.character = characterFor(choice, p.id);
     p.look = look;
     p.rejoinKey = key; // who can take this body back after a drop ('' : nobody - no account and no browser id)
@@ -446,6 +448,9 @@ export const methods = {
       progDirty: true, // S2C.PROGRESS is out of date (sendProgress)
       progT: -99,
       admin: false, // may run admin chat commands: set from the signed-in account in handleJoin/resume
+      god: false, // an admin survivor takes no damage (harm.js). On from their first join; /god off turns it off
+      noclip: false, // ...and walks through the world (playersim.js). On from their first join; /noclip off turns it off
+      powersArmed: false, // the first join has already turned god and noclip on: a later join keeps what they chose
       boardT: -99, // when they were last sent the leaderboard
       cmdQueue: [],
       cmdBudget: 6,

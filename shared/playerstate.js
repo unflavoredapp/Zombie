@@ -76,6 +76,10 @@ export function createPlayerState() {
     passN: 0,
     // the perks they picked (progress.js: a bitmask of perk ids), set by the server. What they do here is perkMods
     perks: 0,
+    // an admin's own switches (server/game/commands.js /god and /noclip). God is the server's rule; noclip is
+    // simulated here so the client prediction walks through walls with the server. Both ride the SELF.RIDE arms byte.
+    god: 0,
+    noclip: 0,
   };
 }
 
@@ -86,7 +90,7 @@ const SIM_FIELDS = [
   'slot', 'throwCount', 'switchT', 'cooldown', 'reloadT', 'recoil',
   'zombie', 'leapCd', 'pulled', 'pullX', 'pullY', 'pullZ', 'pinned', 'shove', 'burning', 'stunT', 'ears', 'downed', 'using',
   'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'hmg', 'pet', 'drag',
-  'drive', 'driveK', 'dyaw', 'dsteer', 'dfuel', 'ddead', 'dhold', 'pass', 'passN', 'perks',
+  'drive', 'driveK', 'dyaw', 'dsteer', 'dfuel', 'ddead', 'dhold', 'pass', 'passN', 'perks', 'god', 'noclip',
 ];
 const WEAPON_SLOTS = 5; // the length of s.weapons
 
@@ -176,5 +180,6 @@ export function hashPlayerState(s) {
   if (s.pet) mix(0x636174);
   if (s.drag) mix(0x647267);
   if (s.perks) mix(s.perks);
+  if (s.god || s.noclip) mix((s.god ? 1 : 0) | (s.noclip ? 2 : 0));
   return (h ^ (h >>> 8) ^ (h >>> 16) ^ (h >>> 24)) & 255;
 }
