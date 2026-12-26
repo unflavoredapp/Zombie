@@ -18,9 +18,9 @@ page.on("console", (msg) => {
 });
 
 await page.setViewport({ width: 1280, height: 720 });
-await page.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle0" });
+await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded", timeout: 60000 });
 await page.evaluate(() => localStorage.clear());
-await page.reload({ waitUntil: "networkidle0" });
+await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
 await page.waitForSelector("h1.title");
 await page.screenshot({ path: `${out}/01-menu.png` });
 
@@ -83,9 +83,9 @@ const summary = await page.evaluate(() => document.body.innerText.includes("EVER
 const phone = await browser.newPage();
 phone.on("pageerror", (err) => errors.push("phone " + String(err)));
 await phone.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-await phone.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle0" });
+await phone.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded", timeout: 60000 });
 await phone.evaluate(() => localStorage.clear());
-await phone.reload({ waitUntil: "networkidle0" });
+await phone.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
 await phone.click('[data-act="quick"]');
 const coach = await phone.$('[data-act="coach-done"]');
 if (coach) await coach.click();

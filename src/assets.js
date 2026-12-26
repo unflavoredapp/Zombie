@@ -1,7 +1,11 @@
 import * as THREE from "./engine/index.js";
 import { GLTFLoader } from "./engine/gltf.js";
+import { VALLEY_PROPS } from "./props.js";
 
-const FILES = ["pine", "pine_b", "sedan", "cabin", "knife", "pistol", "rifle", "walker", "corpse", "billboard", "sign"];
+const FILES = [
+  "pine", "pine_b", "sedan", "cabin", "knife", "pistol", "rifle", "walker", "corpse", "billboard", "sign",
+  ...VALLEY_PROPS,
+];
 
 export async function loadGameModels() {
   const loader = new GLTFLoader();
