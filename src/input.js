@@ -16,6 +16,7 @@ export function createInput(canvas, touchRoot, getSettings) {
   let lookTouch = { id: null, x: 0, y: 0 };
   const touchButtons = new Set();
   let jumpQueued = false;
+  let uiTap = null;
   let uiMode = true;
 
   const stickEl = document.createElement("div");
@@ -153,13 +154,81 @@ export function createInput(canvas, touchRoot, getSettings) {
     knob.style.transform = "translate(0, 0)";
   }
 
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      lastTouchAt = Date.now();
+      if (uiMode || !touchEnabled()) return;
+      for (const t of e.changedTouches) {
+        if (stick.id === null && stickZone(t.clientX)) {
+          stick.id = t.identifier;
+          stick.ox = t.clientX;
+          stick.oy = t.clientY;
+          stick.x = 0;
+          stick.y = 0;
+          placeStick(t.clientX, t.clientY);
+          e.preventDefault();
+        } else if (lookTouch.id === null) {
+          lookTouch.id = t.identifier;
+          lookTouch.x = t.clientX;
+          lookTouch.y = t.clientY;
+          e.preventDefault();
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (uiMode) return;
+      const lookScale = 1.35 * settings().touchLook;
+      for (const t of e.changedTouches) {
+        if (t.identifier === stick.id) {
+          const dx = t.clientX - stick.ox;
+          const dy = t.clientY - stick.oy;
+          const len = Math.hypot(dx, dy) || 1;
+          const mag = Math.min(1, len / 52);
+          stick.x = (dx / len) * mag;
+          stick.y = (dy / len) * mag;
+          moveKnob();
+          e.preventDefault();
+        } else if (t.identifier === lookTouch.id) {
+          lookX += (t.clientX - lookTouch.x) * lookScale;
+          lookY += (t.clientY - lookTouch.y) * lookScale;
+          lookTouch.x = t.clientX;
+          lookTouch.y = t.clientY;
+          e.preventDefault();
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  function endCanvasTouch(e) {
+    for (const t of e.changedTouches) {
+      if (t.identifier === stick.id) resetStick();
+      if (t.identifier === lookTouch.id) lookTouch.id = null;
+    }
+  }
+  canvas.addEventListener("touchend", endCanvasTouch);
+  canvas.addEventListener("touchcancel", endCanvasTouch);
+
   touchRoot.addEventListener(
     "touchstart",
     (e) => {
       lastTouchAt = Date.now();
       if (uiMode) return;
       for (const t of e.changedTouches) {
-        const target = document.elementFromPoint(t.clientX, t.clientY);
+        const stack = document.elementsFromPoint(t.clientX, t.clientY);
+        const uiBtn = stack.map((el) => el.closest && el.closest("#ui button")).find(Boolean);
+        if (uiBtn) {
+          uiTap = uiBtn;
+          e.preventDefault();
+          continue;
+        }
+        const target = stack[0];
         const btn = target && target.closest && target.closest("[data-action]");
         if (btn) {
           const action = btn.dataset.action;
@@ -216,6 +285,11 @@ export function createInput(canvas, touchRoot, getSettings) {
   );
 
   function endTouch(e) {
+    if (uiTap) {
+      const button = uiTap;
+      uiTap = null;
+      button.click();
+    }
     for (const t of e.changedTouches) {
       if (t.identifier === stick.id) resetStick();
       if (t.identifier === lookTouch.id) lookTouch.id = null;

@@ -427,7 +427,7 @@ export function createUI(root, profile, handlers) {
       <div class="perf" id="perf-line">1/1 · 16 ms · 60 fps</div>
       <div class="compass" id="compass">${compassHtml(h.yaw || 0, h)}</div>
       <i class="compass-needle" aria-hidden="true"></i>
-      <div class="minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas></div>
+      <button type="button" class="minimap-wrap" data-act="open-map" aria-label="Open map"><canvas id="minimap" width="180" height="180"></canvas></button>
       <div class="objective-card">
         <div class="obj-head"><strong><i class="car-mark"></i> ESCAPE</strong><span id="car-count">${h.carCount || 0}/7</span></div>
         <p id="obj-text">${escapeHtml(h.objective || "Scavenge and find the car supplies before dark.")}</p>
@@ -463,13 +463,14 @@ export function createUI(root, profile, handlers) {
           </div>
         </div>
         <div class="slots">
-          <span class="${h.weapon === "knife" ? "on" : ""}"><i>1</i>${icon("knife")}</span>
-          <span class="${h.weapon === "pistol" ? "on" : ""}"><i>2</i>${icon("pistol")}</span>
-          <span class="${h.weapon === "rifle" ? "on" : ""}"><i>3</i>${icon("rifle")}</span>
-          <span><i>4</i></span>
-          <span><i>5</i></span>
-          <span><i>6</i></span>
+          <button type="button" class="${h.weapon === "knife" ? "on" : ""}" data-equip="knife"><i>1</i>${icon("knife")}</button>
+          <button type="button" class="${h.weapon === "pistol" ? "on" : ""}" data-equip="pistol"><i>2</i>${icon("pistol")}</button>
+          <button type="button" class="${h.weapon === "rifle" ? "on" : ""}" data-equip="rifle"><i>3</i>${icon("rifle")}</button>
         </div>
+      </div>
+      <div class="hud-actions">
+        <button type="button" data-act="open-inv">Inventory</button>
+        <button type="button" data-act="open-map">Map</button>
       </div>
       ${showSurvivors ? `<aside class="surv-panel"><div class="surv-head"><strong>SURVIVORS</strong><span>0 down · 1 up · 0 out</span></div><p class="kicker">Standing</p><div class="surv-row">${portraitArt(profile.survivor, "avatar")}<div><strong>${escapeHtml(profile.name)}</strong><div class="muted">${h.phase === "night" ? "Holding the cabin" : "by the car"}</div></div><b>${Math.round(h.health || 0)}<small> HP</small></b></div><p class="muted">Click to pin a survivor</p></aside>` : ""}
     </div>`;
@@ -624,7 +625,7 @@ export function createUI(root, profile, handlers) {
     return `<section class="overlay run-sheet pack-screen table-mood">
       <div class="pack-top">
         <div class="sheet-tabs">
-          ${[["inventory", "Inventory I"], ["crafting", "Crafting"], ["perks", "Perks"], ["map", "Map M"], ["achievements", "Achievements"]].map(([id, label]) => `<button data-run="${id}" class="${runTab === id ? "active" : ""}">${label}</button>`).join("")}
+          ${[["inventory", "Inventory"], ["crafting", "Crafting"], ["perks", "Perks"], ["map", "Map"], ["achievements", "Achievements"]].map(([id, label]) => `<button data-run="${id}" class="${runTab === id ? "active" : ""}">${label}</button>`).join("")}
         </div>
         <div class="pack-meta"><b>${h.phase === "night" ? "NIGHT" : "DAY"} ${h.dayIndex || 1}</b><span>${h.phase === "day" ? `NIGHTFALL IN ${clock(nightfall)}` : `DAWN IN ${clock(h.remain || 0)}`}</span><span>${inv.skulls || h.skulls || 0}</span><span>${inv.bandages || 0}</span><button class="close-x" data-act="resume">×</button></div>
       </div>
@@ -947,10 +948,12 @@ export function createUI(root, profile, handlers) {
         <button class="pause-row" data-act="copy-link"><span>Invite friends</span><small>COPY LINK</small></button>
         <button class="pause-row" data-act="toggle-surv"><span>Friends</span><small><b class="new-pip">4</b> NEW · 0 ONLINE</small></button>
         <p class="kicker">Progress</p>
+        <button class="pause-row" data-act="open-inv"><span>Inventory</span><small>GEAR · CRAFT</small></button>
+        <button class="pause-row" data-act="open-map"><span>Map</span><small>HARLAN VALLEY</small></button>
         <button class="pause-row" data-act="open-inv"><span>Perks</span><small>LV ${ranked().level}</small></button>
         <button class="pause-row" data-run="achievements"><span>Achievements</span><small>${(profile.achievements || []).length} / ${ACHIEVEMENTS.length}</small></button>
-        <button class="pause-row"><span>The Undead</span><small>22 / 22 SEEN</small></button>
-        <button class="pause-row"><span>Field notes</span><small>TONIGHT · TRACKED</small></button>
+        <button class="pause-row pause-idle"><span>The Undead</span><small>22 / 22 SEEN</small></button>
+        <button class="pause-row pause-idle"><span>Field notes</span><small>TONIGHT · TRACKED</small></button>
         <p class="kicker">Options</p>
         <button class="pause-row" data-go="settings"><span>Settings</span><small>MOUSE · SOUND · VIDEO</small></button>
         <button class="pause-row" data-go="settings"><span>Keys & controls</span><small>EVERY CONTROL</small></button>
@@ -1163,6 +1166,9 @@ export function createUI(root, profile, handlers) {
     if (parts) parts.innerHTML = partIcons(h.carParts, h.fuel);
     const sil = root.querySelector("#gun-sil");
     if (sil) sil.innerHTML = icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife");
+    root.querySelectorAll(".slots [data-equip]").forEach((slot) => {
+      slot.classList.toggle("on", slot.dataset.equip === h.weapon);
+    });
     const hp = root.querySelector("#hp-bar");
     if (hp) hp.style.width = `${Math.max(0, Math.min(100, ((h.health || 0) / (h.maxHealth || 100)) * 100))}%`;
     const stam = root.querySelector("#stam-bar");
