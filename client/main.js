@@ -336,7 +336,7 @@ renderer.canvas.addEventListener('webglcontextlost', (e) => {
   } catch {}
   if (tries < 2) location.reload();
 });
-const aniso = Math.min(constrainedDevice() ? 2 : 8, renderer.renderer.capabilities.getMaxAnisotropy());
+const aniso = Math.min(constrainedDevice() ? 4 : 8, renderer.renderer.capabilities.getMaxAnisotropy());
 setMaxAnisotropy(aniso);
 setCharAnisotropy(aniso);
 game = new Game({ renderer, ui, audio, settings });
