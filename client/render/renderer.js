@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { ScreenPasses } from './post.js';
 import { G } from './globals.js';
 import { ShadowRate } from './rates.js';
+import { constrainedDevice } from '../game/lowmem.js';
 
 // Quality presets. Knobs read by other modules:
 //  shadows / shadowMapSize (per cascade, 2 cascades) / shadowDist (m): cascaded sun shadows
@@ -438,7 +439,9 @@ export class GameRenderer {
     const dpr = window.devicePixelRatio || 1;
     // PS1 mode: every pixel of the frame is a whole number of screen pixels, so the scaled-up image stays even
     // (and at low intensity the frame is still no bigger than the quality preset would draw)
-    const qpr = Math.min(dpr, QUALITY[this.quality].maxPixelRatio) * this.renderScale;
+    // a phone stays on Low for shadows and bloom, and still draws up to 2 screen pixels per CSS pixel so the view is not soft
+    const cap = constrainedDevice() ? 2 : QUALITY[this.quality].maxPixelRatio;
+    const qpr = Math.min(dpr, cap) * this.renderScale;
     const pr = this.ps1 ? dpr / Math.max(1, Math.round((h * dpr * this.ps1Strength) / PS1_LINES), Math.ceil(dpr / qpr - 1e-6)) : qpr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);

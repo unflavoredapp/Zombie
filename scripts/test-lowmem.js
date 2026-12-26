@@ -11,9 +11,9 @@ function check(name, ok, detail = '') {
 const high = sanitizeSettings({ quality: 'ultra', renderScale: 1, grassDistance: 2 });
 const fit = fitPhoneSettings(high);
 check('a phone stays on low', fit.quality === 'low', fit.quality);
-check('render scale is capped', fit.renderScale === 0.5, String(fit.renderScale));
+check('render scale stays full', fit.renderScale === 1, String(fit.renderScale));
 check('grass is off', fit.grassDistance === 0, String(fit.grassDistance));
-check('a lower scale is kept', fitPhoneSettings({ quality: 'low', renderScale: 0.5, grassDistance: 0.2 }).renderScale === 0.5);
+check('the old half scale is lifted', fitPhoneSettings({ quality: 'low', renderScale: 0.5, grassDistance: 0.2 }).renderScale === 1);
 
 const now = 1_000_000;
 check('a bare address rejoins the recent game', recentGame({ code: 'XK83DH', name: 'admin', t: now - 5_000 }, '', now) === 'XK83DH');

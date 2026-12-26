@@ -1030,7 +1030,8 @@ the keyboard. Nothing changes on the server or the wire: a touch button presses 
   pixel-ratio cap, MSAA, sun shadows (map size per cascade, range), which objects cast (foliage, characters,
   flashlight), SSAO, sun shafts, grass density, tree distance. Everything applies live on a settings change
   (`main.js applySettings` -> renderer, Environment.setShadows, Foliage.setQuality, Game.setShadowQuality).
-  The render-scale setting multiplies the preset's pixel ratio.
+  The render-scale setting multiplies the preset's pixel ratio. A phone stays on Low, with no grass, and draws
+  up to 2 screen pixels per CSS pixel so the view stays sharp.
 - **Shader warm-up** (`Game.prewarm`): three.js builds a material's program the first time it is drawn and
   waits for it on the main thread, so nothing may be drawn for the first time during play. Behind the splash, and
   again for a new map or another quality, `GameRenderer.compilePrograms` starts every program of the world

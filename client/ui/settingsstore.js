@@ -88,10 +88,11 @@ export function sanitizeSettings(s) {
 }
 
 // A phone stays on the low preset. A saved Medium or High turns shadows, bloom and sun shafts back on,
-// and that is the climb that gets a Safari tab killed.
+// and that is the climb that gets a Safari tab killed. The frame itself is drawn at the screen's pixels
+// (renderer.js): the old half scale is what made the phone look soft next to a desktop.
 export function fitPhoneSettings(s) {
   const out = { ...s, quality: 'low' };
-  out.renderScale = Math.min(out.renderScale ?? 1, 0.5);
+  out.renderScale = 1;
   out.grassDistance = 0;
   return out;
 }
@@ -107,7 +108,7 @@ export function loadSettings() {
     s = JSON.parse(lsGet(KEY, 'null'));
   } catch {}
   // a constrained device's first visit starts on the low budget, a little under its own pixels
-  if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 0.5, grassDistance: 0 });
+  if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 1, grassDistance: 0 });
   return fitSettings(s);
 }
 
