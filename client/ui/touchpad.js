@@ -114,7 +114,7 @@ export class TouchPad {
     // ---- turn the phone (in play, held upright)
     this.turn = el('div', 'tp-turn', ui.root);
     svgEl('i', 'tp-turn-ico', this.turn, glyph('arrowRight'));
-    el('div', 'tp-turn-txt', this.turn, 'Turn your phone on its side to play');
+    el('div', 'tp-turn-txt', this.turn, 'Landscape gives the thumbs more room');
 
     const r = this.root;
     r.addEventListener('pointerdown', (e) => this.down(e));
@@ -362,6 +362,7 @@ export class TouchPad {
       this.root.classList.toggle('on', on);
       if (!on) this.letGo();
     }
+    // Portrait stays playable. The card is a hint, and the stylesheet keeps it off the fight.
     this.turn.classList.toggle('on', tm && g.state === 'playing' && portrait());
     return on;
   }

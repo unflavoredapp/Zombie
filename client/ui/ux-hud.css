@@ -539,3 +539,70 @@
 .stn-ui.hud-b.hud-compact.hud-night:not(.inv-open) .obj.slim {
   max-width: max(140px, calc(180 * var(--u)));
 }
+
+/* A phone held upright, or any narrow window: the clock and the weapon stay in the right corners,
+   and the map, the objective and the vitals stay in the left ones. The desktop minimums are wider
+   than half a phone, so they used to cover each other. */
+@media (max-width: 720px) {
+  .stn-ui.hud-b .top-right {
+    top: 8px;
+    right: 8px;
+    max-width: 46vw;
+  }
+  .stn-ui.hud-b .clock {
+    width: auto;
+    min-width: 0;
+    max-width: 46vw;
+  }
+  .stn-ui.hud-b .clk-dial {
+    display: none;
+  }
+  .stn-ui.hud-b .clk-title {
+    font-size: 20px;
+  }
+  .stn-ui.hud-b .clk-sub,
+  .stn-ui.hud-b .clk-remain {
+    font-size: 11px;
+  }
+  .stn-ui.hud-b.hud-compact:not(.inv-open) .obj.slim,
+  .stn-ui.hud-b.hud-compact .trk {
+    left: 12px;
+    top: 128px;
+    width: min(168px, 46vw);
+    max-width: min(168px, 46vw);
+  }
+  .stn-ui.hud-b .vitals {
+    left: 10px;
+    bottom: 10px;
+    max-width: 48vw;
+  }
+  .stn-ui.hud-b .hud-team {
+    width: 100%;
+    min-width: 0;
+  }
+  .stn-ui.hud-b .weap {
+    right: 8px;
+    bottom: 8px;
+    max-width: 48vw;
+    align-items: flex-end;
+  }
+  .stn-ui.hud-b .weap .slots {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 48vw;
+  }
+  .stn-ui.hud-b .weap .slot {
+    width: 28px;
+    min-width: 28px;
+    height: 26px;
+    min-height: 26px;
+  }
+  .stn-ui.hud-b .w-name {
+    font-size: 12px;
+    letter-spacing: 0.12em;
+  }
+  .stn-ui.hud-b .a-mag {
+    font-size: 28px;
+  }
+}
