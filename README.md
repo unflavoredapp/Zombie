@@ -17,6 +17,15 @@ Maps:
 - Rail Cut: restart the generator, hold the platform, board the train.
 - Flood Dock: recover three caches and reach the boat.
 
+## Playtest
+
+```bash
+npm run dev
+npm run playtest
+```
+
+The playtest bot starts each map, walks the mission, fights, and prints what broke or needs work.
+
 ## Hosted path
 
 `/ztranded` opens Ztranded. `/zombie` and `/studio` redirect there.
