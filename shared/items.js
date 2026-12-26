@@ -20,6 +20,7 @@ export const BASE_ITEM = {
   WIRE: 13,
   PLATE: 14,
   GUNPARTS: 15,
+  SILENCER: 18, // crafted at the workbench, then used on the gun in hand: that gun's shots carry less far
   // (16 is no item: the mounted gun's shots and kills carry it as their weapon, MOUNTED_GUN in mountedgun.js)
   STONE: 17, // broken off boulders and the quarry's faces with a melee weapon (Game.gatherHit)
   // consumables
@@ -38,6 +39,7 @@ export const BASE_ITEM = {
   // armor
   JACKET: 40,
   KEVLAR: 41,
+  RIOT: 42, // the heavy tier: more armour than a Kevlar vest, found where the army left it
   // gear (works from the backpack, just by being carried)
   WALKIE: 45,
   // worn in an equipment slot of its own, like armor: more slots in the backpack grid (INVENTORY_SIZE in constants.js)
@@ -82,6 +84,7 @@ export const BASE_ITEM = {
   VENISON: 27,
   // consumables: refills stamina, with a key of its own (ACTION_KEYS.drink in client/game/input.js)
   ENERGY_DRINK: 28,
+  DEFIB: 29, // found scavenging: a downed survivor can use it to get back up
   // card packs (Dead Hand, shared/cards.js): opened as they are picked up - the cards go into the finder's collection,
   // which they keep across runs (server/cards.js), and the pack takes no room in the backpack
   CARD_PACK: 98,

@@ -189,7 +189,7 @@ export const methods = {
     if (this.phase === PHASE.CROSSING) return; // (nobody acts while the cutscene plays)
     if (!p.alive) return;
     if (p.zombie && act !== ACT.FLASHLIGHT && act !== ACT.PING) return;
-    if (p.downed && act !== ACT.FLASHLIGHT && act !== ACT.PING && act !== ACT.HOLD_END) return;
+    if (p.downed && act !== ACT.FLASHLIGHT && act !== ACT.PING && act !== ACT.HOLD_END && act !== ACT.USE_ITEM) return;
     if (act !== ACT.FLASHLIGHT && act !== ACT.PING) p.arriving = null; // (whoever does something in the world is playing: resume)
     switch (act) {
       case ACT.INTERACT:

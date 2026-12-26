@@ -38,6 +38,8 @@ function client(name) {
         r.u8();
         r.u8();
         r.u8(); // the backpack worn
+        r.u8(); // silenced weapon slots
+        r.u16(); // spectate target
         if (r.left !== 0) throw new Error(`${name}: ${r.left} trailing inventory bytes`);
       }
     },

@@ -39,7 +39,9 @@
 //   60: the level keeps climbing past 100 (a u16 in S2C.PLAYERS and in each S2C.BOARD row) and a perk mask of 128 bits
 //       (four u32s), for the prestige tiers
 //   61: achievement numbers on EVT.ACHIEVE are a u16, and how many follow is a u16, now that there are more than 255
-export const PROTOCOL_VERSION = 61;
+//   62: a defibrillator, a riot vest and a silencer (items 29, 42, 18); the inventory ends with the silenced-slot
+//       mask and the admin's spectate target; PFLAG.SPECTATE hides an admin who is watching someone else
+export const PROTOCOL_VERSION = 62;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -76,7 +78,8 @@ export const S2C = uniqueIds('S2C', {
   WELCOME: 1, // u16 your id, u32 seed, u32 tick, u8 tick rate, u8 max players, u8 WELCOMEF (a server before it sends none: 0),
   //             u8 act (which map the seed is to be built as: shared/acts.js; a server before the two acts sends none: 1)
   SNAPSHOT: 2, // u8 flags (SNAP), [u32 tick, u16 ack], [varu ack step], [global], [self], [entities], [events]
-  INVENTORY: 3, // INVENTORY_MAX x (u8 item, u16 count), u8 armor item, u8 armor points, u8 armor max, u8 backpack worn (item or 0)
+  INVENTORY: 3, // INVENTORY_MAX x (u8 item, u16 count), u8 armor item, u8 armor points, u8 armor max, u8 backpack worn (item or 0),
+  //               u8 silenced weapon slots (bit 1 = pistol ...), u16 spectate target (0: none)
   CHAT: 4,
   PLAYERS: 5,
   VOICE: 6,
@@ -717,6 +720,7 @@ export const PFLAG = uniqueIds('PFLAG', {
   DOWNED: 256,
   REVIVING: 512, // being revived by a teammate
   BACKPACK: 1024, // wearing a backpack (ITEM.BACKPACK): the third-person model carries it
+  SPECTATE: 2048, // an admin watching another survivor: the body is hidden
 });
 // PLAYER field 9: what else shows of them. EARS: both hands clapped over the ears (s.ears: a screecher's scream).
 // BURNING: set alight by a flammer (PLAYER_FIRE in defs/fire.js), until it is put out

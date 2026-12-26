@@ -246,6 +246,8 @@ export const methods = {
     w.u8(Math.ceil(p.armor));
     w.u8(p.armorMax);
     w.u8(p.backpackItem);
+    w.u8(p.silenced || 0);
+    w.u16(p.spectateId || 0);
     p.session.conn.send(w.bytes());
     this.stats.bytesOut += w.o;
     this.stats.msgsOut++;

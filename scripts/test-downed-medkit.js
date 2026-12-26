@@ -1,4 +1,4 @@
-// Downed means downed: only a teammate holding [E] gets a survivor back up, never their own medkit. In-process checks
+// Downed means downed: a teammate holding [E] gets a survivor back up, and so does a defibrillator in their own pack. A medkit never does. In-process checks
 // against a real Game, with ACT.USE_ITEM written as Connection.action writes it (what [H] and a click in the backpack
 // send): a downed survivor's medkit is turned down and kept, a medkit already in the hands when they go down is put
 // away unused, the last one standing dies at 0 HP with a medkit in the pack as without one, and a team left all down
@@ -53,6 +53,8 @@ const medkitTicks = Math.ceil(CONSUMABLES[ITEM.MEDKIT].time / SERVER_DT) + 5;
 
 // the rule both sides read (the client does not even ask)
 check('a medkit while down is a use for nothing', useWasted(ITEM.MEDKIT, { hp: 0, maxHp: 100, battery: 100, downed: true, stamina: 50, exhausted: 0 }));
+check('a defibrillator while down is not', !useWasted(ITEM.DEFIB, { hp: 0, maxHp: 100, battery: 100, downed: true, stamina: 50, exhausted: 0 }));
+check('...and one while standing is', useWasted(ITEM.DEFIB, { hp: 40, maxHp: 100, battery: 100, downed: false, stamina: 50, exhausted: 0 }));
 check('...one while hurt and standing is not', !useWasted(ITEM.MEDKIT, { hp: 40, maxHp: 100, battery: 100, downed: false, stamina: 50, exhausted: 0 }));
 
 // down with a medkit in the pack: turned down, kept, still down
@@ -73,6 +75,13 @@ check('...one while hurt and standing is not', !useWasted(ITEM.MEDKIT, { hp: 40,
   tick(medkitTicks);
   check('...she is still down', a.alive && a.downed && a.hp === 0, `hp ${a.hp}`);
   check('...and both medkits are still in her pack', has(a, ITEM.MEDKIT) === 2, `${has(a, ITEM.MEDKIT)} left`);
+  pack(a, [ITEM.DEFIB, 1], [ITEM.MEDKIT, 1]);
+  A.use(0);
+  check('a defibrillator while down is taken up', a.useItem?.item === ITEM.DEFIB);
+  tick(Math.ceil(CONSUMABLES[ITEM.DEFIB].time / SERVER_DT) + 5);
+  check('...and it gets her back up', a.alive && !a.downed && a.hp > 0, `hp ${a.hp} downed ${a.downed}`);
+  check('...the defibrillator is used up, the medkit kept', has(a, ITEM.DEFIB) === 0 && has(a, ITEM.MEDKIT) === 1);
+  game.damagePlayer(a, 999, WORLD);
   check('the game goes on while Ben stands', game.phase === PHASE.DAY);
 
   // a teammate still gets her up
@@ -80,6 +89,7 @@ check('...one while hurt and standing is not', !useWasted(ITEM.MEDKIT, { hp: 40,
   check('Ben can still revive her', a.alive && !a.downed && a.hp > 0, `hp ${a.hp}`);
 
   // a medkit in the hands when she goes down: put away, not finished
+  pack(a, [ITEM.MEDKIT, 2]);
   a.hp = 30;
   A.use(0);
   tick(2);

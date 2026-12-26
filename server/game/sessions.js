@@ -450,6 +450,8 @@ export const methods = {
       admin: false, // may run admin chat commands: set from the signed-in account in handleJoin/resume
       god: false, // an admin survivor takes no damage (harm.js). On from their first join; /god off turns it off
       noclip: false, // ...and walks through the world (playersim.js). On from their first join; /noclip off turns it off
+      silenced: 0, // weapon slots with a crafted silencer fitted (bit 1 = pistol slot, and so on)
+      spectateId: 0, // an admin watching this survivor: their body follows, hidden
       powersArmed: false, // the first join has already turned god and noclip on: a later join keeps what they chose
       boardT: -99, // when they were last sent the leaderboard
       cmdQueue: [],

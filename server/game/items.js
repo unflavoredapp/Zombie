@@ -3,7 +3,7 @@
 // (giveItem, giveOrDrop) and the pickups they walk over (updateItems). The pack's own rules - stacks, slots, capacity
 // - are server/inventory.js's.
 import { SLOT_THROW, PLAYER_RADIUS, STEP_HEIGHT } from '../../shared/constants.js';
-import { ITEM_DEFS, WEAPONS, SCHEM_BIT, AMMO_MAX, AMMO_ITEMS, SOUND, EVT, NOTIFY, ZONE, THROW_ITEMS, isFirearm } from '../../shared/defs.js';
+import { ITEM, ITEM_DEFS, WEAPONS, SCHEM_BIT, AMMO_MAX, AMMO_ITEMS, SOUND, EVT, NOTIFY, ZONE, THROW_ITEMS, isFirearm } from '../../shared/defs.js';
 import { ENT } from '../../shared/protocol.js';
 import { COL, footprintContains, groundAt } from '../../shared/collision.js';
 import { invCap, addItem, countItem, freeSlot, slotMag, setSlotMag } from '../inventory.js';
@@ -187,7 +187,9 @@ export const methods = {
         if (!wpn || slot === SLOT_THROW) continue;
         if (isLoadoutWeapon(p, slot)) continue;
         this.dropItem(wpn, 1, x, y, z, { spread: 1.2, mag: slotMag(s, slot) });
+        if (p.silenced & (1 << slot)) this.dropItem(ITEM.SILENCER, 1, x, y, z, { spread: 1.2 });
       }
+      p.silenced = 0;
       for (let i = 0; i < AMMO_ITEMS.length; i++) if (s.ammo[i] > 0) this.dropItem(AMMO_ITEMS[i], s.ammo[i], x, y, z, { spread: 1.5, noAuto: 2 });
       if (p.armorItem && !isLoadoutArmor(p) && p.armor > p.armorMax * 0.3) this.dropItem(p.armorItem, 1, x, y, z);
       // the backpack goes down with what was in it (its pockets were emptied with the rest above)

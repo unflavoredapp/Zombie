@@ -553,6 +553,7 @@ export class Game {
     this.cemetery.update(dt);
     ts.mark(T_PHASE);
     this.updatePlayers(dt);
+    this.followSpectators();
     for (const p of this.players.values()) p.firePresses = 0; // (each counted this tick: updateFire)
     this.gun.update(dt);
     ts.mark(T_PLAYERS);

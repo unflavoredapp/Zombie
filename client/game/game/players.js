@@ -148,13 +148,14 @@ export const methods = {
   // player list has it (pushRoster): it rides in a teammate's entity record, and the dead get no report on the living
   hudTeam(rp) {
     const turned = !this.self.alive || !!this.prediction.state.zombie;
+    const from = this.inventory.spectate ? this.camera.position : rp;
     const out = [];
     for (const [id, p] of this.players) {
       if (id === this.myId) continue;
       const status = statusName(p.status);
       const e = turned ? null : this.entities.ents.get(id);
       const hp = e && status === 'alive' ? e.q[7] / 255 : -1;
-      const d = e && status !== 'dead' ? Math.hypot(e.rx - rp.x, e.rz - rp.z) : -1;
+      const d = e && status !== 'dead' ? Math.hypot(e.rx - from.x, e.rz - from.z) : -1;
       out.push({ id, name: p.name, status, hp, d: d < 0 ? -1 : Math.round(d), talking: this.talkPeers.includes(id) });
     }
     return out;
