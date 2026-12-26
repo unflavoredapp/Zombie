@@ -1,5 +1,6 @@
 import { ACHIEVEMENTS, ACTIONS, CRAFT_CATS, CROSSHAIRS, LIGHTS, LOADOUTS, MAT_LABELS, PART_LABELS, PERKS, PLACES, RECIPE_CATS, RECIPES, SURVIVORS, levelFromXp, xpForLevel } from "./data.js";
 import { STUDIO_CATS, studioItems } from "./studio.js";
+import { STUDIO_ASSETS } from "./mapstore.js";
 import { icon, itemIcon, portraitArt, walkerArt } from "./icons.js";
 import { prettyCode } from "./input.js";
 import { resetBinds, saveProfile } from "./store.js";
@@ -117,6 +118,7 @@ export function createUI(root, profile, handlers) {
         <button class="menu-btn" data-go="lobbies"><i>⌕</i> Find Lobbies</button>
         <button class="menu-btn" data-go="host"><i>⚑</i> Host Expedition</button>
         <button class="menu-btn" data-go="squad"><i>☺</i> Your Squad <small>local</small></button>
+        <button class="menu-btn" data-act="open-studio"><i>▣</i> Studio</button>
       </div>
       <div class="subnav">
         <button data-go="survivors">Survivors</button>
@@ -858,6 +860,69 @@ export function createUI(root, profile, handlers) {
     return xp;
   }
 
+  function editorScreen() {
+    const studio = handlers.editorState ? handlers.editorState() : { maps: [], tool: "place", asset: "crate", count: 0 };
+    const q = String(studio.query || "").trim().toLowerCase();
+    const assets = STUDIO_ASSETS.filter((item) => !q || `${item.name} ${item.id}`.toLowerCase().includes(q));
+    const selected = studio.selected;
+    return `<section class="studio-shell">
+      <aside class="studio-dock">
+        <header class="studio-dock-head">
+          <p class="kicker">Harlan Valley</p>
+          <h1>STUDIO</h1>
+          <p class="muted">Place the valley assets, add onto this map, or start a new one. Saved maps load when you play.</p>
+        </header>
+        <label class="studio-name">Map <input id="studio-map-name" maxlength="28" value="${escapeHtml(studio.name || "Harlan Valley")}" /></label>
+        <div class="studio-map-list">
+          ${(studio.maps || []).map((map) => `<button type="button" class="${map.id === studio.active ? "on" : ""}" data-map-pick="${map.id}"><strong>${escapeHtml(map.name)}</strong><em>${map.base === "blank" ? "New map" : "Harlan Valley"} · ${map.count}</em></button>`).join("")}
+        </div>
+        <div class="studio-row">
+          <button type="button" data-act="map-valley">Add to valley</button>
+          <button type="button" data-act="map-blank">New map</button>
+          <button type="button" data-act="map-delete">Clear map</button>
+        </div>
+        <div class="studio-row">
+          <button type="button" class="${studio.tool === "place" ? "on" : ""}" data-studio-tool="place">Place</button>
+          <button type="button" class="${studio.tool === "select" ? "on" : ""}" data-studio-tool="select">Select</button>
+          <button type="button" class="${studio.tool === "move" ? "on" : ""}" data-studio-tool="move">Move</button>
+        </div>
+        <input id="studio-asset-search" type="search" placeholder="Search assets" value="${escapeHtml(studio.query || "")}" />
+        <div class="studio-asset-grid">
+          ${assets.map((item) => `<button type="button" class="${studio.asset === item.id ? "on" : ""}" data-studio-asset="${item.id}">${escapeHtml(item.name)}</button>`).join("")}
+        </div>
+        <p class="studio-note">${studio.ready ? `${studio.count} placed` : "Loading valley assets…"}${selected ? ` · selected ${escapeHtml(assetLabel(selected.asset))}` : ""}</p>
+        <div class="studio-row">
+          <button type="button" data-act="studio-rotate">Rotate</button>
+          <button type="button" data-act="studio-bigger">Bigger</button>
+          <button type="button" data-act="studio-smaller">Smaller</button>
+          <button type="button" data-act="studio-dup">Duplicate</button>
+          <button type="button" data-act="studio-del">Delete</button>
+        </div>
+        <div class="studio-fly">
+          <button type="button" data-fly="z" data-fly-val="-1">Forward</button>
+          <button type="button" data-fly="z" data-fly-val="1">Back</button>
+          <button type="button" data-fly="x" data-fly-val="-1">Left</button>
+          <button type="button" data-fly="x" data-fly-val="1">Right</button>
+          <button type="button" data-fly="up" data-fly-val="1">Up</button>
+          <button type="button" data-fly="up" data-fly-val="-1">Down</button>
+        </div>
+        <div class="studio-row">
+          <button type="button" class="gold" data-act="studio-play">Play this map</button>
+          <button type="button" data-act="studio-export">Export</button>
+          <button type="button" data-act="studio-import">Import</button>
+          <button type="button" data-act="studio-leave">Leave</button>
+        </div>
+        <input id="studio-import-file" type="file" accept="application/json,.json" hidden />
+        <p class="studio-keys">Drag to look. WASD fly. Space rises, Ctrl drops. Click the ground to place. R rotates, Delete removes.</p>
+      </aside>
+    </section>`;
+  }
+
+  function assetLabel(id) {
+    const item = STUDIO_ASSETS.find((entry) => entry.id === id);
+    return item ? item.name : id;
+  }
+
   function studioBody() {
     const studio = handlers.studioState ? handlers.studioState() : {};
     if (studioCat === "powers") {
@@ -1053,9 +1118,10 @@ export function createUI(root, profile, handlers) {
     else if (screen === "supplies") html = hudScreen() + suppliesScreen();
     else if (screen === "died") html = deathFlash();
     else if (screen === "end") html = endModal();
+    else if (screen === "studio") html = editorScreen();
     if (coach) html += coachModal();
     root.innerHTML = html;
-    root.style.pointerEvents = screen === "loading" ? "none" : "auto";
+    root.style.pointerEvents = screen === "loading" || screen === "studio" ? "none" : "auto";
     paintArt();
     if (screen === "hud" || screen === "pause" || screen === "died") drawMinimap(hudState);
     if (screen === "inventory") {
@@ -1066,6 +1132,47 @@ export function createUI(root, profile, handlers) {
     if (name) name.addEventListener("change", () => {
       profile.name = name.value.trim().slice(0, 18) || "Survivor";
       saveProfile(profile);
+    });
+    const mapName = root.querySelector("#studio-map-name");
+    if (mapName) {
+      mapName.addEventListener("change", () => {
+        if (handlers.renameMap) handlers.renameMap(mapName.value);
+      });
+    }
+    const assetSearch = root.querySelector("#studio-asset-search");
+    if (assetSearch) {
+      assetSearch.addEventListener("input", () => {
+        if (handlers.setStudioQuery) handlers.setStudioQuery(assetSearch.value);
+        render();
+        const again = root.querySelector("#studio-asset-search");
+        if (again) {
+          again.focus();
+          again.setSelectionRange(again.value.length, again.value.length);
+        }
+      });
+    }
+    const importFile = root.querySelector("#studio-import-file");
+    if (importFile) {
+      importFile.addEventListener("change", () => {
+        const file = importFile.files && importFile.files[0];
+        if (!file || !handlers.importMap) return;
+        file.text().then((text) => {
+          handlers.importMap(text);
+          render();
+        }).catch(() => {});
+      });
+    }
+    root.querySelectorAll("[data-fly]").forEach((btn) => {
+      const axis = btn.dataset.fly;
+      const value = Number(btn.dataset.flyVal) || 0;
+      const stop = () => { if (handlers.setStudioHold) handlers.setStudioHold(axis, 0); };
+      btn.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        if (handlers.setStudioHold) handlers.setStudioHold(axis, value);
+      });
+      btn.addEventListener("pointerup", stop);
+      btn.addEventListener("pointerleave", stop);
+      btn.addEventListener("pointercancel", stop);
     });
     const studioSearch = root.querySelector("#studio-search");
     if (studioSearch) {
@@ -1273,6 +1380,9 @@ export function createUI(root, profile, handlers) {
       return;
     }
     if (btn.dataset.craft) { note = handlers.craft(btn.dataset.craft) || ""; render(); return; }
+    if (btn.dataset.mapPick && handlers.selectMap) { handlers.selectMap(btn.dataset.mapPick); render(); return; }
+    if (btn.dataset.studioTool && handlers.setStudioTool) { handlers.setStudioTool(btn.dataset.studioTool); render(); return; }
+    if (btn.dataset.studioAsset && handlers.setStudioAsset) { handlers.setStudioAsset(btn.dataset.studioAsset); render(); return; }
     if (btn.dataset.studioCat) { studioCat = btn.dataset.studioCat; render(); return; }
     if (btn.dataset.studioCatjump) { studioCat = btn.dataset.studioCatjump; render(); return; }
     if (btn.dataset.studioFlag) {
@@ -1309,6 +1419,22 @@ export function createUI(root, profile, handlers) {
     if (btn.dataset.bind) { listening = `${btn.dataset.bind}:${btn.dataset.slot}`; render(); return; }
     const act = btn.dataset.act;
     if (act === "quick") handlers.start({ mode: "escape", difficulty: "nightfall" });
+    if (act === "open-studio" && handlers.openStudio) handlers.openStudio();
+    if (act === "studio-leave" && handlers.leaveStudio) handlers.leaveStudio();
+    if (act === "studio-play" && handlers.playStudio) handlers.playStudio();
+    if (act === "map-valley" && handlers.createMap) { handlers.createMap("valley"); render(); }
+    if (act === "map-blank" && handlers.createMap) { handlers.createMap("blank"); render(); }
+    if (act === "map-delete" && handlers.deleteMap) { handlers.deleteMap(); render(); }
+    if (act === "studio-rotate" && handlers.studioRotate) { handlers.studioRotate(); render(); }
+    if (act === "studio-bigger" && handlers.studioScale) { handlers.studioScale(0.15); render(); }
+    if (act === "studio-smaller" && handlers.studioScale) { handlers.studioScale(-0.15); render(); }
+    if (act === "studio-dup" && handlers.studioDuplicate) { handlers.studioDuplicate(); render(); }
+    if (act === "studio-del" && handlers.studioDelete) { handlers.studioDelete(); render(); }
+    if (act === "studio-export" && handlers.exportMap) handlers.exportMap();
+    if (act === "studio-import") {
+      const file = root.querySelector("#studio-import-file");
+      if (file) file.click();
+    }
     if (act === "host-start") handlers.start(host);
     if (act === "resume") handlers.resume();
     if (act === "copy-link") {
@@ -1431,6 +1557,9 @@ export function createUI(root, profile, handlers) {
       if (!result.escaped) startDeathTimer();
     },
     get screen() { return screen; },
+    refreshStudio() {
+      if (screen === "studio") render();
+    },
     openSettingsTab(tab) { settingsTab = tab; screen = "settings"; render(); },
   };
 }

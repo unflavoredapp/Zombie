@@ -60,6 +60,7 @@ html, body {
 #ui { z-index: 4; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #ui > .hud { pointer-events: none; }
+#ui > .studio-shell { pointer-events: none; }
 #touch { z-index: 5; pointer-events: none; }
 .touch-btn { pointer-events: auto; }
 
@@ -852,4 +853,42 @@ body.touch-device .sheet-tabs button { padding: 8px 8px; font-size: 13px; }
 
 @media (max-width: 720px) and (orientation: portrait) {
   h1.title { font-size: 52px; }
+}
+
+.studio-shell { position: absolute; inset: 0; }
+.studio-dock {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(10px + var(--safe-t));
+  left: calc(10px + var(--safe-l));
+  bottom: calc(10px + var(--safe-b));
+  width: min(320px, calc(100% - 20px));
+  overflow: auto;
+  background: rgba(10, 9, 8, 0.92);
+  border: 1px solid var(--line);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.studio-dock h1 { margin: 0; font-size: 28px; letter-spacing: 0.08em; }
+.studio-dock .kicker { margin: 0; color: var(--gold); letter-spacing: 0.14em; font-size: 12px; }
+.studio-name { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.studio-name input, .studio-dock input[type="search"] {
+  flex: 1; background: #0c0b0a; border: 1px solid var(--line); color: var(--ink); font: inherit; padding: 6px 8px;
+}
+.studio-map-list, .studio-asset-grid { display: grid; gap: 4px; }
+.studio-asset-grid { flex: 0 0 auto; grid-template-columns: 1fr 1fr; min-height: 148px; max-height: 28vh; overflow: auto; }
+.studio-map-list button, .studio-asset-grid button, .studio-row button, .studio-fly button {
+  border: 1px solid var(--line); background: #161310; color: var(--ink);
+  font: inherit; letter-spacing: 0.04em; padding: 6px 8px; cursor: pointer; text-align: left;
+}
+.studio-map-list button { display: flex; flex-direction: column; }
+.studio-map-list em { color: var(--muted); font-style: normal; font-size: 12px; }
+.studio-map-list button.on, .studio-asset-grid button.on, .studio-row button.on { border-color: var(--gold); color: var(--gold); }
+.studio-row, .studio-fly { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-row .gold { background: var(--gold); color: #1a140c; border-color: var(--gold); }
+@media (max-width: 720px) {
+  .studio-dock { width: min(280px, calc(100% - 16px)); }
+  .studio-asset-grid { max-height: 22vh; }
 }

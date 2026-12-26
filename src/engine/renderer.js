@@ -176,8 +176,8 @@ export class Renderer {
     const fog = scene.fog;
     const planes = frustumPlanes(this.viewProj.elements);
     const draws = [];
-    scene.traverse((node) => {
-      if (!node.visible || !node.isMesh || !node.geometry) return;
+    walkVisible(scene, (node) => {
+      if (!node.isMesh || !node.geometry) return;
       const bounds = ensureBounds(node.geometry);
       if (node.isInstancedMesh) {
         const packed = node.instanceMatrix;
@@ -510,10 +510,16 @@ function sphereInFrustum(planes, x, y, z, r) {
   return true;
 }
 
+function walkVisible(node, fn) {
+  if (!node.visible) return;
+  fn(node);
+  for (const child of node.children) walkVisible(child, fn);
+}
+
 function collectLights(scene) {
   const lights = { ambient: { r: 0, g: 0, b: 0 }, hemi: [], dirs: [], points: [], spots: [] };
-  scene.traverse((node) => {
-    if (!node.visible || !node.isLight) return;
+  walkVisible(scene, (node) => {
+    if (!node.isLight) return;
     if (node.isAmbientLight) {
       lights.ambient.r += node.color.r * node.intensity;
       lights.ambient.g += node.color.g * node.intensity;
