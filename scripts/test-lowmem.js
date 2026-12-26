@@ -11,8 +11,8 @@ function check(name, ok, detail = '') {
 const high = sanitizeSettings({ quality: 'ultra', renderScale: 1, grassDistance: 2 });
 const fit = fitPhoneSettings(high);
 check('a phone stays on low', fit.quality === 'low', fit.quality);
-check('render scale is capped', fit.renderScale === 0.6, String(fit.renderScale));
-check('grass is capped', fit.grassDistance === 0.35, String(fit.grassDistance));
+check('render scale is capped', fit.renderScale === 0.5, String(fit.renderScale));
+check('grass is off', fit.grassDistance === 0, String(fit.grassDistance));
 check('a lower scale is kept', fitPhoneSettings({ quality: 'low', renderScale: 0.5, grassDistance: 0.2 }).renderScale === 0.5);
 
 const now = 1_000_000;

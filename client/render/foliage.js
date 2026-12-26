@@ -11,6 +11,7 @@ import { VEG } from './vegshading.js';
 import { G } from './globals.js';
 import { groundFields } from './groundfields.js';
 import { grassRadius } from './renderer.js';
+import { constrainedDevice } from '../game/lowmem.js';
 import { FallingTrees } from './fallingtrees.js';
 import { CutTrees } from './cuttrees.js';
 import { isShadowFrustum } from './multimesh.js';
@@ -552,6 +553,12 @@ export class Foliage {
     // (on a world with the far forest the trees hand over to its cards at FAR_TREES at the most: past that a tree's far
     // copy and its card look the same from the eye, and in the mainland's woods that ring held thousands of them)
     this.treeDist = this.far ? Math.min(q.treeDist, FAR_TREES) : q.treeDist;
+    // a phone draws a shorter ring of trees, bushes and rocks. The forest past that is the haze.
+    if (constrainedDevice()) {
+      this.treeDist = Math.min(this.treeDist, 70);
+      this.bushes.radius = Math.min(this.bushes.radius || 85, 40);
+      this.rocks.radius = Math.min(this.rocks.radius || q.treeDist, 70);
+    }
     const sd = q.shadows ? q.shadowDist : 0;
     // tall trees just outside the shadow range still throw shadows into it. In the mainland's thick woods a tree every
     // few metres casts: there only those within FAR_CAST do (past that the ground under the woods is in their shade
@@ -592,7 +599,7 @@ export class Foliage {
     const treeR = Math.min(this.treeDist, fogVisibility + 30);
     this.trees.update(camPos.x, camPos.z, Math.round(treeR / 10) * 10, view);
     this.far?.update(Math.round(treeR / 10) * 10, camPos.x, camPos.z);
-    this.bushes.update(camPos.x, camPos.z, Math.min(this.far ? 50 : 85, fogVisibility + 10), view);
+    this.bushes.update(camPos.x, camPos.z, Math.min(this.bushes.radius, this.far ? 50 : 85, fogVisibility + 10), view);
     this.rocks.update(camPos.x, camPos.z, Math.round(treeR / 10) * 10, view);
     this.crags?.update(camPos.x, camPos.z, CRAG_DIST, view);
     this.grass.update(camPos.x, camPos.z, view);

@@ -1,6 +1,6 @@
 // WebGL renderer, cameras, world + viewmodel scenes and the post-process chain:
 // world -> [SSAO + sun shafts applied in place, see post.js] -> viewmodel -> bloom (bright pass ->
-// separable blur at 1/4 res) -> final pass (ACES tonemap, film grain, vignette, horror color grade,
+// separable blur at 1/4 res) -> final pass (ACES tonemap, vignette, horror color grade,
 // damage / low-health / infected vision).
 //
 // PS1 mode (setPs1, the "PS1 shader" setting) draws the same chain the way a 1995 console would have: a frame of
@@ -140,7 +140,6 @@ vec3 aces(vec3 x) {
   const float a = 2.51; const float b = 0.03; const float c = 2.43; const float d = 0.59; const float e = 0.14;
   return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
 void main() {
@@ -181,10 +180,6 @@ void main() {
   // vignette
   float vig = smoothstep(0.85, 0.2, r2 * (1.6 + uNight * 0.6));
   col *= mix(0.35, 1.0, vig);
-  // film grain + subtle flicker. Kept light so the valley and the menus stay readable.
-  float g = hash(uv * uRes + fract(uTime * 13.7) * 100.0) - 0.5;
-  // (PS1 mode: far less of it. At that size a grain is a blob, and it would bury the dither pattern)
-  col += g * (0.007 + uNight * 0.004 + uLowHealth * 0.006) * (1.0 - l * 0.35) * (1.0 - 0.7 * uPs1);
   col *= 0.985 + 0.015 * sin(uTime * 37.0);
   // dead: fade to dark red
   col = mix(col, col * vec3(0.5, 0.1, 0.1), uDead * 0.6);

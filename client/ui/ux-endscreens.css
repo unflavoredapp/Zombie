@@ -424,7 +424,7 @@
 }
 
 .stn-ui .xend .grain {
-  opacity: 0.03;
+  opacity: 0;
   pointer-events: none;
 }
 

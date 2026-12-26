@@ -198,9 +198,9 @@ body {
   inset: -60%;
   background-image: var(--noise);
   background-size: 200px;
-  opacity: 0.03;
+  opacity: 0;
   pointer-events: none;
-  animation: stn-grain 0.8s steps(6) infinite;
+  animation: none;
 }
 
 .stn-ui .scratches {
@@ -230,7 +230,7 @@ body {
   inset: 0;
   background-image: var(--noise);
   background-size: 180px;
-  opacity: 0.02;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -252,7 +252,7 @@ body {
   position: absolute;
   inset: 0;
   background: var(--noise) 0 0 / 180px;
-  opacity: 0.06;
+  opacity: 0;
   pointer-events: none;
 }
 
