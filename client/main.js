@@ -23,6 +23,8 @@ import { moveBack as movedBack, joinVerdict, pageBuild, mayReload, reloadedInto,
 import { setMaxAnisotropy } from './render/textures.js';
 import { applyNewPlayer } from './ui/firstrun.js';
 import { setMaxAnisotropy as setCharAnisotropy } from './render/models/charTextures.js';
+import { sampleUrls } from './audio/samples.js';
+import { startSessionPack } from './audio/sessionpack.js';
 
 let game = null;
 let lobbyCards = null;
@@ -343,6 +345,8 @@ game = new Game({ renderer, ui, audio, settings });
 lobbyCards = new LobbyCardsClient({ ui, audio, name: () => ui.splash.playerName() });
 applySettings(settings);
 ui.showSplash();
+// Download the recordings now, while the splash is up, and keep the bytes for the session.
+startSessionPack(sampleUrls());
 
 function applyAudioSettings(s) {
   if (!audio.ready) return;

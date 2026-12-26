@@ -168,7 +168,7 @@ export class AudioEngine {
     this._timer = setInterval(() => this._tick(), TICK_MS);
     this._applyStateNow();
     this._tick();
-    // recordings stream in behind the procedural sound (beds crossfade over once decoded)
+    // recordings come from the session download (beds crossfade over once decoded)
     const night = this._state.night > 0.5;
     const score = this._state.menu ? 'mus_menu' : this._state.nightPhase ? 'mus_threat' : night ? 'mus_night' : 'mus_day';
     this._rec.start([night ? 'amb_night' : 'amb_day', score, night ? 'amb_crickets' : 'amb_day_wind', 'wind_light', 'wind_mid', 'fs_grass', 'fs_dirt', 'gun_pistol', 'hit_bullet', 'zv_growl', 'zv_attack', 'zv_pain', 'zv_death', 'cloth', 'fs_wood', 'fire_roar', 'fire_loop']);
