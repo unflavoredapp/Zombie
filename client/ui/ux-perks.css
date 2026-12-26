@@ -1177,6 +1177,19 @@
   .stn-ui .prk-panel .xpb-t {
     white-space: normal;
   }
+
+  .stn-ui .prk-row {
+    grid-template-columns: 1fr;
+  }
+
+  .stn-ui .prk-row-act {
+    align-items: flex-start;
+  }
+
+  .stn-ui .prk-row-why {
+    max-width: none;
+    text-align: left;
+  }
 }
 
 /* a small window (1280x720 at 150%): everything a size down so the quick pick's cards fit more to a screen */
