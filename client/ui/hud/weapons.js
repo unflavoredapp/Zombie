@@ -99,8 +99,10 @@ export const weaponsMethods = {
       if (wasId !== undefined) this.ammo.animate([{ opacity: 0.3, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
     }
     let mode;
+    const held = h.mounted ? GUN : h.cat ? null : WEAPONS[id];
     if (slot === 3 && id && !h.mounted && !h.cat) mode = 'throw';
     else if (slot === RADIO && id && !h.mounted && !h.cat) mode = 'radio'; // (no rounds: how to use it, under its name)
+    else if (held && held.melee) mode = 'melee'; // a knife never runs out: the same rounds readout, shown as endless
     else if (h.mag == null) mode = 'none';
     else mode = 'gun';
     if (c.ammoMode !== mode) {
@@ -122,6 +124,15 @@ export const weaponsMethods = {
         c.mag = 'x' + tc;
         this.aMag.textContent = '×' + tc;
         this.aMag.classList.remove('low', 'out');
+      }
+    } else if (mode === 'melee') {
+      if (c.mag !== '∞') {
+        c.mag = '∞';
+        c.res = '∞';
+        this.aMag.textContent = '∞';
+        this.aRes.textContent = '∞';
+        this.aMag.classList.remove('low', 'out');
+        this.aRes.classList.remove('out');
       }
     } else if (mode === 'gun') {
       const mag = h.mag | 0;

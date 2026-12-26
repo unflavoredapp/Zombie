@@ -1917,7 +1917,17 @@ body {
 }
 
 .stn-ui .w-ico {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(72 * var(--u));
+  min-width: 56px;
+  height: calc(34 * var(--u));
+  min-height: 26px;
+}
+.stn-ui .w-ico svg {
+  width: 100%;
+  height: 100%;
 }
 
 .stn-ui .w-name {

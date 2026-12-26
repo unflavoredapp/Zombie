@@ -45,11 +45,30 @@ try {
       batt: box('.v-flash'),
       slots: box('.slots'),
       ammo: box('.ammo'),
+      ico: box('.w-ico'),
+      weapon: document.querySelector('.w-name')?.textContent || '',
+      mag: document.querySelector('.a-mag')?.textContent || '',
+      reserve: document.querySelector('.a-res')?.textContent || '',
+      ammoAboveSlots: (() => {
+        const a = document.querySelector('.ammo')?.getBoundingClientRect();
+        const s = document.querySelector('.slots')?.getBoundingClientRect();
+        return !!(a && s && a.bottom <= s.top + 2);
+      })(),
       steady: document.querySelector('.vitals')?.classList.contains('steady') || false,
     };
   });
   await p.screenshot({ path: join(out, 'laptop-play.png') });
   console.log('laptop', JSON.stringify(info));
+  await p.keyboard.press('2');
+  await sleep(800);
+  const pistol = await p.evaluate(() => ({
+    weapon: document.querySelector('.w-name')?.textContent || '',
+    mag: document.querySelector('.a-mag')?.textContent || '',
+    reserve: document.querySelector('.a-res')?.textContent || '',
+    ico: getComputedStyle(document.querySelector('.w-ico')).display,
+  }));
+  await p.screenshot({ path: join(out, 'laptop-pistol.png') });
+  console.log('pistol', JSON.stringify(pistol));
 } finally {
   await chrome.close();
   game.stop();
