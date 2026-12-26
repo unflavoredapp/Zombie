@@ -2040,7 +2040,8 @@ nobody's state; the one thing the server keeps is each wreck's short record of t
   behind a proxy it is the forwarded one) two lobbies' worth of joins at once and one more every `JOIN_EVERY`
   seconds; past that a join is refused as "server full". The "joined" / "left" chat lines have one allowance for
   everybody (`GREET_EVERY`): once it is used up players come and go unannounced, the player list still shows them.
-- **Downed/revive** is part of the deterministic player state (`s.downed`: crawl speed, pistol only).
+- **Downed/revive** is part of the deterministic player state (`s.downed`: crawl speed, pistol only). A downed survivor bleeds out in `DOWN_TIME` (45 s on Nightfall). A defibrillator found scavenging can be used while down to get back up; a medkit still cannot.
+- **Spectate.** An admin's `/spectate [name|next|off]` (and the spawn menu's Spectate button) follows another survivor. The admin body is hidden and moved onto that survivor so the watch sees and hears what they do. A crafted silencer fitted to the gun in hand cuts that gun's shot noise.
   What the rest of the team sees of a survivor needs no traffic of its own: their health is field 7 of the
   player entity (0..255, always in the area of interest), down / dead / turned is `PFLAG` and the status byte of
   `S2C.PLAYERS`. Nameplates, the compass and the survivors list read those (`Game.buildMarkers`,

@@ -41,6 +41,39 @@ function land(game, p, fromY = 200) {
 }
 
 export const methods = {
+  stopSpectate(p) {
+    if (!p.spectateId) return;
+    p.spectateId = 0;
+    p.invDirty = true;
+    this.sendChat(p, 0, CHATF.SYSTEM, 'Spectating off.');
+  },
+
+  // An admin watching someone else is put on that survivor each tick, so zombie sight and sound follow the watch.
+  // If the one they were watching is gone, the watch moves to the next survivor still in the run, or ends.
+  followSpectators() {
+    for (const p of this.players.values()) {
+      if (!p.spectateId) continue;
+      let t = this.players.get(p.spectateId);
+      if (!t || t === p || !t.alive || t.zombie) {
+        const others = [...this.players.values()].filter((o) => o !== p && o.alive && !o.zombie).sort((a, b) => a.id - b.id);
+        t = others[0] || null;
+        p.spectateId = t ? t.id : 0;
+        p.invDirty = true;
+        if (!t) this.sendChat(p, 0, CHATF.SYSTEM, 'Spectating off.');
+      }
+      if (!t) continue;
+      const s = p.state;
+      const o = t.state;
+      s.x = o.x;
+      s.y = o.y;
+      s.z = o.z;
+      s.yaw = o.yaw;
+      s.pitch = o.pitch;
+      s.vx = s.vy = s.vz = 0;
+      this.fillHistory(p);
+    }
+  },
+
   // First join of an admin: god mode and noclip on. After that the spawn menu (or /god, /noclip) is what changes them,
   // and a respawn or a resume puts the same choice back on the body.
   armAdminPowers(p) {
@@ -91,6 +124,38 @@ export const methods = {
       case 'down':
         if (p.alive && !p.zombie && !p.downed) this.goDown(p);
         break;
+      case 'spectate': {
+        // /spectate [name|next|off]: watch another survivor. The body follows them, hidden, so the dead and the
+        // sounds around that survivor are what the admin sees. No name, or next, steps to the next one.
+        const word = (args[1] || 'next').toLowerCase();
+        if (word === 'off' || word === 'stop') {
+          this.stopSpectate(p);
+          break;
+        }
+        const others = [...this.players.values()].filter((o) => o !== p && o.alive && !o.zombie).sort((a, b) => a.id - b.id);
+        if (!others.length) {
+          this.sendChat(p, 0, CHATF.SYSTEM, 'Nobody else is in the game to spectate.');
+          break;
+        }
+        let target = null;
+        if (word === 'next') {
+          const at = others.findIndex((o) => o.id === p.spectateId);
+          target = others[(at + 1) % others.length];
+        } else {
+          const key = word.replace(/[^a-z0-9]/g, '');
+          const hits = others.filter((o) => o.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(key) || o.name.toLowerCase().includes(args[1].toLowerCase()));
+          if (hits.length !== 1) {
+            this.sendChat(p, 0, CHATF.SYSTEM, hits.length ? `which one: ${hits.map((o) => o.name).join(', ')}?` : `no survivor called "${args[1]}"`);
+            break;
+          }
+          target = hits[0];
+        }
+        p.spectateId = target.id;
+        p.invDirty = true;
+        this.followSpectators();
+        this.sendChat(p, 0, CHATF.SYSTEM, `Spectating ${target.name}. /spectate next, /spectate off.`);
+        break;
+      }
       case 'xp': {
         // /xp <n>: that much XP onto their record (progress.js), outside this run's tally: for trying levels and perks
         const n = Math.max(0, Math.min(1e6, Math.floor(+args[1] || 0)));

@@ -59,6 +59,7 @@ export const ITEM_DEFS = {
   [ITEM.WIRE]: { name: 'Barbed Wire', cat: 'res', stack: 10, color: 0x8c8c8c, desc: 'Coiled razor wire.' },
   [ITEM.PLATE]: { name: 'Kevlar Plate', cat: 'res', stack: 4, color: 0x3b4a3a, desc: 'Military armor insert.' },
   [ITEM.GUNPARTS]: { name: 'Gun Parts', cat: 'res', stack: 6, color: 0x444444, desc: 'Springs, pins, a bolt.' },
+  [ITEM.SILENCER]: { name: 'Silencer', cat: 'gear', stack: 3, color: 0x3a3f44, desc: 'Crafted at the workbench. Use it with a gun in hand to fit it. That gun\'s shots carry less far.' },
   [ITEM.STONE]: { name: 'Stone', cat: 'res', stack: 30, color: 0x8b8a85, desc: 'Broken granite. Mine boulders for it, and the quarry for the most.' },
 
   [ITEM.BANDAGE]: { name: 'Bandage', cat: 'cons', stack: 5, color: 0xe8e0d0, desc: 'Heals 25 HP.' },
@@ -76,6 +77,7 @@ export const ITEM_DEFS = {
 
   [ITEM.JACKET]: { name: 'Padded Jacket', cat: 'armor', stack: 1, color: 0x5d4e37, armor: 60, absorb: 0.3, desc: 'Absorbs 30% damage.' },
   [ITEM.KEVLAR]: { name: 'Kevlar Vest', cat: 'armor', stack: 1, color: 0x2f3b2f, armor: 120, absorb: 0.5, desc: 'Absorbs 50% damage.' },
+  [ITEM.RIOT]: { name: 'Riot Vest', cat: 'armor', stack: 1, color: 0x1c2833, armor: 180, absorb: 0.65, desc: 'Absorbs 65% damage. The heavy tier.' },
 
   [ITEM.BACKPACK]: { name: 'Backpack', cat: 'pack', stack: 1, color: 0x4a4430, desc: 'Canvas and leather, made at the workbench. Wear it for more room in the backpack grid.' },
 
@@ -119,6 +121,7 @@ export const ITEM_DEFS = {
   [ITEM.CARD_PACK]: { name: 'Card Pack', cat: 'card', stack: 1, color: 0x8e2a24, desc: 'A pack of Dead Hand cards. Opened as you pick it up: three cards for your collection, which you keep from run to run [K].' },
   [ITEM.SEALED_PACK]: { name: 'Sealed Pack', cat: 'card', stack: 1, color: 0xb0863a, desc: 'A sealed pack of Dead Hand cards, still in its foil: three cards, at least one of them rare, for your collection [K].' },
   [ITEM.ENERGY_DRINK]: { name: 'Energy Drink', cat: 'cons', stack: 5, color: 0x6fc23a, desc: 'A can of something fizzy and very sweet. Refills your stamina in one go, even on the run. Quick drink [B].' },
+  [ITEM.DEFIB]: { name: 'Defibrillator', cat: 'cons', stack: 2, color: 0xd35400, desc: 'While you are down, use this to get back up. Found scavenging.' },
   // the weapons: `def` in each one's file (shared/weapons/)
   ...Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.def])),
 };
@@ -188,6 +191,7 @@ export const CONSUMABLES = {
   [ITEM.VENISON]: { heal: 45, stamina: 100, time: 2.5, food: true, meat: 2 },
   // drink: a can, cracked and downed (own sounds, first-person can tipped to the mouth); quick, to be had mid-chase
   [ITEM.ENERGY_DRINK]: { stamina: 100, time: 0.8, drink: true },
+  [ITEM.DEFIB]: { revive: true, time: 2.4 },
 };
 
 // Whether using consumable `item` now would be for nothing, so it is not done (Game.useItem; the client does not even
@@ -196,7 +200,8 @@ export const CONSUMABLES = {
 // p: { hp, maxHp, battery, downed, stamina, exhausted }
 export function useWasted(item, p) {
   const c = CONSUMABLES[item];
-  if (p.downed) return true;
+  if (p.downed) return !c?.revive;
+  if (c?.revive) return true;
   if (c.heal && !c.stamina && p.hp >= p.maxHp) return true;
   if (c.stamina && !c.heal && p.stamina >= STAMINA_MAX - 0.5 && !p.exhausted) return true;
   return !!c.flashlight && p.battery >= FLASHLIGHT_MAX - 1;
