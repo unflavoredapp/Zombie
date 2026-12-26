@@ -226,6 +226,17 @@ export class Recordings {
     else this.wanted.add(key);
   }
 
+  // A phone decoding several recordings at once allocates each one's full sample buffer together, and that
+  // spike is what Safari drops the tab for. One decode finishes before the next starts.
+  _drain() {
+    if (!leanAudio() || this.decoding.size) return;
+    for (const key of this.wanted) {
+      if (!this.bytes.has(key) || this.buf.has(key) || this.failed.has(key)) continue;
+      this._decode(key);
+      return;
+    }
+  }
+
   /** random slice [offset, duration] never repeating the last two takes (whole buffer when unsliced) */
   pick(key, buf) {
     const s = REC[key]?.slices;
@@ -293,6 +304,10 @@ export class Recordings {
   _decode(key, fallback = false) {
     const ab = this.bytes.get(key);
     if (!ab || this.decoding.has(key)) return;
+    if (leanAudio() && !fallback && this.decoding.size >= 1) {
+      this.wanted.add(key);
+      return;
+    }
     this.decoding.add(key);
     this.wanted.delete(key);
     const dec = fallback ? this.ctx : this._decoder(REC[key].sr);
@@ -308,11 +323,13 @@ export class Recordings {
         this.decoded++;
         if (this.ctx) this.used.set(key, this.ctx.currentTime);
         if (!keptBytes(key)) this.bytes.delete(key);
+        this._drain();
       },
       (err) => {
         this.decoding.delete(key);
         if (!fallback && dec !== this.ctx) return this._decode(key, true);
         this._fail(key, err);
+        this._drain();
         // nothing decodes (e.g. no Ogg Vorbis support): stop wasting bandwidth, stay procedural
         if (!this.decoded && ++this._decodeFails >= 2) this._disable();
       },

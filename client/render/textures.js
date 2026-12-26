@@ -157,8 +157,14 @@ export function setMaxAnisotropy(n) {
 export const TEXTURE_NAMES = () => Object.keys(GEN);
 // Every texture made ahead of its first use, one a step (a generator: Game.loadWorldSoon gives the page a frame between
 // them). The ground's first: the terrain wants them first. (each is some 50 to 500 ms of drawing)
-export function* textureSteps() {
-  const names = Object.keys(GEN).sort((a, b) => b.startsWith('ground_') - a.startsWith('ground_'));
+const CITY_TEXTURES = new Set(Object.keys(CITY_GEN));
+
+// The island never draws the city's atlas or its wall textures. Making them with the island is a 2048 canvas
+// the phone then holds for the whole run. They are made when the mainland asks.
+export function* textureSteps(mainland = false) {
+  const names = Object.keys(GEN)
+    .filter((name) => mainland || !CITY_TEXTURES.has(name))
+    .sort((a, b) => b.startsWith('ground_') - a.startsWith('ground_'));
   for (const name of names) {
     if (!cache.has(name)) {
       getTexture(name);

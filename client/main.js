@@ -231,7 +231,11 @@ function rememberPlaying() {
   } catch {}
 }
 // Safari can kill the tab between the 5 s saves. Write the seat down as the page goes.
-addEventListener('pagehide', rememberPlaying);
+addEventListener('pagehide', () => {
+  rememberPlaying();
+  // iOS can background the page and then drop it. Let the decoded recordings go; the session bytes stay.
+  audio.releaseRecordings();
+});
 
 // the inventory's and the build menu's hooks, passed on as they are to the game in play (Game.uiCallbacks)
 const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory'];

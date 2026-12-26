@@ -1,6 +1,8 @@
 // Recordings are downloaded once, when the page opens, and the compressed bytes stay for the session.
 // Play then reads those bytes. It does not fetch them again, and a phone does not decode the bank up front:
 // that decode is what used to push Safari over its memory limit a few seconds after Join.
+import { constrainedDevice } from '../game/lowmem.js';
+
 const FETCH_CONCURRENCY = 3;
 const CACHE = 'stn-session-audio';
 
@@ -11,7 +13,9 @@ let settled = 0;
 
 async function openCache() {
   try {
-    if (typeof caches === 'undefined') return null;
+    // A phone already keeps the compressed bytes. Writing the same files into the Cache API doubles that
+    // peak while the splash is up, and iOS counts it against the page.
+    if (constrainedDevice() || typeof caches === 'undefined') return null;
     return await caches.open(CACHE);
   } catch {
     return null;

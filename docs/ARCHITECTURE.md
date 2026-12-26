@@ -1102,8 +1102,8 @@ the keyboard. Nothing changes on the server or the wire: a touch button presses 
   the `[start, dur, ...]` slice table of a multi-take sprite). A recording is used once it has decoded; until then,
   or for good if it fails to load, the procedural bank plays. The files are downloaded when the page opens and the
   compressed bytes stay for the session (`audio/sessionpack.js`); play reads those bytes and does not fetch them
-  again. A phone still decodes a recording only when a sound asks, and drops the decoded buffer when it has sat
-  unused. `R_*` defs in `sound-defs.js` bind a recording to a sound
+  again. A phone still decodes a recording only when a sound asks, one at a time, and drops the decoded buffer
+  when it has sat unused or the page is hidden. The island does not bake the mainland's city textures. `R_*` defs in `sound-defs.js` bind a recording to a sound
   (`vol` is relative to the sound's own, calibrated against the procedural bank it replaces; `layer` keeps the bank
   underneath; `far` crossfades to a distant-perspective recording). To add one: drop the Ogg in `samples/`, add
   its `REC` entry and CREDITS.md row (CC0 only), point an `R_*` def at it.
