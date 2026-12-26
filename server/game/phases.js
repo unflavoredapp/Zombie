@@ -26,6 +26,49 @@ export const methods = {
     return Math.round(dayLength(this.day) * this.diff.day);
   },
 
+  // Day 1: the plan as soon as someone is in, then two packs the valley did not promise.
+  tickOpening() {
+    if (this.day !== 1 || this.act !== WORLD.ISLAND) return;
+    const humans = this.humans();
+    if (!humans.length) return;
+    if (!this.runPlan) {
+      this.runPlan = true;
+      this.notify(NOTIFY.RUN_PLAN, 0);
+    }
+    const t = this.dayLen - this.timeLeft;
+    if (!this.daySurprise && t >= 70) this.daySurprisePack(1, humans);
+    if (this.daySurprise === 1 && t >= 150) this.daySurprisePack(2, humans);
+  },
+
+  daySurprisePack(which, humans) {
+    const who = humans[Math.floor(this.rng() * humans.length)];
+    const anchor = who.state;
+    const want = which === 1 ? 3 : 4;
+    this.makeZombieRoom(want, humans);
+    let spawned = 0;
+    for (let i = 0; i < want && this.zombies.length < MAX_ZOMBIES_ALIVE; i++) {
+      const sp = this.zm.pickSpawnAround(anchor.x, anchor.z, humans, 40, 68);
+      if (!sp) break;
+      const type = which === 2 && this.rng() < 0.45 ? ZTYPE.RUNNER : ZTYPE.WALKER;
+      const z = this.zm.spawn(type, sp.x, sp.z, { horde: true, hpMul: 1 });
+      if (!z) continue;
+      z.target = who.id;
+      z.targetT = 0.2;
+      z.aggroId = who.id;
+      z.aggroT = 24;
+      z.alertX = anchor.x;
+      z.alertZ = anchor.z;
+      z.alertRush = 1;
+      z.alertT = 30;
+      spawned++;
+    }
+    if (!spawned) return; // try again next tick instead of marking the surprise done
+    this.daySurprise = which;
+    this.notify(NOTIFY.DAY_SURPRISE, which);
+    this.sound(SOUND.HORDE_HORN, anchor.x, anchor.y, anchor.z, 120);
+    this.globalDirty = true;
+  },
+
   scheduleSupplyDrops() {
     const len = this.dayLen;
     const n = this.day >= 2 ? 2 : 1;
@@ -264,6 +307,7 @@ export const methods = {
     this.timeLeft -= dt;
     if (Math.ceil(this.timeLeft) !== prevSec && prevSec % 5 === 0) this.globalDirty = true;
     if (this.phase === PHASE.DAY) {
+      this.tickOpening();
       if (!this.warned && this.timeLeft <= DUSK_WARNING) {
         this.warned = true;
         // tonight's moon, read off how the team is doing (Director.pickMoon): the clients show it from now to dawn

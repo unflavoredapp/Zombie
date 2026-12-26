@@ -13,7 +13,7 @@ import { glyph } from './icons.js';
 import { WEAPONS, ITEM } from '../../shared/defs.js';
 import { SLOT_BUILD } from '../../shared/constants.js';
 import { currentWeapon } from '../../shared/playersim.js';
-import { touchMode, onTouchMode, portrait, TOUCH_LABELS } from '../game/touchmode.js';
+import { touchMode, onTouchMode, TOUCH_LABELS } from '../game/touchmode.js';
 
 const STICK_R = 54; // px: how far the stick's knob goes from its centre
 const STICK_DEAD = 0.22; // of STICK_R: no move inside this
@@ -111,10 +111,10 @@ export class TouchPad {
     }
     this.btns.spawn.node.hidden = true;
 
-    // ---- turn the phone (in play, held upright)
+    // ---- kept off the fight: portrait is playable, so this card never covers the view
     this.turn = el('div', 'tp-turn', ui.root);
     svgEl('i', 'tp-turn-ico', this.turn, glyph('arrowRight'));
-    el('div', 'tp-turn-txt', this.turn, 'Landscape gives the thumbs more room');
+    el('div', 'tp-turn-txt', this.turn, 'Portrait is playable');
 
     const r = this.root;
     r.addEventListener('pointerdown', (e) => this.down(e));
@@ -362,8 +362,8 @@ export class TouchPad {
       this.root.classList.toggle('on', on);
       if (!on) this.letGo();
     }
-    // Portrait stays playable. The card is a hint, and the stylesheet keeps it off the fight.
-    this.turn.classList.toggle('on', tm && g.state === 'playing' && portrait());
+    // Portrait is a way to play. The turn-the-phone card stays off.
+    this.turn.classList.remove('on');
     return on;
   }
 

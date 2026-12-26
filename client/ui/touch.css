@@ -316,7 +316,7 @@ html.touch .stn-ui .weap.recent .slot.active {
   box-shadow: inset 0 -2px 0 var(--blood-hi);
 }
 html.touch .stn-ui .slot-ico {
-  width: 40px;
+  width: 36px;
   height: 24px;
   justify-content: center;
 }
@@ -512,8 +512,8 @@ html.touch .stn-ui .compass {
   }
 }
 
-/* Phone HUD on both corners. The right thumb keeps the bottom-right buttons, so the weapon,
-   the rounds and the six slots sit above that cluster instead of under it. */
+/* Phone HUD on both corners, upright or on its side. The weapon, the rounds and the slots sit in
+   the bottom-right corner, and the thumb buttons sit above that corner so they never cover it. */
 html.touch .stn-ui .clock {
   min-width: 0;
   width: auto;
@@ -527,10 +527,10 @@ html.touch .stn-ui .slots {
   top: auto;
   left: auto;
   right: 8px;
-  bottom: 196px;
+  bottom: 8px;
   transform: none;
   display: grid;
-  grid-template-columns: repeat(3, 40px);
+  grid-template-columns: repeat(6, 44px);
   gap: 4px;
   justify-content: end;
 }
@@ -538,13 +538,13 @@ html.touch .stn-ui.conn-on .slots {
   top: auto;
 }
 html.touch .stn-ui .slot {
-  width: 40px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
 }
 html.touch .stn-ui .ammo {
   left: auto;
   right: 8px;
-  bottom: 276px;
+  bottom: 58px;
   transform: none;
   align-items: flex-end;
 }
@@ -557,8 +557,36 @@ html.touch .stn-ui .a-mag {
   font-size: 26px;
 }
 html.touch .stn-ui .vitals {
-  max-width: 46vw;
-  bottom: 118px;
+  max-width: 42vw;
+  bottom: 236px;
+}
+/* the right thumb's buttons, lifted above the weapon corner */
+html.touch .stn-ui .tb-fire {
+  --b: 214;
+}
+html.touch .stn-ui .tb-aim {
+  --b: 222;
+}
+html.touch .stn-ui .tb-jump {
+  --b: 156;
+}
+html.touch .stn-ui .tb-crouch {
+  --b: 160;
+}
+html.touch .stn-ui .tb-reload {
+  --b: 254;
+}
+html.touch .stn-ui .tb-use {
+  --b: 176;
+}
+html.touch .stn-ui .tb-bprev {
+  --b: 258;
+}
+html.touch .stn-ui .tb-bnext {
+  --b: 314;
+}
+html.touch .stn-ui .tb-demolish {
+  --b: 222;
 }
 @media (max-width: 720px), (orientation: portrait) {
   html.touch .stn-ui.hud-compact .obj.slim .obj-head,
@@ -574,19 +602,44 @@ html.touch .stn-ui .vitals {
     -webkit-line-clamp: 3;
   }
 }
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: portrait) {
   html.touch .stn-ui .slots {
-    bottom: 168px;
-    grid-template-columns: repeat(6, 36px);
+    grid-template-columns: repeat(3, 44px);
   }
   html.touch .stn-ui .slot {
-    width: 36px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
   }
   html.touch .stn-ui .ammo {
-    bottom: 208px;
+    bottom: 104px;
+  }
+  html.touch .stn-ui .tb-fire {
+    --b: 248;
+  }
+  html.touch .stn-ui .tb-aim {
+    --b: 256;
+  }
+  html.touch .stn-ui .tb-jump {
+    --b: 176;
+  }
+  html.touch .stn-ui .tb-crouch {
+    --b: 180;
+  }
+  html.touch .stn-ui .tb-reload {
+    --b: 288;
+  }
+  html.touch .stn-ui .tb-use {
+    --b: 214;
   }
   html.touch .stn-ui .vitals {
-    bottom: 8px;
+    bottom: 268px;
   }
+}
+/* ux-hud.css loads after this file and shrinks the slots; keep a thumb-sized tap on a phone */
+html.touch .stn-ui.hud-b .weap .slot,
+html.touch .stn-ui.hud-b.hud-compact .weap .slot {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
 }

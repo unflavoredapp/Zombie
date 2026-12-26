@@ -134,6 +134,8 @@ export const methods = {
     this.rollWorld(act);
     this.worldPlayed = true;
     this.phase = PHASE.DAY;
+    this.runPlan = false;
+    this.daySurprise = 0;
     const mainland = act === WORLD.MAINLAND;
     this.day = mainland ? Math.max(this.startDayNum, MAINLAND_START.DAY) : this.startDayNum;
     if (mainland) this.checkpoint = { day: this.day, used: 0, unlocked: 0, kits: [] }; // (for dayLen: the long first day)
