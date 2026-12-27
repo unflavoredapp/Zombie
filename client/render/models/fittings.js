@@ -157,8 +157,8 @@ function shared() {
     black: new THREE.MeshBasicMaterial({ color: 0x030303 }),
     dark: new THREE.MeshPhongMaterial({ color: 0x4b4e54, specular: 0x7a8088, shininess: 46 }),
     metal: new THREE.MeshPhongMaterial({ color: 0x85898f, specular: 0xb0b6be, shininess: 60 }),
-    // (the coating on the glass: a faint warm sheen, and clear to look through)
-    glassMat: new THREE.MeshPhongMaterial({ color: 0x5a2436, specular: 0xff9a70, shininess: 90, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    // (the coating on the glass: next to nothing, whatever light is on it: clear to look through)
+    glassMat: new THREE.MeshPhongMaterial({ color: 0x2a3034, specular: 0x1a1512, shininess: 90, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     red: new THREE.MeshBasicMaterial({ color: 0xff2818, fog: false, side: THREE.DoubleSide }),
     haloMat: new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
   };
