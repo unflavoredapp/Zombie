@@ -43,7 +43,7 @@
 //       mask and the admin's spectate target; PFLAG.SPECTATE hides an admin who is watching someone else
 //   63: NOTIFY.RUN_PLAN, NOTIFY.SHOT_HORDE and NOTIFY.DAY_SURPRISE
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
-export const PROTOCOL_VERSION = 65;
+export const PROTOCOL_VERSION = 66;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -80,7 +80,7 @@ export const S2C = uniqueIds('S2C', {
   WELCOME: 1, // u16 your id, u32 seed, u32 tick, u8 tick rate, u8 max players, u8 WELCOMEF (a server before it sends none: 0),
   //             u8 act (which map the seed is to be built as: shared/acts.js; a server before the two acts sends none: 1)
   SNAPSHOT: 2, // u8 flags (SNAP), [u32 tick, u16 ack], [varu ack step], [global], [self], [entities], [events]
-  INVENTORY: 3, // INVENTORY_MAX x (u8 item, u16 count), u8 armor item, u8 armor points, u8 armor max, u8 backpack worn (item or 0),
+  INVENTORY: 3, // u16 n (the last slot with anything in it), n x (u8 item, u16 count), u8 armor item, u8 armor points, u8 armor max, u8 backpack worn (item or 0),
   //               u8 silenced weapon slots (bit 1 = pistol ...), u16 spectate target (0: none)
   CHAT: 4,
   PLAYERS: 5,
@@ -98,6 +98,7 @@ export const S2C = uniqueIds('S2C', {
   //           list's character): everyone's on joining, a newcomer's to the rest. Not in S2C.PLAYERS, which goes out
   //           again whenever a ping changes; a game of roster survivors sends none. An older client ignores it.
   CARDS: 15, // Dead Hand, to this player alone: u8 CARDMSG, str json (see writeCards)
+  STYLE: 17, // u8 count, then per player u16 id, u8 lens, dye, pack worn, paint on the primary, on the pistol (items, 0: none), u8 s.fit | silencers on those two << 4
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
 });
 export const ROOMF = { INVITE_ONLY: 1 };
@@ -168,7 +169,21 @@ export const VACT = { ENTER: 0, EXIT: 1, LIGHTS: 2 };
 export const WORN = { ARMOR: 0, BACKPACK: 1 };
 export const WORN_DO = { OFF: 0, DROP: 1, SALVAGE: 2 };
 // where ACT.SALVAGE takes from: a backpack index (below INVENTORY_MAX), WEAPON + a weapon slot, or the armor worn
-export const SALVAGE_FROM = { WEAPON: 0x80, ARMOR: 0xff };
+export const SALVAGE_FROM = { WEAPON: 0x8000, ARMOR: 0xffff };
+// a backpack index in a message (up to INVENTORY_MAX of them), or one of SALVAGE_FROM, or NO_SLOT: one byte for the first 254, three past them
+export const NO_SLOT = 0xffff;
+export function writeSlot(w, i) {
+  if (i === NO_SLOT) w.u8(255);
+  else if (i < 254) w.u8(i);
+  else {
+    w.u8(254);
+    w.u16(i);
+  }
+}
+export function readSlot(r) {
+  const i = r.u8();
+  return i === 255 ? NO_SLOT : i === 254 ? r.u16() : i;
+}
 
 // special interaction targets that are not entities
 export const CAR_ID = 0xfffe;

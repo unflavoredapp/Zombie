@@ -2,8 +2,8 @@
 // first `cap` slots are open (invCap: INVENTORY_SIZE, more with a backpack worn); what puts something into a slot
 // takes the cap, and the rest stay empty. (It defaults to the slots every survivor has, so a call that forgets it
 // can never fill a locked one.)
-import { INVENTORY_SIZE, INVENTORY_MAX, SLOT_PRIMARY, SLOT_PISTOL, inventoryCap } from '../shared/constants.js';
-import { ITEM_DEFS, BAG_TIER } from '../shared/defs.js';
+import { INVENTORY_SIZE, INVENTORY_MAX, SLOT_PRIMARY, SLOT_PISTOL } from '../shared/constants.js';
+import { ITEM_DEFS, BAG_TIER, inventoryCap } from '../shared/defs.js';
 import { consolidate, smallestStack } from '../shared/stacks.js';
 
 export function createInventory() {

@@ -130,7 +130,7 @@ export function readSelf(r, out, flags) {
   if (!out.mags) out.mags = [0, 0];
   if (!out.ammo) out.ammo = AMMO_ITEMS.map(() => 0);
   if (out.ride === undefined) out.ride = out.rideGo = out.rideT = 0;
-  if (out.rope === undefined) out.rope = 0;
+  if (out.rope === undefined) out.rope = out.fit = 0;
   if (out.cart === undefined) out.cart = out.cartS = out.cartV = 0;
   if (out.hmg === undefined) out.hmg = out.pet = out.drag = out.god = out.noclip = 0;
   if (out.drive === undefined) out.drive = out.driveK = out.dyaw = out.dsteer = out.dfuel = out.ddead = out.dhold = out.pass = out.passN = 0;
@@ -214,6 +214,7 @@ export function readSelf(r, out, flags) {
     out.pass = r.u16();
     out.passN = r.u8();
     out.rope = r.u8();
+    out.fit = r.u8();
   }
   if (mask & SELF.STATUS) {
     const m = r.u8();

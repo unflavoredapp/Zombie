@@ -113,8 +113,11 @@ export const methods = {
   // kit: what they start with (starterKit, or what a returning player left with); beside: put them with the team
   // if there is one to join. A respawn into a run in progress would pass both, as handleJoin does.
   spawnHuman(p, kit = starterKit(this.day, this.diff), beside = false) {
+    if (p.alive && !p.zombie) this.packs.keep(p); // (a new run: what is in their pack goes into it)
     const s = p.state;
     const fresh = createPlayerState();
+    p.paint = [0, 0];
+    p.silenced = 0;
     Object.assign(s, fresh);
     // a respawn rebuilds the simulated state: the admin switches live on the player and go back on
     s.god = p.god ? 1 : 0;
@@ -153,6 +156,8 @@ export const methods = {
     s.ammo = AMMO_ITEMS.map((_, i) => (i === AMMO.P9 ? kit.ammo : 0));
     p.kit = kit; // what they were handed: it goes with them if they leave the game (parkKit)
     this.loadouts.apply(p);
+    this.packs.give(p);
+    p.styleDirty = true;
     p.invDirty = true;
     this.fillHistory(p);
     this.playersDirty = true;

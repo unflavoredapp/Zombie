@@ -1,8 +1,8 @@
 // Game: what we carry and what we do with it - the backpack, quick heals and drinks, items used, crafts sent, and the
 // inventory screen's callbacks.
-import { CRAFT_STATION_RADIUS, INVENTORY_MAX, inventoryCap, STAMINA_MAX } from '../../../shared/constants.js';
-import { ITEM, RECIPE_BY_ID, THROW_ITEMS, AMMO_ITEMS, CONSUMABLES, useWasted } from '../../../shared/defs.js';
-import { ACT } from '../../../shared/protocol.js';
+import { CRAFT_STATION_RADIUS, STAMINA_MAX } from '../../../shared/constants.js';
+import { inventoryCap, ITEM, RECIPE_BY_ID, THROW_ITEMS, AMMO_ITEMS, CONSUMABLES, useWasted } from '../../../shared/defs.js';
+import { NO_SLOT, ACT } from '../../../shared/protocol.js';
 import { perkMods } from '../../../shared/progress.js';
 import { smallestStack } from '../../../shared/stacks.js';
 
@@ -17,7 +17,9 @@ const CRAFT_RATE = 40; // per second
 export const methods = {
   onInventory(r) {
     const slots = this.inventory.slots;
-    for (let i = 0; i < INVENTORY_MAX; i++) {
+    const n = r.u16();
+    slots.fill(null, n);
+    for (let i = 0; i < n; i++) {
       const item = r.u8();
       const count = r.u16();
       slots[i] = item ? { item, count } : null;
@@ -164,7 +166,7 @@ export const methods = {
       onSwapItems: (a, b) => this.conn.action(ACT.SWAP_INV, a, b),
       onEquipArmor: (i) => this.conn.action(ACT.EQUIP_ARMOR, i),
       onDropWeapon: (slot) => this.conn.action(ACT.DROP_WEAPON, slot),
-      onUnequip: (slot, to = 255) => this.conn.action(ACT.UNEQUIP, slot, to),
+      onUnequip: (slot, to = NO_SLOT) => this.conn.action(ACT.UNEQUIP, slot, to),
       onWorn: (which, what) => this.conn.action(ACT.WORN, which, what),
       onSelectStructure: (t) => this.buildMenu && this.pickStructure(t),
       onHoverStructure: (t) => this.pointBuildMenu(t),

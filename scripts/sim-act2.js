@@ -50,7 +50,7 @@ function client(game, name, pid = '', character = CHARACTER_NONE, look = null) {
       else if (t === S2C.INVENTORY) {
         // the backpack as the client is shown it: a slot's item and its count
         c.inv = [];
-        for (let i = 0; i < INVENTORY_MAX; i++) c.inv.push({ item: r.u8(), count: r.u16() });
+        for (let i = 0, n = r.u16(); i < n; i++) c.inv.push({ item: r.u8(), count: r.u16() });
       }
       else if (t === S2C.PLAYERS) {
         // the player list: who is who, and after them all the character of each (what every client draws them as)

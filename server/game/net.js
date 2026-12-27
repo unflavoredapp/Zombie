@@ -179,6 +179,7 @@ export const methods = {
       c.u16(s.pass);
       c.u8(s.passN);
       c.u8(s.rope);
+      c.u8(s.fit);
       if (put(12)) mask |= SELF.RIDE;
     }
     // status: 7 field groups behind their own mask
@@ -239,7 +240,10 @@ export const methods = {
   sendInventory(p) {
     const w = this.w.reset();
     w.u8(S2C.INVENTORY);
-    for (let i = 0; i < INVENTORY_MAX; i++) {
+    let n = Math.min(p.inv.length, INVENTORY_MAX);
+    while (n && !p.inv[n - 1]) n--;
+    w.u16(n); // (up to the last slot with anything in it: a pack may have four hundred)
+    for (let i = 0; i < n; i++) {
       const it = p.inv[i];
       w.u8(it ? it.item : 0);
       w.u16(it ? it.count : 0);
@@ -280,6 +284,23 @@ export const methods = {
   // Custom survivors' looks (S2C.LOOKS, the character creator): a player joining or coming back is told everyone's
   // (theirs too); the rest are told the newcomer's - or, when the newcomer has none but somebody earlier in this game
   // with the same id had one, that the id's look is gone. A game of roster survivors sends nothing.
+  // How everybody's gear looks (S2C.STYLE): all of them to somebody new (p), else whoever's has changed to everyone
+  tellStyles(p = null) {
+    const list = [...this.players.values()].filter((q) => (p ? !q.bot || q.backpackItem : q.styleDirty));
+    if (!list.length) return;
+    const w = new Writer(8 + 9 * list.length);
+    w.u8(S2C.STYLE);
+    w.u8(list.length);
+    for (const q of list) {
+      w.u16(q.id);
+      for (const v of [q.lens, q.dye, q.backpackItem, q.paint[0], q.paint[1], q.state.fit | ((q.silenced & 3) << 4)]) w.u8(v || 0);
+    }
+    const bytes = w.bytes();
+    if (p) return void p.session.conn.send(bytes);
+    for (const q of list) q.styleDirty = false;
+    this.broadcast(bytes);
+  },
+
   tellLooks(p) {
     const own = (w, q) => {
       w.u16(q.id);

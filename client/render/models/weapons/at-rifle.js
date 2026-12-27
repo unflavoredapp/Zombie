@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, bandZ, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, bandZ, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 const ATR = { BY: 0.085, RR: 0.0245, PORT0: -0.028, PORT1: -0.168, SEAT: -0.04 };
 // where the left hand holds a round (pinched over its middle) relative to its base, for the round turned by (tilt,
@@ -143,7 +143,7 @@ export default {
   },
   poses: {
     // the support hand on the handguard
-    atSupport: { curl: [[0.37, 0.43, 0.3], [0.5, 0.57, 0.4], [0.58, 0.67, 0.56], [0.6, 0.68, 0.48]], spread: 0.02, thumb: [[-0.56, -0.79, 0.23], [0, -0.92, -0.38]], center: [-0.0389, -0.088, 0] }, // anti-tank rifle
+    atSupport: { curl: [[0.37, 0.43, 0.3], [0.5, 0.57, 0.4], [0.58, 0.67, 0.56], [0.6, 0.68, 0.48]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0389, -0.088, 0] }, // anti-tank rifle
     // the right hand round the rifle's grip
     atGrip: { curl: [[0.25, 0.29, 0.2], [0.37, 0.43, 0.81], [0.62, 0.95, 0.66], [0.54, 0.62, 0.69]], spread: 0, thumb: [[-0.08, -0.79, -0.6], [-0.16, -0.97, -0.21]], center: [-0.0426, -0.083, 0] }, // anti-tank rifle
   },

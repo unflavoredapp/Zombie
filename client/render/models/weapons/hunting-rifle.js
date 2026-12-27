@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 function buildRifle(P) {
   const hi = P.hi;
@@ -86,7 +86,7 @@ export default {
   },
   poses: {
     // the support hand under the fore-end
-    rifleSupport: { curl: [[0.46, 0.52, 0.36], [0.63, 0.72, 0.85], [0.76, 0.87, 0.74], [0.77, 0.89, 0.62]], spread: 0.02, thumb: [[-0.37, -0.92, 0.1], [0.13, -0.99, 0]], center: [-0.0438, -0.088, 0] }, // hunting rifle
+    rifleSupport: { curl: [[0.46, 0.52, 0.36], [0.63, 0.72, 0.85], [0.76, 0.87, 0.74], [0.77, 0.89, 0.62]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0438, -0.088, 0] }, // hunting rifle
     // the right hand round the rifle's grip
     rifleGrip: { curl: [[0.41, 0.47, 0.86], [0.49, 1.02, 0.71], [0.48, 0.91, 0.64], [0.43, 0.49, 0.91]], spread: 0, thumb: [[0, -0.79, -0.61], [-0.07, -0.97, -0.25]], center: [-0.0415, -0.083, 0] }, // hunting rifle
   },

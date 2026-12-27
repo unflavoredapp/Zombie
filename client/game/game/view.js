@@ -1,9 +1,11 @@
 // Game: the first-person view - the camera, the hands and what they hold.
 import * as THREE from 'three';
-import { ZTYPE, WEAPONS, ITEM } from '../../../shared/defs.js';
+import { ZTYPE, WEAPONS, ITEM, FIT, fitBits, isFirearm } from '../../../shared/defs.js';
 import { ENT, HOLD } from '../../../shared/protocol.js';
 import { punchOf, stepClimb, punchAt } from '../aimview.js';
 import { raycastWorld } from '../../../shared/collision.js';
+import { CAN } from '../../render/models/fittings.js';
+import { camoTime } from '../../render/models/camo.js';
 import { ViewModel } from '../../render/models/weapons.js';
 import { eyeHeight, currentWeapon, shotClimb, aimingWith } from '../../../shared/playersim.js';
 import { SLOT_BUILD, BTN } from '../../../shared/constants.js';
@@ -24,6 +26,8 @@ const AIM_SENS = 0.82;
 // the field of view down the sights, of the hip one: the scoped rifles' closer, any other gun's this
 const ADS_ZOOM = { [ITEM.HUNTING_RIFLE]: 0.45, [ITEM.AT_RIFLE]: 0.6 };
 const ADS_ZOOM_ANY = 0.78;
+const _beamD = new THREE.Vector3();
+const _beamAt = new THREE.Vector3();
 const _nkAcc = new THREE.Vector3();
 const _nkQ = new THREE.Quaternion();
 
@@ -242,7 +246,19 @@ export const methods = {
     // (forcing a car's boot: the weapon in the hand is the lever)
     const prying = self.holdKind === HOLD.SEARCH && this.entities.ents.get(this.holding);
     vmState.pry = !!(prying && this.bootOf(prying)?.shut && pryWeapon(weaponNow));
+    // (what is fitted to the gun in hand, and its paint)
+    vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0);
+    camoTime.value = time;
+    vmState.skin = s.slot < 2 ? this.conn.styles.get(this.myId)?.paint[s.slot] | 0 : 0;
     this.vm.update(dt, vmState);
+    // (not while looking down a sight: the red dot is the only mark there)
+    if (vmState.fit & FIT.LASER && this.vm.adsT < 0.35 && this.vm.group.visible && isFirearm(weaponNow) && !(this.vm.act && this.vm.act.type === 'reload')) {
+      cam.getWorldDirection(_beamD);
+      // (off the gun's side as the eye sees it: right and low, drawn in to the middle as it is aimed)
+      const off = 1 - 0.85 * this.vm.adsT;
+      _beamAt.set(0.13 * off + 0.02, -0.11 * off - 0.04, -0.75).applyQuaternion(cam.quaternion).add(cam.position);
+      this.lasers.add(this.world, _beamAt, cam.position, _beamD);
+    }
     // a crawler on our face: the animal itself over our eyes, its belly to them (built the first time one lands)
     const latched = vmState.pinned && !s.zombie && !cine && !this.debugCam && !!this.latchedBy();
     if (latched && !this.faceLatch) this.faceLatch = new FaceLatch(this.renderer.vmScene);

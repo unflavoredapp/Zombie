@@ -14,8 +14,8 @@
 // The grid always has INVENTORY_MAX cells: the last BACKPACK_SLOTS of them only exist while a backpack is worn. (The car
 // supplies are on the HUD's objective tracker and the map, not in here.)
 import './ux-inventory.css';
-import { ITEM_DEFS, WEAPONS, SALVAGE, isFirearm, AMMO_NAMES, AMMO_ITEMS, SCHEM_BIT } from '../../shared/defs.js';
-import { INVENTORY_SIZE, INVENTORY_MAX, inventoryCap } from '../../shared/constants.js';
+import { inventoryCap, ITEM_DEFS, WEAPONS, SALVAGE, isFirearm, AMMO_NAMES, AMMO_ITEMS, SCHEM_BIT } from '../../shared/defs.js';
+import { INVENTORY_SIZE, INVENTORY_MAX } from '../../shared/constants.js';
 import { SALVAGE_FROM, WORN, WORN_DO } from '../../shared/protocol.js';
 import { el, svgEl, button, clamp, replay } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
@@ -575,6 +575,8 @@ export class Inventory {
     };
     this.counts = {};
     for (const s of this.inv.slots) if (s) this.counts[s.item] = (this.counts[s.item] || 0) + s.count;
+    // (a pack or a vest being worn counts for the better one made out of it: Game.wornPart)
+    for (const w of [this.inv.backpack, this.inv.armor?.item]) if (w) this.counts[w] ||= 1;
     this._syncSel();
     this._renderAll();
     this._syncSplit();

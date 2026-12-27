@@ -10,7 +10,7 @@ import { mesh, noise3 } from './mine.js';
 import { hash2 } from '../../shared/rng.js';
 
 const PIECE = 48; // m across a piece
-const ROWS = 7; // rows of a wall, floor to roof
+const ROWS = 11; // rows of a wall, floor to roof
 const REACH = 1.3; // the floor and the roof run this far into the rock behind the walls
 const VIEW = 130; // m: past it the dark has everything
 
@@ -31,17 +31,31 @@ export function* caveSteps(world) {
     if (!p) pieces.set(k, (p = { rock: soup(), floor: soup() }));
     return p;
   };
+  const near = [];
+  for (const r of cave.rooms) if (HUES[r.name]) near.push([r.x, r.z, r.r, HUES[r.name]]);
+  for (const w of cave.wells) if (HUES[w.name]) near.push([w.x, w.z, w.r, HUES[w.name]]);
+  const PLAIN = [1, 1, 1];
+  const hueAt = (x, z) => {
+    for (const [rx, rz, r, h] of near) {
+      const d = Math.hypot(x - rx, z - rz) - r;
+      if (d < 0) return h;
+      if (d < 9) return h.map((v) => 1 + (v - 1) * (1 - d / 9));
+    }
+    return PLAIN;
+  };
   // limestone: buff, darker in its seams, rust where water ran, white with gypsum in places; black and slick at the river
   const stone = (to, p, shade) => {
     const a = noise3(p[0] * 0.3, p[1] * 0.75, p[2] * 0.3);
     const b = noise3(p[0] * 0.06 + 40, p[1] * 0.12, p[2] * 0.06);
     const bed = 0.88 + 0.12 * Math.sin(p[1] * 2.6 + a * 3); // (the beds of the rock, one on another)
     let k = shade * (0.62 + 0.5 * a) * bed;
+    // (every great room has a colour of its own: hueAt)
+    const hue = hueAt(p[0], p[2]);
     const wet = Math.max(0, Math.min(1, (WATER_LEVEL + 1.6 - p[1]) / 1.8));
     k *= 1 - 0.45 * wet;
     const rust = Math.max(0, b - 0.55) * 1.6;
     to.pos.push(p[0], p[1], p[2]);
-    to.col.push(k * 1.06, k * (0.94 - rust * 0.3), k * (0.78 - rust * 0.45 + wet * 0.12));
+    to.col.push(k * 1.06 * hue[0], k * (0.94 - rust * 0.3) * hue[1], k * (0.78 - rust * 0.45 + wet * 0.12) * hue[2]);
     to.sky.push(0.6); // (how much of Environment's trace of light it takes: there is no sun or sky in that down here)
   };
   const tri = (to, a, b, c, shade) => {
@@ -91,7 +105,8 @@ export function* caveSteps(world) {
     for (let r = 0; r <= ROWS; r++) {
       const y = y0 + ((y1 - y0) * r) / ROWS;
       const ledge = 0.35 * Math.max(0, Math.sin(y * 1.9 + noise3(q[0] * 0.2, 1, q[1] * 0.2) * 4));
-      const o = 0.04 + 0.95 * noise3(q[0] * 0.45, y * 0.6, q[1] * 0.45) * (0.5 + ledge);
+      const fine = 0.3 * noise3(q[0] * 1.3, y * 1.5, q[1] * 1.3);
+      const o = 0.04 + (1.15 * noise3(q[0] * 0.45, y * 0.6, q[1] * 0.45) + fine) * (0.5 + ledge) * (cave.lowAt(q[0], q[1]) ? 0.4 : 1);
       out.push([q[0] + gx * o, y, q[1] + gz * o]);
     }
     return out;
@@ -168,6 +183,10 @@ export function* caveSteps(world) {
   }
   yield;
 
+  const glow = soup();
+  const lights = glows(cave, world, glow);
+  yield;
+
   let lamps = null;
   for (const l of world.lights || []) {
     if (l.kind !== 'lamp') continue;
@@ -192,7 +211,18 @@ export function* caveSteps(world) {
     }
     yield;
   }
+  if (glow.pos.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(glow.pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(glow.col, 3));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2000);
+    mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const m = new THREE.Mesh(geo, mats.glow);
+    m.name = 'cave-glow';
+    group.add(m);
+  }
   group.userData = {
+    lights, // (what glows, for the light pool: Game.buildWorld)
     setShadows() {},
     update(eye, dist = VIEW) {
       const D = Math.min(dist, VIEW);
@@ -207,6 +237,100 @@ export function* caveSteps(world) {
     },
   };
   return group;
+}
+
+// the colour the rock takes in the rooms that have one
+const HUES = {
+  star: [0.5, 0.52, 0.6], snowball: [1.35, 1.42, 1.62], grotto: [0.8, 1.02, 1.3], crystal: [1.12, 0.82, 1.3], hades: [1.02, 0.7, 1.05],
+  niagara: [1.5, 1.12, 0.78], gorin: [1.12, 1.0, 0.9], maelstrom: [0.72, 1.0, 0.96], roaring: [0.78, 0.96, 1.06], chief: [1.18, 0.98, 0.84], wright: [1.1, 1.04, 0.9],
+};
+
+// What glows with nobody's light on it: crystals standing in the rooms that have them, the gypsum stars on the black roof of
+// the Star Chamber, and, from the pits down, caps of pale fungus along the foot of the walls. Drawn into `to`; -> the ones that light
+// the rock round them: [{ x, y, z, color, intensity }]
+function glows(cave, world, to) {
+  const lights = [];
+  const spike = (x, y, z, dx, dy, dz, r, c) => {
+    const l = Math.hypot(dx, dy, dz);
+    const ux = Math.abs(dy / l) > 0.9 ? 1 : 0;
+    // (two directions square to it)
+    let [ax, ay, az] = [dy * 0 - dz * (1 - ux), dz * ux - dx * 0, dx * (1 - ux) - dy * ux];
+    const al = Math.hypot(ax, ay, az) || 1;
+    [ax, ay, az] = [(ax / al) * r, (ay / al) * r, (az / al) * r];
+    const [bx, by, bz] = [(dy * az - dz * ay) / l, (dz * ax - dx * az) / l, (dx * ay - dy * ax) / l];
+    for (let k = 0; k < 5; k++) {
+      const [s0, c0, s1, c1] = [Math.sin(k * 1.2566), Math.cos(k * 1.2566), Math.sin((k + 1) * 1.2566), Math.cos((k + 1) * 1.2566)];
+      const p0 = [x + ax * c0 + bx * s0, y + ay * c0 + by * s0, z + az * c0 + bz * s0];
+      const p1 = [x + ax * c1 + bx * s1, y + ay * c1 + by * s1, z + az * c1 + bz * s1];
+      const f = 0.55 + 0.45 * ((k * 2) % 5) / 4; // (its faces, each a little brighter or darker)
+      const tip = [x + dx, y + dy, z + dz];
+      const m = [0.72, 0.72];
+      const q0 = p0.map((v, i) => v + [dx, dy, dz][i] * m[0]);
+      const q1 = p1.map((v, i) => v + [dx, dy, dz][i] * m[1]);
+      for (const [p, w] of [[p0, 0.35], [q1, 1], [p1, 0.35], [p0, 0.35], [q0, 1], [q1, 1], [q0, 1], [tip, 1.5], [q1, 1]]) {
+        to.pos.push(...p);
+        to.col.push(c[0] * f * w, c[1] * f * w, c[2] * f * w);
+      }
+    }
+  };
+  const CRYSTAL = { crystal: [[0.72, 0.22, 1.0], 0xb060ff, 34], grotto: [[0.14, 0.6, 1.0], 0x50b0ff, 24], snowball: [[0.8, 0.9, 1.0], 0xd8ecff, 18], hades: [[0.9, 0.14, 0.5], 0xff5090, 20], maelstrom: [[0.08, 0.72, 0.62], 0x40e0c0, 26] };
+  for (const r of cave.rooms) {
+    const C = CRYSTAL[r.name];
+    if (C) for (let k = 0; k < C[2]; k++) {
+      const a = (k / C[2]) * 6.283 + hash2(k, r.r) * 0.2;
+      // (at the foot of the wall: in from it till there is floor)
+      let d = r.r + 3;
+      while (d > 2 && cave.sdf(r.x + Math.cos(a) * d, r.z + Math.sin(a) * d) > -0.55) d -= 0.4;
+      const x = r.x + Math.cos(a) * d;
+      const z = r.z + Math.sin(a) * d;
+      const y = world.heightAt(x, z);
+      if (y < WATER_LEVEL) continue;
+      for (let n = 0; n < 4; n++) {
+        const l = 0.45 + 2.1 * hash2(k * 7 + n, 5) ** 2;
+        const b = hash2(k, n * 3) * 6.283;
+        const lean = 0.15 + 0.5 * hash2(n, k + 9);
+        spike(x + Math.cos(b) * 0.16, y - 0.1, z + Math.sin(b) * 0.16, Math.cos(b) * l * lean - Math.cos(a) * l * 0.25, l, Math.sin(b) * l * lean - Math.sin(a) * l * 0.25, 0.05 + l * 0.075, C[0]);
+      }
+      if (k % 4 === 0) lights.push({ x, y: y + 0.2, z, color: C[1], intensity: 1.5 });
+    }
+    if (r.name === 'star') for (let k = 0; k < 420; k++) {
+      const a = hash2(k, 1) * 6.283;
+      const d = Math.sqrt(hash2(k, 2)) * (r.r + 1);
+      const x = r.x + Math.cos(a) * d;
+      const z = r.z + Math.sin(a) * d;
+      if (cave.sdf(x, z) > -0.4) continue;
+      const y = cave.roofAt(x, z) + 0.02;
+      const s = 0.02 + 0.05 * hash2(k, 3) ** 3;
+      const w = 0.35 + 0.65 * hash2(k, 4);
+      for (const q of [[-s, 0], [s, 0], [0, s], [s, 0], [-s, 0], [0, -s]]) {
+        to.pos.push(x + q[0], y, z + q[1]);
+        to.col.push(0.8 * w, 0.88 * w, w);
+      }
+    }
+  }
+  // the fungus: caps by the wall, thicker the deeper
+  for (const line of cave.lines) for (let i = 0; i + 3 < line.pts.length; i += 2) {
+    const [x0, z0] = [line.pts[i], line.pts[i + 1]];
+    const y0 = world.heightAt(x0, z0);
+    if (y0 > 26 || y0 < WATER_LEVEL + 0.4 || hash2(i, line.hw * 10 + line.pts.length) > 0.75 - y0 * 0.018) continue;
+    const a = Math.atan2(line.pts[i + 3] - z0, line.pts[i + 2] - x0) + (hash2(i, 7) > 0.5 ? 1.57 : -1.57);
+    let d = 0;
+    while (d < 14 && cave.sdf(x0 + Math.cos(a) * (d + 0.3), z0 + Math.sin(a) * (d + 0.3)) < -0.5) d += 0.3;
+    const warm = hash2(i, 11) > 0.8;
+    const c = warm ? [0.42, 0.26, 0.05] : [0.05, 0.4, 0.28];
+    for (let n = 0; n < 7; n++) {
+      const x = x0 + Math.cos(a) * d + (hash2(i, n + 20) - 0.5) * 1.5;
+      const z = z0 + Math.sin(a) * d + (hash2(i, n + 40) - 0.5) * 1.5;
+      if (cave.sdf(x, z) > -0.2) continue;
+      const y = world.heightAt(x, z);
+      const h = 0.06 + 0.2 * hash2(i, n + 60);
+      const r = h * 0.55;
+      spike(x, y, z, 0, h, 0, r * 0.22, c.map((v) => v * 0.45));
+      spike(x, y + h * 0.75, z, 0, h * 0.42, 0, r, c);
+    }
+    if (hash2(i, 13) > 0.45) lights.push({ x: x0 + Math.cos(a) * d, y: y0 - 0.4, z: z0 + Math.sin(a) * d, color: warm ? 0xffb050 : 0x40e0a0, intensity: 0.28 });
+  }
+  return lights;
 }
 
 const soup = () => ({ pos: [], col: [], sky: [] });

@@ -42,7 +42,7 @@ import {
   EYE_HEIGHT_DOWNED,
   GUN_CARRY_SPEED,
 } from './constants.js';
-import { ITEM, WEAPONS, CLAWS } from './defs.js';
+import { ITEM, WEAPONS, CLAWS, FIT, fitBits, DOT_SPREAD, LASER_SPREAD } from './defs.js';
 import { groundAt, resolveBody, deepWaterAt } from './collision.js';
 import { mulberry32 } from './rng.js';
 import { rideStep, rideCarry } from './fair.js';
@@ -120,6 +120,10 @@ export function shotSpread(s, def, aiming) {
   if (!s.onGround) spread += AIR_SPREAD;
   if (s.crouch) spread *= CROUCH_SPREAD;
   if (aiming) spread *= AIM_SPREAD;
+  // (a red dot, a laser: defs/mods.js)
+  const fit = s.fit ? fitBits(s) : 0;
+  if (fit & FIT.DOT && aiming) spread *= DOT_SPREAD;
+  if (fit & FIT.LASER && !aiming) spread *= LASER_SPREAD;
   return spread;
 }
 

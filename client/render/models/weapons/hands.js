@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { WR, CR } from '../charTextures.js';
 import { MeshBuilder, getViewArmMaterial, getViewCharMaterial, mulberry32, fbm3 } from '../skinning.js';
 import { PI, mirrorX, sstep } from './parts.js';
+import { whenHand, handReady, poseHand, handMaterial } from './handmodel.js';
 
 // Hand local frame (right hand): wrist at origin, fingers along -Y, palm faces -X, thumb/index toward -Z.
 // Grip tunnel (fist) axis = local Z. Left hand = mirror in X.
@@ -109,10 +110,12 @@ export function wrapCurls(cx, cy, rx, ry, squeeze, slope = 0) {
     return curl;
   });
 }
-// full-finger tactical gloves (tan synthetic, darker rubber knuckle guard / pads / strap) and an olive jacket
+// round a rope (render/models/rope.js): closed right down on it, the thumb over the fingers
+HAND_POSES.rope = { curl: wrapCurls(-0.0285, -0.1, 0.0145, 0.0145, 0.0012), spread: 0, thumb: [[-0.72, -0.68, -0.1], [-0.12, -0.98, 0.12]], center: [-0.0285, -0.1, 0] };
+// full-finger tactical gloves (dark synthetic, rubber knuckle guard / pads / strap) and an olive jacket
 export const HAND_MAT = {
-  glove: { region: WR.GLOVE, color: [1.3, 1.12, 0.88], mottle: 0.06 },
-  finger: { region: WR.GLOVE, color: [1.25, 1.08, 0.85], mottle: 0.05 },
+  glove: { region: WR.GLOVE, color: [0.62, 0.62, 0.54], mottle: 0.06 },
+  finger: { region: WR.GLOVE, color: [0.6, 0.6, 0.52], mottle: 0.05 },
   trim: { region: WR.GLOVE, color: [0.5, 0.45, 0.4], mottle: 0.04 },
   tip: { region: WR.GLOVE, color: [0.66, 0.52, 0.4], mottle: 0.05 }, // reinforced fingertips / thumb tip
   sleeve: { region: WR.SLEEVE, color: [0.34, 0.36, 0.26], mottle: 0.1 },
@@ -540,6 +543,42 @@ export function getHandGeo(poseName, style, side) {
   return g;
 }
 
+// The same pose on the modelled hand (handmodel.js): the joints getHandGeo builds its digits along
+const modelCache = new Map();
+function getModelGeo(poseName, side) {
+  const key = `${poseName}:${side}`;
+  let g = modelCache.get(key);
+  if (g) return g;
+  const pose = HAND_POSES[poseName];
+  const digits = [];
+  {
+    const tm = pose.tmcp || THUMB_MCP;
+    const tb = pose.tback || [0.5, 0, -0.85];
+    const L = pose.thumbL || [0.036, 0.03];
+    const J = [[-0.004, -0.004, -0.019], tm];
+    for (let j = 0; j < 2; j++) {
+      const t = pose.thumb[j], l = Math.hypot(t[0], t[1], t[2]), p = J[j + 1];
+      J.push([0, 1, 2].map((k) => p[k] + (t[k] / l) * L[j]));
+    }
+    digits.push({ J, back: [tb, tb, tb] });
+  }
+  FINGERS.forEach((F, i) => {
+    const spread = pose.spreads ? pose.spreads[i] : (i - 1.5) * pose.spread;
+    const dl = Math.sqrt(1 + spread * spread);
+    const J = [[0, F.y, F.z]], back = [];
+    let ang = 0;
+    for (let j = 0; j < 3; j++) {
+      ang += pose.curl[i][j];
+      const p = J[j];
+      J.push([p[0] - (Math.sin(ang) / dl) * F.L[j], p[1] - (Math.cos(ang) / dl) * F.L[j], p[2] + (spread / dl) * F.L[j]]);
+      back.push([Math.cos(ang), -Math.sin(ang), 0]);
+    }
+    digits.push({ J, back });
+  });
+  modelCache.set(key, (g = poseHand(digits, side)));
+  return g;
+}
+
 export const ARM_L1 = 0.34, ARM_L2 = 0.3;
 const armGeoCache = new Map();
 function getArmGeos(style, side) {
@@ -626,13 +665,18 @@ export class VMArm {
     this.pose = 'grip';
     this.visible = true;
     this.applyVis();
+    // (the modelled hand is here: the ones built so far are changed for it)
+    whenHand(() => {
+      const s = this.sets.normal;
+      for (const p in s.hands) [s.hands[p].geometry, s.hands[p].material] = [getModelGeo(p, this.side), handMaterial()];
+    });
   }
   /** the mesh of a hand pose in a style, built on first use */
   hand(style, p) {
     const s = this.sets[style];
     let h = s.hands[p];
     if (!h && HAND_POSES[p]) {
-      h = s.hands[p] = new THREE.Mesh(getHandGeo(p, style === 'claw' ? 'claw' : 'glove', this.side), s.mat);
+      h = s.hands[p] = style !== 'claw' && handReady() ? new THREE.Mesh(getModelGeo(p, this.side), handMaterial()) : new THREE.Mesh(getHandGeo(p, style === 'claw' ? 'claw' : 'glove', this.side), s.mat);
       h.visible = false;
       h.frustumCulled = false;
       h.renderOrder = 1;

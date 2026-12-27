@@ -9,13 +9,14 @@ import { randomUUID } from 'node:crypto';
 import { Game } from '../server/game.js';
 import { invCap, removeItem } from '../server/inventory.js';
 import { C2S, S2C, ACT, PFLAG, WORN, WORN_DO, PROTOCOL_VERSION, Writer, Reader, qangle16, qpitch, writeInput } from '../shared/protocol.js';
-import { INVENTORY_SIZE, INVENTORY_MAX, BACKPACK_SLOTS, SLOT_BUILD } from '../shared/constants.js';
-import { ITEM, ITEM_DEFS, RECIPES, RECIPE_BY_ID, STRUCT, CONT, CONT_DEFS, NOTIFY, salvageOf } from '../shared/defs.js';
+import { INVENTORY_SIZE, INVENTORY_MAX, SLOT_BUILD } from '../shared/constants.js';
+import { ITEM, ITEM_DEFS, RECIPES, RECIPE_BY_ID, STRUCT, CONT, CONT_DEFS, NOTIFY, salvageOf, inventoryCap } from '../shared/defs.js';
 import { readSnapshot } from '../client/net/decode.js';
 
 const seed = +(process.argv[2] || 4242);
 const game = new Game({ seed, godMode: true, dayLength: 3600, log: () => {} });
 const fails = [];
+const WITH_PACK = inventoryCap(ITEM.BACKPACK); // slots with the plain backpack on
 const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${info}`);
   if (!ok) fails.push(name);
@@ -35,7 +36,9 @@ function client(name, pid = '') {
       else if (t === S2C.SNAPSHOT) readSnapshot(r, c);
       else if (t === S2C.INVENTORY) {
         // (as Game.onInventory reads it, client/game/game/inventory.js)
-        for (let i = 0; i < INVENTORY_MAX; i++) {
+        const n = r.u16();
+        c.slots.fill(null, n);
+        for (let i = 0; i < n; i++) {
           const item = r.u8();
           const count = r.u16();
           c.slots[i] = item ? { item, count } : null;
@@ -153,7 +156,7 @@ run(5);
 }
 
 // ---------------------------------------------------------------- capacity
-check('a survivor has 24 slots, and an inventory is always 34 long', invCap(a) === INVENTORY_SIZE && INVENTORY_SIZE === 24 && INVENTORY_MAX === 34 && a.inv.length === 34 && A.slots.length === 34 && A.backpack === 0, `${invCap(a)} open of ${a.inv.length}, client told ${A.slots.length} and backpack ${A.backpack}`);
+check('a survivor has 24 slots, and an inventory is always INVENTORY_MAX long', invCap(a) === INVENTORY_SIZE && INVENTORY_SIZE === 24 && WITH_PACK === 34 && a.inv.length === INVENTORY_MAX && A.backpack === 0, `${invCap(a)} open of ${a.inv.length}, client told ${A.slots.length} and backpack ${A.backpack}`);
 
 // crafting it at a real workbench
 {
@@ -187,7 +190,7 @@ check('a survivor has 24 slots, and an inventory is always 34 long', invCap(a) =
   const at = a.inv.findIndex((x) => x && x.item === ITEM.BACKPACK);
   A.act(ACT.EQUIP_ARMOR, at);
   run(2);
-  check('LMB on it in the grid puts it on: 34 slots, told to the client', a.backpackItem === ITEM.BACKPACK && !a.inv[at] && invCap(a) === INVENTORY_MAX && A.backpack === ITEM.BACKPACK && has(a, ITEM.BACKPACK) === 0, `worn ${a.backpackItem}, cap ${invCap(a)}, client ${A.backpack}`);
+  check('LMB on it in the grid puts it on: 34 slots, told to the client', a.backpackItem === ITEM.BACKPACK && !a.inv[at] && invCap(a) === WITH_PACK && A.backpack === ITEM.BACKPACK && has(a, ITEM.BACKPACK) === 0, `worn ${a.backpackItem}, cap ${invCap(a)}, client ${A.backpack}`);
   const seen = B.store.ents.get(a.id);
   check('...and the others see it on her back (PFLAG.BACKPACK)', !!seen && (seen.q[5] & PFLAG.BACKPACK) !== 0, seen ? `flags ${seen.q[5]}` : 'not in view');
 
@@ -383,10 +386,10 @@ check('a survivor has 24 slots, and an inventory is always 34 long', invCap(a) =
   check('a teammate picks up the dropped backpack', bag.removed && at >= 0, desc(b));
   B.act(ACT.EQUIP_ARMOR, at);
   run(2);
-  check('...wears it, and has 34 slots', b.backpackItem === ITEM.BACKPACK && invCap(b) === INVENTORY_MAX && B.backpack === ITEM.BACKPACK, `cap ${invCap(b)}, client told ${B.backpack}`);
-  game.giveItem(b, ITEM.LEATHER, ITEM_DEFS[ITEM.LEATHER].stack * INVENTORY_MAX);
+  check('...wears it, and has 34 slots', b.backpackItem === ITEM.BACKPACK && invCap(b) === WITH_PACK && B.backpack === ITEM.BACKPACK, `cap ${invCap(b)}, client told ${B.backpack}`);
+  game.giveItem(b, ITEM.LEATHER, ITEM_DEFS[ITEM.LEATHER].stack * WITH_PACK);
   run(2);
-  check('...and fills them all', b.inv.every(Boolean) && B.slots.filter(Boolean).length === INVENTORY_MAX, `${b.inv.filter(Boolean).length} of ${INVENTORY_MAX}`);
+  check('...and fills them all', b.inv.slice(0, WITH_PACK).every(Boolean) && B.slots.filter(Boolean).length === WITH_PACK, `${b.inv.filter(Boolean).length} of ${WITH_PACK}`);
 }
 
 // ---------------------------------------------------------------- a dropped connection keeps it on
@@ -404,10 +407,10 @@ check('a survivor has 24 slots, and an inventory is always 34 long', invCap(a) =
   const held = !!d.away && game.players.get(d.id) === d;
   const D2 = client('Dana', pid);
   run(3);
-  check('a dropped survivor comes back wearing their backpack, its slots as they were', held && D2.id === d.id && d.backpackItem === ITEM.BACKPACK && D2.backpack === ITEM.BACKPACK && D2.slots[INVENTORY_SIZE + 1]?.item === ITEM.TAPE && invCap(d) === INVENTORY_MAX, `held ${held}, same body ${D2.id === d.id}, worn ${d.backpackItem}, told ${D2.backpack}`);
+  check('a dropped survivor comes back wearing their backpack, its slots as they were', held && D2.id === d.id && d.backpackItem === ITEM.BACKPACK && D2.backpack === ITEM.BACKPACK && D2.slots[INVENTORY_SIZE + 1]?.item === ITEM.TAPE && invCap(d) === WITH_PACK, `held ${held}, same body ${D2.id === d.id}, worn ${d.backpackItem}, told ${D2.backpack}`);
 }
 
-check('every inventory sent was INVENTORY_MAX slots, the backpack byte, the silenced mask and the spectate target', A.invMsgs > 0 && B.invMsgs > 0 && BACKPACK_SLOTS === 10);
+check('every inventory sent was the slots in use, the backpack byte, the silenced mask and the spectate target', A.invMsgs > 0 && B.invMsgs > 0);
 
 console.log(fails.length ? `\n${fails.length} FAILED:\n  ${fails.join('\n  ')}` : '\nall backpack checks passed');
 process.exit(fails.length ? 1 : 0);

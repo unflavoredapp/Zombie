@@ -161,6 +161,9 @@ export class GameCreator extends Panel {
       const b = button('seg-btn', mapSeg, label);
       b.addEventListener('click', () => {
         if (map === 2 && !map1Done()) return;
+        // (the cave is made for a big party: a dozen of them, unless it is asked otherwise after)
+        if (map === 4 && this.map !== 4) this.bots = 12;
+        else if (map !== 4 && this.map === 4 && this.bots === 12) this.bots = 6;
         this.map = map;
         this.sync();
       });
@@ -176,7 +179,7 @@ export class GameCreator extends Panel {
     const bl = el('span', 'set-label', botRow, 'Bots');
     this.botHint = el('span', 'set-hint', bl, '');
     const botSeg = el('div', 'set-seg', botRow);
-    this.botBtns = [0, 4, 5, 6].map((n) => {
+    this.botBtns = [0, 4, 5, 6, 12].map((n) => {
       const b = button('seg-btn', botSeg, n ? String(n) : 'None');
       b.addEventListener('click', () => {
         this.bots = n;
@@ -251,14 +254,14 @@ export class GameCreator extends Panel {
     const picked = DIFFICULTIES.find((d) => d.id === this.difficulty) || NIGHTFALL;
     this.diffHint.textContent = `${picked.name}${this.first && picked.id === NEW_DIFFICULTY ? ', suggested for your first game' : ''}. ${picked.blurb}`;
     const open2 = map1Done();
-    if (!open2) this.map = 1;
+    if (!open2 && this.map === 2) this.map = 1; // (only map 2 has to be earned)
     for (const [map, b] of this.mapBtns) {
       b.classList.toggle('on', map === this.map);
       b.disabled = map === 2 && !open2;
     }
-    this.mapHint.textContent = this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
+    this.mapHint.textContent = this.map === 4 ? 'Mammoth Cave: 5.8 km of it. Shafts to rope down, rivers to dive, and four things that live nowhere else' : this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
     for (const [n, b] of this.botBtns) b.classList.toggle('on', n === this.bots);
-    this.botHint.textContent = this.bots ? 'survivors who fight beside you. They take no seat, and the horde grows with them' : 'only the people who join';
+    this.botHint.textContent = this.map === 4 && this.bots < 12 ? 'the cave is huge and the horde fills it: 12 is what it is made for' : this.map === 4 ? 'a dozen, because the cave is too big for a few: they hold the dark while you scavenge' : this.bots ? 'survivors who fight beside you. They take no seat, and the horde grows with them' : 'only the people who join';
     for (const [only, b] of this.whoBtns) b.classList.toggle('on', only === this.inviteOnly);
     this.whoHint.textContent = this.inviteOnly ? 'only people you send the link to' : 'listed under Browse games for anybody';
     this.go.disabled = this.busy;

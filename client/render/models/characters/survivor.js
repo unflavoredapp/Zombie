@@ -1,6 +1,7 @@
 // A survivor (a player's avatar): the model of a roster survivor or a custom one, alive and turned (getSurvivorRig),
 // and the instance that poses it - walking, crouching, seated, swimming, holding and using what it holds, carrying a
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
+import { fitWorld, dressPack } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
 import { isLookKey } from '../../../../shared/appearance.js';
@@ -267,6 +268,12 @@ class SurvivorInstance {
         this.stockZ = wm ? Math.max(0, wm.geometry.boundingBox.max.z) : 0;
       }
     }
+  }
+
+  // how their gear looks (S2C.STYLE): what is on the gun in their hands, and which pack is on their back, in what dye
+  setStyle(fit, skin, pack, dye) {
+    if (this.weapon) fitWorld(this.weapon, fit, skin);
+    dressPack(this.pack, pack, dye, false);
   }
 
   // wearing the crafted backpack (PFLAG.BACKPACK). (The dead carry none)
@@ -1003,6 +1010,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     throwAnim: () => sv.throwAnim(),
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
+    setStyle: (fit, skin, pack, dye) => sv.setStyle(fit, skin, pack, dye),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)
     headWorld: (out) => sv.bones[HEAD].getWorldPosition(out),
     shoulderWorld: (side, out) => sv.bones[side > 0 ? UARM_R : UARM_L].getWorldPosition(out),

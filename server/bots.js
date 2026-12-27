@@ -17,7 +17,7 @@ import { BotJobs, longWay } from './botjobs.js';
 import { botsOf } from './botcount.js';
 import { countItem, addItem } from './inventory.js';
 
-const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector'];
+const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus'];
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const THINK = 5; // ticks between two looks round (each bot on its own beat)
 const SIGHT = 34; // how far off one of the dead is shot at...

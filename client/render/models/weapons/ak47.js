@@ -1,7 +1,7 @@
 // AK-47
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
-import { profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, magOutline, rivets, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, magOutline, rivets, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 // its sights: the line of sight's height over the grip, how far ahead of the grip the rear notch stands, the notch
 // (width, depth) and the hood's inner radius. The post is at f = 0.538: a sight radius of 38 cm, as the real one's
@@ -124,7 +124,7 @@ export default {
   },
   poses: {
     // the support hand under the handguard
-    akSupport: { curl: [[0.37, 0.42, 0.29], [0.46, 0.53, 0.37], [0.56, 0.64, 0.45], [0.56, 0.64, 0.45]], spread: 0.02, thumb: [[-0.46, -0.87, 0.19], [0.1, -0.97, -0.24]], center: [-0.0708, -0.088, 0] }, // AK-47
+    akSupport: { curl: [[0.37, 0.42, 0.29], [0.46, 0.53, 0.37], [0.56, 0.64, 0.45], [0.56, 0.64, 0.45]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0708, -0.088, 0] }, // AK-47
     // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
     // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
     akGrip: { curl: [[0.1, 0.1, 0.08], [0.64, 1.2, 0.84], [0.64, 1.08, 0.76], [0.68, 0.72, 0.5]], spread: 0, thumb: [[0.03, -0.99, -0.13], [-0.09, -0.99, -0.09]], center: [-0.0394, -0.083, -0.025] }, // AK-47

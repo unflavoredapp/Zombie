@@ -722,6 +722,7 @@ export class Combat {
         const [item, n] = g.rollTable(SPECIAL_LOOT);
         g.dropItem(item, n, z.x, z.y, z.z, { spread: 2 + g.rng() * 2, life: 400 });
       }
+      for (const item of z.def.trophy || []) g.dropItem(item, 1, z.x, z.y, z.z, { spread: 1.6, life: 1200 });
       g.cards?.bossDrop(z); // (and maybe a sealed pack of Dead Hand cards: its own stream, server/cards.js)
       const team = this.bossTeam(z, attacker);
       g.loadouts?.bossReward(z, team);

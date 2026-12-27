@@ -118,6 +118,7 @@ export const methods = {
     this.tellUsedUp(p.id);
     this.tellFriendCodes(p);
     this.tellLooks(p);
+    this.tellStyles(p);
     this.bestiary.join(p);
     this.cards.join(p); // (their collection, decks, asks and a match or trade of theirs: sent again)
     this.loadouts.join(p);
@@ -372,6 +373,7 @@ export const methods = {
     if (this.runPlan && this.day === 1 && this.act === WORLD.ISLAND) this.notify(NOTIFY.RUN_PLAN, 0, p.id);
     this.tellFriendCodes(p);
     this.tellLooks(p);
+    this.tellStyles(p);
     p.greeted =this.allow(this.greets, 2 * this.maxPlayers, GREET_EVERY);
     if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the survivors.`);
     this.playersDirty = true;
@@ -452,6 +454,13 @@ export const methods = {
       admin: false, // may run admin chat commands: set from the signed-in account in handleJoin/resume
       god: false, // an admin survivor takes no damage (harm.js). On from their first join; /god off turns it off
       noclip: false, // ...and walks through the world (playersim.js). On from their first join; /noclip off turns it off
+      paint: [0, 0], // the paint on the primary and on the pistol (defs/mods.js), their flashlight's lens, their pack's dye
+      lens: 0,
+      dye: 0,
+      styleDirty: false, // ...changed: everyone is told (tellStyles)
+      kept: null, // their pack while they have no body to carry it (server/packs.js), whether what they came with has been read, and what was last written
+      packIn: false,
+      packKey: '',
       silenced: 0, // weapon slots with a crafted silencer fitted (bit 1 = pistol slot, and so on)
       spectateId: 0, // an admin watching this survivor: their body follows, hidden
       powersArmed: false, // the first join has already turned god and noclip on: a later join keeps what they chose
@@ -564,6 +573,7 @@ export const methods = {
     this.loadouts.leave(p);
     this.pledges.leave(p);
     this.parkKit(p); // (they take their starting kit along: only what they found beyond it is dropped)
+    this.packs.leave(p);
     this.dropAll(p);
     this.players.delete(p.id);
     this.records.leave(p.rec);

@@ -151,6 +151,7 @@ export class Lights {
       const L = this.remote[i];
       const r = remoteFlash[i];
       if (r) {
+        L.color.setHex(r.color || 0xfff0d8);
         L.position.copy(r.pos);
         L.target.position.set(r.pos.x + r.dir.x * 10, r.pos.y + r.dir.y * 10, r.pos.z + r.dir.z * 10);
         // (a vehicle's headlamp - game/vehicles.js lampCands - is no hand torch: it lights the road and what is on it)

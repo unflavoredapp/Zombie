@@ -205,6 +205,7 @@ export const methods = {
     this.killfeed(src.kind || KILLER.WORLD, src.kind === KILLER.PLAYER ? src.id : src.ztype ?? 0, p.id, src.weapon || 0, (src.headshot ? 1 : 0) | (p.zombie ? 2 : 0) | (src.drown ? 4 : 0) | (src.deer ? 8 : 0));
     if (!p.zombie) {
       this.nightStats.deaths++;
+      this.packs.keep(p); // (their backpack stays theirs: server/packs.js)
       this.dropAll(p);
       s.weapons = [0, 0, 0, 0, 0];
       p.armor = 0;

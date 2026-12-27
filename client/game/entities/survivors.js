@@ -3,12 +3,13 @@
 // Laid onto Entities as methods (addMethods), so they are called on it as this.name(...) like any of its own.
 import * as THREE from 'three';
 import { PFLAG, PSTAT, playerRide } from '../../../shared/protocol.js';
-import { WEAPONS, ITEM } from '../../../shared/defs.js';
+import { WEAPONS, ITEM, FIT, LENSES } from '../../../shared/defs.js';
 import { WATER_LEVEL } from '../../../shared/constants.js';
 import { onRopeAt } from '../../../shared/ropes.js';
 import { afloatAt } from '../../../shared/swim.js';
 import { defaultCharacter } from '../../../shared/characters.js';
 import { createSurvivor } from '../../render/models/characters.js';
+import { tinted, CAN } from '../../render/models/fittings.js';
 import { nkSounds } from '../nunchaku.js';
 
 const _vq = new THREE.Quaternion();
@@ -126,6 +127,18 @@ export const methods = {
       e.weapon = weapon;
       v.setWeapon(weapon);
     }
+    // the paint and fittings on that gun, the pack's tier and dye, the flashlight's lens (S2C.STYLE)
+    const st = g.conn.styles.get(e.id);
+    const gslot = weapon ? WEAPONS[weapon]?.slot : -1;
+    const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) : 0;
+    const look = st ? `${weapon}|${fit}|${st.paint[gslot] | 0}|${st.pack}|${st.dye}` : '';
+    if (look && look !== e.styleKey) v.setStyle?.(fit, st.paint[gslot] | 0, st.pack, st.dye);
+    e.styleKey = look;
+    if (fit & FIT.LASER && !dead && v.getMuzzleWorld && e.id !== g.myId) {
+      const cp = Math.cos(e.rpitch);
+      v.getMuzzleWorld(_v);
+      g.lasers.add(g.world, _v, _v, _v2.set(-Math.sin(e.ryaw) * cp, Math.sin(e.rpitch), -Math.cos(e.ryaw) * cp));
+    }
     const downed = !!(flags & PFLAG.DOWNED) && !dead;
     e.downed = downed;
     e.beingRevived = !!(flags & PFLAG.REVIVING);
@@ -173,8 +186,14 @@ export const methods = {
       const cp = Math.cos(e.rpitch);
       _v2.set(-Math.sin(e.ryaw) * cp, Math.sin(e.rpitch), -Math.cos(e.ryaw) * cp);
       e.cone.position.copy(_v);
+      const tint = LENSES[st?.lens] || 0;
+      if (tint !== (e.coneTint || 0)) {
+        e.coneTint = tint;
+        e.conePlain ||= e.cone.material;
+        e.cone.material = tint ? tinted(e.conePlain, tint) : e.conePlain;
+      }
       e.cone.lookAt(_v.x + _v2.x, _v.y + _v2.y, _v.z + _v2.z);
-      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
+      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), color: tint, d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
     }
     // footsteps
     if (!dead && e.speed > 1 && Math.abs(e.vy) < 1.5) {

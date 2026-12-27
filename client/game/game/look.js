@@ -1,7 +1,7 @@
 // Game: what we look at - the target [E] would act on, and the prompt that says what it would do.
 import * as THREE from 'three';
 import { SERVER_TICK_RATE, SLOT_BUILD, EYE_HEIGHT, INTERACT_REACH, CAR_REACH } from '../../../shared/constants.js';
-import { ITEM, ITEM_DEFS, WEAPONS, STRUCT, STRUCT_DEFS, repairCostOf, CONT, CONT_DEFS } from '../../../shared/defs.js';
+import { tierOf, ITEM, ITEM_DEFS, WEAPONS, STRUCT, STRUCT_DEFS, repairCostOf, CONT, CONT_DEFS } from '../../../shared/defs.js';
 import { ENT } from '../../../shared/protocol.js';
 import { trackedRecipe, trackedNeed } from '../tracked.js';
 import { mayHold } from '../itemguide.js';
@@ -58,7 +58,7 @@ export const methods = {
         const n = e.q[3];
         // a weapon whose slot is taken, with no room in the pack for it: taking it puts the one in that slot down
         const swap = d?.cat === 'weapon' && WEAPONS[e.item] ? this.swapsOut(WEAPONS[e.item].slot) : 0;
-        this.prompt = swap ? `${bindTag('interact')} Swap your ${ITEM_DEFS[swap].name} for the ${d.name}` : `${bindTag('interact')} Pick up ${d?.name || 'item'}${n > 1 ? ` ×${n}` : ''}`;
+        this.prompt = swap ? `${bindTag('interact')} Swap your ${ITEM_DEFS[swap].name} for the ${d.name}` : `${bindTag('interact')} Pick up ${d?.name || 'item'}${n > 1 ? ` ×${n}` : ''}${tierOf(e.item) ? ` · ${tierOf(e.item).name}` : ''}`;
         // (something the recipe tracked on the HUD is still short of)
         if (trackedNeed(e.item, counts)) this.prompt += ` · needed for ${ITEM_DEFS[trackedRecipe().out].name} (tracked)`;
         return;

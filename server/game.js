@@ -52,6 +52,7 @@ import { MountedGun } from './mountedgun.js';
 import { Fair } from './fair.js';
 import { Handcars } from './handcar.js';
 import { Ropes } from './ropes.js';
+import { Packs } from './packs.js';
 import { Vehicles } from './vehicles.js';
 import { Power } from './power.js';
 import { Roles } from './roles.js';
@@ -225,6 +226,7 @@ export class Game {
     this.fair = new Fair(this); // the Tri-County Fair: its generator and who is on its rides
     this.ropes = 0; // the cave's shafts with a rope down them, a bit each
     this.roping = new Ropes(this);
+    this.packs = new Packs(this, opts.packs); // the backpacks survivors keep (opts.packs: where they go, the network thread)
     this.handcars = new Handcars(this); // the handcars on the railway: where they are on the line, who rides them
     this.vehicles = new Vehicles(this); // the mopeds, cars and bicycles of the mainland (vehicles.js)
     this.power = new Power(this); // the buildable generator and its floodlights
@@ -434,7 +436,17 @@ export class Game {
       p.waypoint = null;
       const k = kits.get(this.leaverKey(p));
       this.spawnHuman(p, k ? k.kit || { mag: 0, ammo: 0, items: [], tools: [] } : starterKit(this.day, this.diff));
-      if (k) this.wear(p, k);
+      if (k) {
+        // (with packs kept, what is in theirs is what it is now, not what it was at the bridge)
+        const kept = this.packs.post ? this.packs.of(p) : null;
+        this.wear(p, k);
+        if (kept) {
+          p.inv.fill(null);
+          p.backpackItem = 0;
+          p.kept = kept;
+          this.packs.give(p);
+        }
+      }
       else this.bridgehead(p, false);
     }
     this.notify(NOTIFY.CHECKPOINT, this.day);
@@ -597,6 +609,8 @@ export class Game {
     this.track.tick();
     this.ach.tick();
     this.bestiary.tick();
+    this.packs.tick();
+    this.tellStyles();
     this.cards.tick(SERVER_DT);
     ts.mark(T_UPKEEP);
     this.sendSnapshots();

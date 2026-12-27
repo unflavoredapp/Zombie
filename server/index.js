@@ -15,7 +15,7 @@
 // sockets.js, the lobby's routes and /status in http/lobby.js, the JSON API by resource in http/*.js (over http.js
 // api), the client's files in http/static.js, the admin panel's API in adminpanel.js.
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import uWS from 'uWebSockets.js';
 import { Lobby, defaultMaxGames } from './rooms.js';
@@ -32,6 +32,7 @@ import { ServerSettings } from './serversettings.js';
 import { Progress } from './progress.js';
 import { AchievementStore } from './userachievements.js';
 import { BestiaryStore } from './userbestiary.js';
+import { PackStore } from './userpacks.js';
 import { CardService, PgCardStore, MemoryCardStore } from './usercards.js';
 import { LoadoutService, PgLoadoutStore, MemoryLoadoutStore } from './userloadout.js';
 import { LobbyCards } from './lobbycards.js';
@@ -104,6 +105,8 @@ await matches?.closeStale().catch((err) => log(`matches: could not close the las
 const achievements = db ? new AchievementStore({ db, log, stats }) : null;
 // ...and their bestiaries (the same: a guest's is their browser's)
 const bestiary = db ? new BestiaryStore({ db, log }) : null;
+// ...and the backpacks survivors keep between matches (KEEP_PACKS=0: they do not)
+const packs = process.env.KEEP_PACKS === '0' ? null : new PackStore({ db, file: STATS_FILE ? join(dirname(STATS_FILE), 'packs.json') : '', log });
 // Dead Hand's collections, accounts' and guests' alike (usercards.js): in the database, or without one in this
 // process's memory - kept for as long as it runs. What changes here, the other servers of a cluster read again.
 const cards = new CardService({ store: db ? new PgCardStore(db) : new MemoryCardStore(), log, changed: (owners) => lobby.cluster?.publish({ t: 'cards', owners }) });
@@ -135,6 +138,7 @@ const lobby = new Lobby({
   matches,
   achievements,
   bestiary,
+  packs,
   cards,
   loadouts,
   maxGames: MAX_GAMES,
@@ -364,6 +368,7 @@ async function writeAndClose(signal) {
     await stats.close();
     await achievements.close();
     await bestiary.close();
+    await packs?.close();
     await lobbyCards.closeAll();
     await cards.close([...lobby.rooms.values()]); // (the bets of the games not handed over go back; the finds are written)
     await loadouts.close();

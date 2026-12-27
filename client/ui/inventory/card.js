@@ -1,8 +1,7 @@
 // The inventory screen's item card (inventory.js): what the selected thing is, how it stands against the one held, a
 // button for each thing it can do, and what it is for. Methods laid onto Inventory.
 import { usedIn, foundIn, sourcesOf } from '../../game/itemguide.js';
-import { ITEM_DEFS, WEAPONS, SALVAGE, isFirearm, AMMO_NAMES, CONSUMABLES } from '../../../shared/defs.js';
-import { BACKPACK_SLOTS } from '../../../shared/constants.js';
+import { packSlots, tierOf, ITEM_DEFS, WEAPONS, SALVAGE, isFirearm, AMMO_NAMES, CONSUMABLES } from '../../../shared/defs.js';
 import { WORN } from '../../../shared/protocol.js';
 import { el, button } from '../dom.js';
 import { itemIcon } from '../icons.js';
@@ -106,14 +105,16 @@ export const cardMethods = {
     this._cardSig = key;
     this.cardIco.innerHTML = itemIcon(id);
     this.cardName.textContent = d.name + (s && s.count > 1 ? ` ×${s.count}` : '');
-    this.cardCat.textContent = (CAT_LABEL[d.cat] || '') + (r.kind === 'eq' ? ' · in your hands' : r.kind === 'worn' ? ' · worn' : '');
+    const tier = tierOf(id);
+    this.cardName.style.color = tier ? tier.color : '';
+    this.cardCat.textContent = (tier ? tier.name + ' ' : '') + (CAT_LABEL[d.cat] || '') + (r.kind === 'eq' ? ' · in your hands' : r.kind === 'worn' ? ' · worn' : '');
     this.cardCat.className = 'card-cat c-' + d.cat;
     const q = r.kind === 'slot' && quickKey(id);
     this.cardKey.textContent = q ? `${q[0]}: ${bindLabel(q[1])}` : '';
     // what it does, in a line: its description, then its numbers, then (worn or in its slot) how it stands
     const extra = [];
     if (r.kind === 'worn' && r.which === WORN.ARMOR && inv.armor) extra.push(`${Math.ceil(inv.armor.points)} / ${inv.armor.max} armor left`);
-    if (r.kind === 'worn' && r.which === WORN.BACKPACK) extra.push(this._pocketsUsed() ? `${this._pocketsUsed()} / ${BACKPACK_SLOTS} of its slots in use: empty them to take it off` : `${BACKPACK_SLOTS} extra slots, all empty`);
+    if (r.kind === 'worn' && r.which === WORN.BACKPACK) extra.push(this._pocketsUsed() ? `${this._pocketsUsed()} / ${packSlots(id)} of its slots in use: empty them to take it off` : `${packSlots(id)} extra slots, all empty`);
     if (r.kind === 'eq' && isFirearm(id)) {
       const w = WEAPONS[id];
       extra.push(`${inv.mags[r.slot === 0 ? 0 : 1] | 0} / ${w.mag} loaded · ${inv.ammo[w.ammo] | 0} ${AMMO_NAMES[w.ammo]} carried`);

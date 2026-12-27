@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { profile, latheZ, latheY, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, bandZ, rivets, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { profile, latheZ, latheY, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, bandZ, rivets, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 function buildFlamethrower(P) {
   const hi = P.hi;
@@ -77,7 +77,7 @@ export default {
   },
   poses: {
     // the support hand under the handguard
-    flamerSupport: { curl: [[0.49, 0.56, 0.39], [0.63, 0.72, 0.5], [0.71, 0.81, 0.56], [0.72, 0.83, 0.58]], spread: 0.02, thumb: [[-0.65, -0.71, 0.27], [0.05, -0.99, -0.12]], center: [-0.0548, -0.088, 0] }, // flamethrower
+    flamerSupport: { curl: [[0.49, 0.56, 0.39], [0.63, 0.72, 0.5], [0.71, 0.81, 0.56], [0.72, 0.83, 0.58]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0548, -0.088, 0] }, // flamethrower
     // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
     // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
     flamerGrip: { curl: [[0.1, 0.1, 0.08], [0.72, 1.08, 0.76], [0.72, 0.96, 0.67], [0.64, 0.68, 0.48]], spread: 0, thumb: [[0.18, -0.71, -0.68], [-0.25, -0.97, -0.07]], center: [-0.0432, -0.083, -0.025] }, // flamethrower

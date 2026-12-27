@@ -264,13 +264,11 @@ export const SLOT_BUILD = 4;
 export const SLOT_RADIO = 5;
 export const NUM_SLOTS = 6;
 
-// The backpack grid. Every survivor has INVENTORY_SIZE slots; a Backpack worn (ITEM.BACKPACK, in an equipment slot of
-// its own like armor) opens BACKPACK_SLOTS more in the same grid. An inventory is always INVENTORY_MAX slots long:
-// the ones past its capacity (inventoryCap) are locked, and nothing ever goes into them.
+// The backpack grid. Every survivor has INVENTORY_SIZE slots; a backpack worn (in an equipment slot of its own like armor)
+// opens more in the same grid, by its tier (inventoryCap: shared/defs/tiers.js). An inventory is always INVENTORY_MAX
+// slots long: the ones past its capacity are locked, and nothing ever goes into them.
 export const INVENTORY_SIZE = 24;
-export const BACKPACK_SLOTS = 10;
-export const INVENTORY_MAX = INVENTORY_SIZE + BACKPACK_SLOTS;
-export const inventoryCap = (backpack) => INVENTORY_SIZE + (backpack ? BACKPACK_SLOTS : 0);
+export const INVENTORY_MAX = 400;
 
 // Input buttons bitmask
 export const BTN = {

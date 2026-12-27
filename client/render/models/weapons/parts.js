@@ -382,6 +382,8 @@ export const supportGrip = (roll, yaw, pitch = 0) => {
 };
 // the left hand's turn under every long gun's fore-end but the RPG's (the hand is placed by meta.leftHand)
 export const LONG_GUN_SUPPORT = supportGrip(-0.4, 0.6, 0.0);
+// ...and its thumb: up the near side of the fore-end and forward along it, where the eye sees it
+export const SUPPORT_THUMB = [[-0.66, -0.4, -0.63], [-0.78, -0.42, -0.46]];
 // the sprint carries more than one held item shares (added to the hip pose, see index.js)
 export const SPRINT = {
   longGun: [-0.03, -0.015, 0.0, -0.22, 0.5, 0.35], // muzzle swung up and across the chest

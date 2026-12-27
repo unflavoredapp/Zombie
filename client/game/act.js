@@ -11,7 +11,7 @@ export let SUPPLY_NEED = suppliesOf(ACT_NOW).need;
 const WORDS = {
   [WORLD.ISLAND]: { thing: 'car', The: 'The car', your: 'Your car', glyph: 'car', supplies: 'supplies', parts: 'car supplies', start: 'start the engine', go: 'drive away', getIn: 'Get in the car!', where: 'the valley' },
   [WORLD.AIRPORT]: { thing: 'plane', The: 'The plane', your: 'The plane', glyph: 'plane', supplies: 'parts', parts: 'plane parts', start: 'fuel it, warm it up', go: 'take off', getIn: 'Get in the plane!', where: 'the airport' },
-  [WORLD.CAVE]: { thing: 'rockfall', The: 'The rockfall', your: 'The way out', glyph: 'car', supplies: 'supplies', parts: 'blasting supplies', start: 'set the charges', go: 'climb out', getIn: 'Climb out!', where: 'the cave' },
+  [WORLD.CAVE]: { thing: 'rockfall', The: 'The rockfall', your: 'The way out', glyph: 'blast', supplies: 'supplies', parts: 'blasting supplies', start: 'set the charges', go: 'climb out', getIn: 'Climb out!', where: 'the cave' },
   [WORLD.MAINLAND]: { thing: 'plane', The: 'The plane', your: 'The plane', glyph: 'plane', supplies: 'parts', parts: 'plane parts', start: 'fuel it, warm it up', go: 'take off', getIn: 'Get in the plane!', where: 'the mainland' },
 };
 // the words for this act's vehicle

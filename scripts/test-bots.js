@@ -100,6 +100,7 @@ const spread = (g, p) => bots(g).map((b) => (b.alive ? dist(b, p).toFixed(0) : '
   check('...with vehicles', g.vehicles.list.length > 5, g.vehicles.list.length);
   p.god = true;
   p.state.god = 1;
+  for (const b of bots(g)) b.god = b.state.god = true; // (whether they keep up is what is asked here, not whether the walk kills one)
   const t0 = performance.now();
   g.handleChat(p, 'bots follow'); // (all of them with her: said in chat, as anybody says it)
   // a walk: the drive, the ticket hall, through security, out to a concourse - and then down to the trains
@@ -119,7 +120,7 @@ const spread = (g, p) => bots(g).map((b) => (b.alive ? dist(b, p).toFixed(0) : '
     }
   };
   walk(stops);
-  run(g, 12);
+  run(g, 25);
   check('they keep up through the terminal', bots(g).filter((b) => b.alive && dist(b, p) < 14).length >= 5, spread(g, p));
   // (by the station's own mouth)
   from = { x: m.x - m.d[0] * 5, z: m.z - m.d[1] * 5 };

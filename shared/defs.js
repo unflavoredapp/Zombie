@@ -2,6 +2,8 @@
 // re-exports every one of them, so whatever imports from defs.js finds it all here.
 // Numeric ids are part of the wire protocol - do not renumber.
 export * from './defs/itemdefs.js';
+export * from './defs/tiers.js';
+export * from './defs/mods.js';
 export * from './defs/escape.js';
 export * from './defs/fire.js';
 export * from './defs/structures.js';

@@ -145,7 +145,7 @@ function runBot(idx) {
         usePos(st.world);
       } else if (type === S2C.INVENTORY) {
         st.inv = [];
-        for (let i = 0; i < INVENTORY_MAX; i++) {
+        for (let i = 0, n = r.u16(); i < n; i++) {
           const item = r.u8();
           const count = r.u16();
           if (item) st.inv.push({ i, item, count, name: ITEM_DEFS[item]?.name || String(item) });

@@ -4,9 +4,9 @@
 import { CRAFT_STATION_RADIUS, SLOT_THROW, SLOT_BUILD, INVENTORY_MAX } from '../../shared/constants.js';
 import { ITEM_DEFS, WEAPONS, RECIPE_BY_ID, SALVAGE, STRUCT_DEFS, SCHEM_BIT, AMMO_MAX, AMMO_ITEMS, SOUND, NOTIFY, isFirearm } from '../../shared/defs.js';
 import { SALVAGE_FROM } from '../../shared/protocol.js';
-import { invCap, addItem, takeFrom, countsMap, payCost, canFit, freeSlot, slotMag, setSlotMag } from '../inventory.js';
+import { invCap, countItem, addItem, takeFrom, countsMap, payCost, canFit, freeSlot, slotMag, setSlotMag } from '../inventory.js';
 import { planCost } from '../../shared/autocraft.js';
-import { isLoadoutArmor, isLoadoutStack, isLoadoutWeapon } from '../loadouts.js';
+import { isLoadoutArmor, isLoadoutBackpack, isLoadoutStack, isLoadoutWeapon } from '../loadouts.js';
 
 export const methods = {
   // nearest structure of a crafting station kind ('fire' needs to be lit)
@@ -28,7 +28,16 @@ export const methods = {
 
   // how p pays `cost`, the materials short of it made from what they are made of (planCost); null: p cannot
   planFor(p, cost) {
-    return planCost(countsMap(p.inv), cost, this.craftCtx(p));
+    const have = countsMap(p.inv);
+    const worn = this.wornPart(p, cost);
+    if (worn) have[worn] = 1;
+    return planCost(have, cost, this.craftCtx(p));
+  },
+
+  // a pack or a vest being worn that `cost` asks for, and none of it carried: it is made over where it is
+  wornPart(p, cost) {
+    for (const [w, own] of [[p.backpackItem, isLoadoutBackpack(p)], [p.armorItem, isLoadoutArmor(p)]]) if (w && !own && cost[w] && !countItem(p.inv, w)) return w;
+    return 0;
   },
 
   // What a plan's batches made beyond what it took (ten Nails for the four a wall needs), once its `take` is paid and
@@ -65,6 +74,22 @@ export const methods = {
       return;
     }
     const def = ITEM_DEFS[rec.out];
+    const worn = this.wornPart(p, rec.cost);
+    if (worn) {
+      // (the pack on their back, the vest on their chest: made into the better one, and still on)
+      delete plan.take[worn];
+      payCost(p.inv, plan.take);
+      if (def.cat === 'pack') p.backpackItem = rec.out;
+      else {
+        p.armorItem = rec.out;
+        p.armor = p.armorMax = def.armor;
+      }
+      this.madeExtra(p, plan);
+      this.track.craft(p, rec);
+      this.ach.crafted(p);
+      p.invDirty = p.styleDirty = true;
+      return this.sound(SOUND.CRAFT, p.state.x, p.state.y + 1, p.state.z, 15);
+    }
     // capacity check
     if (def.cat === 'ammo') {
       if (p.state.ammo[def.ammo] >= AMMO_MAX[def.ammo]) return this.notify(NOTIFY.INVENTORY_FULL, rec.out, p.id);
@@ -120,6 +145,7 @@ export const methods = {
       item = s.weapons[slot];
       n = 1;
       mag = slotMag(s, slot);
+      this.returnSilencer(p, slot);
       s.weapons[slot] = 0;
       setSlotMag(s, slot, 0);
     }

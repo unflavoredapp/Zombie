@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { WATER_LEVEL, PHASE } from '../../../shared/constants.js';
 import { ENT, PFLAG } from '../../../shared/protocol.js';
+import { LENSES } from '../../../shared/defs.js';
 import { nightTheme } from '../../../shared/nights.js';
 import { HOME_WALLS, HOMELESS_THEMES } from '../../audio/home.js';
 import { raycastWorld, COL } from '../../../shared/collision.js';
@@ -241,6 +242,8 @@ export const methods = {
       u.uCam.value.copy(cam.position);
     }
     const fires = this.entities.fireSources.concat(this.staticFires, this.fair.lights, this.flameLights);
+    // (the lens on it: shared/defs/mods.js)
+    this.lights.flashlight.color.setHex(LENSES[this.conn.styles.get(this.myId)?.lens] || (this.plainBeam ??= this.lights.flashlight.color.getHex()));
     this.lights.update(dt, time, cam.position, this.localFlash && self.alive && !s.zombie, fires, this.entities.remoteFlash, Math.max(this.env.night, this.under));
     this.power.update(dt, time, cam.position, Math.max(this.env.night, this.under));
     this.entities.structs.update(); // (after everything that moves a structure this frame: a blow's shake, a generator's)

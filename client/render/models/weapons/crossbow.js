@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { PI, profile, latheZ, cylZ, plateY, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { PI, profile, latheZ, cylZ, plateY, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 function buildCrossbow(P) {
   const hi = P.hi;
@@ -97,7 +97,7 @@ export default {
   },
   poses: {
     // the support hand under the fore-end
-    xbowSupport: { curl: [[0.48, 0.55, 0.38], [0.66, 0.75, 0.84], [0.79, 0.9, 0.63], [0.8, 0.92, 0.64]], spread: 0.02, thumb: [[-0.56, -0.79, 0.23], [-0.43, -0.79, -0.43]], center: [-0.0476, -0.088, 0] }, // crossbow
+    xbowSupport: { curl: [[0.48, 0.55, 0.38], [0.66, 0.75, 0.84], [0.79, 0.9, 0.63], [0.8, 0.92, 0.64]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0476, -0.088, 0] }, // crossbow
     // the right hand round the stock's wrist
     xbowGrip: { curl: [[0.14, 0.16, 0.49], [0.17, 0.2, 0.14], [0.31, 1.06, 0.74], [0.37, 0.79, 0.74]], spread: 0, thumb: [[-0.71, -0.71, 0], [-0.21, -0.61, -0.77]], center: [-0.0378, -0.083, 0] }, // crossbow
   },

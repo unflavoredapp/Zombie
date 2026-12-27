@@ -156,6 +156,21 @@ export function dressCave({ seed, kit, shape }) {
   // ---- the hoist over the pit: a plank bridge short cut across a corner of the rim is not there any more
   lamp(PIT.x + 12, PIT.z - 12.6, 1.8);
 
+  // ---- what a lost expedition had with it, where hardly anybody gets to; and rounds in every room worth holding
+  for (const [name, lx, lz] of [['grotto', 5, -5], ['crystal', 11, 9], ['hades', -9, -6], ['snowball', -5, 5], ['marion', -6, -4], ['roaring', 12, -10], ['cascade', -9, 10], ['bull', 8, 9], ['maelstrom', 20, -18], ['thule', -3, 3]]) {
+    const r = room(name);
+    const [x, z] = [r.x + lx, r.z + lz];
+    if (sdf(x, z) > -1.2) continue;
+    at(x, z, 0, r.zone).cont(CONT.CACHE, 0, 0, { prop: 'military_crate', ry: rng.range(0, 6), seed: sd() });
+    keep.push([x, z, 1.8]);
+    lamp(x + 1.3, z + 0.6, 1.1);
+  }
+  for (const r of ROOMS) if (r.r > 11 && r.y > 0 && r.name !== 'mouth') {
+    const a = rng.range(0, 6.283);
+    const [x, z] = [r.x + Math.cos(a) * r.r * 0.6, r.z + Math.sin(a) * r.r * 0.6];
+    if (clear(x, z, 1)) at(x, z, 0, r.zone).cont(CONT.AMMO_BOX, 0, 0, { prop: 'military_crate', ry: rng.range(0, 6), seed: sd() });
+  }
+
   // ---- where the parts of the blast lie
   for (const [supply, name, lx, lz] of PART_SPOTS) {
     const r = room(name);
@@ -171,6 +186,17 @@ export function dressCave({ seed, kit, shape }) {
     keep.push([x, z, 1.6]);
   }
 
+  // ---- Frozen Niagara: a curtain of flowstone down the wall of its shaft, all round but where it is come in at
+  {
+    const w = WELLS.find((q) => q.name === 'niagara');
+    for (let k = 0; k < 26; k++) {
+      const a = w.dir + 0.75 + (k / 25) * (Math.PI * 2 - 1.5);
+      const r = w.r - 0.7 - (k % 3) * 0.55;
+      const [x, z] = [w.x + Math.cos(a) * r, w.z + Math.sin(a) * r];
+      const [rad, h] = [rng.range(1, 1.8), rng.range(5, 17)];
+      if (!WAYS.some((q) => q.pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 6.5)) && !keep.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr + rad)) form(x, z, rad, h, FORM.FLOW);
+    }
+  }
   // ---- down the passages: the tour's lamps (some still burn), what was dropped, breakdown off the roof
   for (const w of WAYS) {
     const wet = (x, z) => heightAt(x, z) < WATER_LEVEL + 0.3;

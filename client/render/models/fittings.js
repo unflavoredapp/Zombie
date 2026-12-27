@@ -1,0 +1,306 @@
+// What a survivor makes to go on a gun, seen (shared/defs/mods.js): its paint, a red dot sight on top and a laser under
+// the barrel, on the gun in our own hands (fitView) and in anyone's (fitWorld); and the colour of a pack on a back.
+import * as THREE from 'three';
+import { FIT, SKINS, DYES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
+import { camoMaterial } from './camo.js';
+
+// Where a gun carries its red dot, and which of its own sights come off for it. z: the middle of the optic along the gun, over
+// the receiver; view: how far it is from the eye, aimed; cut: [lowest y, z from, z to], up: a riser under it, to see over what is ahead; the iron sights - whatever separate
+// piece of the model lies wholly inside goes (the block or rail under it stays). How high it sits is measured off the model
+const OPTIC = {
+  [ITEM.AK47]: { z: -0.06, view: 0.2, up: 0.011, cut: [[0.108, -0.217, -0.156], [0.076, -0.56, -0.513]] },
+  [ITEM.M4A1]: { z: -0.045, view: 0.2, cut: [[0.0989, 0.024, 0.06], [0.0585, -0.376, -0.336]] },
+  [ITEM.MP5]: { z: -0.05, view: 0.2, cut: [[0.0855, -0.346, -0.324], [0.0815, 0.029, 0.061]] },
+  [ITEM.SHOTGUN]: { z: -0.15, view: 0.22, cut: [[0.044, -0.768, -0.76]] },
+  [ITEM.DB_SHOTGUN]: { z: -0.095, view: 0.22, cut: [[0.032, -0.69, -0.682]] },
+  [ITEM.CROSSBOW]: { z: -0.186, view: 0.22, cut: [[0.0185, -0.518, -0.51], [0.0515, -0.173, -0.165]] },
+  [ITEM.PISTOL]: { z: -0.012, view: 0.36, small: true, cut: [[0.0785, -0.2, 0.02]] },
+  [ITEM.DEAGLE]: { z: -0.012, view: 0.36, small: true, cut: [[0.088, -0.244, -0.226], [0.0885, -0.003, 0.008]] },
+  [ITEM.REVOLVER]: { z: -0.045, view: 0.36, small: true, cut: [[0.0795, -0.187, -0.171], [0.0828, -0.009, 0.003]] },
+};
+const FOOT = 0.0405; // from the dot down to the underside of its clamp
+
+// `geo` without the pieces inside any of the boxes; base: where the part stands on the gun. The same one when nothing goes
+function without(geo, boxes, base = { x: 0, y: 0, z: 0 }) {
+  const P = geo.attributes.position;
+  const ix = geo.index;
+  const n = ix ? ix.count : P.count;
+  const at = (k) => (ix ? ix.getX(k) : k);
+  const ids = new Map();
+  const up = [];
+  const root = (a) => {
+    while (up[a] !== a) a = up[a] = up[up[a]];
+    return a;
+  };
+  // (corners in the same place are one: a piece is all the faces that touch)
+  const corner = (k) => {
+    const i = at(k);
+    const key = `${Math.round(P.getX(i) * 2e5)},${Math.round(P.getY(i) * 2e5)},${Math.round(P.getZ(i) * 2e5)}`;
+    let o = ids.get(key);
+    if (o === undefined) {
+      ids.set(key, (o = up.length));
+      up.push(o);
+    }
+    return o;
+  };
+  const own = new Uint32Array(n);
+  for (let k = 0; k < n; k++) own[k] = corner(k);
+  for (let k = 0; k < n; k += 3) {
+    up[root(own[k + 1])] = root(own[k]);
+    up[root(own[k + 2])] = root(own[k]);
+  }
+  const span = new Map();
+  for (let k = 0; k < n; k++) {
+    const q = root(own[k]);
+    const y = P.getY(at(k)) + base.y;
+    const z = P.getZ(at(k)) + base.z;
+    const s = span.get(q);
+    if (!s) span.set(q, [y, z, z]);
+    else {
+      s[0] = Math.min(s[0], y);
+      s[1] = Math.min(s[1], z);
+      s[2] = Math.max(s[2], z);
+    }
+  }
+  const keep = [];
+  for (let k = 0; k < n; k += 3) {
+    const [y, z0, z1] = span.get(root(own[k]));
+    if (!boxes.some((b) => y >= b[0] && z0 >= b[1] && z1 <= b[2])) keep.push(at(k), at(k + 1), at(k + 2));
+  }
+  if (keep.length === n) return geo;
+  const g = new THREE.BufferGeometry();
+  for (const name in geo.attributes) g.setAttribute(name, geo.attributes[name]);
+  g.setIndex(keep);
+  return g;
+}
+// the gun's top under the optic
+function topAt(geo, z, small, base = { x: 0, y: 0, z: 0 }) {
+  const P = geo.attributes.position;
+  const ix = geo.index;
+  const h = small ? 0.02 : 0.025;
+  let top = -1;
+  // (by its faces, so that one long flat one that only has corners far off counts)
+  const n = ix ? ix.count : P.count;
+  for (let k = 0; k < n; k += 3) {
+    let [y1, z0, z1, x0, x1] = [-9, 9, -9, 9, -9];
+    for (let j = 0; j < 3; j++) {
+      const i = ix ? ix.getX(k + j) : k + j;
+      y1 = Math.max(y1, P.getY(i) + base.y);
+      z0 = Math.min(z0, P.getZ(i) + base.z);
+      z1 = Math.max(z1, P.getZ(i) + base.z);
+      x0 = Math.min(x0, P.getX(i) + base.x);
+      x1 = Math.max(x1, P.getX(i) + base.x);
+    }
+    if (z0 < z + h && z1 > z - h && x0 < 0.008 && x1 > -0.008) top = Math.max(top, y1);
+  }
+  return top;
+}
+
+const painted = new Map();
+// `base` in another colour, its own shader kept; the same one every time it is asked for
+export function tinted(base, color, bright = 1) {
+  const key = `${base.uuid}|${color}|${bright}`;
+  let m = painted.get(key);
+  if (!m) {
+    m = base.clone();
+    m.onBeforeCompile = base.onBeforeCompile;
+    m.customProgramCacheKey = base.customProgramCacheKey;
+    m.color.setHex(color).multiplyScalar(bright);
+    painted.set(key, m);
+  }
+  return m;
+}
+const paintOf = (base, skin) => (SKINS[skin] ? camoMaterial(base, skin) : base);
+export const CAN = 4; // a silencer, beside the FIT bits (told with them: tellStyles)
+
+let geo = null;
+// a rounded box in outline (w x h, corners r), on a Shape or a hole's Path
+function outline(P, w, h, r, y = 0) {
+  const p = new P();
+  const [x0, x1, y0, y1] = [-w / 2, w / 2, y - h / 2, y + h / 2];
+  p.moveTo(x0 + r, y0);
+  p.lineTo(x1 - r, y0);
+  p.quadraticCurveTo(x1, y0, x1, y0 + r);
+  p.lineTo(x1, y1 - r);
+  p.quadraticCurveTo(x1, y1, x1 - r, y1);
+  p.lineTo(x0 + r, y1);
+  p.quadraticCurveTo(x0, y1, x0, y1 - r);
+  p.lineTo(x0, y0 + r);
+  p.quadraticCurveTo(x0, y0, x0 + r, y0);
+  return p;
+}
+function shared() {
+  if (geo) return geo;
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const tube = (r0, r1, l, x, y, z, seg = 18) => new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2).translate(x, y, z);
+  const knob = (r, l, x, y, z) => new THREE.CylinderGeometry(r, r, l, 12).rotateZ(Math.PI / 2).translate(x, y, z);
+  // the reflex sight's hood: a rounded frame, thin at the sides and heavier below, its edges broken
+  const hood = outline(THREE.Shape, 0.044, 0.04, 0.0085, 0.0005);
+  hood.holes.push(outline(THREE.Path, 0.0365, 0.0315, 0.0065, 0.0012));
+  const frame = new THREE.ExtrudeGeometry(hood, { depth: 0.02, bevelEnabled: true, bevelSize: 0.0009, bevelThickness: 0.0012, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -0.014);
+  const lens = new THREE.ShapeGeometry(outline(THREE.Shape, 0.0368, 0.0318, 0.0065, 0.0012), 6);
+  const can = [];
+  can.push(tube(0.0165, 0.0165, 0.128, 0, 0, -0.074, 22), tube(0.0135, 0.0165, 0.008, 0, 0, -0.142, 22), tube(0.0175, 0.0155, 0.016, 0, 0, -0.004, 22));
+  for (let i = 0; i < 5; i++) can.push(tube(0.0174, 0.0174, 0.0045, 0, 0, -0.026 - i * 0.012, 22));
+  geo = {
+    dot: [frame, box(0.03, 0.007, 0.05, 0, -0.0235, 0.004), box(0.025, 0.01, 0.042, 0, -0.031, 0.004), box(0.031, 0.006, 0.01, 0, -0.0375, -0.008), box(0.031, 0.006, 0.01, 0, -0.0375, 0.016)],
+    trim: [knob(0.0042, 0.005, 0.0245, -0.012, -0.004), knob(0.0036, 0.036, 0, -0.0375, -0.008), knob(0.0036, 0.036, 0, -0.0375, 0.016), box(0.008, 0.0035, 0.007, 0, -0.0185, 0.018)],
+    glass: lens,
+    point: new THREE.CircleGeometry(0.00095, 16),
+    halo: new THREE.CircleGeometry(0.0024, 18),
+    // the laser: a box in two halves on a clamp, two windows in front, a switch on top
+    laser: [box(0.021, 0.02, 0.054, 0, 0, 0), box(0.0225, 0.0045, 0.044, 0, 0.0015, 0.001), box(0.012, 0.009, 0.026, -0.0125, 0.003, 0.004), tube(0.0056, 0.0056, 0.008, 0.0045, 0.0035, -0.03), tube(0.0044, 0.0044, 0.006, -0.005, -0.0045, -0.029)],
+    laserTrim: [box(0.007, 0.0028, 0.012, 0, 0.0112, 0.008), tube(0.0032, 0.0032, 0.004, 0, 0, 0.029), knob(0.003, 0.0235, 0, -0.004, 0.016)],
+    lens: new THREE.CircleGeometry(0.0038, 14),
+    can,
+    bore: new THREE.CircleGeometry(0.0062, 16),
+    black: new THREE.MeshBasicMaterial({ color: 0x030303 }),
+    dark: new THREE.MeshPhongMaterial({ color: 0x4b4e54, specular: 0x7a8088, shininess: 46 }),
+    metal: new THREE.MeshPhongMaterial({ color: 0x85898f, specular: 0xb0b6be, shininess: 60 }),
+    // (the coating on the glass: a faint warm sheen, and clear to look through)
+    glassMat: new THREE.MeshPhongMaterial({ color: 0x5a2436, specular: 0xff9a70, shininess: 90, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    red: new THREE.MeshBasicMaterial({ color: 0xff2818, fog: false, side: THREE.DoubleSide }),
+    haloMat: new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+  };
+  return geo;
+}
+const meshes = (g, list, mat) => {
+  for (const b of list) g.add(new THREE.Mesh(b, mat));
+};
+function redDot(view) {
+  const s = shared();
+  const g = new THREE.Group();
+  meshes(g, s.dot, s.dark);
+  meshes(g, s.trim, s.metal);
+  const glass = new THREE.Mesh(s.glass, s.glassMat);
+  glass.position.z = -0.009;
+  g.add(glass);
+  if (view) {
+    // the dot, on the glass, and nothing else
+    for (const [q, m, z] of [[s.halo, s.haloMat, -0.0075], [s.point, s.red, -0.007]]) {
+      const p = new THREE.Mesh(q, m);
+      p.position.z = z;
+      g.add(p);
+    }
+  }
+  return g;
+}
+function riser(g, up) {
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.022, up + 0.004, 0.04).translate(0, -FOOT - up / 2, 0.004), shared().dark));
+}
+function laser() {
+  const s = shared();
+  const g = new THREE.Group();
+  meshes(g, s.laser, s.dark);
+  meshes(g, s.laserTrim, s.metal);
+  const l = new THREE.Mesh(s.lens, s.red);
+  l.position.set(0.0045, 0.0035, -0.0342);
+  l.rotation.y = Math.PI;
+  g.add(l);
+  return g;
+}
+function silencer(small) {
+  const s = shared();
+  const g = new THREE.Group();
+  meshes(g, s.can, s.dark);
+  const b = new THREE.Mesh(s.bore, s.black);
+  b.position.z = -0.1462;
+  b.rotation.y = Math.PI;
+  g.add(b);
+  if (small) g.scale.set(0.86, 0.86, 0.8);
+  return g;
+}
+export const CAN_LONG = 0.14; // m the muzzle is further out with one on
+const LASER_BACK = 0.09; // m behind the muzzle, beside the barrel's right
+const laserAt = (o, muzzle) => o.position.set(muzzle.x + 0.021, muzzle.y - 0.004, muzzle.z + LASER_BACK);
+
+/**
+ * The gun in our own hands. v: the view model's item (ViewWeapon._getItemView), fit: FIT bits and CAN, skin: a camo or 0.
+ * Returns what the eye is brought to while aiming when that is not the gun's own sights: { y, z, view }, or null.
+ */
+export function fitView(v, fit, skin) {
+  if (!v || !isFirearm(v.itemId)) return null;
+  const f = (v.fittings ||= { dot: null, laser: null, can: null, base: Object.values(v.parts)[0].material, plain: {}, cut: null, at: null });
+  const mat = paintOf(f.base, skin);
+  for (const n in v.parts) if (n !== 'shell' && n !== 'round') v.parts[n].material = mat;
+  const { muzzle } = v.meta;
+  const o = OPTIC[v.itemId];
+  const dot = !!(fit & FIT.DOT && o);
+  if (dot && !f.dot) {
+    f.cut = {};
+    let on = null;
+    let top = -1;
+    for (const n in v.parts) {
+      if (['shell', 'round', 'arrow', 'case', 'loader', 'stringL', 'stringR'].includes(n)) continue;
+      const m = v.parts[n];
+      f.plain[n] = m.geometry;
+      f.cut[n] = without(m.geometry, o.cut, m.userData.base);
+      const y = topAt(f.cut[n], o.z, o.small, m.userData.base);
+      if (y > top && n !== 'hammer' && n !== 'charge') [top, on] = [y, m];
+    }
+    const k = o.small ? 0.8 : 1;
+    f.at = { y: top + (FOOT - 0.001) * k + (o.up || 0), z: o.z, view: o.view };
+    f.dot = redDot(true);
+    if (o.up) riser(f.dot, o.up);
+    f.dot.scale.setScalar(k);
+    f.dot.position.set(0, f.at.y, o.z).sub(on.userData.base); // (on the part it is clamped to: it rides back with a pistol's slide)
+    on.add(f.dot);
+  }
+  if (f.dot) for (const n in f.cut) v.parts[n].geometry = dot ? f.cut[n] : f.plain[n];
+  if (fit & FIT.LASER && !f.laser && muzzle) laserAt((f.laser = laser()), muzzle), v.root.add(f.laser);
+  if (fit & CAN && !f.can && muzzle) (f.can = silencer(v.cfg.kind === 'pistol')).position.copy(muzzle), v.root.add(f.can);
+  if (f.can) f.can.visible = !!(fit & CAN);
+  if (f.dot) f.dot.visible = dot;
+  if (f.laser) f.laser.visible = !!(fit & FIT.LASER);
+  return dot ? f.at : null;
+}
+
+const worldCut = new Map(); // item -> { geometry, y }: the gun in the world with its iron sights off
+/** The same on a gun in the world (weapons.js createWorldWeapon) */
+export function fitWorld(w, fit, skin) {
+  const mesh = w?.getObjectByName('weaponMesh');
+  if (!mesh || !isFirearm(w.userData.itemId)) return;
+  const u = w.userData;
+  u.paintBase ||= mesh.material;
+  u.plainGeo ||= mesh.geometry;
+  mesh.material = paintOf(u.paintBase, skin);
+  const muzzle = w.getObjectByName('muzzle');
+  const o = OPTIC[u.itemId];
+  const dot = !!(fit & FIT.DOT && o);
+  if (dot && !worldCut.has(u.itemId)) {
+    const geometry = without(u.plainGeo, o.cut);
+    worldCut.set(u.itemId, { geometry, y: topAt(geometry, o.z, o.small) + (FOOT - 0.001) * (o.small ? 0.8 : 1) + (o.up || 0) });
+  }
+  mesh.geometry = dot ? worldCut.get(u.itemId).geometry : u.plainGeo;
+  if (dot && !u.dot) {
+    u.dot = redDot(false);
+    if (o.up) riser(u.dot, o.up);
+    if (o.small) u.dot.scale.setScalar(0.8);
+    u.dot.position.set(0, worldCut.get(u.itemId).y, o.z);
+    w.add(u.dot);
+  }
+  if (fit & FIT.LASER && !u.laser && muzzle) laserAt((u.laser = laser()), muzzle.position), w.add(u.laser);
+  if (fit & CAN && !u.can && muzzle) (u.can = silencer(WEAPONS[u.itemId].slot === 1)).position.copy(muzzle.position), w.add(u.can);
+  if (u.can) u.can.visible = !!(fit & CAN);
+  if (u.dot) u.dot.visible = dot;
+  if (u.laser) u.laser.visible = !!(fit & FIT.LASER);
+}
+
+// a worn or dropped pack: how much bigger than the plain one, and its tier's cloth
+export const PACK_LOOK = {
+  [ITEM.PACK_TRAIL]: [1.06, 0x9ad07c],
+  [ITEM.PACK_RUCK]: [1.16, 0x86b4e8],
+  [ITEM.PACK_EXPEDITION]: [1.28, 0xc79af0],
+  [ITEM.PACK_VAULT]: [1.4, 0xf0c068],
+  [ITEM.PACK_ABYSS]: [1.5, 0xf06a72],
+};
+export function dressPack(mesh, item, dye, grow = true) {
+  const look = PACK_LOOK[item];
+  mesh.userData.plain ||= mesh.material;
+  const color = DYES[dye] || look?.[1];
+  mesh.material = color ? tinted(mesh.userData.plain, color, DYES[dye] ? 1.25 : 1) : mesh.userData.plain;
+  // (worn, only half as much bigger: it is held against the back, and grows away from it)
+  const k = look ? look[0] - 1 : 0;
+  if (grow) mesh.scale.setScalar(1 + k);
+  else mesh.scale.set(1 + k * 0.45, 1 + k * 0.6, 1 + k * 0.8);
+}

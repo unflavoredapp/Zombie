@@ -29,7 +29,7 @@ function client(name) {
       else if (t === S2C.SNAPSHOT) readSnapshot(r, c);
       else if (t === S2C.INVENTORY) {
         // (as Game.onInventory reads it, client/game/game/inventory.js)
-        for (let i = 0; i < INVENTORY_MAX; i++) {
+        for (let i = 0, n = r.u16(); i < n; i++) {
           const item = r.u8();
           const count = r.u16();
           c.slots[i] = item ? { item, count } : null;

@@ -1,7 +1,7 @@
 // What the inventory screen says about an item: its stats, a short name for a backpack cell, its category, what it
 // comes apart into. Shared by the backpack's item card (inventory.js) and the crafting panel (crafting.js).
 import { ITEM, ITEM_DEFS, WEAPONS, SALVAGE, AMMO_NAMES, CONSUMABLES, THROWABLES, BURN } from '../../shared/defs.js';
-import { BACKPACK_SLOTS } from '../../shared/constants.js';
+import { PACK_TOTAL } from '../../shared/defs.js';
 import { SKYFLARE } from '../../shared/skyflare.js';
 import { NK_MOVES, NK_MOVE } from '../../shared/nunchaku.js';
 
@@ -32,7 +32,7 @@ export function statLines(id) {
   const t = THROWABLES[id];
   if (t) out.push(`Radius ${t.radius}m` + (t.damage ? ` · ${t.damage} dmg` : ` · burns ${t.burnTime}s`));
   if (d && d.cat === 'armor') out.push(`${d.armor} armor · absorbs ${Math.round(d.absorb * 100)}%`);
-  if (d && d.cat === 'pack') out.push(`+${BACKPACK_SLOTS} backpack slots`);
+  if (d && d.cat === 'pack') out.push(`${PACK_TOTAL[id]} slots in all`);
   return out;
 }
 
@@ -47,6 +47,22 @@ export const salvageOf = (item, n = 1) => Object.entries(SALVAGE[item] || {}).ma
 
 // The name under an icon in a backpack cell: the whole name where it fits (9 letters), else the word that tells it apart
 const SHORT = {
+  [ITEM.RED_DOT]: 'Red dot',
+  [ITEM.LASER]: 'Laser',
+  [ITEM.SKIN_CRIMSON]: 'Tiger',
+  [ITEM.SKIN_GOLD]: 'Gold',
+  [ITEM.SKIN_ARCTIC]: 'Arctic',
+  [ITEM.SKIN_WOODLAND]: 'Woodland',
+  [ITEM.SKIN_DAMASCUS]: 'Damascus',
+  [ITEM.SKIN_MOLTEN]: 'Molten',
+  [ITEM.SKIN_TOXIC]: 'Toxic',
+  [ITEM.SKIN_ABYSS]: 'Abyss',
+  [ITEM.LENS_AMBER]: 'Amber',
+  [ITEM.LENS_GREEN]: 'Green',
+  [ITEM.LENS_VIOLET]: 'Violet',
+  [ITEM.DYE_CRIMSON]: 'Red dye',
+  [ITEM.DYE_FOREST]: 'Grn. dye',
+  [ITEM.DYE_NAVY]: 'Navy dye',
   [ITEM.SCRAP]: 'Scrap',
   [ITEM.TAPE]: 'Tape',
   [ITEM.POWDER]: 'Powder',

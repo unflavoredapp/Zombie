@@ -3,7 +3,7 @@
 // structIcon(t) -> buildable structures (STRUCT.*)
 // glyph(name)   -> small UI glyphs (skull, claw, heart, mic, ...)
 // splatSvg(i)   -> procedural blood splatter shapes (for the damage overlay)
-import { ITEM, STRUCT } from '../../shared/defs.js';
+import { ITEM, STRUCT, SKINS, LENSES, DYES } from '../../shared/defs.js';
 import { f, P, E, S, circ, ell, rct, gearPath, raysPath, burstPath, rrect, dropPath, crimpPath, flameTop } from './icons/svg.js';
 import { HELD_ICONS } from './icons/index.js';
 
@@ -744,19 +744,28 @@ function wrap(w, h, inner, cls) {
   return `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
 
+// (the higher packs and vests: the plain one's shape, in their tier's colour)
+const SAME_ICON = { [ITEM.PACK_TRAIL]: ITEM.BACKPACK, [ITEM.PACK_RUCK]: ITEM.BACKPACK, [ITEM.PACK_EXPEDITION]: ITEM.BACKPACK, [ITEM.PACK_VAULT]: ITEM.BACKPACK, [ITEM.PACK_ABYSS]: ITEM.BACKPACK, [ITEM.CARRIER]: ITEM.KEVLAR, [ITEM.JUGGERNAUT]: ITEM.RIOT, [ITEM.DEEP_HIDE]: ITEM.RIOT };
+// what goes on a gun, a flashlight and a pack: the sights, then a paint can, a lens and a bottle of dye in their colors
+ITEM_ICONS[ITEM.RED_DOT] = [40, 40, E('M8 6H32Q34 6 34 8V28H37V35H3V28H6V8Q6 6 8 6Z' + rct(10, 10, 20, 17)) + '<circle cx="20" cy="18.5" r="2.6" fill="#ff3a2a"/>'];
+ITEM_ICONS[ITEM.LASER] = [40, 24, E('M2 6H20Q22 6 22 8V16Q22 18 20 18H2Z' + rct(5, 9, 8, 1.6)) + '<path d="M23 11.2H40V12.8H23Z" fill="#ff3a2a"/>'];
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+for (const id of Object.keys(SKINS)) ITEM_ICONS[id] = [32, 40, P('M12 2H20V6H12Z') + P('M8 8H24V11H8Z') + `<path d="M7 13H25V35Q25 38 22 38H10Q7 38 7 35Z" fill="${hex(SKINS[id].color)}"/>` + P('M7 20H25V22H7Z')];
+for (const id of Object.keys(LENSES)) ITEM_ICONS[id] = [40, 40, E(circ(20, 20, 17) + circ(20, 20, 13)) + `<circle cx="20" cy="20" r="12" fill="${hex(LENSES[id])}" opacity=".85"/>`];
+for (const id of Object.keys(DYES)) ITEM_ICONS[id] = [32, 40, P('M12 2H20V9H12Z') + `<path d="M11 11H21L26 20V35Q26 38 23 38H9Q6 38 6 35V20Z" fill="${hex(DYES[id])}"/>` + P('M9 23H23V25H9Z')];
 const itemCache = new Map();
 export function itemIcon(id, cls = '') {
   const key = id + '|' + cls;
   let s = itemCache.get(key);
   if (s) return s;
-  const def = ITEM_ICONS[id];
+  const def = ITEM_ICONS[id] || ITEM_ICONS[SAME_ICON[id]];
   s = def ? wrap(def[0], def[1], def[2], cls) : wrap(24, 24, GLYPHS.hazard, cls);
   itemCache.set(key, s);
   return s;
 }
 
 export function hasItemIcon(id) {
-  return !!ITEM_ICONS[id];
+  return !!(ITEM_ICONS[id] || ITEM_ICONS[SAME_ICON[id]]);
 }
 
 export function structIcon(type, cls = '') {

@@ -29,7 +29,7 @@ function client(name) {
       if (t === S2C.WELCOME) c.id = r.u16();
       else if (t === S2C.SNAPSHOT) readSnapshot(r, c);
       else if (t === S2C.INVENTORY) {
-        for (let i = 0; i < INVENTORY_SIZE; i++) {
+        for (let i = 0, n = r.u16(); i < n; i++) {
           const item = r.u8();
           const count = r.u16();
           c.slots[i] = item ? { item, count } : null;

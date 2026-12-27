@@ -196,6 +196,7 @@ export const methods = {
         if (!wpn || slot === SLOT_THROW) continue;
         if (isLoadoutWeapon(p, slot)) continue;
         this.dropItem(wpn, 1, x, y, z, { spread: 1.2, mag: slotMag(s, slot) });
+        this.returnMods(p, slot, true);
         if (p.silenced & (1 << slot)) this.dropItem(ITEM.SILENCER, 1, x, y, z, { spread: 1.2 });
       }
       p.silenced = 0;
@@ -205,6 +206,7 @@ export const methods = {
       if (p.backpackItem && !isLoadoutBackpack(p)) this.dropItem(p.backpackItem, 1, x, y, z, { spread: 1.2 });
     }
     p.backpackItem = 0;
+    p.styleDirty = true;
     s.ammo = AMMO_ITEMS.map(() => 0);
     p.invDirty = true;
   },

@@ -1,6 +1,7 @@
 // Client game orchestrator: the Game builds every subsystem of a game in play (constructor) and runs its frame
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
 import * as THREE from 'three';
+import { Lasers } from './lasers.js';
 import { PHASE, SLOT_PISTOL, SLOT_BUILD, INVENTORY_MAX } from '../../shared/constants.js';
 import { WEAPONS, STRUCT, ZONE, AMMO_ITEMS } from '../../shared/defs.js';
 import { ENDED_CODE } from '../../shared/protocol.js';
@@ -215,6 +216,7 @@ export class Game {
     // the dead are drawn as a crowd: one draw call for all of a kind, one texture for all their bones (render/crowd.js)
     this.crowd = new Crowd(this.scene, getCrowdMaterial(), crowdBones, () => (this.renderer.q.shadowDist || 60) + 15);
     this.entities = new Entities(this);
+    this.lasers = new Lasers(this.scene); // the laser sights' beams
     this.fixtures = new FixtureUI(this); // the chapel bell and the Relay Station's radio: prompts and notices
     this.radio = new RadioClient(this); // the walkie-talkie in slot 6: keyed, on the air, its static
     this.gun = new GunClient(this); // the mounted gun at the Army Checkpoint
@@ -290,6 +292,8 @@ export class Game {
     this.advanceClock(dt);
     this.fair.update(dt, time); // (the ride clock of this frame: riders, ourselves included, are placed by it)
     this.ropes.update(dt);
+    this.briefing?.visible && this.briefing.tell(this.botsHere());
+    this.briefing?.update(dt, this.renderPos.x, this.renderPos.z);
     this.handcar.update(dt); // (where each handcar is drawn this frame: their riders are placed on them)
 
     // camera
@@ -310,6 +314,7 @@ export class Game {
     // viewmodel
     const [ldx, ldy] = inp.consumeLook();
     const lk = this.settings.weaponSway === false ? 0 : LOOK_PER_PX * inp.sensitivity; // (the look of this frame, in radians)
+    this.lasers.begin();
     this.updateViewModel(dt, time, s, buttons, cine, hspeed, swim, aiming, ldx * lk, ldy * lk);
     this.updateSelfBody(dt, s, rp, time, hspeed);
     this.updateFlames(dt);
@@ -321,6 +326,7 @@ export class Game {
 
     // entities
     this.entities.update(dt, this.renderTick, time, cine || this.inventory.spectate ? cam.position : rp);
+    this.lasers.end();
     if (this.inventory.spectate) this.placeSpectateCamera(true); // (on the body as it was drawn this frame)
     if (cine) this.entities.hidePlayers(); // (they are in the car, or the plane: the cutscene draws them there)
     this.live?.update(dt, this.global, !!cine);

@@ -1,5 +1,6 @@
 // Game: what the server's notifications (NOTIFY) say and do, and how a run is introduced: a new game, a late join, the
 // first look at the car.
+import { Briefing } from '../../ui/briefing.js';
 import { PHASE, DUSK_WARNING, DAWN_RETURN, MOON } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZOMBIE_DEFS, SOUND, NOTIFY, CACHE_GAVE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
 import { UNDO_NO } from '../../../shared/protocol.js';
@@ -150,6 +151,7 @@ export const methods = {
         a.stinger?.('boss');
         break;
       case NOTIFY.RUN_PLAN:
+        if (this.act === WORLD.CAVE) break; // (the opening card says it: brief)
         ui.notify('THE PLAN', 'big', 5);
         ui.notify('Stay together. Search for the car supplies before dark. A loud shot turns the dead who hear it, and a pack follows. A silencer or a crossbow stays quiet.', 'sub', 8);
         break;
@@ -330,7 +332,7 @@ export const methods = {
         this.flyover?.clear();
         this.graves?.reset();
         this.introPending = false;
-        ui.notify(`DAY ${arg}`, 'big', 5);
+        if (this.act !== WORLD.CAVE) ui.notify(`DAY ${arg}`, 'big', 5);
         if (this.act === WORLD.AIRPORT) {
           this.discovered = new Set([ZONE.AP_ENTRANCE]);
           ui.notify('THE AIRPORT', 'big', 6);
@@ -339,9 +341,7 @@ export const methods = {
         }
         if (this.act === WORLD.CAVE) {
           this.discovered = new Set([ZONE.CV_ENTRANCE]);
-          ui.notify('MAMMOTH CAVE', 'big', 6);
-          ui.notify('The roof fell in behind you. Find the blasting gear below and bring it back up.', 'sub', 10);
-          ui.notify('Rope gets you down the shafts. Some things here hunt by sound. Look up, too.', 'toast', 9);
+          this.brief();
           break;
         }
         if (this.act === WORLD.MAINLAND) {
@@ -365,6 +365,16 @@ export const methods = {
         ui.notify('Part of the horde is coming up out of St. Agnes Cemetery. Watch the ground behind you.', 'toast', 7);
         break;
     }
+  },
+
+  // the cave's opening card (ui/briefing.js), with how many bots are along
+  brief() {
+    (this.briefing ||= new Briefing(this.ui.hud.root)).show(this.botsHere());
+  },
+  botsHere() {
+    let n = 0;
+    for (const p of this.players.values()) if (/\[BOT\]$/.test(p.name)) n++;
+    return n;
   },
 
   // a death now lasts until sunrise (DAWN_RETURN) - unless there is none to come: the final stand stops the clock,
@@ -409,6 +419,7 @@ export const methods = {
       ui.notify('The team is at the airport. Find the parts of the plane, fix it, fly out.', 'sub', 6);
       ui.notify(g.suppliesDone ? 'You joined a run in progress: every part is in. Fuelling the plane is next.' : `You joined a run in progress: ${have} of ${need} plane parts are in.`, 'toast', 8);
     } else if (this.act === WORLD.CAVE) {
+      this.brief();
       ui.notify('The team is shut in Mammoth Cave. Find the blasting supplies, bring them to the rockfall, blow it open.', 'sub', 6);
       ui.notify(g.suppliesDone ? 'You joined a run in progress: everything is at the rockfall. Setting the charges is next.' : `You joined a run in progress: ${have} of ${need} blasting supplies are in.`, 'toast', 8);
     } else if (this.act === WORLD.MAINLAND) {

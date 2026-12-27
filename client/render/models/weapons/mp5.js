@@ -1,7 +1,7 @@
 // MP5 (fixed polymer stock)
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
-import { PI, profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, magOutline, LONG_GUN_SUPPORT, SPRINT } from './parts.js';
+import { PI, profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, magOutline, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
 
 function buildMP5(P) {
   const hi = P.hi;
@@ -83,7 +83,7 @@ export default {
   },
   poses: {
     // the support hand under the handguard
-    mp5Support: { curl: [[0.42, 0.48, 0.33], [0.56, 0.64, 0.79], [0.65, 0.75, 0.78], [0.69, 0.79, 0.55]], spread: 0.02, thumb: [[-0.65, -0.71, 0.27], [-0.3, -0.79, -0.53]], center: [-0.0573, -0.088, 0] }, // MP5
+    mp5Support: { curl: [[0.42, 0.48, 0.33], [0.56, 0.64, 0.79], [0.65, 0.75, 0.78], [0.69, 0.79, 0.55]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0573, -0.088, 0] }, // MP5
     // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
     // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
     mp5Grip: { curl: [[0.1, 0.1, 0.08], [0.8, 1.2, 0.84], [0.96, 1, 0.7], [0.92, 0.64, 0.45]], spread: 0, thumb: [[0.07, -0.87, -0.5], [-0.12, -0.99, -0.05]], center: [-0.0415, -0.068, -0.025] }, // MP5

@@ -33,7 +33,7 @@ export const methods = {
     if (!humans.length) return;
     if (!this.runPlan) {
       this.runPlan = true;
-      this.notify(NOTIFY.RUN_PLAN, 0);
+      this.act !== WORLD.CAVE && this.notify(NOTIFY.RUN_PLAN, 0);
     }
     const t = this.dayLen - this.timeLeft;
     if (!this.daySurprise && t >= 70) this.daySurprisePack(1, humans);

@@ -123,7 +123,16 @@ export class BotJobs {
       for (const p of list) {
         const q = [...g.players.values()].find((o) => !o.bot && o.alive && !o.zombie && !o.downed && d2(o, p) < 6 && Math.abs(o.y - p.y) < 1.5);
         if (!q || !p.alive || p.downed || p.bot.foe) continue;
-        for (const [item, n, mag] of this.bag.splice(0, 4)) g.dropItem(item, n, q.x, q.y, q.z, { spread: 1.1, life: 300, mag });
+        // (two stacks of a thing are plenty: past that the bots keep it, or a dozen of them fill a survivor's pack with bandages)
+        const want = [];
+        while (this.bag.length && want.length < 4) {
+          const it = this.bag.shift();
+          const lot = ITEM_DEFS[it[0]]?.stack || 1;
+          const got = countItem(q.inv, it[0]) + want.reduce((n, x) => n + (x[0] === it[0] ? x[1] : 0), 0);
+          if (lot === 1 || got < lot * 2) want.push(it);
+        }
+        if (!want.length) break;
+        for (const [item, n, mag] of want) g.dropItem(item, n, q.x, q.y, q.z, { spread: 1.1, life: 300, mag });
         this.gaveT = g.time;
         this.bots.say(p, 'found');
         break;

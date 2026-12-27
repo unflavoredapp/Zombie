@@ -862,7 +862,11 @@ export class Zombies {
     }
     if (!spawned) return 0; // nowhere to stand: the next shot may try again
     this.shotPackT = night ? 10 : 7;
-    g.notify(NOTIFY.SHOT_HORDE, spawned);
+    // (said for a person's shot, and not again for a while: with a dozen bots shooting it would never be off the screen)
+    if (!p.bot && g.time - (this.shotSaidT ?? -99) > 40) {
+      this.shotSaidT = g.time;
+      g.notify(NOTIFY.SHOT_HORDE, spawned);
+    }
     g.sound(SOUND.ZOMBIE_GROWL, x, p.state.y, z, 80);
     g.globalDirty = true;
     return spawned;

@@ -2942,8 +2942,8 @@ check('ping broadcast', B.pings > 0);
   // the dead on the way (the night's horde is still about, burning)
   const blast = (dist, hp = 0) => {
     const z = walker(hp);
-    for (let k = 0; k < 16; k++) {
-      const a = (k * Math.PI) / 8;
+    for (let k = 0; k < 64; k++) {
+      const a = (k * Math.PI) / 32;
       const sx = z.x + Math.sin(a) * dist;
       const sz = z.z + Math.cos(a) * dist;
       // (to the middle and both shoulders of it, at chest and head height: the pellets that find it fly inside those)

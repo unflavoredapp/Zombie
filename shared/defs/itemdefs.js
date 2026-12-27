@@ -81,6 +81,36 @@ export const ITEM_DEFS = {
 
   [ITEM.BACKPACK]: { name: 'Backpack', cat: 'pack', stack: 1, color: 0x4a4430, desc: 'Canvas and leather, made at the workbench. Wear it for more room in the backpack grid.' },
 
+  [ITEM.PACK_TRAIL]: { name: 'Trail Pack', cat: 'pack', stack: 1, color: 0x4f7a3c, desc: 'A hiker left it. 60 slots in all.' },
+  [ITEM.PACK_RUCK]: { name: 'Combat Rucksack', cat: 'pack', stack: 1, color: 0x3c5a78, desc: 'Army issue, on a frame. 100 slots in all.' },
+  [ITEM.PACK_EXPEDITION]: { name: 'Expedition Pack', cat: 'pack', stack: 1, color: 0x6a4a8c, desc: 'Made to haul a month of supplies underground. 180 slots in all.' },
+  [ITEM.PACK_VAULT]: { name: 'Vault Carrier', cat: 'pack', stack: 1, color: 0x9a6a1c, desc: 'A steel-ribbed hauler from an expedition nobody came back from. 280 slots in all.' },
+  [ITEM.PACK_ABYSS]: { name: 'Abyssal Pack', cat: 'pack', stack: 1, color: 0x8c1c2c, desc: 'It should not hold what it holds. 400 slots in all.' },
+  [ITEM.CARRIER]: { name: 'Plate Carrier', cat: 'armor', stack: 1, color: 0x5a4a72, armor: 210, absorb: 0.7, desc: 'Absorbs 70% damage. Ceramic plates front and back.' },
+  [ITEM.JUGGERNAUT]: { name: 'Juggernaut Rig', cat: 'armor', stack: 1, color: 0x8a6420, armor: 235, absorb: 0.75, desc: 'Absorbs 75% damage. A bomb suit, cut down to run in.' },
+  [ITEM.DEEP_HIDE]: { name: 'Hide of the Sightless', cat: 'armor', stack: 1, color: 0x8c2430, armor: 255, absorb: 0.8, desc: 'Absorbs 80% damage. Cut from the thing at the bottom of the cave.' },
+
+  [ITEM.RED_DOT]: { name: 'Red Dot Sight', cat: 'gear', stack: 3, color: 0xc0392b, desc: 'Use it with a gun in hand to fit it. Aimed shots land 40% tighter.' },
+  [ITEM.LASER]: { name: 'Laser Sight', cat: 'gear', stack: 3, color: 0xe03030, desc: 'Use it with a gun in hand to fit it. Shots from the hip land 35% tighter, where the beam points.' },
+  [ITEM.SKIN_CRIMSON]: { name: 'Blood Tiger Camo', cat: 'gear', stack: 5, color: 0xc0392b, desc: 'Use it with a gun in hand: red tiger stripes over black.' },
+  [ITEM.SKIN_GOLD]: { name: 'Gold Camo', cat: 'gear', stack: 5, color: 0xd4a52a, desc: 'Use it with a gun in hand: engraved gold.' },
+  [ITEM.SKIN_ARCTIC]: { name: 'Arctic Digital Camo', cat: 'gear', stack: 5, color: 0xcfe6f2, desc: 'Use it with a gun in hand: snow and ice in pixels.' },
+  [ITEM.SKIN_TOXIC]: { name: 'Toxic Splinter Camo', cat: 'gear', stack: 5, color: 0x7ac83c, desc: 'Use it with a gun in hand: acid green shards.' },
+  [ITEM.SKIN_ABYSS]: { name: 'Abyss Camo', cat: 'gear', stack: 5, color: 0x8a4ad0, desc: 'Use it with a gun in hand: a violet void that moves.' },
+  [ITEM.SKIN_WOODLAND]: { name: 'Woodland Camo', cat: 'gear', stack: 5, color: 0x5a6a38, desc: 'Use it with a gun in hand: green, brown and black.' },
+  [ITEM.SKIN_DAMASCUS]: { name: 'Damascus Camo', cat: 'gear', stack: 5, color: 0x9fb2c8, desc: 'Use it with a gun in hand: folded steel.' },
+  [ITEM.SKIN_MOLTEN]: { name: 'Molten Camo', cat: 'gear', stack: 5, color: 0xff6a1c, desc: 'Use it with a gun in hand: black rock with fire running in its cracks.' },
+  [ITEM.LENS_RED]: { name: 'Red Lens', cat: 'gear', stack: 5, color: 0xe04030, desc: 'Fits your flashlight: its beam takes this color. Use it again to take it off.' },
+  [ITEM.LENS_AMBER]: { name: 'Amber Lens', cat: 'gear', stack: 5, color: 0xf0a030, desc: 'Fits your flashlight: its beam takes this color. Use it again to take it off.' },
+  [ITEM.LENS_GREEN]: { name: 'Green Lens', cat: 'gear', stack: 5, color: 0x50e060, desc: 'Fits your flashlight: its beam takes this color. Use it again to take it off.' },
+  [ITEM.LENS_BLUE]: { name: 'Blue Lens', cat: 'gear', stack: 5, color: 0x4a8af0, desc: 'Fits your flashlight: its beam takes this color. Use it again to take it off.' },
+  [ITEM.LENS_VIOLET]: { name: 'Violet Lens', cat: 'gear', stack: 5, color: 0xa85af0, desc: 'Fits your flashlight: its beam takes this color. Use it again to take it off.' },
+  [ITEM.DYE_BLACK]: { name: 'Black Dye', cat: 'gear', stack: 5, color: 0x3c3c40, desc: 'Dyes the backpack you wear, for everyone to see.' },
+  [ITEM.DYE_CRIMSON]: { name: 'Crimson Dye', cat: 'gear', stack: 5, color: 0xc83c30, desc: 'Dyes the backpack you wear, for everyone to see.' },
+  [ITEM.DYE_FOREST]: { name: 'Forest Dye', cat: 'gear', stack: 5, color: 0x5a8a3c, desc: 'Dyes the backpack you wear, for everyone to see.' },
+  [ITEM.DYE_NAVY]: { name: 'Navy Dye', cat: 'gear', stack: 5, color: 0x3c5c9c, desc: 'Dyes the backpack you wear, for everyone to see.' },
+  [ITEM.DYE_GOLD]: { name: 'Gold Dye', cat: 'gear', stack: 5, color: 0xd8a030, desc: 'Dyes the backpack you wear, for everyone to see.' },
+
   [ITEM.WALKIE]: { name: 'Walkie-Talkie', cat: 'gear', stack: 1, color: 0x3d4a3a, desc: 'Everyone carries one in slot [6]. Take it out and hold fire to talk to every survivor over it, however far apart you are.' },
 
 

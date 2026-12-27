@@ -1,6 +1,7 @@
 // The dead: every kind (ZTYPE) and its row (ZOMBIE_DEFS), what the rest of the code asks of a kind, and the
 // animation states the dead (and the stray cat) are sent in. Numeric ids are part of the wire protocol - do not renumber.
 import { uniqueIds } from '../ids.js';
+import { ITEM } from './itemdefs.js';
 
 export const ZTYPE = uniqueIds('ZTYPE', {
   WALKER: 0,
@@ -141,7 +142,7 @@ export const ZOMBIE_DEFS = {
   // the rivers': it swims, and it drags you under. Only a blade works down there
   [ZTYPE.DROWNED]: { name: 'The Drowned', hp: 130, speed: 3.1, dmg: 11, rate: 1.7, range: 1.5, radius: 0.45, height: 1.0, headY: 0.55, headR: 0.17, headFwd: 0.75, bodyTop: 0.7, modelY: 1.66, structDmg: 0, loot: 0.3, born: true, minNight: 1, xp: 18, noMelee: true, tip: 'It lives in the water and pulls you down. Swim hard, or fight it with a blade.' },
   // the thing at the bottom. It keeps to the Maelstrom; its weak windows are after a slam and after a scream
-  [ZTYPE.BOSS_SIGHTLESS]: { name: 'The Sightless', hp: 5200, speed: 3.4, dmg: 48, rate: 1.7, range: 3.8, radius: 1.5, height: 4.9, headY: 4.3, headR: 0.42, structDmg: 500, loot: 1, bossLoot: 12, knock: 14, boss: true, blind: true, minNight: 1, slamReel: 2, screamReel: 2.2, fallRate: 11, stunHurt: 2, tip: 'It screams and the roof comes down: keep moving. After a scream or a slam it reels, and that is when to shoot it.' },
+  [ZTYPE.BOSS_SIGHTLESS]: { name: 'The Sightless', hp: 5200, speed: 3.4, dmg: 48, rate: 1.7, range: 3.8, radius: 1.5, height: 4.9, headY: 4.3, headR: 0.42, structDmg: 500, loot: 1, bossLoot: 12, trophy: [ITEM.PACK_ABYSS, ITEM.DEEP_HIDE], knock: 14, boss: true, blind: true, minNight: 1, slamReel: 2, screamReel: 2.2, fallRate: 11, stunHurt: 2, tip: 'It screams and the roof comes down: keep moving. After a scream or a slam it reels, and that is when to shoot it.' },
 };
 
 // a kind that bleeds green (its row's blood): the spitter's acid, a boomer's bile

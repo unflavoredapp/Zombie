@@ -1,15 +1,20 @@
 // The rope of the cave's shafts (client/game/ropes.js): the bolt it hangs from, the line itself, and our own hands on it.
 // createAnchor()                   an iron stake with an eye, leaning away from the drop (the drop at +Z)
 // createRopeLine(from, lip, y1)    the rope: from the eye over the lip and straight down to height y1, a coil at its end
-// createRopeView()                 the rope before the eye, the eye at the origin looking down -Z, and two gloved fists on
-//                                  it; userData.pose(v, trav, time): sliding (v < 0) the rope runs through them, the low one braking at the
+// createRopeView()                 the rope before the eye, the eye at the origin looking down -Z, and our two arms on
+//                                  it (weapons/hands.js: the hands that hold everything else); userData.pose(v, trav, time): sliding (v < 0) the rope runs through them, the low one braking at the
 //                                  hip; climbing they go hand over hand
 import * as THREE from 'three';
 import { MeshBuilder, partsToGroup } from '../materials.js';
+import { ikTwoBone } from './skinning.js';
+import { handQ } from './weapons/parts.js';
+import { VMArm, ARM_L1, ARM_L2 } from './weapons/hands.js';
 
 const HEMP = [0.5, 0.4, 0.24];
-const GLOVE = [0.3, 0.2, 0.11];
-const SLEEVE = [0.085, 0.085, 0.065];
+// how a hand closes on it: the thumb up, the palm to the rope from its own side, the fingers round the far side of it
+const HOLD = [handQ(-1, [0.72, 0.16, -0.68], [0.7, 0, 0.72]), handQ(1, [-0.72, 0.1, -0.68], [-0.7, 0, 0.72])];
+const SHOULDER = [new THREE.Vector3(-0.4, -0.26, -0.14), new THREE.Vector3(0.33, -0.4, -0.12)];
+const POLE = [new THREE.Vector3(-1, -0.75, 0.2), new THREE.Vector3(1, -0.6, 0.2)];
 
 export function createAnchor() {
   const b = new MeshBuilder(2201, { ao: false });
@@ -47,20 +52,6 @@ export function createRopeLine(from, lip, y1) {
   return m;
 }
 
-function fist(seed, side) {
-  const b = new MeshBuilder(seed, { ao: false });
-  // a closed glove round a rope that runs up through it (+Y): the back of the hand, four fingers, the thumb over them
-  b.box('wood', 0.085, 0.088, 0.034, { p: [side * 0.012, 0, 0.036], c: GLOVE });
-  for (let i = 0; i < 4; i++) {
-    b.cyl('wood', 0.0125, 0.0125, 0.07, 7, { p: [-side * 0.004, 0.032 - i * 0.0215, -0.026], r: [0, 0, Math.PI / 2], c: GLOVE });
-    b.cyl('wood', 0.0125, 0.012, 0.05, 7, { p: [side * 0.034, 0.032 - i * 0.0215, 0.002], r: [Math.PI / 2, 0, 0], c: GLOVE });
-  }
-  b.cylBetween('wood', [-side * 0.034, 0.02, 0.028], [-side * 0.026, 0.046, -0.022], 0.0135, 0.012, 7, { c: GLOVE });
-  b.cylBetween('wood', [side * 0.012, -0.03, 0.05], [side * 0.1, -0.34, 0.4], 0.031, 0.042, 9, { c: SLEEVE });
-  b.cylBetween('wood', [side * 0.012, -0.028, 0.048], [side * 0.045, -0.085, 0.112], 0.038, 0.04, 9, { c: [0.12, 0.1, 0.08] }); // the cuff
-  return b.build();
-}
-
 export function createRopeView() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.color.setScalar(1.7);
@@ -68,15 +59,16 @@ export function createRopeView() {
   g.name = 'rope_view';
   const rope = new THREE.Mesh(twisted([[0, -1.1, -0.44], [0, -0.35, -0.47], [0, 0.3, -0.5], [0, 1.6, -0.52]], 0.0145), mat);
   g.add(rope);
-  const hands = [-1, 1].map((side) => {
-    const h = new THREE.Group();
-    h.scale.setScalar(0.92);
-    for (const q of fist(2210 + side, side)) h.add(new THREE.Mesh(q.geometry, mat));
-    g.add(h);
-    return h;
-  });
+  const arms = [new VMArm(-1), new VMArm(1)];
+  for (const a of arms) {
+    a.setPose('rope');
+    g.add(a.shoulder);
+  }
+  const at = [new THREE.Vector3(), new THREE.Vector3()];
+  const [c, qU, qL] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
   g.userData.pose = (v, trav, time) => {
-    const [L, R] = hands;
+    const [L, R] = at;
+    let open = -1; // (the hand that is off it, going up past the other)
     const zAt = (y) => -0.47 - y * 0.03;
     if (v > 0.3) {
       // hand over hand: one holds while the other goes up past it
@@ -85,16 +77,26 @@ export function createRopeView() {
       const a = go(u);
       const b = go((u + 1) % 2);
       const lift = (t) => (t > 1 ? 0.05 * Math.sin((t - 1) * Math.PI) : 0);
-      L.position.set(-0.0 - lift(u), a, zAt(a) + lift(u));
-      R.position.set(lift((u + 1) % 2), b - 0.02, zAt(b) + lift((u + 1) % 2));
+      if (lift(u) > 0.02) open = 0;
+      else if (lift((u + 1) % 2) > 0.02) open = 1;
+      L.set(-lift(u), a, zAt(a) + lift(u));
+      R.set(lift((u + 1) % 2), b - 0.02, zAt(b) + lift((u + 1) % 2));
     } else {
       // the left holds high, the rope running through it; the right brakes, low
       const sl = v < -0.3 ? 1 : 0;
       const j = sl * Math.sin(time * 34) * 0.004;
-      L.position.set(j, 0.09 + 0.015 * Math.sin(time * 2.1), zAt(0.09));
-      R.position.set(-j, -0.19 - 0.02 * sl, zAt(-0.19) + 0.015);
+      L.set(j, 0.07 + 0.015 * Math.sin(time * 2.1), zAt(0.07));
+      R.set(-j, -0.13 - 0.02 * sl, zAt(-0.13) + 0.01);
     }
-    // (the lay of the rope goes by between the fists: a turn of it every 9 cm)
+    arms.forEach((arm, k) => {
+      arm.setPose(k === open ? 'support' : 'rope');
+      arm.gripCenter(c, 'rope').applyQuaternion(HOLD[k]);
+      c.subVectors(at[k], c);
+      arm.shoulder.position.copy(SHOULDER[k]);
+      ikTwoBone(SHOULDER[k], c, ARM_L1, ARM_L2, POLE[k], qU, qL);
+      arm.orient(qU, qL, HOLD[k]);
+    });
+    // (the lay of the rope goes by between the hands: a turn of it every 9 cm)
     rope.position.y = -(((v < 0 ? -trav : trav) % 0.0953) || 0);
   };
   g.userData.pose(0, 0, 0);

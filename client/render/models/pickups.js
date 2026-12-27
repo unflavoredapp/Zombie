@@ -1,7 +1,8 @@
 // Ground item models (~0.2-0.6 m), resting on y = 0, centred on the origin.
 // Geometry is cached per item; createPickup returns a new Group sharing geometry + shared materials.
+import { dressPack } from './fittings.js';
 import * as THREE from 'three';
-import { ITEM, WEAPONS } from '../../../shared/defs.js';
+import { ITEM, WEAPONS, PACK_TOTAL, SKINS, LENSES, DYES } from '../../../shared/defs.js';
 import { MeshBuilder, partsToGroup, makeRng } from '../materials.js';
 import { atlasUV } from '../textures.js';
 import { createWorldWeapon } from './weapons.js'; // (static: a top-level await for it here holds every module up for one more request)
@@ -20,7 +21,7 @@ const REST_SINK = 0.004, REST_LIFT = 0.008, REST_AT = 0.002;
 /** @returns {THREE.Object3D} */
 export function createPickup(itemId) {
   if (WEAPONS[itemId] || PICKUP_LAY[itemId]) return weaponPickup(itemId);
-  if (itemId === ITEM.BACKPACK) return backpackPickup();
+  if (PACK_TOTAL[itemId]) return backpackPickup(itemId);
   let parts = cache.get(itemId);
   if (!parts) {
     const b = new MeshBuilder(itemId * 131 + 7, { ao: false });
@@ -78,11 +79,13 @@ const SIDE_LAY = [0, PI / 2 - 0.35, PI / 2, 'XYZ'];
 
 // the backpack (backpack.js, the same model a survivor wears): stood on its base, leaning back a little against its
 // shoulder straps
-function backpackPickup() {
+// (the higher tiers: the same pack, fuller, in its tier's cloth)
+function backpackPickup(itemId) {
   const g = new THREE.Group();
-  g.name = `pickup_${ITEM.BACKPACK}`;
-  g.userData.itemId = ITEM.BACKPACK;
+  g.name = `pickup_${itemId}`;
+  g.userData.itemId = itemId;
   const m = createBackpack(false);
+  dressPack(m, itemId, 0);
   m.position.set(0, 0.004, -0.1);
   m.rotation.x = -0.12;
   g.add(m);
@@ -220,6 +223,36 @@ BUILD[ITEM.CHEM] = (b) => {
   b.torus('paint', 0.035, 0.01, 4, 8, PI, { p: [-0.04, 0.27, 0], r: [0, 0, 0], c });
   labelOn(b, 'hazard', 0.1, 0.1, [0, 0.12, -0.051], [0, PI, 0]);
 };
+
+// what goes on a gun, a flashlight and a pack (shared/defs/mods.js): in its own color
+const rgb = (c) => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+BUILD[ITEM.RED_DOT] = (b) => {
+  b.box('dark', 0.05, 0.02, 0.09, { p: [0, 0.01, 0] });
+  for (const x of [-0.022, 0.022]) b.box('dark', 0.006, 0.05, 0.05, { p: [x, 0.045, -0.01] });
+  b.box('dark', 0.05, 0.006, 0.05, { p: [0, 0.071, -0.01] });
+  b.box('paint', 0.038, 0.044, 0.002, { p: [0, 0.045, -0.02], c: [0.9, 0.2, 0.18] });
+};
+BUILD[ITEM.LASER] = (b) => {
+  b.box('dark', 0.035, 0.035, 0.1, { p: [0, 0.018, 0] });
+  b.cyl('paint', 0.01, 0.01, 0.006, 8, { p: [0, 0.02, -0.052], r: [PI / 2, 0, 0], c: [1, 0.15, 0.1] });
+};
+for (const id of Object.keys(SKINS))
+  BUILD[id] = (b) => {
+    b.cyl('paint', 0.033, 0.033, 0.13, 12, { p: [0, 0.066, 0], c: rgb(SKINS[id].color) });
+    b.cyl('steel', 0.022, 0.032, 0.014, 12, { p: [0, 0.138, 0] });
+    b.cyl('dark', 0.014, 0.014, 0.02, 8, { p: [0, 0.154, 0] });
+  };
+for (const id of Object.keys(LENSES))
+  BUILD[id] = (b) => {
+    b.cyl('dark', 0.045, 0.045, 0.014, 16, { p: [0, 0.007, 0] });
+    b.cyl('paint', 0.037, 0.037, 0.004, 16, { p: [0, 0.015, 0], c: rgb(LENSES[id]) });
+  };
+for (const id of Object.keys(DYES))
+  BUILD[id] = (b) => {
+    b.cyl('paint', 0.032, 0.032, 0.08, 10, { p: [0, 0.04, 0], c: rgb(DYES[id]) });
+    b.cyl('paint', 0.013, 0.03, 0.02, 10, { p: [0, 0.09, 0], c: rgb(DYES[id]) });
+    b.cyl('dark', 0.015, 0.015, 0.02, 8, { p: [0, 0.108, 0] });
+  };
 
 BUILD[ITEM.HERB] = (b, r) => {
   // bundle of leafy stems tied with string
@@ -461,9 +494,10 @@ BUILD[ITEM.JACKET] = (b) => {
   b.box('steel', 0.008, 0.004, 0.3, { p: [0.02, 0.0625, 0] });
 };
 
-BUILD[ITEM.KEVLAR] = (b) => {
+const VEST = { [ITEM.CARRIER]: [0.34, 0.24, 0.46], [ITEM.JUGGERNAUT]: [0.55, 0.38, 0.1], [ITEM.DEEP_HIDE]: [0.62, 0.5, 0.46] };
+BUILD[ITEM.KEVLAR] = (b, r, id) => {
   // body armour vest lying flat: torso panel, shoulder straps with neck gap, webbing + pouches
-  const c = [0.32, 0.36, 0.26];
+  const c = VEST[id] || [0.32, 0.36, 0.26];
   b.box('paint', 0.4, 0.05, 0.36, { p: [0, 0.025, -0.02], c });
   for (const x of [-0.13, 0.13]) b.box('paint', 0.11, 0.045, 0.16, { p: [x, 0.023, 0.23], c });
   for (let k = 0; k < 3; k++) b.box('dark', 0.36, 0.006, 0.02, { p: [0, 0.052, -0.14 + k * 0.06] });
@@ -471,6 +505,8 @@ BUILD[ITEM.KEVLAR] = (b) => {
   b.box('paint', 0.3, 0.012, 0.1, { p: [0, 0.056, 0.05], c: c.map((v) => v * 0.8) });
   labelOn(b, 'numbers', 0.26, 0.08, [0, 0.0625, 0.05], [-PI / 2, 0, PI], 'stencil');
 };
+
+BUILD[ITEM.CARRIER] = BUILD[ITEM.JUGGERNAUT] = BUILD[ITEM.DEEP_HIDE] = BUILD[ITEM.KEVLAR];
 
 // handset on its back: olive body, stub antenna and channel knob at the top, speaker grille, display, orange talk key
 BUILD[ITEM.WALKIE] = (b) => {

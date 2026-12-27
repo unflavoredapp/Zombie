@@ -2,6 +2,7 @@
 // ViewModel (arms + detailed weapons + procedural animation).
 // Every held item is a file of its own in weapons/: its model, how it is held in first person and its own hand poses
 // (weapons/index.js lists them). The shapes they are built from are weapons/parts.js, the hands and arms weapons/hands.js.
+import { fitView, CAN_LONG } from './fittings.js';
 import * as THREE from 'three';
 import { ITEM, CONSUMABLES, CANIM } from '../../../shared/defs.js';
 import { NunchakuFP, FP_SHOULDER_L, FP_SHOULDER_R } from './nunchaku.js';
@@ -174,6 +175,7 @@ function evalSwing(sw, idle, t, out) {
 
 // ================================================================== ViewModel
 const _v1 = new THREE.Vector3();
+const _canAt = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _v4 = new THREE.Vector3();
@@ -579,7 +581,7 @@ export class ViewModel {
   fire(hushed = false) {
     if (!this.cur || this.cur.cfg.kind === 'melee' || this.cur.cfg.kind === 'throw') return;
     const { flash, casing } = this.cur.cfg;
-    if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, this.cur.meta.muzzle, this._wp, this._wq, hushed);
+    if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, hushed ? _canAt.copy(this.cur.meta.muzzle).setZ(this.cur.meta.muzzle.z - CAN_LONG) : this.cur.meta.muzzle, this._wp, this._wq, hushed);
     this.caseDue = casing && this.cur.meta.eject ? (this.cur.cfg.kind === 'shotgun' ? 0.2 : this.cur.cfg.bolt ? 0.5 : 0) : -1; // (s after the shot: as the action opens)
     const rc = this.cur.cfg.recoil;
     const ads = 1 - this.adsT * 0.45;
@@ -728,6 +730,12 @@ export class ViewModel {
     const wantAds = !!s.aiming && isGun && !busy && !s.sprint;
     const wantSprint = !!s.sprint && speed > 1 && !wantAds;
     const k = 1 - Math.exp(-dt * 12);
+    // what is fitted to it (fittings.js): asked for each frame, changed only when it does
+    const fk = cur ? `${cur.itemId}|${s.fit | 0}|${s.skin | 0}` : '';
+    if (fk !== this.fitKey) {
+      this.fitKey = fk;
+      this.optic = fitView(cur, s.fit | 0, s.skin | 0);
+    }
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 14));
     this.fov = VM_FOV + (((isGun && cur.cfg.adsFov) || VM_FOV) - VM_FOV) * this.adsT;
     this.sprintT += ((wantSprint && (!this.act || this.act.type === 'draw') ? 1 : 0) - this.sprintT) * (1 - Math.exp(-dt * 9));
@@ -828,13 +836,16 @@ export class ViewModel {
     for (let i = 0; i < 6; i++) P6[i] = cfg.hip[i];
     if (isGun && this.adsT > 0.001) {
       // align the sight point on the view axis (optionally pitched around it by cfg.adsPitch)
-      const pitch = cfg.adsPitch || 0;
+      // (a red dot is looked through level, from its own distance)
+      const o = this.optic;
+      const pitch = o ? 0 : cfg.adsPitch || 0;
       const c = Math.cos(pitch), sn = Math.sin(pitch);
-      const sx = meta.sight.x, sy = meta.sight.y * c - meta.sight.z * sn, sz = meta.sight.y * sn + meta.sight.z * c;
+      const mx = o ? 0 : meta.sight.x, my = o ? o.y : meta.sight.y, mz = o ? o.z : meta.sight.z;
+      const sx = mx, sy = my * c - mz * sn, sz = my * sn + mz * c;
       const a = this.adsT;
       P6[0] += (-sx - P6[0]) * a;
       P6[1] += (-sy - P6[1]) * a;
-      P6[2] += (cfg.adsZ - sz - P6[2]) * a;
+      P6[2] += ((o ? -o.view : cfg.adsZ) - sz - P6[2]) * a;
       P6[3] += (pitch - P6[3]) * a;
       P6[4] *= 1 - a;
       P6[5] *= 1 - a;

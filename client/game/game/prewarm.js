@@ -123,7 +123,7 @@ export const methods = {
     }
     steps.push(() => set.add(...this.entities.structs.warm())); // the structures as their batches draw them (instanced)
     steps.push(() => set.add(...this.power.warm())); // a floodlight's lens, glow and beam
-    steps.push(() => set.add(...this.foliage.falling.warmViews())); // a felled tree coming down, in its fading twins
+    steps.push(() => { const v = this.foliage.falling.warmViews(); if (v.length) set.add(...v); }); // a felled tree coming down, in its fading twins
     steps.push(() => set.add(this.skyflares.warm())); // a flare gun flare's glow
     for (const vk of [1, 2, 3]) steps.push(() => set.add(this.vehicles.warm(vk))); // the mainland's vehicles: lamps lit, clocks, the pools of light on the road
     steps.push(() => {

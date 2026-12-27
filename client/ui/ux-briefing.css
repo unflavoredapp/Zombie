@@ -1,0 +1,42 @@
+/* the cave's opening card (ui/briefing.js) */
+.stn-ui .brief {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -52%);
+  width: min(calc(900 * var(--u)), calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  padding: calc(22 * var(--u)) calc(28 * var(--u)) calc(16 * var(--u));
+  background: radial-gradient(ellipse at 50% 0%, rgba(74, 20, 14, 0.35), transparent 60%), linear-gradient(180deg, rgba(16, 13, 11, 0.98), rgba(7, 6, 5, 0.98));
+  border: 1px solid rgba(230, 223, 207, 0.14);
+  border-top: calc(3 * var(--u)) solid var(--blood, #a3201a);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+  color: var(--bone);
+  pointer-events: none;
+  z-index: 30;
+  animation: brief-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.stn-ui .brief[hidden],
+.stn-ui.inv-open .brief,
+.stn-ui.map-open .brief,
+.stn-ui.paused .brief { display: none; }
+.stn-ui .brief.out { opacity: 0; transition: opacity 0.4s; }
+@keyframes brief-in { from { opacity: 0; transform: translate(-50%, -48%); } }
+.stn-ui .brief-tag { font: 500 max(10px, calc(11 * var(--u))) / 1 var(--f-num); letter-spacing: 0.24em; text-transform: uppercase; color: var(--amber); }
+.stn-ui .brief-title { margin-top: calc(8 * var(--u)); font: 400 max(24px, calc(42 * var(--u))) / 1 var(--f-head); letter-spacing: 0.03em; }
+.stn-ui .brief-sub { margin-top: calc(9 * var(--u)); font: 400 max(13px, calc(16 * var(--u))) / 1.5 var(--f-num); color: var(--bone-2); }
+.stn-ui .brief-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(20 * var(--u)); margin-top: calc(18 * var(--u)); padding-top: calc(16 * var(--u)); border-top: 1px solid rgba(230, 223, 207, 0.1); }
+.stn-ui .brief-ico svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); color: var(--amber); }
+.stn-ui .brief-ct { margin: calc(6 * var(--u)) 0; font: 400 max(15px, calc(20 * var(--u))) / 1.1 var(--f-head); }
+.stn-ui .brief-cx { font: 400 max(12px, calc(14 * var(--u))) / 1.5 var(--f-num); color: var(--bone-2); }
+.stn-ui .brief-packs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--u)); margin-top: calc(18 * var(--u)); }
+.stn-ui .brief-pl { margin-right: calc(4 * var(--u)); font: 500 max(10px, calc(11 * var(--u))) / 1 var(--f-num); letter-spacing: 0.14em; text-transform: uppercase; color: var(--bone-dim); }
+.stn-ui .brief-pack { flex: 1; min-width: calc(92 * var(--u)); padding: calc(7 * var(--u)) calc(8 * var(--u)); text-align: center; border: 1px solid color-mix(in srgb, var(--tier) 55%, transparent); background: color-mix(in srgb, var(--tier) 12%, transparent); }
+.stn-ui .brief-pack b { display: block; font: 400 max(16px, calc(22 * var(--u))) / 1 var(--f-head); color: var(--tier); }
+.stn-ui .brief-pack i { font: 400 max(10px, calc(11 * var(--u))) / 1.4 var(--f-num); font-style: normal; color: var(--bone-2); }
+.stn-ui .brief-foot { margin-top: calc(14 * var(--u)); font: 400 max(11px, calc(12.5 * var(--u))) / 1.4 var(--f-num); color: var(--bone-dim); }
+@media (max-width: 720px) { .stn-ui .brief-cols { grid-template-columns: 1fr; gap: 10px; } .stn-ui .brief-pack { min-width: 28%; } }
+/* (while it is up, what would come down over it waits out of sight) */
+body.briefed .stn-ui .coach,
+body.briefed .ach-toast { visibility: hidden; }

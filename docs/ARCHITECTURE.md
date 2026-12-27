@@ -770,8 +770,26 @@ two passages cross in plan. `isLateAct(act)` gives it the late start; it ends at
   simulated on both ends. Bots go by them from one part of the cave (`Nav.partOf`) to another (`Ropes.hop`).
 - Crawls: `cave.lowAt`. The simulation keeps a survivor crouched there; the dead follow.
 - What lives there: `server/specials/deep.js` (`born`, `lurk`: none joins a night's horde).
+- A run opens on `client/ui/briefing.js`: why so many bots, why most die, what to look for.
 - Drawn by `client/render/cave.js`; the torch's throw shrinks with depth (`Lights.reach`, `updateSurroundings`).
 - `scripts/test-cave.js` plays it; `scripts/cave-shots.js` takes pictures. `/map4`, and `/rope <1-5>` for an admin.
+
+## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps
+
+- **Tiers** (`shared/defs/tiers.js`): `TIER_OF` puts gear in six, by colour wherever it is named; `PACK_TOTAL` is every backpack's
+  slots, 34 to 400. An inventory is `INVENTORY_MAX` (400) long and only `invCap(p)` of it open; the wire and the grid carry only what is in use.
+- **Made out of each other** (`defs/crafting.js`): each pack from the one below, the carrier from riot gear, the juggernaut from the carrier.
+  One being worn counts and is made over where it is (`Game.wornPart`).
+- **Mods** (`shared/defs/mods.js`): red dot and laser are two bits a gun slot in `s.fit`, simulated on both ends (`shotSpread`); camo is
+  `p.paint`, a flashlight lens `p.lens`, a pack's dye `p.dye`. `Game.fitMod` puts them on out of the pack, `returnMods` takes them off with the gun.
+  Everyone is told by `S2C.STYLE` (`tellStyles`) when `p.styleDirty`.
+- **Hands**: `render/models/weapons/handmodel.js` bends the free model in `client/assets/hands` (its license beside it) to every pose in `HAND_POSES`; guns, vehicles and the rope share it.
+- **Drawn** by `render/models/fittings.js` (sights, lasers, silencers, packs) and `camo.js`: each camo is a pattern worked out in the gun's own
+  space over whichever material the gun has. A new one is a row in `SKINS` and an entry in `PATTERN`. Beams: `client/game/lasers.js`.
+- **Kept packs** (`server/packs.js`; the store is `server/userpacks.js`: Postgres table `packs`, or `packs.json` beside the leaderboard's file):
+  the backpack and what is in it survive a death, a run's end and leaving. Hands, armour and ammunition reserves drop as ever; parts and
+  schematics stay with the run. One game at a time has a survivor's pack, and nothing is written before it has been read. `KEEP_PACKS=0` turns it off.
+- `scripts/test-mods.js` checks all of it.
 
 ## Bots
 

@@ -5,7 +5,7 @@
 // tools torn down are not handed out again by a reconnect.
 // usage: node scripts/test-salvage.js [seed]
 import { Game } from '../server/game.js';
-import { C2S, S2C, ACT, SALVAGE_FROM, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
+import { C2S, S2C, ACT, SALVAGE_FROM, PROTOCOL_VERSION, Writer, Reader, writeSlot } from '../shared/protocol.js';
 import { INVENTORY_SIZE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, SLOT_THROW, SLOT_BUILD } from '../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, RECIPES, SALVAGE, AMMO } from '../shared/defs.js';
 
@@ -26,7 +26,7 @@ function client(name) {
       if (t === S2C.WELCOME) c.id = r.u16();
       else if (t === S2C.INVENTORY) {
         // (as Game.onInventory reads it, client/game/game/inventory.js)
-        for (let i = 0; i < INVENTORY_SIZE; i++) {
+        for (let i = 0, n = r.u16(); i < n; i++) {
           const item = r.u8();
           const count = r.u16();
           c.slots[i] = item ? { item, count } : null;
@@ -41,12 +41,12 @@ function client(name) {
   w.str(name);
   game.onMessage(c.session, w.bytes().slice());
   c.p = () => game.players.get(c.id);
-  // ACT.SALVAGE as Connection.action writes it (client/net/connection.js): u8 from, u16 count
+  // ACT.SALVAGE as Connection.action writes it (client/net/connection.js): writeSlot from, u16 count
   c.salvage = (from, n = 1) => {
     const w2 = new Writer(16);
     w2.u8(C2S.ACTION);
     w2.u8(ACT.SALVAGE);
-    w2.u8(from);
+    writeSlot(w2, from);
     w2.u16(n);
     game.onMessage(c.session, w2.bytes().slice());
   };

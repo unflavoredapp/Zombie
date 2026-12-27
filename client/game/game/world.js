@@ -219,6 +219,7 @@ export const methods = {
     this.weatherFx.setWorld(this.world, this.weather);
     this.staticFires = [];
     this.staticEmitters = [];
+    for (const l of this.terrain.userData.lights || []) this.staticFires.push({ ...l, steady: true }); // (the cave's crystals and fungus)
     for (const l of this.world.lights) {
       if (l.kind === 'embers') {
         // burning barrels / smouldering wrecks

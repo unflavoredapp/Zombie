@@ -3,7 +3,7 @@
 // (handleAction: one ACT each - [E], drops, crafting, building, the inventory's moves, pings, waypoints...).
 import { SERVER_TICK_RATE, CMD_RATE, PHASE, SLOT_THROW, BTN } from '../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZTYPE, AMMO_ITEMS, SOUND, EVT, NOTIFY, KILLER, THROW_ITEMS } from '../../shared/defs.js';
-import { ACT, CAR_ID, readInput, qpos, dqpos, dqangle16, dqpitch, PING_KIND } from '../../shared/protocol.js';
+import { readSlot, ACT, CAR_ID, readInput, qpos, dqpos, dqangle16, dqpitch, PING_KIND } from '../../shared/protocol.js';
 import { copyPlayerState, samePlayerState, hashPlayerState, simulatePlayer, eyeHeight, currentWeapon } from '../../shared/playersim.js';
 import { invCap, removeItem, takeFrom, countItem, freeSlot, slotMag, setSlotMag } from '../inventory.js';
 import { isLoadoutStack, isLoadoutWeapon } from '../loadouts.js';
@@ -218,7 +218,7 @@ export const methods = {
         return;
       }
       case ACT.DROP_SLOT: {
-        const idx = r.u8();
+        const idx = readSlot(r);
         const cnt = r.u16();
         const it = p.inv[idx];
         if (!it || isLoadoutStack(it)) return;
@@ -242,6 +242,7 @@ export const methods = {
         const dropped = this.dropInFront(p, wpn, 1, { spread: 0.2, mag: slotMag(s, slot) });
         if (!dropped) return;
         p.lastDrop = { e: dropped, t: this.time };
+        this.returnSilencer(p, slot);
         s.weapons[slot] = 0;
         setSlotMag(s, slot, 0);
         return;
@@ -267,17 +268,17 @@ export const methods = {
       case ACT.CRAFT:
         return this.craft(p, r.u8());
       case ACT.SALVAGE: {
-        const from = r.u8();
+        const from = readSlot(r);
         return this.salvage(p, from, r.u16());
       }
       case ACT.USE_ITEM:
-        return this.useItem(p, r.u8());
+        return this.useItem(p, readSlot(r));
       case ACT.UNEQUIP: {
         const slot = r.u8();
-        return this.unequip(p, slot, r.u8());
+        return this.unequip(p, slot, readSlot(r));
       }
       case ACT.EQUIP_ARMOR:
-        return this.useItem(p, r.u8());
+        return this.useItem(p, readSlot(r));
       case ACT.WORN: {
         const which = r.u8();
         return this.wornGear(p, which, r.u8());
@@ -299,8 +300,8 @@ export const methods = {
         return;
       }
       case ACT.SWAP_INV: {
-        const a = r.u8();
-        const b = r.u8();
+        const a = readSlot(r);
+        const b = readSlot(r);
         // (a locked slot - past the capacity - is neither taken from nor put into)
         if (a >= invCap(p) || b >= invCap(p)) return;
         const A = p.inv[a];
@@ -322,7 +323,7 @@ export const methods = {
       }
       case ACT.SPLIT_INV: {
         // part of a stack into a slot of its own: to drop for a teammate, or to keep apart
-        const it = p.inv[r.u8()];
+        const it = p.inv[readSlot(r)];
         const n = r.u16();
         if (!it || isLoadoutStack(it) || n < 1 || n >= it.count) return;
         const to = freeSlot(p.inv, invCap(p));

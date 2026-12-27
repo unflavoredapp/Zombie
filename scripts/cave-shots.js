@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { REPO, parseArgs, sleep, startGame, launchChrome, LIFE_MAX, CHEAP_SETTINGS } from './clip/lib.js';
 import { createCave } from '../shared/cave.js';
-import { ZTYPE } from '../shared/defs.js';
+import { ITEM, ZTYPE } from '../shared/defs.js';
 
 
 const args = parseArgs(process.argv.slice(2), { out: join(REPO, 'shots', 'cave'), seed: '5' });
@@ -18,12 +18,18 @@ const beast = (type, x, z, d, up, look) => Object.assign(eye(x, z), { track: { t
 const sw = w.cave.swimmers.find((q) => Math.hypot(q.x - 68, q.z - 286) < 30);
 const pr = w.cave.perches[3];
 const V = {
+  church: see(R.church.x - 8, R.church.z + 7, R.church.x + 5, R.church.z - 4, 1.8, 3),
+  chief: see(R.chief.x + 20, R.chief.z + 14, R.chief.x - 10, R.chief.z - 8, 2.4, 5),
+  relief: see(R.relief.x + 9, R.relief.z + 9, R.relief.x - 6, R.relief.z - 5, 1.8, 3),
+  grotto: see(R.grotto.x + 8, R.grotto.z + 6, R.grotto.x - 7, R.grotto.z - 6, 1.8, 1.6),
+  hades: see(R.hades.x + 9, R.hades.z + 8, R.hades.x - 8, R.hades.z - 7, 1.8, 2),
+  snowball: see(R.snowball.x + 7, R.snowball.z + 5, R.snowball.x - 6, R.snowball.z - 5, 1.8, 2),
   start: see(w.start.x - 3, w.start.z + 9, w.car.x, w.car.z, 2, 2),
   rotunda: see(R.rotunda.x - 14, R.rotunda.z + 10, R.rotunda.x + 6, R.rotunda.z - 6, 2.4, 4),
   star: see(R.star.x - 10, R.star.z + 8, R.star.x + 6, R.star.z - 4, 1.8, 4),
   pit: see(P.x + P.r + 3, P.z, P.x - P.r, P.z, 3, -4),
   dome: see(R.dome.x + 10, R.dome.z + 8, R.dome.x - 4, R.dome.z - 4, 1.8, 12),
-  river: see(R.lethe.x + 12, R.lethe.z - 8, R.lethe.x - 8, R.lethe.z + 6, 8.4, 6),
+  river: see(R.lethe.x + 12, R.lethe.z - 8, R.lethe.x - 8, R.lethe.z + 6, 10.6, 8),
   under: [-122, -5, 265.5, -140, -5.2, 264],
   maelstrom: see(R.maelstrom.x + 24, R.maelstrom.z - 8, w.cave.lair.x, w.cave.lair.z, 2, 3),
   listener: beast(ZTYPE.LISTENER, R.star.x + 6, R.star.z, 2.6, 1.7, 1.25),
@@ -43,21 +49,30 @@ try {
   chrome = await launchChrome({ width: 1100, height: 620, life: LIFE_MAX, storage: { 'stn.settings': CHEAP_SETTINGS } });
   const p = chrome.page;
   p.on('pageerror', (e) => console.log('[page]', e.message));
-  p.on('console', (m) => m.type() === 'error' && console.log('[console]', m.text().slice(0, 300)));
+  p.on('console', (m) => m.type() === 'error' && console.log('[console]', m.text().slice(0, 700)));
+  await p.evaluateOnNewDocument(() => { const e = console.error.bind(console); console.error = (...a) => e(...a, new Error().stack.split('\n').slice(2, 8).join(' | ')); });
   await p.goto(game.url, { waitUntil: 'load', timeout: 60000 });
   await sleep(3500);
-  // (a game made in the menu, as anybody makes one: map 4, six bots)
+  // (a game made in the menu, as anybody makes one: map 4, twelve bots)
   const press = (t) => p.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((q) => q.offsetParent && q.textContent.trim().toLowerCase() === x).pop(); b?.click(); return !!b; }, t);
-  for (const t of ['create game', 'map 4: cave', '6', 'create & join']) {
+  for (const t of ['create game', 'map 4: cave', '12', 'create & join']) {
     if (!(await press(t))) throw new Error(`no button "${t}"`);
     await sleep(700);
   }
   for (let i = 0; i < 160 && !(await p.evaluate(() => !!(window.__game && window.__game.myId && window.__game.vm))); i++) await sleep(250);
   await sleep(1500);
   const chat = (t) => p.evaluate((x) => window.__game.conn.chat(x), t);
-  if (!(await p.evaluate(() => window.__game.world?.kind === 4))) await chat('/map4');
+  for (let i = 0; i < 120 && !(await p.evaluate(() => !!window.__game.staticWorld)); i++) await sleep(500);
+  if (!(await p.evaluate(() => window.__game.world?.kind === 4))) {
+    console.log('(the menu did not make a cave)');
+    await chat('/map4');
+  }
   for (let i = 0; i < 160 && !(await p.evaluate(() => window.__game.world?.kind === 4 && !!window.__game.staticWorld)); i++) await sleep(500);
   await sleep(6000);
+  for (let i = 0; i < 120 && (await p.evaluate(() => window.__game.state !== 'playing')); i++) await sleep(500);
+  await sleep(1500);
+  if (names.includes('brief')) await p.screenshot({ path: join(String(args.out), 'brief.png') });
+  await p.evaluate(() => window.__game.briefing?.hide());
   await chat('/god');
   await p.keyboard.press('KeyF'); // (the torch on)
   await p.addStyleTag({ content: '.shot #ui { visibility: hidden !important; }' });
@@ -75,7 +90,16 @@ try {
     const draw = R.render.bind(R);
     R.render = (post, vm) => {
       const s = window.__shot;
-      if (s && s.rope) {
+      if (s && s.worn) {
+        const e = g.entities.ents.get(window.__worn);
+        if (e) {
+          e.view.setBackpack(true);
+          const a = e.ryaw + 0.7;
+          R.camera.position.set(e.rx + Math.sin(a) * 2.4, e.ry + 1.7, e.rz + Math.cos(a) * 2.4);
+          R.camera.lookAt(e.rx, e.ry + 1.1, e.rz);
+          R.camera.updateMatrixWorld();
+        }
+      } else if (s && s.rope) {
         const e = [...g.entities.ents.values()].find((o) => o.kind === 1 && o.id !== g.myId && Math.hypot(o.rx - s.rope.x, o.rz - s.rope.z) < 0.3 && o.ry > 4);
         if (e) {
           const a = e.ryaw + 2.2;
@@ -109,7 +133,73 @@ try {
       return draw(post, s ? false : vm);
     };
   });
+  // a gun with everything on it, a great pack and the makings of more (gear: aimed from the hip; aim: down the red dot; bag, craft: the
+  // inventory screen; worn: a survivor from behind in them)
+  const act = (item, a = 5) => p.evaluate(([it, k]) => { const g = window.__game; const i = g.inventory.slots.findIndex((x) => x?.item === it); if (i >= 0) g.conn.action(k, i); return i; }, [item, a]);
+  let dressed = false;
+  const dress = async () => {
+    if (dressed) return;
+    dressed = true;
+    await chat('/give pack_abyss');
+    await sleep(400);
+    await act(ITEM.PACK_ABYSS, 10);
+    await sleep(300);
+    for (const t of ['ak47', 'red_dot', 'laser', 'skin_gold', 'lens_blue', 'dye_crimson', 'leather 60', 'plate 30', 'gunparts 40', 'wire 50', 'rope 20', 'cloth 60', 'medkit 3', 'chem 12', 'skin_abyss 2', 'lens_red', 'pack_vault', 'juggernaut', 'grenade 4', 'ammo_762 120']) {
+      await chat(`/give ${t}`);
+      await sleep(180);
+    }
+    await act(ITEM.AK47);
+    await sleep(500);
+    await p.keyboard.press('Digit1');
+    await sleep(900);
+    for (const it of [ITEM.RED_DOT, ITEM.LASER, ITEM.SKIN_GOLD, ITEM.LENS_BLUE, ITEM.DYE_CRIMSON]) {
+      await act(it);
+      await sleep(350);
+    }
+  };
   for (const n of names) {
+    if (n === 'brief' || n.startsWith('climb')) continue;
+    // every camouflage, on the gun in hand: camo-<gun item>-<paint item>, everything fitted (camos: all of them on one gun)
+    if (n.startsWith('camo-')) {
+      const [, gun, paint, aim] = n.split('-'); // (-aim: down its sights)
+      await p.evaluate(() => { window.__shot = null; document.body.classList.add('shot'); });
+      await chat(`/tp ${R.rotunda.x - 14} ${R.rotunda.z + 10}`);
+      await sleep(900);
+      await dress();
+      await p.evaluate(([g0, sk, ads]) => {
+        const g = window.__game;
+        window.__aim = ads === true;
+        // (left, right: looked at from beside that hand)
+        const V = g.renderer.vmCamera;
+        V.position.set(...(ads === 'left' ? [-0.3, 0.12, -0.42] : ads === 'right' ? [0.5, 0.1, -0.12] : [0, 0, 0]));
+        if (typeof ads === 'string') V.lookAt(...(ads === 'left' ? [0.14, -0.16, -0.62] : [0.16, -0.2, -0.3]));
+        else V.rotation.set(0, 0, 0);
+        const up = g.vm.update.bind(g.vm);
+        g.vm.__up ||= up;
+        g.vm.update = (dt, s) => { if (g.vm.itemId !== g0) g.vm.setItem(g0); g.vm.drawT = 1; g.vm.__up(dt, { ...s, fit: sk ? 7 : 0, skin: sk, speed: 0, sprint: false, aiming: !!window.__aim, wallDist: 99 }); g.vm.adsT = window.__aim ? 1 : 0; g.renderer.vmHemi.intensity = Math.max(g.renderer.vmHemi.intensity, 1.6); };
+      }, [ITEM[gun], ITEM[paint] || 0, aim === 'aim' || aim || false].map((x) => (x === 'aim' ? true : x)));
+      await sleep(1300);
+      await p.screenshot({ path: join(String(args.out), `${n}.png`), clip: aim ? { x: 190, y: 100, width: 720, height: 420 } : { x: 380, y: 200, width: 720, height: 420 } });
+      process.stdout.write(`${n} `);
+      continue;
+    }
+    if (['gear', 'aim', 'bag', 'worn'].includes(n)) {
+      await p.evaluate(() => { window.__shot = null; document.body.classList.remove('shot'); });
+      await chat(`/tp ${R.rotunda.x - 14} ${R.rotunda.z + 10}`);
+      await sleep(1500);
+      await dress();
+      if (n === 'bag') await p.evaluate(() => window.__game.toggleInventory(true));
+      if (n === 'aim') await p.evaluate(() => { window.__game.input.keys?.add?.('x'); window.__aim = true; });
+      if (n === 'aim') await p.mouse.down({ button: 'right' });
+      if (n === 'worn') await p.evaluate(() => { const g = window.__game; const st = g.conn.styles.get(g.myId); for (const e of g.entities.ents.values()) if (e.kind === 1 && e.id !== g.myId && e.view && Math.hypot(e.rx - g.renderPos.x, e.rz - g.renderPos.z) < 60) { g.conn.styles.set(e.id, st); e.packOn = true; e.view.setBackpack(true); window.__worn = e.id; break; } window.__shot = { rope: null, type: undefined, worn: true }; });
+      await sleep(2500);
+      await p.screenshot({ path: join(String(args.out), `${n}.png`) });
+      if (n === 'bag') await p.evaluate(() => window.__game.toggleInventory(false));
+      if (n === 'aim') await p.mouse.up({ button: 'right' });
+      await p.evaluate(() => { window.__shot = null; document.body.classList.add('shot'); });
+      process.stdout.write(`${n} `);
+      continue;
+    }
     if (n === 'rappel' || n === 'ledge' || n === 'botrope' || n === 'crawl') {
       const d = w.cave.drops[1];
       await p.evaluate(() => { window.__shot = null; document.body.classList.remove('shot'); });
@@ -124,6 +214,14 @@ try {
         await p.keyboard.down('KeyS');
         await sleep(1700);
         if (n === 'rappel') await p.screenshot({ path: join(String(args.out), `${n}.png`) });
+        if (names.includes('climb')) {
+          await p.keyboard.up('KeyS');
+          await p.keyboard.down('KeyW');
+          await sleep(900);
+          for (const k of [1, 2]) await p.screenshot({ path: join(String(args.out), `climb${k}.png`) }), await sleep(260);
+          await p.keyboard.up('KeyW');
+          await p.keyboard.down('KeyS');
+        }
         await sleep(4500);
         await p.keyboard.up('KeyS');
         if (n === 'botrope') {

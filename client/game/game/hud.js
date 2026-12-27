@@ -85,7 +85,7 @@ export const methods = {
     let spread = 10;
     if (def && !def.melee) spread = crosshairGap(shotSpread(s, def, false), this.camera.fov, window.innerHeight);
     h.crosshair.spread = spread;
-    h.crosshair.visible = !aiming && self.alive && !this.ui.inventoryOpen && !this.ui.mapOpen;
+    h.crosshair.visible = !aiming && !s.rope && !(def && !def.melee && this.vm.adsT > 0.3) && self.alive && !this.ui.inventoryOpen && !this.ui.mapOpen;
     // progress ring: a held key's (holdring.js: from its press, red for a moment when it is broken off), or an item in use
     const ring = this.holdRing.hud(this.ringOut);
     h.useCancel = ring.cancelled ? ring.cancelFor : 0;

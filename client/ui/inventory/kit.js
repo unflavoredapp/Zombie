@@ -1,7 +1,7 @@
 // "Your kit" in the inventory screen (inventory.js): the loadout strip in hotbar order, what is worn, Quick use and the
 // ammo pouch. Methods laid onto Inventory.
-import { ITEM, ITEM_DEFS, WEAPONS, isFirearm, AMMO_NAMES, AMMO_ITEMS, CONSUMABLES } from '../../../shared/defs.js';
-import { INVENTORY_SIZE, BACKPACK_SLOTS } from '../../../shared/constants.js';
+import { packSlots, tierOf, ITEM, ITEM_DEFS, WEAPONS, isFirearm, AMMO_NAMES, AMMO_ITEMS, CONSUMABLES } from '../../../shared/defs.js';
+import { INVENTORY_SIZE } from '../../../shared/constants.js';
 import { smallestStack } from '../../../shared/stacks.js';
 import { el, svgEl, clamp, button } from '../dom.js';
 import { itemIcon, glyph } from '../icons.js';
@@ -216,6 +216,7 @@ export const kitMethods = {
     if (this._armKey !== armKey) {
       this._armKey = armKey;
       this.armEl.classList.toggle('empty', !a);
+      this.armEl.style.setProperty('--tier', tierOf(a?.item)?.color || 'transparent');
       if (a) {
         this.armIco.innerHTML = itemIcon(a.item);
         this.armName.textContent = ITEM_DEFS[a.item]?.name || 'Armor';
@@ -234,9 +235,10 @@ export const kitMethods = {
     if (this._packKey !== packKey) {
       this._packKey = packKey;
       this.packEl.classList.toggle('empty', !pack);
-      this.packIco.innerHTML = itemIcon(ITEM.BACKPACK);
+      this.packIco.innerHTML = itemIcon(pack || ITEM.BACKPACK);
+      this.packEl.style.setProperty('--tier', tierOf(pack)?.color || 'transparent');
       this.packName.textContent = pack ? ITEM_DEFS[pack]?.name || 'Backpack' : 'No backpack';
-      this.packSub.textContent = pack ? `+${BACKPACK_SLOTS} slots · ${pocket}/${BACKPACK_SLOTS} used` : `+${BACKPACK_SLOTS} slots · craft at a workbench`;
+      this.packSub.textContent = pack ? `${tierOf(pack)?.name || ''} · +${packSlots(pack)} slots` : 'find one, or craft one';
     }
   },
 

@@ -1,5 +1,5 @@
 // WebSocket connection + binary message framing.
-import { C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
+import { writeSlot, C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
 import { NIGHTFALL } from '../../shared/difficulty.js';
 import { CHARACTER_NONE } from '../../shared/characters.js';
 import { writeLook, readLook } from '../../shared/appearance.js';
@@ -26,6 +26,7 @@ export class Connection {
     this.room = null; // the game we are in: { code, name, inviteOnly, difficulty, startAct } (S2C.ROOM)
     this.accounts = new Map(); // player id -> the account they are signed in to, for friend requests and the friend star (S2C.FRIENDS; '' = a guest)
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
+    this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit } (S2C.STYLE)
     this.held = null; // messages waiting for release() (hold)
   }
 
@@ -156,6 +157,12 @@ export class Connection {
             this.h.looks?.(ids);
             break;
           }
+          case S2C.STYLE:
+            for (let n = r.u8(); n > 0; n--) {
+              const id = r.u16();
+              this.styles.set(id, { lens: r.u8(), dye: r.u8(), pack: r.u8(), paint: [r.u8(), r.u8()], fit: r.u8() });
+            }
+            break;
           case S2C.PROGRESS:
             this.h.progress?.(r);
             break;
@@ -259,6 +266,13 @@ export class Connection {
       case ACT.DROP_SLOT:
       case ACT.SPLIT_INV:
       case ACT.SALVAGE:
+        writeSlot(w, args[0]);
+        w.u16(args[1]);
+        break;
+      case ACT.USE_ITEM:
+      case ACT.EQUIP_ARMOR:
+        writeSlot(w, args[0]);
+        break;
       case ACT.DROP_AMMO:
         w.u8(args[0]);
         w.u16(args[1]);
@@ -272,7 +286,13 @@ export class Connection {
         w.i16(args[1]);
         break;
       case ACT.SWAP_INV:
+        writeSlot(w, args[0]);
+        writeSlot(w, args[1]);
+        break;
       case ACT.UNEQUIP:
+        w.u8(args[0]);
+        writeSlot(w, args[1]);
+        break;
       case ACT.WORN:
         w.u8(args[0]);
         w.u8(args[1]);

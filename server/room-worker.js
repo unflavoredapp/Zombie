@@ -142,6 +142,7 @@ try {
     analytics: opts.analytics ? (rec) => post({ t: 'an', rec }) : undefined,
     achieve: opts.achievements ? (m) => post({ t: 'ach', ...m }) : undefined,
     bestiary: opts.bestiary ? (m) => post({ t: 'seen', ...m }) : undefined,
+    packs: opts.packs ? (m) => post({ t: 'pack', ...m }) : undefined,
     cards: new RemoteCollection('cards'),
     loadouts: new RemoteCollection('loadout'),
     log: (...a) => console.log(tag, ...a),
@@ -252,6 +253,9 @@ function onMessage(m) {
       break;
     case 'bestiary':
       game.onBestiary(m.tok, m.mask);
+      break;
+    case 'pack':
+      game.packs.arrived(m.tok, m.data, m.busy);
       break;
     case 'cards':
       game.cards.fromStore(m);

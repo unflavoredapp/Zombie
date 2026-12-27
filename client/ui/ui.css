@@ -8075,3 +8075,37 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* gear by its tier (shared/defs/tiers.js): the colour round it, stronger at the corners */
+.stn-ui .cell.tiered {
+  border-color: color-mix(in srgb, var(--tier) 62%, transparent);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.6), inset 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--tier) 34%, transparent);
+}
+
+.stn-ui .cell.tiered::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: calc(9 * var(--u)) solid var(--tier);
+  border-right: calc(9 * var(--u)) solid transparent;
+}
+
+.stn-ui .cell.tiered .cell-ico,
+.stn-ui .ux-worn-tier {
+  color: color-mix(in srgb, var(--tier) 72%, #efe8d8);
+}
+
+.stn-ui .bp-more {
+  grid-column: 1 / -1;
+  padding: calc(8 * var(--u)) 0 calc(4 * var(--u));
+  font: max(9px, calc(10.5 * var(--u))) / 1 var(--f-mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--bone-dim);
+  border-top: 1px dashed rgba(230, 223, 207, 0.14);
+}
+
+.stn-ui .bp-more[hidden] {
+  display: none;
+}

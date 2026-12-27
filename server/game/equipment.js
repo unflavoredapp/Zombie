@@ -2,7 +2,7 @@
 // grid, unequip, wornGear), using a consumable over its time (useItem, finishUse, endUse) and taking back the last
 // thing they put down (undoDrop).
 import { FLASHLIGHT_MAX, SLOT_THROW, SLOT_BUILD, INVENTORY_SIZE } from '../../shared/constants.js';
-import { ITEM, ITEM_DEFS, WEAPONS, CONSUMABLES, useWasted, SOUND, NOTIFY, salvageOf, isFirearm } from '../../shared/defs.js';
+import { isMod, DOT_GUNS, FIT, FIT_OF, LENSES, DYES, inventoryCap, ITEM, ITEM_DEFS, WEAPONS, CONSUMABLES, useWasted, SOUND, NOTIFY, salvageOf, isFirearm } from '../../shared/defs.js';
 import { WORN, WORN_DO, UNDO_NO, CHATF } from '../../shared/protocol.js';
 import { DRAW_TIME } from '../../shared/playersim.js';
 import { invCap, removeItem, takeFrom, countItem, freeSlot, slotMag, setSlotMag } from '../inventory.js';
@@ -45,6 +45,7 @@ export const methods = {
     if (!def) return;
     if (p.downed && it.item !== ITEM.DEFIB) return; // (a medkit does not get them up: a defibrillator does)
     if (it.item === ITEM.SILENCER) return this.fitSilencer(p, idx);
+    if (isMod(it.item)) return this.fitMod(p, idx);
     if (def.cat === 'cons') {
       const c = CONSUMABLES[it.item];
       if (!c || useWasted(it.item, { hp: p.hp, maxHp: p.maxHp, battery: p.battery, downed: p.downed, stamina: s.stamina, exhausted: s.exhausted })) return;
@@ -75,9 +76,12 @@ export const methods = {
       return;
     }
     if (def.cat === 'pack') {
+      // (never into a smaller one while what is carried would not go in it)
+      if (p.inv.some((x, i) => x && i !== idx && i >= inventoryCap(it.item)) || idx >= inventoryCap(it.item)) return this.notify(NOTIFY.POCKETS, 0, p.id);
       // on it goes; one worn till now takes its place in the grid (one for another: the capacity stays as it was)
       p.inv[idx] = p.backpackItem ? { item: p.backpackItem, count: 1, ...(p.loadoutBackpack ? { loadout: p.loadoutBackpack } : {}) } : null;
       p.backpackItem = it.item;
+      p.styleDirty = true;
       p.loadoutBackpack = it.loadout || null;
       p.invDirty = true;
       return;
@@ -107,10 +111,59 @@ export const methods = {
 
   // A silencer comes back off the gun in `slot` into the pack, or onto the ground if the pack is full.
   returnSilencer(p, slot) {
+    this.returnMods(p, slot);
     if (!(p.silenced & (1 << slot))) return;
     p.silenced &= ~(1 << slot);
+    p.styleDirty = true;
     if (this.giveItem(p, ITEM.SILENCER, 1) < 1) this.dropInFront(p, ITEM.SILENCER, 1, { spread: 0.2 });
     p.invDirty = true;
+  },
+
+  // ...and so do its attachments and its paint
+  returnMods(p, slot, ground = false) {
+    if (slot > 1) return;
+    const s = p.state;
+    const fit = (s.fit >> (slot * 2)) & 3;
+    const back = [p.paint?.[slot], fit & FIT.DOT && ITEM.RED_DOT, fit & FIT.LASER && ITEM.LASER].filter(Boolean);
+    if (!back.length) return;
+    s.fit &= ~(3 << (slot * 2));
+    p.paint[slot] = 0;
+    p.selfSync = p.styleDirty = p.invDirty = true;
+    for (const item of back) if (ground || this.giveItem(p, item, 1) < 1) this.dropInFront(p, item, 1, { spread: 0.4 });
+  },
+
+  // An attachment, a paint, a lens or a dye used out of the pack (defs/mods.js)
+  fitMod(p, idx) {
+    const item = p.inv[idx].item;
+    const s = p.state;
+    const no = (t) => this.sendChat(p, 0, CHATF.SYSTEM, t);
+    if (LENSES[item] || DYES[item]) {
+      const k = LENSES[item] ? 'lens' : 'dye';
+      if (k === 'dye' && !p.backpackItem) return no('Wear a backpack to dye it.');
+      const was = p[k];
+      if (was === item && k === 'dye') return no('It is that color already.');
+      takeFrom(p.inv, idx, 1);
+      p[k] = was === item ? 0 : item;
+      if (was && k === 'lens') this.giveOrDrop(p, was, 1);
+    } else {
+      const slot = s.slot;
+      if (slot > 1 || !isFirearm(s.weapons[slot])) return no('Hold a gun to fit it.');
+      const bit = FIT_OF[item];
+      if (bit) {
+        if (bit === FIT.DOT && !DOT_GUNS.has(s.weapons[slot])) return no('That gun has no rail for a red dot.');
+        if ((s.fit >> (slot * 2)) & bit) return no('That gun already has one.');
+        takeFrom(p.inv, idx, 1);
+        s.fit |= bit << (slot * 2);
+        p.selfSync = true;
+      } else {
+        if (p.paint[slot] === item) return no('It is that color already.');
+        takeFrom(p.inv, idx, 1);
+        if (p.paint[slot]) this.giveOrDrop(p, p.paint[slot], 1);
+        p.paint[slot] = item;
+      }
+    }
+    p.invDirty = p.styleDirty = true;
+    this.sound(SOUND.CRAFT, s.x, s.y + 1, s.z, 12, p.id);
   },
 
   // Use a crafted silencer on the firearm in hand. The slot keeps it until that gun is put away or swapped.
@@ -121,6 +174,7 @@ export const methods = {
     if (p.silenced & (1 << s.slot)) return this.sendChat(p, 0, CHATF.SYSTEM, 'That gun already has a silencer.');
     takeFrom(p.inv, idx, 1);
     p.silenced = (p.silenced || 0) | (1 << s.slot);
+    p.styleDirty = true;
     p.invDirty = true;
     this.sound(SOUND.CRAFT, s.x, s.y + 1, s.z, 12, p.id);
   },
@@ -149,6 +203,7 @@ export const methods = {
       if (!dropped) return;
       p.lastDrop = { e: dropped, t: this.time };
     } else if (what !== WORN_DO.SALVAGE || marker || !salvageOf(item)) return;
+    p.styleDirty = true;
     if (pack) p.backpackItem = 0;
     else p.armorItem = p.armor = p.armorMax = 0;
     if (pack) p.loadoutBackpack = null;
