@@ -6,7 +6,7 @@
 import { ITEM } from './defs.js';
 
 // Which map a world is (world.kind), which is also the number of the act played on it
-export const WORLD = { ISLAND: 1, MAINLAND: 2, AIRPORT: 3 };
+export const WORLD = { ISLAND: 1, MAINLAND: 2, AIRPORT: 3, CAVE: 4 };
 // The airport (map 3) is played as the mainland is: the same loop with a plane. Everything that is the plane's, the
 // long days and the late nights asks this, and only what is the mainland's own (its bridgehead) asks for WORLD.MAINLAND
 export const isPlaneAct = (act) => act === WORLD.MAINLAND || act === WORLD.AIRPORT;
@@ -14,6 +14,10 @@ export const isPlaneAct = (act) => act === WORLD.MAINLAND || act === WORLD.AIRPO
 // The mainland is 2048 m across: Mainland Layout 12 (issue #232) at the scale its places come out at the size the
 // game's builders make them (the island is 640 m: constants.js MAP_SIZE). Positions on it go over the wire at 1/32 m,
 // which reaches +-1024 m: just the map (protocol.js usePos).
+// The maps a game made on them begins at with a day's kit, the gun crates and the long first day (MAINLAND_START): all but
+// the island. The cave (map 4) is one of them, and is no plane's: its way out is a hold like the car's (escape.js)
+export const isLateAct = (act) => isPlaneAct(act) || act === WORLD.CAVE;
+
 export const MAINLAND_SIZE = 2048;
 export const AIRPORT_SIZE = 2048; // the airport's (shared/airport.js): as big as the mainland
 
@@ -21,7 +25,7 @@ export const AIRPORT_SIZE = 2048; // the airport's (shared/airport.js): as big a
 // arrives on, the horde there is made up as on night MAINLAND_NIGHT at the least (which kinds have joined it, the
 // themes that can be drawn, the boss). Its size still follows the real night number.
 export const MAINLAND_NIGHT = 4;
-export const nightRank = (act, night) => (isPlaneAct(act) ? Math.max(night, MAINLAND_NIGHT) : night);
+export const nightRank = (act, night) => (isPlaneAct(act) || act === WORLD.CAVE ? Math.max(night, MAINLAND_NIGHT) : night);
 
 // Days on the mainland. The day the team comes off the bridge is long (ARRIVAL_DAY), whatever the hour was when
 // they left the island; after it every day is MAINLAND_DAY_MORE longer than the island's of the same number,

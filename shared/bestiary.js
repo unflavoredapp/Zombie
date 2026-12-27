@@ -33,11 +33,15 @@ export const BESTIARY = Object.freeze([
   B(ZTYPE.MOTHER, 'special', 'A woman heavy with child, and something moving inside.', 'Shoot her in the belly and it bursts: twin babies crawl out of it and come for whoever shot her, crying all the way. They are low and quick, but frail. Aim for her head, and nothing comes out.'),
   B(ZTYPE.BABY, 'special', 'Crying, low down, and getting closer.', 'Out of a Mother\'s belly, two at a time. They crawl after whoever shot her, faster than the walking dead, and bite at your ankles. They are frail, and low enough to miss: look down, and follow the crying.'),
   B(ZTYPE.TANK, 'special', 'Heavy footsteps that shake the ground.'),
+  B(ZTYPE.LISTENER, 'special', 'Something that stands very still, with its head on one side.'),
+  B(ZTYPE.HANGER, 'special', 'Grit falling from a roof that was quiet a moment ago.'),
+  B(ZTYPE.DROWNED, 'special', 'A hand, under black water.'),
   B(ZTYPE.BOSS_BRUTE, 'boss', 'A hulking shape, slow for now.'),
   B(ZTYPE.BOSS_ALPHA, 'boss', 'A howl, and the dogs answer it.'),
   B(ZTYPE.BOSS_BLOATER, 'boss', 'Something enormous, swollen fit to burst.'),
   B(ZTYPE.BOSS_ABOMINATION, 'boss', 'The ground shakes where it walks.'),
   B(ZTYPE.BOSS_HIVEQUEEN, 'boss', 'A droning that comes from something huge.'),
+  B(ZTYPE.BOSS_SIGHTLESS, 'boss', 'Breathing, from the bottom of a cave.'),
 ]);
 export const BESTIARY_GROUPS = Object.freeze([
   ['horde', 'The horde'],

@@ -95,6 +95,30 @@ function roperRope(ents, e) {
   if (e.q[6]) ents.drawRope(e, e.q[6]);
 }
 
+// a Hanger under its roof is drawn upside down, its feet in the rock (server/specials/deep.js hang). It turns over as it falls
+function hangerFlip(ents, e, v) {
+  const w = ents.g.world;
+  const up = e.q[4] === ZANIM.FROZEN || e.q[4] === ZANIM.SPECIAL || (e.q[4] === ZANIM.AIRBORNE && !!w.cave && w.cave.roofAt(e.rx, e.rz) - e.ry < ZOMBIE_DEFS[e.ztype].height + 1);
+  e.perched = up && !e.dead;
+  e.flip = (e.flip ?? (e.perched ? 1 : 0)) + ((e.perched ? 1 : 0) - (e.flip ?? 0)) * 0.25;
+  if (e.flip < 0.01) e.flip = 0;
+  v.object.rotation.order = 'YXZ';
+  v.object.rotation.z = Math.PI * e.flip;
+  v.object.position.y = e.ry + ZOMBIE_DEFS[e.ztype].height * e.flip;
+}
+// one of the Drowned lies along the water, its head to where it is going, and its climb or dive tips it
+function drownedSwim(ents, e, v) {
+  const L = ZOMBIE_DEFS[e.ztype].modelY;
+  const dy = e.ry - (e.swimY ?? e.ry);
+  e.swimY = e.ry;
+  e.tipK = (e.tipK || 0) + (Math.max(-0.5, Math.min(0.5, dy * 9)) - (e.tipK || 0)) * 0.08;
+  const a = -1.32 + e.tipK;
+  v.object.rotation.order = 'YXZ';
+  v.object.rotation.x = a;
+  const back = L * 0.5 * Math.sin(-a);
+  v.object.position.set(e.rx + Math.sin(e.ryaw) * back, e.ry + 0.5 - L * 0.5 * Math.cos(a), e.rz + Math.cos(e.ryaw) * back);
+}
+
 const VOICE = { firstGrowl: [2, 8], growlGap: [4, 9], pause: null, quicken: 1, mouthY: 1.5, volume: 0.9, pitch: 1, growl: undefined, paws: false, stepVol: 0.45 };
 const DOG_VOICE = { quicken: 0.6, paws: true }; // a dog's bark and snarl, quick, and a quick light patter of paws
 
@@ -110,6 +134,11 @@ const KINDS = {
   [ZTYPE.SMOKER]: { onFx: smokerTrail },
   [ZTYPE.SCREECHER]: { onAnim: screech },
   [ZTYPE.CRAWLER]: { ...DOG_VOICE, stepVol: 0.12, prePose: crawlerPerch },
+  // (it clicks, listening: a dog's snarl far too high)
+  [ZTYPE.LISTENER]: { firstGrowl: [1, 4], growlGap: [2.4, 4], growl: 'CRAWLER_CHITTER', mouthY: 1.9, pitch: 0.7, stepVol: 0.3 },
+  [ZTYPE.HANGER]: { firstGrowl: [6, 14], growlGap: [9, 14], growl: 'CRAWLER_CHITTER', volume: 0.6, stepVol: 0.2, prePose: hangerFlip },
+  [ZTYPE.DROWNED]: { firstGrowl: [3, 8], growlGap: [6, 9], volume: 0.5, pitch: 0.6, stepVol: 0, mouthY: 0.5, prePose: drownedSwim },
+  [ZTYPE.BOSS_SIGHTLESS]: { pitch: 0.55, mouthY: 4 },
   // a Mother's baby wails all the way: one cry runs into the next, each a little apart from its twin's
   [ZTYPE.BABY]: { growlGap: [1.6, 1.2], growl: 'BABY_CRY', mouthY: 0.3, volume: 0.95 },
 };

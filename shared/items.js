@@ -89,4 +89,11 @@ export const BASE_ITEM = {
   // which they keep across runs (server/cards.js), and the pack takes no room in the backpack
   CARD_PACK: 98,
   SEALED_PACK: 99,
+  // the cave's (map 4, shared/cave.js): what the blast that opens it takes, and air to dive with
+  ROCK_DRILL: 100,
+  FIRING_CABLE: 101,
+  BLASTING_CAPS: 102,
+  EXPLODER: 103,
+  DYNAMITE: 104,
+  AIR_TANK: 105,
 };

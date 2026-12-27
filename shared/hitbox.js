@@ -18,6 +18,8 @@ export function playerHitbox(zombie, crouch) {
 export function zombieHitbox(def, yaw, legs, low, aim = 1, perched = false) {
   const body = aim > 0 ? aim : 1;
   if (def.flying) return { r: 0.45 * body, top: 0.5, headY: 0.1, headR: 0.3, hx: 0, hz: 0, flying: true };
+  // (a Hanger under its roof: the body it has standing, upside down)
+  if (perched && def.hangs) return { r: def.radius * 0.88 * body, bottom: def.height - def.headY + def.headR, top: def.height, headY: def.height - def.headY, headR: def.headR * 1.2, hx: 0, hz: 0 };
   if (perched) return { r: 0.22 * body, bottom: -0.35, top: 0.3, headY: -0.32, headR: def.headR * 1.2, hx: -Math.sin(yaw) * 0.12, hz: -Math.cos(yaw) * 0.12 };
   // both legs gone: it lies on the ground, its head ahead of its body
   if (legs === 3) return { r: CRAWL_RADIUS * body, top: CRAWL_HEIGHT, headY: CRAWL_HEAD_Y, headR: def.headR * 1.2, hx: -Math.sin(yaw) * CRAWL_HEAD_FWD, hz: -Math.cos(yaw) * CRAWL_HEAD_FWD };

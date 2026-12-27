@@ -157,6 +157,31 @@ export class Nav {
         if (w.isDeepWater(x, z) && !this.deck.has(j * this.size + i)) this.blocked[j * this.size + i] = 1;
       }
     }
+    // the cave (map 4): its rock, and the sheer edges of its pit. Then which part of it each cell is in (partOf): what
+    // can be walked to from where without a swim
+    if (w.cave) {
+      for (let j = 0; j < this.size; j++) for (let i = 0; i < this.size; i++) {
+        const x = i - this.half + 0.5;
+        const z = j - this.half + 0.5;
+        if (w.cave.sdf(x, z) > -0.42 || w.cave.sheer(x, z)) this.blocked[j * this.size + i] = 1;
+      }
+      const part = (this.part = new Uint8Array(this.size * this.size));
+      let n = 0;
+      const q = [];
+      for (let k0 = 0; k0 < part.length && n < 250; k0++) {
+        if (part[k0] || this.blocked[k0]) continue;
+        n++;
+        part[k0] = n;
+        q.push(k0);
+        while (q.length) {
+          const k = q.pop();
+          for (const o of [k - 1, k + 1, k - this.size, k + this.size]) if (o >= 0 && o < part.length && !part[o] && !this.blocked[o]) {
+            part[o] = n;
+            q.push(o);
+          }
+        }
+      }
+    }
     // inside a portal of the mine the ground is not there to walk on: the decline under it is the workings' own
     // level (minenav.js), and what is on this one walks in at the mouth
     for (const p of w.mine?.portals || []) {
@@ -433,6 +458,16 @@ export class Nav {
       });
     }
     return cells;
+  }
+
+  // the part of the cave (x, z) is in, or the nearest within 3 m (0: none, or a map that is all one)
+  partOf(x, z) {
+    if (!this.part) return 0;
+    for (let r = 0; r <= 3; r++) for (let a = 0; a < (r ? 8 : 1); a++) {
+      const k = this._cellIndex(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r);
+      if (k >= 0 && this.part[k]) return this.part[k];
+    }
+    return 0;
   }
 
   isBlocked(x, z) {

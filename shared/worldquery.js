@@ -10,7 +10,7 @@ import { ZONE } from './defs.js';
 // rayTerrain(ox, oy, oz, dx, dy, dz, maxT): how far along the ray it first meets the ground (-1: not within maxT, or it
 // climbed out over `ceiling`, the highest the terrain goes)
 // mine, rail: null on a map without them
-export function groundQueries({ heightAt, mine, rail, ceiling }) {
+export function groundQueries({ heightAt, mine, rail, ceiling, cave = null }) {
   const floorAt = (x, z, y) => {
     if (mine) {
       const f = mine.floorFor(x, z, y);
@@ -30,6 +30,7 @@ export function groundQueries({ heightAt, mine, rail, ceiling }) {
       const f = mine.voidFloor(x, z, y);
       if (f === f) return y - f;
     }
+    if (cave && cave.solidAt(x, y, z)) return -1; // (the cave's walls and its roof: cave/shape.js)
     return y - heightAt(x, z);
   };
   const rayTerrain = (ox, oy, oz, dx, dy, dz, maxT) => {

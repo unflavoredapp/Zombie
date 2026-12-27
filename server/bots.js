@@ -441,6 +441,15 @@ export class Bots {
     let dz = tz - s.z;
     let d = Math.hypot(dx, dz);
     if (d < 0.4) return null;
+    // (the cave: along its passages, and only as far as it can go dry. Past water it follows by catching up: catchUp)
+    const cave = g.world.cave;
+    if (cave) {
+      const here = g.nav.partOf(s.x, s.z);
+      if (d < 34 && here === g.nav.partOf(tx, tz)) return this.field(p, tx, tz);
+      const r = cave.route(s.x, s.z, tx, tz);
+      if (!r || g.nav.partOf(r.x, r.z) !== here) return null;
+      return this.field(p, r.x, r.z);
+    }
     const down = g.mineNav;
     const tu = !!down && (b.tu || down.under({ x: tx, y: ty ?? s.y, z: tz }));
     let far = !p.under && d > 62;

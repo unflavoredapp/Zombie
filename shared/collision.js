@@ -448,6 +448,7 @@ export function resolveBody(world, pos, r, height, human = true) {
   }
   // down in the mine the rock around the drift is a wall too (mine.js)
   if (world.mine && world.mine.confine(pos, r) && !hit) hit = ROCK;
+  if (world.cave && world.cave.confine(pos, r) && !hit) hit = ROCK; // (...and all round the cave: map 4)
   return hit;
 }
 // what resolveBody says it hit when the rock of the mine stopped a body: not a collider of any grid

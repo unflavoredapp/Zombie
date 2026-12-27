@@ -343,7 +343,9 @@ export class BotJobs {
     let best = null;
     let bd = Infinity;
     const free = (key) => !this.claims.has(key) && !this.shut.has(key);
+    const here = g.nav.partOf(p.x, p.z); // (the cave: nothing it would have to swim for)
     for (const e of g.caches) {
+      if (here && g.nav.partOf(e.x, e.z) !== here) continue;
       if (e.state !== 0 || e.removed || Math.hypot(e.x - c.x, e.z - c.z) > R || !free(e.id)) continue;
       const d = d2(e, p) + Math.abs(e.y - p.y - 0.8) * 6;
       if (d < bd) {
@@ -386,6 +388,7 @@ export class BotJobs {
       if (g.supplies[i] + countItem(p.inv, it) >= g.sup.need[i]) return;
       for (const e of g.items) {
         if (e.item !== it || e.removed || this.claims.has(e.id) || this.shut.has(e.id)) continue;
+        if (g.world.cave && g.nav.partOf(e.x, e.z) !== g.nav.partOf(p.x, p.z)) continue; // (past the water: somebody else's to fetch)
         const d = d2(e, p);
         if (d < bd) {
           bd = d;

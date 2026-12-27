@@ -90,7 +90,7 @@ export class Connection {
             if (r.left) room.difficulty = r.str();
             if (r.left) {
               const act = r.u8();
-              room.startAct = act === 2 || act === 3 ? act : 1;
+              room.startAct = act === 2 || act === 3 || act === 4 ? act : 1;
             }
             this.room = room;
             break;

@@ -194,7 +194,7 @@ export class Lobby {
       maker,
     });
     this.addRoom(room);
-    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
+    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : room.startAct === 4 ? ', in the cave' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
     return { room };
   }
 
@@ -380,7 +380,7 @@ export class Lobby {
     const congestion = new SharedArrayBuffer(4 * (this.roomMaxPlayers * 2 + 2));
     let worker;
     try {
-      worker = new Worker(new URL('./room-worker.js', import.meta.url), { workerData: { code, congestion, prepare: { seed: +info.seed >>> 0, act: info.act >= 2 && info.act <= 3 ? info.act : 1 } }, resourceLimits: WORKER_LIMITS });
+      worker = new Worker(new URL('./room-worker.js', import.meta.url), { workerData: { code, congestion, prepare: { seed: +info.seed >>> 0, act: info.act >= 2 && info.act <= 4 ? info.act : 1 } }, resourceLimits: WORKER_LIMITS });
     } catch (err) {
       return void this.log(`game ${code}: its valley could not be built ahead (${err.message})`);
     }
@@ -590,7 +590,7 @@ export class Lobby {
       maxPlayers: this.seatsFor(m.maxPlayers),
       difficulty: m.difficulty, // absent on a save from before difficulties: the room treats that as Nightfall
       bots: botsOf(m.bots), // (absent on a save from before there were any: none)
-      startAct: m.startAct === 2 || m.startAct === 3 ? m.startAct : 1, // (absent on a save from before map 2 games: the island)
+      startAct: m.startAct === 2 || m.startAct === 3 || m.startAct === 4 ? m.startAct : 1, // (absent on a save from before map 2 games: the island)
       quick: !!m.quick,
       maker: typeof m.maker === 'string' ? m.maker.slice(0, 80) : '',
       first: cleanTitle(m.first, 16),

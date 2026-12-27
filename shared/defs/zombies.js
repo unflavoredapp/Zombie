@@ -24,6 +24,11 @@ export const ZTYPE = uniqueIds('ZTYPE', {
   FLAMMER: 18,
   MOTHER: 19,
   BABY: 20,
+  // the cave's own (map 4: server/specials/deep.js)
+  LISTENER: 21,
+  HANGER: 22,
+  DROWNED: 23,
+  BOSS_SIGHTLESS: 24,
 });
 
 // speed m/s, hp, dmg per hit, attack rate s, radius, height (for hitboxes), headR, headY
@@ -128,6 +133,15 @@ export const ZOMBIE_DEFS = {
   // a Mother's baby (crawl: on its front and its hands from birth, low and quick, crying as it comes). It never joins the
   // horde on its own (born: it only comes out of her belly, Game.startNight passes it over); its minNight is hers, for the bestiary
   [ZTYPE.BABY]: { name: 'Zombie Baby', hp: 28, speed: 2.6, dmg: 4, rate: 0.8, range: 1.1, radius: 0.22, height: 0.3, headY: 0.21, headR: 0.08, headFwd: 0.22, bodyTop: 0.2, structDmg: 2, loot: 0.05, crawl: true, born: true, common: true, minNight: 1 },
+  // ---- the cave's (map 4, server/specials/deep.js). None joins the horde (born: they are where they are)
+  // blind: it hunts by ear alone (Zombies.listen). Crouch, or stand still, and it goes by
+  [ZTYPE.LISTENER]: { name: 'The Listener', hp: 380, speed: 6.3, dmg: 30, rate: 1.0, range: 1.8, radius: 0.42, height: 2.15, headY: 1.95, headR: 0.17, structDmg: 40, loot: 0.8, knock: 5, blind: true, born: true, minNight: 1, xp: 25, legs: true, tip: 'It cannot see. Crouch or stand still and it walks past; run, shoot or splash and it comes.' },
+  // hangs from the roof and drops on whoever comes under it. A second of falling grit is the warning
+  [ZTYPE.HANGER]: { name: 'The Hanger', hp: 170, speed: 4.6, dmg: 15, rate: 0.8, range: 1.7, radius: 0.4, height: 1.5, headY: 1.25, headR: 0.17, structDmg: 15, loot: 0.5, hangs: true, born: true, minNight: 1, xp: 18, tip: 'It hangs from the roof. Look up before you walk under, and step aside when grit falls.' },
+  // the rivers': it swims, and it drags you under. Only a blade works down there
+  [ZTYPE.DROWNED]: { name: 'The Drowned', hp: 130, speed: 3.1, dmg: 11, rate: 1.7, range: 1.5, radius: 0.45, height: 1.0, headY: 0.55, headR: 0.17, headFwd: 0.75, bodyTop: 0.7, modelY: 1.66, structDmg: 0, loot: 0.3, born: true, minNight: 1, xp: 18, noMelee: true, tip: 'It lives in the water and pulls you down. Swim hard, or fight it with a blade.' },
+  // the thing at the bottom. It keeps to the Maelstrom; its weak windows are after a slam and after a scream
+  [ZTYPE.BOSS_SIGHTLESS]: { name: 'The Sightless', hp: 5200, speed: 3.4, dmg: 48, rate: 1.7, range: 3.8, radius: 1.5, height: 4.9, headY: 4.3, headR: 0.42, structDmg: 500, loot: 1, bossLoot: 12, knock: 14, boss: true, blind: true, minNight: 1, slamReel: 2, screamReel: 2.2, fallRate: 11, stunHurt: 2, tip: 'It screams and the roof comes down: keep moving. After a scream or a slam it reels, and that is when to shoot it.' },
 };
 
 // a kind that bleeds green (its row's blood): the spitter's acid, a boomer's bile

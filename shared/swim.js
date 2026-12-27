@@ -51,7 +51,7 @@ export function wadeDepth(world, x, y, z) {
 // afloat: feet at the float height with the bed further down (a survivor; a turned one never swims). Down in the
 // mine the feet are far under the terrain, and so not over it
 export function swimming(world, s) {
-  return !s.zombie && s.y <= floatY(s) + 0.01 && world.heightAt(s.x, s.z) < s.y - 0.01;
+  return !s.zombie && s.y <= floatY(s) + 0.01 && world.heightAt(s.x, s.z) < floatY(s) - 0.05;
 }
 
 // how deep the feet are afloat, standing (where wading turns to swimming)...
@@ -85,3 +85,19 @@ export function riverCurrent(world, x, z) {
 
 // afloat in the river's fast water (a survivor, not down in a drift under it)
 export const inRiver = (world, s) => swimming(world, s) && riverCurrent(world, s.x, s.z) !== null;
+
+// ---- diving. Only in the cave (map 4: world.cave): its rivers run to the roof in places, and are gone under. Afloat
+// there, [crouch] sinks and [jump] rises, and a swimmer goes where they look; there is no current. A breath is the stamina
+// bar: under water it runs out in DIVE_BREATH s (four times that with an air tank carried: s.tank), and it comes back
+// with the head out, treading water, as nowhere else. Out of it they drown (Game.updatePlayers), as in the lake.
+export const DIVE_BREATH = 30;
+export const DIVE_TANK = 4; // x as long with a tank
+export const DIVE_REST = 16; // stamina a second with the head out of the cave's water
+export const DIVE_RISE = 2.3; // m/s up or down
+export const DIVE_HEAD = 1.8; // the roof is kept this far over the feet (the eyes a hand's breadth under it)
+// is a survivor in the cave's deep water, off its bed or on it?
+export const diving = (world, s) => !!world.cave && !s.zombie && s.y <= floatY(s) + 0.01 && world.heightAt(s.x, s.z) < floatY(s) - 0.05;
+// ...with their head under
+export const submerged = (world, s) => diving(world, s) && s.y < floatY(s) - 0.3;
+// the highest their feet can be in the water at (x, z)
+export const diveTop = (world, s, x, z) => Math.min(floatY(s), world.cave.roofAt(x, z) - DIVE_HEAD);

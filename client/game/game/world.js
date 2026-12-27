@@ -11,6 +11,7 @@ import { strippedKey } from '../harvest.js';
 import { Impacts } from '../impacts.js';
 import { textureSteps } from '../../render/textures.js';
 import { terrainSteps } from '../../render/terrain.js';
+import { caveSteps, noFoliage } from '../../render/cave.js';
 import { buildWater } from '../../render/water.js';
 import { buildMine } from '../../render/mine.js';
 import { buildShips } from '../../render/ships.js';
@@ -174,7 +175,7 @@ export const methods = {
     this.renderer.camera.far = this.world.size > 1000 ? FAR_BIG : FAR_SMALL;
     this.renderer.camera.updateProjectionMatrix();
     yield;
-    this.terrain = yield* terrainSteps(this.world);
+    this.terrain = this.world.cave ? yield* caveSteps(this.world) : yield* terrainSteps(this.world); // (the cave is its own ground: render/cave.js)
     this.terrain.userData.setShadows(!!this.renderer.q.shadows); // hills shade the valleys at low sun
     this.scene.add(this.terrain);
     this.water = buildWater(this.world);
@@ -200,7 +201,7 @@ export const methods = {
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
     const t3 = performance.now();
     yield;
-    this.foliage = new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);

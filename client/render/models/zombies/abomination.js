@@ -272,4 +272,4 @@ function abomSweep(z, p, u) {
   R(p, JAW, -0.35 - 0.25 * Math.abs(w), 0, 0);
 }
 
-export { buildAbomination as build, poseSlam as special, abomSweep as attack };
+export { buildAbomination as build, poseSlam as special, abomSweep as attack, abomSweep }; // (the Sightless swings as it does)

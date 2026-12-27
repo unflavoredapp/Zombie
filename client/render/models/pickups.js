@@ -672,6 +672,56 @@ BUILD[ITEM.AVGAS] = (b) => {
   b.cyl('steel', 0.025, 0.025, 0.02, 6, { p: [0.11, 0.61, 0] });
 };
 
+// ---- the cave's: what blasts a way out of it, and the air to go and get it. Real sizes
+BUILD[ITEM.ROCK_DRILL] = (b) => {
+  const c = [0.62, 0.42, 0.08];
+  // (lying on its side: the cylinder, its two handles, the steel out of the front)
+  b.cyl('paint', 0.06, 0.06, 0.34, 12, { p: [0.12, 0.062, 0], r: [0, 0, PI / 2], c });
+  for (const x of [-0.03, 0.12, 0.27]) b.cyl('steel', 0.064, 0.064, 0.02, 12, { p: [x, 0.064, 0], r: [0, 0, PI / 2] });
+  b.cyl('steel', 0.035, 0.045, 0.08, 10, { p: [-0.09, 0.062, 0], r: [0, 0, PI / 2] });
+  b.cyl('steel', 0.0115, 0.0115, 0.42, 6, { p: [-0.32, 0.062, 0], r: [0, 0, PI / 2] });
+  b.cyl('chrome', 0.02, 0.02, 0.03, 8, { p: [-0.535, 0.062, 0], r: [0, 0, PI / 2] });
+  b.cyl('rubber', 0.016, 0.016, 0.34, 8, { p: [0.31, 0.062, 0], r: [PI / 2, 0, 0] });
+};
+BUILD[ITEM.FIRING_CABLE] = (b) => {
+  // (a drum of it on its flange)
+  for (const y of [0.008, 0.192]) b.cyl('wood', 0.17, 0.17, 0.016, 16, { p: [0, y, 0] });
+  b.cyl('paint', 0.135, 0.135, 0.168, 16, { p: [0, 0.1, 0], c: [0.62, 0.3, 0.05] });
+  for (let k = 0; k < 5; k++) b.cyl('paint', 0.139, 0.139, 0.012, 16, { p: [0, 0.035 + k * 0.0325, 0], c: [0.42, 0.18, 0.03] });
+  b.cyl('steel', 0.02, 0.02, 0.21, 8, { p: [0, 0.105, 0] });
+};
+BUILD[ITEM.BLASTING_CAPS] = (b) => {
+  b.box('wood', 0.2, 0.07, 0.13, { p: [0, 0.035, 0] });
+  b.box('dark', 0.18, 0.004, 0.11, { p: [0, 0.071, 0] });
+  for (let k = 0; k < 6; k++) b.cyl('chrome', 0.0065, 0.0065, 0.06, 6, { p: [-0.07 + k * 0.028, 0.079, 0], r: [PI / 2, 0, 0] });
+  for (let k = 0; k < 3; k++) b.tube('paint', [[-0.056 + k * 0.056, 0.079, 0.03], [-0.05 + k * 0.056, 0.1, 0.055], [-0.03 + k * 0.05, 0.078, 0.075], [-0.02 + k * 0.05, 0.012, 0.09]], 0.0025, 8, 4, { c: k % 2 ? [0.7, 0.6, 0.1] : [0.6, 0.08, 0.06] });
+};
+BUILD[ITEM.EXPLODER] = (b) => {
+  // (the box with the T-handle)
+  b.box('wood', 0.2, 0.26, 0.16, { p: [0, 0.13, 0] });
+  for (const y of [0.02, 0.24]) b.box('steel', 0.206, 0.018, 0.166, { p: [0, y, 0] });
+  b.box('dark', 0.19, 0.01, 0.15, { p: [0, 0.265, 0] });
+  b.cyl('steel', 0.009, 0.009, 0.18, 8, { p: [0, 0.355, 0] });
+  b.cyl('wood', 0.016, 0.016, 0.2, 8, { p: [0, 0.45, 0], r: [0, 0, PI / 2] });
+  for (const s of [-1, 1]) b.cyl('chrome', 0.008, 0.008, 0.03, 6, { p: [s * 0.065, 0.28, 0.05] });
+};
+BUILD[ITEM.DYNAMITE] = (b) => {
+  const c = [0.52, 0.09, 0.05];
+  for (const [y, z] of [[0.017, -0.034], [0.017, 0], [0.017, 0.034], [0.0465, -0.017], [0.0465, 0.017]]) b.cyl('paint', 0.0168, 0.0168, 0.2, 9, { p: [0, y, z], r: [0, 0, PI / 2], c });
+  for (const x of [-0.05, 0.05]) b.box('dark', 0.014, 0.066, 0.104, { p: [x, 0.033, 0] });
+  b.tube('rubber', [[-0.095, 0.0465, 0.017], [-0.14, 0.06, 0.02], [-0.17, 0.03, 0.045], [-0.2, 0.006, 0.05]], 0.0028, 8, 4);
+};
+BUILD[ITEM.AIR_TANK] = (b) => {
+  const c = [0.66, 0.55, 0.08];
+  // (lying down: an aluminium eighty is 66 cm long and 18 across)
+  b.cyl('paint', 0.092, 0.092, 0.54, 14, { p: [0, 0.092, 0], r: [0, 0, PI / 2], c });
+  b.sphere('paint', 0.092, 14, 8, { p: [0.27, 0.092, 0], c });
+  b.cyl('rubber', 0.096, 0.096, 0.06, 14, { p: [-0.25, 0.096, 0], r: [0, 0, PI / 2] });
+  b.cyl('chrome', 0.022, 0.022, 0.07, 8, { p: [0.38, 0.092, 0], r: [0, 0, PI / 2] });
+  b.box('chrome', 0.03, 0.03, 0.09, { p: [0.4, 0.092, 0] });
+  b.cyl('rubber', 0.02, 0.02, 0.025, 8, { p: [0.4, 0.092, 0.055], r: [PI / 2, 0, 0] });
+};
+
 // Dead Hand's card packs (shared/cards.js), at their real size. A deck box (68 x 95 x 24 mm) lying on its back, a
 // rubber band round its middle, the face printed like a card's back: a bone panel with the blood drop on it. Every
 // part a closed box or a whole ellipsoid; the band, 1.2 mm thick, sits 0.1 mm into the box where it wraps it (hidden),

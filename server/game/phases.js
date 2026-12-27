@@ -4,7 +4,7 @@
 import { PHASE, dayLength, NIGHT_LENGTH, DUSK_WARNING, NIGHT_WAVES, WAVE_TIMES, TANK_BOSS_HP, BOSS_WAVE, BOSS_HP_PER_PLAYER, BOSS_HP_PER_NIGHT, MOON, BLOOD_MOON_HORDE, GAME_OVER_DELAY, HORDE_SPAWN_MIN, HORDE_SPAWN_MAX } from '../../shared/constants.js';
 import { ZTYPE, CONT_DEFS, SOUND, EVT, NOTIFY, KILLER } from '../../shared/defs.js';
 import { ENT } from '../../shared/protocol.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, TAKEOFF_TIME, isPlaneAct } from '../../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, TAKEOFF_TIME, isPlaneAct, isLateAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { supplyHelpLevel, SUPPLY_HELP } from '../../shared/supplyhelp.js';
 import { nightBoss, hasJoined } from '../../shared/nights.js';
@@ -22,7 +22,7 @@ export const methods = {
   // the island's - acts.js - and the difficulty stretches those as it does the island's)
   get dayLen() {
     if (this.dayLenOverride) return this.dayLenOverride;
-    if (isPlaneAct(this.act)) return Math.round((this.checkpoint && this.day === this.checkpoint.day ? ARRIVAL_DAY : dayLength(this.day) + MAINLAND_DAY_MORE) * this.diff.day);
+    if (isLateAct(this.act)) return Math.round((this.checkpoint && this.day === this.checkpoint.day ? ARRIVAL_DAY : dayLength(this.day) + MAINLAND_DAY_MORE) * this.diff.day);
     return Math.round(dayLength(this.day) * this.diff.day);
   },
 
@@ -73,6 +73,7 @@ export const methods = {
     const len = this.dayLen;
     const n = this.day >= 2 ? 2 : 1;
     this.supplyAt = [];
+    if (this.world.cave) return; // (nothing is dropped to the bottom of a cave)
     for (let i = 0; i < n; i++) this.supplyAt.push(len * (0.2 + (i + this.rng()) * (0.6 / n))); // timeLeft thresholds
   },
 
@@ -126,6 +127,7 @@ export const methods = {
     for (const z of [...this.zombies]) {
       if (z.dead) continue;
       // (the airport's crowds, and what is under it, stay where they stand: only those close by come along)
+      if (z.lurk) continue; // (the cave's own keep to their places: specials/deep.js)
       if (this.world.crowds && (z.crowd || z.den) && this.distToHumans(z.x, z.z, hs) >= 35) continue;
       if (this.distToHumans(z.x, z.z, hs) < 95 || z.boss) z.horde = true;
       else {
@@ -167,14 +169,24 @@ export const methods = {
     this.track.dawn(night);
     this.ach.dawn();
     // horde burns in the sunlight (what is down in the mine burns when it comes up into it: Zombies.updateOne)
+    // (no sun reaches the cave: there the horde drifts off instead, but for what is still on somebody)
+    if (this.world.cave) for (const z of [...this.zombies]) {
+      if (z.dead || !z.horde || z.boss) continue;
+      if (this.distToHumans(z.x, z.z, survivors) < 30) z.horde = false;
+      else {
+        this._listRemove(this.zombies, z);
+        this.removeEntity(z);
+      }
+    }
     for (const z of this.zombies) {
-      if (z.dead || !(z.horde || z.def.flying)) continue;
+      if (this.world.cave || z.dead || !(z.horde || z.def.flying)) continue;
       if (z.under || this.zm.inDark(z)) z.spared = true; // (nor into the boarded-up wards of the clinic)
       else z.burning = 0.5 + this.rng() * 5;
     }
     // ...and the mine fills up again with the ones that live down there
     this.zm.stockMine(this.humans());
     this.zm.stockCrowds(this.humans());
+    this.zm.stockCave(this.humans());
     this.zm.wards.stock(this.humans());
     this.cemetery.dawn();
     // ...and deer walk in from the rim for the ones that were hunted

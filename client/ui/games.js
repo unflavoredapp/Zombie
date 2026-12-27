@@ -156,6 +156,7 @@ export class GameCreator extends Panel {
       [1, 'Map 1'],
       [2, 'Map 2'],
       [3, 'Map 3: Airport'],
+      [4, 'Map 4: Cave'],
     ].map(([map, label]) => {
       const b = button('seg-btn', mapSeg, label);
       b.addEventListener('click', () => {

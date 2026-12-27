@@ -107,6 +107,13 @@ export const ITEM_DEFS = {
   [ITEM.FLIGHT_RADIO]: { name: 'Flight Radio', cat: 'part', stack: 1, color: 0x3a4a3c, desc: 'Plane part: the set out of a control tower. Bring it to the plane at the airport.' },
   [ITEM.AVGAS]: { name: 'Avgas Drum', cat: 'part', stack: 3, color: 0x2f6fb0, desc: 'Aviation fuel for the plane. The tanks need three drums.' },
 
+  [ITEM.ROCK_DRILL]: { name: 'Rock Drill', cat: 'part', stack: 1, color: 0xc9a227, desc: 'For the blast: it bores the holes. Bring it to the rockfall at the entrance.' },
+  [ITEM.FIRING_CABLE]: { name: 'Firing Cable', cat: 'part', stack: 1, color: 0xb5482a, desc: 'For the blast: a reel long enough to stand well back. Bring it to the rockfall at the entrance.' },
+  [ITEM.BLASTING_CAPS]: { name: 'Blasting Caps', cat: 'part', stack: 1, color: 0xb9bcc0, desc: 'For the blast. Somebody carried them past the water. Bring them to the rockfall at the entrance.' },
+  [ITEM.EXPLODER]: { name: 'Blasting Box', cat: 'part', stack: 1, color: 0x7a1f16, desc: 'For the blast: the box with the plunger. The last crew had it with them in the Maelstrom.' },
+  [ITEM.DYNAMITE]: { name: 'Dynamite', cat: 'part', stack: 3, color: 0xa8321f, desc: 'For the blast. The rockfall needs three bundles.' },
+  [ITEM.AIR_TANK]: { name: 'Air Tank', cat: 'mat', stack: 1, color: 0xe0b020, desc: 'Carry one and a breath lasts four times as long under water.' },
+
   [ITEM.SCHEM_SHOTGUN]: { name: 'Shotgun Schematic', cat: 'schem', stack: 1, color: 0x6c8fb5, desc: 'Unlocks the Shotgun and the Double-Barrel at the workbench for the whole team.' },
   [ITEM.SCHEM_RIFLE]: { name: 'Rifle Schematic', cat: 'schem', stack: 1, color: 0x6c8fb5, desc: 'Unlocks the Hunting Rifle, the AK-47, the M4A1 and the Anti-Tank Rifle at the workbench for the whole team.' },
   [ITEM.SCHEM_KEVLAR]: { name: 'Armor Schematic', cat: 'schem', stack: 1, color: 0x6c8fb5, desc: 'Unlocks the Kevlar Vest at the workbench for the whole team.' },

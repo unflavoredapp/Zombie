@@ -3,6 +3,7 @@
 import { createWorld } from './world.js';
 import { createMainland } from './mainland.js';
 import { createAirport } from './airport.js';
+import { createCave } from './cave.js';
 import { WORLD } from './acts.js';
 
-export const worldFor = (seed, act = WORLD.ISLAND) => (act === WORLD.AIRPORT ? createAirport(seed) : act === WORLD.MAINLAND ? createMainland(seed) : createWorld(seed));
+export const worldFor = (seed, act = WORLD.ISLAND) => (act === WORLD.CAVE ? createCave(seed) : act === WORLD.AIRPORT ? createAirport(seed) : act === WORLD.MAINLAND ? createMainland(seed) : createWorld(seed));

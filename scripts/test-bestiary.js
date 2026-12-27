@@ -214,7 +214,7 @@ function inTheOpen(game, p) {
   put(game, acc, ZTYPE.DOG, -7);
   wait(game, 1);
   check("an account's record not in yet: nothing looked for, nothing sent, nothing posted", !got.of(acc).length && !posted.length && !acc.bst.seen, masks(got.of(acc)));
-  game.onBestiary(77, bit(ZTYPE.WALKER) | bit(ZTYPE.TANK) | (1 << 22));
+  game.onBestiary(77, bit(ZTYPE.WALKER) | bit(ZTYPE.TANK) | (1 << 29));
   wait(game, 1);
   const first = got.of(acc);
   check("its record comes: the whole of it to the client as the account's, then the dog it can see now", masks(first) === `${BESTF.ALL | BESTF.ACCOUNT}:${bit(ZTYPE.WALKER) | bit(ZTYPE.TANK)} ${BESTF.ACCOUNT}:${bit(ZTYPE.DOG)}`, masks(first));
@@ -279,7 +279,7 @@ function inTheOpen(game, p) {
 
   sql.length = 0;
   store.add('not-an-id', 1);
-  store.add(A, 1 << 22);
+  store.add(A, 1 << 29);
   await store.flush();
   check('junk is never written', !sql.length, sql.join());
   store.add('7c9e6679-7425-40de-944b-00000000dead', bit(ZTYPE.BAT));

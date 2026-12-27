@@ -442,6 +442,13 @@ const ITEM_ICONS = {
     38,
     E('M5 5.4Q15 2.4 25 5.4V32.6Q15 35.6 5 32.6Z' + rct(5, 12.4, 20, 1.3) + rct(5, 24.6, 20, 1.3) + 'M15 15.2Q19.4 19.8 18.6 22.2Q17.9 24.2 15 24.2Q12.1 24.2 11.4 22.2Q10.6 19.8 15 15.2Z') + P(rct(9, 1.6, 4.4, 3)),
   ],
+  // ---------------- the cave's: what blasts a way out, and the air to go and get it
+  [ITEM.ROCK_DRILL]: [44, 30, E('M4 8H24Q26 8 26 10V18Q26 20 24 20H4Q2 20 2 18V10Q2 8 4 8Z' + rct(6, 11, 14, 1.3) + rct(6, 15.4, 14, 1.3)) + P(rct(26.6, 11.6, 14, 4.8)) + P('M41.2 10.6L43.6 14L41.2 17.4Z') + P(rct(8, 20.6, 4.4, 7.4)) + P(rct(5, 3.4, 9, 3.6))],
+  [ITEM.FIRING_CABLE]: [36, 36, E(circ(18, 18, 15) + circ(18, 18, 11.4) + circ(18, 18, 9.6) + circ(18, 18, 6)) + P(circ(18, 18, 2.6)) + S('M31 24Q36 28 32 34', 1.6)],
+  [ITEM.BLASTING_CAPS]: [36, 34, P(rct(5, 14, 4, 17)) + P(rct(13, 14, 4, 17)) + P(rct(21, 14, 4, 17)) + S('M7 13.4Q7 4 14 5M15 13.4Q15 6 22 4M23 13.4Q24 7 31 6', 1.5)],
+  [ITEM.EXPLODER]: [34, 38, E('M4 16H30V35Q30 36 29 36H5Q4 36 4 35Z' + circ(17, 26, 4.4)) + P(rct(15.4, 5, 3.2, 10.4)) + P(rct(7, 2, 20, 4))],
+  [ITEM.DYNAMITE]: [36, 38, E(rct(4, 11, 8, 25) + rct(13.6, 11, 8, 25) + rct(23.2, 11, 8, 25) + rct(3, 19, 29.4, 1.8) + rct(3, 27, 29.4, 1.8)) + S('M17.6 10.6Q17 3 25 4', 1.7)],
+  [ITEM.AIR_TANK]: [26, 42, E('M5 14Q5 8 13 8Q21 8 21 14V37Q21 40 18 40H8Q5 40 5 37Z' + rct(5, 18, 16, 1.4) + rct(5, 30, 16, 1.4)) + P(rct(11, 3.4, 4, 4.4)) + P(rct(7.4, 1.4, 11, 2.4))],
   // Dead Hand's card packs (shared/cards.js): a card box held shut by a rubber band, a blood drop on its face; and a
   // sealed pack, crimped shut at both ends
   [ITEM.CARD_PACK]: [32, 40, E(rrect(5, 3.6, 22, 33.4, 1.8) + rct(5.9, 9, 20.2, 0.9) + rct(5.9, 22.8, 20.2, 0.8) + rct(5.9, 28.2, 20.2, 0.8) + dropPath(16, 12, 3.4)) + P(rct(3.4, 23.6, 25.2, 4.6))],

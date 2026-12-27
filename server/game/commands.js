@@ -377,6 +377,12 @@ export const methods = {
         this.startGame(WORLD.AIRPORT);
         this.sendChat(p, 0, CHATF.SYSTEM, `at the airport (map 3): day ${this.day}`);
         break;
+      case 'map4':
+      case 'cave':
+        // /map4 (or /cave): a new run in the cave, from anywhere
+        this.startGame(WORLD.CAVE);
+        this.sendChat(p, 0, CHATF.SYSTEM, `in the cave (map 4): day ${this.day}`);
+        break;
       case 'takeoff':
         // /takeoff [hold | go]: the plane goes, now (the run's last shot, and the victory). hold: the clock that ends
         // the game stops (for looking at it) - first at the start of the take-off, then after /takeoff go with the end

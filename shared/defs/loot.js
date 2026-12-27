@@ -83,6 +83,10 @@ for (const [like, ids] of [
   [ZONE.WATERWORKS, [ZONE.AP_LAB]],
   [ZONE.FUEL_DEPOT, [ZONE.AP_FUEL]],
   [ZONE.CRASH, [ZONE.AP_CRASH]],
+  // the cave's (map 4): what its camps and its crews left
+  [ZONE.MINE, [ZONE.CV_ENTRANCE, ZONE.CV_ROTUNDA, ZONE.CV_CHURCH, ZONE.CV_BOOTH, ZONE.CV_COFFIN, ZONE.CV_PIT, ZONE.CV_RIVERHALL, ZONE.CV_STYX, ZONE.CV_ECHO, ZONE.CV_AUDUBON]],
+  [ZONE.CAMPGROUND, [ZONE.CV_GOTHIC, ZONE.CV_STAR, ZONE.CV_RELIEF, ZONE.CV_DOME]],
+  [ZONE.CHECKPOINT, [ZONE.CV_WRIGHT, ZONE.CV_CHIEF, ZONE.CV_CASCADE, ZONE.CV_BULL, ZONE.CV_MAELSTROM]],
 ]) for (const id of ids) LOOT_TABLES[id] = LOOT_TABLES[like];
 LOOT_TABLES[ZONE.NURSERY] = LOOT_TABLES[ZONE.BARN];
 LOOT_TABLES[ZONE.MOTORPOOL] = LOOT_TABLES[ZONE.HELIPAD] = LOOT_TABLES[ZONE.ROADBLOCK];
@@ -116,6 +120,7 @@ export const CONT = uniqueIds('CONT', {
   // Mercy Clinic's own (shared/clinic.js): the cabinets of its pharmacy and wards, and the one drug locker of a map
   MEDICINE: 16,
   DRUG_LOCKER: 17,
+  DIVE: 18, // the divers' boxes by the cave's rivers (shared/cave.js)
 });
 // A place's own table only reaches its floor loot, crates and shelves, so whatever a recipe or an ammo type depends on
 // needs a container table too: ammo crates hold the AK-47 next to the 7.62 they are full of (as rare as the M4A1) and
@@ -165,6 +170,8 @@ export const CONT_DEFS = {
   // Mercy Clinic. The drug locker stands in its deepest ward and is filled once a game, as the strongbox is: what makes
   // the walk into the dark worth it
   [CONT.MEDICINE]: { name: 'Medicine Cabinet', table: 'medical', rolls: [2, 3] },
+  // the cave's (map 4): always an air tank in it
+  [CONT.DIVE]: { name: 'Dive Crate', table: 'duffel', rolls: [1, 2], also: [[ITEM.AIR_TANK, 2], [ITEM.BATTERY, 1]], once: true, guide: "the divers' crates by the cave's rivers" },
   [CONT.DRUG_LOCKER]: { name: 'Drug Locker', table: 'medical', rolls: [1, 1], also: [[ITEM.MEDKIT, 2], [ITEM.PAINKILLERS, 3], [ITEM.BANDAGE, 4]], once: true, guide: "the clinic's drug locker" },
 };
 // the ammunition that comes with weapon `item` out of a container whose weapons are loaded: [ammo item, count], or

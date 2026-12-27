@@ -24,8 +24,12 @@ import * as screecher from './screecher.js';
 import * as flammer from './flammer.js';
 import * as mother from './mother.js';
 import * as baby from './baby.js';
+import * as listener from './listener.js';
+import * as hanger from './hanger.js';
+import * as drowned from './drowned.js';
+import * as sightless from './sightless.js';
 
-const KINDS = { walker, runner, tank, spitter, leaper, roper, boomer, bat, abomination, hivequeen, shade, brute, bloater, smoker, screecher, flammer, mother, baby };
+const KINDS = { walker, runner, tank, spitter, leaper, roper, boomer, bat, abomination, hivequeen, shade, brute, bloater, smoker, screecher, flammer, mother, baby, listener, hanger, drowned, sightless };
 
 export const BUILDERS = {}; // ztype -> (variant) => { mb, P, A }
 export const STYLES = {}; // ztype -> how it moves (z.st)

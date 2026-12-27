@@ -76,7 +76,7 @@ function calibrate(type, rig) {
     sumZ += _hv.z;
   }
   const hy = sumY / N, hz = sumZ / N;
-  c = { k: def.headY / hy, dz: 0, hz };
+  c = { k: (def.modelY ?? def.headY) / hy, dz: 0, hz }; // (modelY: one that lies along the water - the Drowned - is as long as somebody standing)
   inst.dispose();
   calib.set(type, c);
   return c;

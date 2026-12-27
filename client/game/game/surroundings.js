@@ -9,6 +9,7 @@ import { HOME_WALLS, HOMELESS_THEMES } from '../../audio/home.js';
 import { raycastWorld, COL } from '../../../shared/collision.js';
 import { Environment } from '../../render/environment.js';
 import { smokeCover } from '../../../shared/smoke.js';
+import { bindTag } from '../binds.js';
 import { MOTIFS } from '../../audio/motifs.js';
 
 const _qv = new THREE.Quaternion();
@@ -114,6 +115,7 @@ export const methods = {
     const w = this.world;
     if (w.mine && w.mine.under(x, y + 0.3, z)) return 'dirt'; // (the floor of a drift)
     const th = w.heightAt(x, z);
+    if (w.cave && y < th + 0.08 && th > WATER_LEVEL + 0.3) return 'gravel';
     if (y > th + 0.08) return 'wood';
     if (th < WATER_LEVEL + 0.3) return 'water';
     if (th < WATER_LEVEL + 1.1) return 'mud';
@@ -139,7 +141,11 @@ export const methods = {
     this.swimTired = false;
     if (!this.swimTold) {
       this.swimTold = true;
-      this.ui.notify('Swimming: your hands are busy, and stamina drains the whole time. Run out of it and you drown.', 'toast', 7);
+      if (this.world.cave) {
+        this.ui.notify(`Hold ${bindTag('crouch')} to dive, ${bindTag('jump')} to come up`, 'toast', 9);
+        this.ui.notify('The blue bar is your air: 30 seconds. An Air Tank lasts two minutes', 'toast', 9);
+      }
+      else this.ui.notify('Swimming: your hands are busy, and stamina drains the whole time. Run out of it and you drown.', 'toast', 7);
     }
   },
 
@@ -164,8 +170,10 @@ export const methods = {
       this.treadT = 1.6 + Math.random() * 0.8;
       this.audio.footstep('water', undefined, undefined, undefined, 0.2, { crouch: true });
     }
+    if (this.world.cave && s.stamina > 60) this.swimTired = false;
     if (swim && s.stamina < 30 && !this.swimTired) {
       this.swimTired = true;
+      if (this.world.cave) return void this.ui.notify('Running out of air! Get to the surface.', 'danger', 4);
       this.ui.notify(s.stamina > 0 ? 'Tiring in the water: get your feet on the bottom before you run out of stamina.' : 'Drowning! Get to shallow water.', 'toast', 5);
     }
   },
@@ -193,8 +201,9 @@ export const methods = {
     const mine = this.world.mine;
     const deep = mine && mine.under(rp.x, rp.y + 0.3, rp.z) ? Math.min(1, Math.max(0, (mine.depth(rp.x, rp.z) - 2) / 11)) : 0;
     // (the same in a boarded-up ward of the clinic, as far as it is dark where the eye is: world.darkAt)
-    const dark = Math.max(deep, this.world.darkAt(rp.x, rp.y + 1, rp.z));
-    this.under += (dark - this.under) * Math.min(1, dt * 4);
+    const cave = this.world.cave; // (map 4: no part of it has ever had any daylight)
+    const dark = cave ? 1 : Math.max(deep, this.world.darkAt(rp.x, rp.y + 1, rp.z));
+    this.under += (dark - this.under) * (cave ? 1 : Math.min(1, dt * 4));
     if (this.under < 0.002) this.under = 0;
     // (the mainland's passage was kept lit to the end - its lamps every few metres: down it a little of the light stays,
     // so its timbers, rails and tubs read; the island's mine is as dark as it was)
@@ -204,7 +213,12 @@ export const methods = {
     const smoke = cine ? 0 : smokeCover(cam.position.x, cam.position.y, cam.position.z, this.entities.smokes);
     this.smoke += (smoke - this.smoke) * Math.min(1, dt * (smoke > this.smoke ? 2.5 : 1.2));
     if (this.smoke < 0.002) this.smoke = 0;
+    this._envOver.cave = !!cave;
     this._envOver.smoke = this.smoke;
+    // the eye under the cave's water
+    const wet = cave && cam.position.y < WATER_LEVEL - 0.02 && this.world.heightAt(cam.position.x, cam.position.z) < WATER_LEVEL ? 1 : 0;
+    if (wet && !this._envOver.water) this.audio.footstep('water', undefined, undefined, undefined, 0.8);
+    this._envOver.water = wet;
     this._envOver.moon = this.debugMoon ?? (cine ? 0 : g.moon || 0); // tonight's moon (MOON), from the dusk horn to dawn
     this._envOver.fogMul = this.debugFog ?? (cine ? cine.fogMul : 0); // (a cutscene's long shots see further than the day's haze lets a survivor; debugFog: a look-dev camera's)
     this.env.update(dt, cycle, cam.position, time, weather, this._envOver);
@@ -217,8 +231,9 @@ export const methods = {
       const u = this.water.material.uniforms;
       u.uTime.value = time;
       u.uSky.value.copy(this.env.cur.horizon);
+      if (cave) u.uSky.value.setRGB(0.012, 0.022, 0.024); // (nothing over it to mirror but the dark)
       u.uSunDir.value.copy(this.env.sunHeight > -0.05 ? this.env.uniforms.uSunDir.value : this.env.uniforms.uMoonDir.value);
-      u.uSunCol.value.copy(this.env.cur.dir);
+      u.uSunCol.value.copy(this.env.cur.dir).multiplyScalar(cave ? 0 : 1);
       u.uCam.value.copy(cam.position);
     }
     const fires = this.entities.fireSources.concat(this.staticFires, this.fair.lights, this.flameLights);

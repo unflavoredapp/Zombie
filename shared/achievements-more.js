@@ -269,11 +269,15 @@ const KINDS = [
   [ZTYPE.SCREECHER, 'kill_screecher', 'gold', 'Quiet Please', 'Kill a Screecher.', 'horn'],
   [ZTYPE.MOTHER, 'kill_mother', 'gold', 'No More Brood', 'Kill a Mother.', 'claw'],
   [ZTYPE.SHADE, 'kill_shade', 'gold', 'Into the Light', 'Kill a Shade.', 'flashlight'],
+  [ZTYPE.LISTENER, 'kill_listener', 'gold', 'Heard You First', 'Kill a Listener.', 'horn'],
+  [ZTYPE.HANGER, 'kill_hanger', 'silver', 'Look Up', 'Kill a Hanger.', 'claw'],
+  [ZTYPE.DROWNED, 'kill_drowned', 'gold', 'Come Up for Air', 'Kill one of the Drowned.', 'drop'],
   [ZTYPE.BOSS_BRUTE, 'kill_brute', 'platinum', 'The Brute Falls', 'Kill the Brute.', 'bossSkull'],
   [ZTYPE.BOSS_ALPHA, 'kill_alpha', 'platinum', 'Pack Leader', 'Kill the Alpha.', 'bossSkull'],
   [ZTYPE.BOSS_BLOATER, 'kill_bloater', 'majestic', 'Stand Clear', 'Kill the Bloater.', 'bossSkull'],
   [ZTYPE.BOSS_ABOMINATION, 'kill_abomination', 'legendary', 'The Abomination', 'Kill the Abomination.', 'crown'],
   [ZTYPE.BOSS_HIVEQUEEN, 'kill_hivequeen', 'mythic', 'The Hive Falls', 'Kill the Hive Queen.', 'crown'],
+  [ZTYPE.BOSS_SIGHTLESS, 'kill_sightless', 'mythic', 'The Bottom of It', 'Kill the Sightless.', 'crown'],
 ];
 for (const [, id, tier, name, desc, icon] of KINDS) feat(id, 'combat', tier, name, desc, icon);
 

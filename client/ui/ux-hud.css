@@ -627,3 +627,9 @@ html:not(.touch) .stn-ui.low-hp .v-hp .v-fill {
 html:not(.touch) .stn-ui.hud-b .vitals.steady > .v-hp {
   opacity: 1;
 }
+
+/* diving in the cave (map 4): the stamina line is the breath, and says so */
+.stn-ui .v-air { display: none; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #7fe0ee; white-space: nowrap; }
+.stn-ui .v-st.air .v-air { display: inline; margin-left: 6px; }
+.stn-ui .v-st.air .v-bar .v-fill { background: #4cc6dc !important; }
+.stn-ui .v-st.air .v-bar { min-height: 8px; }

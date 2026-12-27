@@ -96,6 +96,7 @@ export function buildWater(world) {
         #include <fog_fragment>
       }`,
   });
+  if (world.cave) mat.side = THREE.DoubleSide; // (it is dived under, and looked up at: shared/swim.js)
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(0, WATER_LEVEL, 0);
   mesh.renderOrder = 2;

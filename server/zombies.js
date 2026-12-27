@@ -360,6 +360,7 @@ export class Zombies {
     // ...and the ones that never came up out of the mine
     this.stockMine([]);
     this.stockCrowds([]);
+    this.deepStocked = this.stockCave([]);
     // ...nor out of the wards of the clinic
     this.wards.stock([]);
   }
@@ -578,6 +579,7 @@ export class Zombies {
   // so leaving it out errs towards calling a spot visible.
   sightRange() {
     const g = this.g;
+    if (g.world.cave) return 45; // (a lamp's reach: there is no day down there)
     const night = g.phase === PHASE.NIGHT;
     const len = night ? g.nightLen : g.dayLen;
     const left = Math.max(0, Math.min(len, g.timeLeft));
@@ -645,6 +647,7 @@ export class Zombies {
     let seen = null;
     let seenD = -1;
     this.spawnPicks++;
+    if (w.cave) return this.pickInCave(x, z, humans, minD, maxD, sight);
     for (let tries = 0; tries < SPAWN_TRIES; tries++) {
       const a = g.rng() * Math.PI * 2;
       const d = minD + g.rng() * (maxD - minD);
@@ -688,6 +691,36 @@ export class Zombies {
     if (part) this.spawnsScreened++;
     else if (seen) this.spawnsInView++;
     return part || seen || this.pickSpawnPoint(humans, minD);
+  }
+
+  // ...in the cave: a spot along its passages that can be walked from to them (none across deep water), as far off by
+  // the way there as it would be over open ground, and out of their sight. null: nowhere (they are in the water)
+  pickInCave(x, z, humans, minD, maxD, sight) {
+    const g = this.g;
+    const cave = g.world.cave;
+    const part = g.nav.partOf(x, z);
+    let seen = null;
+    let far = null;
+    let farD = Infinity;
+    const pts = g.world.hordeSpawns;
+    for (let tries = 0; tries < 40; tries++) {
+      const p = pts[Math.floor(g.rng() * pts.length)];
+      if (part && g.nav.partOf(p.x, p.z) !== part) continue;
+      if (humans.some((h) => Math.hypot(h.state.x - p.x, h.state.z - p.z) < minD * 0.75)) continue;
+      const d = cave.route.dist(p.x, p.z, x, z);
+      if (d > maxD * 2.2) {
+        if (d < farD) {
+          farD = d;
+          far = p;
+        }
+        continue;
+      }
+      const at = { x: p.x + (g.rng() - 0.5) * 3, z: p.z + (g.rng() - 0.5) * 3 };
+      if (g.nav.isBlocked(at.x, at.z)) continue;
+      if (this.spawnExposure(at.x, at.z, humans, sight) === 0) return at;
+      seen ||= at;
+    }
+    return seen || far;
   }
 
   // the night horde comes to wherever the survivors are
@@ -917,7 +950,7 @@ export class Zombies {
     let alive = 0;
     let dogs = 0;
     for (const z of g.zombies) {
-      if (z.dead || z.horde || z.den || z.ward || z.crowd) continue;
+      if (z.dead || z.horde || z.den || z.ward || z.crowd || z.lurk) continue;
       if (z.pack) dogs++;
       else if (!z.herd) alive++;
     }
@@ -1082,6 +1115,7 @@ export class Zombies {
     const g = this.g;
     // the horde that was down in the mine at sunrise did not burn (z.spared, Game.startDay): the sun gets it when
     // it comes up, if that is before the next nightfall (the same for what the sunrise found in the clinic's wards)
+    if (g.world.cave) z.burning = 0; // (no sun ever gets down there)
     if (z.spared && (!(zu || this.inDark(z)) || g.phase !== PHASE.DAY)) {
       z.spared = false;
       if (g.phase === PHASE.DAY && !z.onFire && z.burning <= 0) z.burning = 0.3 + g.rng() * 1.5;
@@ -1454,6 +1488,7 @@ export class Zombies {
   }
 
   chooseTarget(z, humans) {
+    if (z.def.blind) return this.listen(z, humans); // (the cave's: specials/deep.js)
     const g = this.g;
     const night = g.phase === PHASE.NIGHT;
     let best = null;

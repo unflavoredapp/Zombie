@@ -4,6 +4,7 @@
 // workings are here. Names and live markers are drawn on top by the map screen / compass, never baked in.
 import { MAP_HALF, MAP_SIZE } from '../../shared/constants.js';
 import { drawMainland } from './mapmainland.js';
+import { WATER_LEVEL } from '../../shared/constants.js';
 import { drawIslandRelief, drawIslandWoods, drawIslandRoads, drawRailway, drawCemetery, drawFairWheel, drawIslandBuilt, drawIslandSheet } from './mapisland.js';
 
 // The map is baked at MAP_PPM px per metre, whatever the size of the world: 1280 px for the island, 2560 for the
@@ -22,6 +23,10 @@ export function renderMapCanvas(world) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = MAP_PX;
   const g = cv.getContext('2d');
+  if (world.cave) {
+    drawCave(g, world);
+    return cv;
+  }
   // (the mainland is drawn as the picture it was built to: mapmainland.js)
   if (world.kind >= 2) {
     drawMainland(g, world, S, mapX, mapY);
@@ -235,4 +240,37 @@ function drawWorkings(g, world) {
     g.lineTo(mapX(p.x + p.dz * 4.5), mapY(p.z - p.dx * 4.5));
     g.stroke();
   }
+}
+
+// The cave (map 4) as its surveyors drew it: the passages open on the solid rock, hatched along their walls, the paler
+// the higher they lie, the rivers blue - and darker where the water goes to the roof - the pit black.
+function drawCave(g, world) {
+  const c = world.cave;
+  const M = c.n;
+  const img = g.createImageData(MAP_PX, MAP_PX);
+  const d = img.data;
+  const h2 = (M - 1) / 2;
+  for (let py = 0; py < MAP_PX; py++) for (let px = 0; px < MAP_PX; px++) {
+    const x = px / S - h2;
+    const z = py / S - h2;
+    const s = c.sdf(x, z);
+    let r = 92;
+    let gg = 78;
+    let b = 60;
+    if (s < 0) {
+      const y = world.heightAt(x, z);
+      const k = Math.max(0, Math.min(1, (y + 8) / 44));
+      [r, gg, b] = [150 + 72 * k, 134 + 74 * k, 104 + 62 * k];
+      if (y < WATER_LEVEL - 0.3) [r, gg, b] = c.sumpAt(x, z) ? [38, 66, 86] : [84, 124, 140];
+      else if (c.sheer(x, z)) [r, gg, b] = [40, 32, 26];
+      if (s > -0.7) [r, gg, b] = [36, 27, 20];
+    } else if (s < 5 && (px + py) % 6 < 1) [r, gg, b] = [66, 54, 40]; // (hatching into the rock)
+    const grain = ((px * 7919 + py * 104729) % 13) - 6;
+    const q = (py * MAP_PX + px) * 4;
+    d[q] = r + grain;
+    d[q + 1] = gg + grain;
+    d[q + 2] = b + grain;
+    d[q + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
 }

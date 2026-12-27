@@ -31,6 +31,7 @@ import * as bat from './bat.js';
 import * as boomer from './boomer.js';
 import * as bosses from './bosses.js';
 import * as crawler from './crawler.js';
+import * as deep from './deep.js';
 import * as dog from './dog.js';
 import * as flammer from './flammer.js';
 import * as leaper from './leaper.js';
@@ -47,6 +48,7 @@ const KINDS = {
   boomer,
   bosses,
   crawler,
+  deep,
   dog,
   flammer,
   leaper,

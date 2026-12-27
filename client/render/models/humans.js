@@ -231,7 +231,7 @@ export function buildHumanHead(mb, P, L, detail = 1) {
   // ---- eyes
   const p = new THREE.Vector3(), q = new THREE.Vector3();
   const eyeR = 0.0118 * H.s;
-  for (const sd of [-1, 1]) {
+  for (const sd of L.blind ? [] : [-1, 1]) { // (blind: it has none at all, only skin grown over where they were)
     if (L.oneEye === sd) {
       // an empty socket
       headPoint(H, sd * H.eyeA, H.eyeY, p);

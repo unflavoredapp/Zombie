@@ -49,7 +49,7 @@ export class Room {
     this.difficulty = difficultyOf(difficulty).id; // Ember, Nightfall or Blackout (a quick join, and a save from before this, is Nightfall)
     // the map every run of it begins on: 1 the island, 2 the mainland (acts.js MAINLAND_START). A game that starts on
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
-    this.startAct = startAct === 2 || startAct === 3 ? startAct : 1;
+    this.startAct = startAct === 2 || startAct === 3 || startAct === 4 ? startAct : 1;
     this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;

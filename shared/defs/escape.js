@@ -10,8 +10,10 @@ export const SUPPLY_NEED = [1, 1, 1, 1, 3];
 // rumours and the objective tracker read either the same way.
 export const PLANE_PARTS = [ITEM.PROPELLER, ITEM.MAGNETO, ITEM.HYDRAULIC_PUMP, ITEM.FLIGHT_RADIO, ITEM.AVGAS];
 export const PLANE_NEED = [1, 1, 1, 1, 3];
+// ...and in the cave (act 4) with a rockfall: what it takes to blast it open, the last of it at the bottom
+export const CAVE_PARTS = [ITEM.ROCK_DRILL, ITEM.FIRING_CABLE, ITEM.BLASTING_CAPS, ITEM.EXPLODER, ITEM.DYNAMITE];
 // what the escape of an act takes: { items, need }
-export const suppliesOf = (act) => (act >= 2 ? { items: PLANE_PARTS, need: PLANE_NEED } : { items: SUPPLIES, need: SUPPLY_NEED });
+export const suppliesOf = (act) => (act === 4 ? { items: CAVE_PARTS, need: PLANE_NEED } : act >= 2 ? { items: PLANE_PARTS, need: PLANE_NEED } : { items: SUPPLIES, need: SUPPLY_NEED });
 
 // Where supply i is still worth looking for. hints: the place each hidden one is rumoured to be in (the 4 parts,
 // then the 3 jerry cans; 255: none); found: a bit per hint, set once that one has been taken from its hiding place.

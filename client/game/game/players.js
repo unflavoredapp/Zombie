@@ -118,7 +118,7 @@ export const methods = {
     const dist = self ? 0 : Math.hypot(dx, dz);
     const dir = dist > 2 ? bearing(dx, dz) + this.input.yaw : null;
     const car = this.world.car;
-    let place = car && Math.hypot(at.x - car.x, at.z - car.z) < 14 ? 'by the car' : '';
+    let place = car && Math.hypot(at.x - car.x, at.z - car.z) < 14 ? car.fall ? 'by the rockfall' : 'by the car' : '';
     if (!place) for (const z of this.world.zones) if (this.knowsPlace(z.id) && Math.hypot(at.x - z.x, at.z - z.z) < z.flat + 6) place = ZONE_NAMES[z.id];
     return { dist, dir, place };
   },

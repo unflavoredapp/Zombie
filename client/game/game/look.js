@@ -143,7 +143,8 @@ export const methods = {
     this.lookTarget = 'car';
     const missing = SUPPLIES.filter((p, i) => g.supplies[i] < SUPPLY_NEED[i]);
     const carrying = missing.filter((p) => counts[p]);
-    if (g.finale && car.plane) this.prompt = g.escapeReady ? (g.runwayBlocked ? 'The dead are on the runway: clear it' : `${bindTag('interact')} Hold to get in and take off`) : g.standWarm ? 'Defend the plane until the engines are warm' : 'Hold the fuel truck until the tanks are full';
+    if (car.fall && !(carrying.length && !g.finale)) this.prompt = g.finale ? (g.escapeReady ? `${bindTag('interact')} Hold to climb out` : 'Hold the rockfall until the charges blow') : !missing.length ? `${bindTag('interact')} Hold to set the charges (final stand)` : `To blast a way out: ${missing.map((p) => ITEM_DEFS[p].name).join(', ')}`;
+    else if (g.finale && car.plane) this.prompt = g.escapeReady ? (g.runwayBlocked ? 'The dead are on the runway: clear it' : `${bindTag('interact')} Hold to get in and take off`) : g.standWarm ? 'Defend the plane until the engines are warm' : 'Hold the fuel truck until the tanks are full';
     else if (g.finale) this.prompt = g.escapeReady ? `${bindTag('interact')} Hold to get in and drive away` : 'Defend the car until the engine is warm';
     else if (!missing.length) this.prompt = car.plane ? `${bindTag('interact')} Hold to start fuelling (the runway stand)` : `${bindTag('interact')} Hold to start the engine (final stand)`;
     else if (carrying.length) this.prompt = `${bindTag('interact')} Install ${carrying.map((p) => ITEM_DEFS[p].name).join(', ')}`;

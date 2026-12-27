@@ -240,6 +240,8 @@ export const methods = {
         if (this.time - p.lastDamageT > 4) p.hp = Math.min(p.maxHp, p.hp + 4 * dt);
         continue;
       }
+      // (the cave: an air tank carried, shared/swim.js. A bot has its own)
+      if (this.world.cave && this.tick % 5 === 0) s.tank = p.bot || p.inv.some((it) => it && it.item === ITEM.AIR_TANK) ? 1 : 0;
       // afloat with no stamina left (shared/swim.js): drowning, in gulps, until the feet find the bottom
       // ...and in the mainland's river at once, and fast: the current has them (shared/swim.js)
       const rapids = inRiver(this.world, s);

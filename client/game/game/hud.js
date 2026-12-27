@@ -1,4 +1,5 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
+import { submerged } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
 import { ENT } from '../../../shared/protocol.js';
@@ -23,6 +24,8 @@ export const methods = {
     h.armorMax = self.armorMax;
     h.stamina = s.stamina;
     h.exhausted = !!s.exhausted;
+    if (this.world.cave) s.tank = this.inventory.slots.some((it) => it && it.item === ITEM.AIR_TANK) ? 1 : 0; // (as the server has it: survivors.js)
+    h.air = submerged(this.world, s) ? (s.tank ? 2 : 1) : 0; // (under the cave's water the bar is breath: 2 with an air tank)
     h.veh = this.vehicles.hud; // (in a vehicle: its speed, its tank, how sound it is)
     h.flashlight = self.battery;
     h.flashlightOn = this.localFlash;

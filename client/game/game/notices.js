@@ -137,6 +137,7 @@ export const methods = {
       case NOTIFY.SUPPLIES_DONE:
         ui.notify(isPlaneAct(this.act) ? 'THE PLANE IS FIXED' : 'EVERY SUPPLY IS IN', 'big', 5);
         if (isPlaneAct(this.act)) ui.notify(`Hold ${bindTag('interact')} at the plane to start fuelling. Hold the fuel truck for ${RUNWAY.FUEL_TIME} seconds, then the plane for ${RUNWAY.WARM_TIME}, and keep the runway clear.`, 'sub', 9);
+        else if (this.act === WORLD.CAVE) ui.notify(`Hold ${bindTag('interact')} at the rockfall to set the charges, then hold it for 90 seconds. Everything down here will hear.`, 'sub', 8);
         else ui.notify(`Fortify the car. Hold ${bindTag('interact')} at the car to start the engine - it takes 90 seconds to warm up.`, 'sub', 7);
         a.stinger?.('car_part');
         break;
@@ -336,6 +337,13 @@ export const methods = {
           ui.notify('One plane on runway 24L can still fly. Find its parts round the airport and under it, fit them, fly out. Break open the gun crates here first.', 'sub', 9);
           break;
         }
+        if (this.act === WORLD.CAVE) {
+          this.discovered = new Set([ZONE.CV_MOUTH]);
+          ui.notify('MAMMOTH CAVE', 'big', 6);
+          ui.notify('The roof came down behind you. Somewhere below are the drill, the cable and the dynamite to blast a way out. Find them, bring them back up here.', 'sub', 10);
+          ui.notify('Not everything down here can see you. Some of it can hear. Look up, too.', 'toast', 9);
+          break;
+        }
         if (this.act === WORLD.MAINLAND) {
           // a game that starts on the mainland (map 2): at the bridgehead, with the gun crates (acts.js MAINLAND_START)
           this.discovered = new Set([ZONE.BRIDGEHEAD]);
@@ -392,6 +400,7 @@ export const methods = {
     });
     ui.notify(g.finale ? 'THE FINAL STAND' : `${night ? 'NIGHT' : 'DAY'} ${g.day}`, 'big', 5);
     if (g.finale) {
+      if (this.act === WORLD.CAVE) return void ui.notify('The charges are set at the rockfall. Hold it, then climb out.', 'sub', 6);
       ui.notify('The car is fixed and the engine is warming up. Defend it, then get in.', 'sub', 6);
       ui.notify('You joined a run in progress: every supply is in. Your team is at the car.', 'toast', 8);
       return;
@@ -399,6 +408,9 @@ export const methods = {
     if (this.act === WORLD.AIRPORT) {
       ui.notify('The team is at the airport. Find the parts of the plane, fix it, fly out.', 'sub', 6);
       ui.notify(g.suppliesDone ? 'You joined a run in progress: every part is in. Fuelling the plane is next.' : `You joined a run in progress: ${have} of ${need} plane parts are in.`, 'toast', 8);
+    } else if (this.act === WORLD.CAVE) {
+      ui.notify('The team is shut in Mammoth Cave. Find the blasting supplies, bring them to the rockfall, blow it open.', 'sub', 6);
+      ui.notify(g.suppliesDone ? 'You joined a run in progress: everything is at the rockfall. Setting the charges is next.' : `You joined a run in progress: ${have} of ${need} blasting supplies are in.`, 'toast', 8);
     } else if (this.act === WORLD.MAINLAND) {
       ui.notify('The team crossed the bridge to the mainland. Find the parts of the plane, fix it, fly out.', 'sub', 6);
       ui.notify(g.suppliesDone ? 'You joined a run in progress: every part is in. Fuelling the plane is next.' : `You joined a run in progress, in its second act: ${have} of ${need} plane parts are in.`, 'toast', 8);
@@ -408,7 +420,7 @@ export const methods = {
     }
     let team = 'Your team is marked on the compass. Scavenge with them before dark.';
     if (night) team = 'Night: the horde is out. Find your team on the compass and hold out until dawn.';
-    else if (g.suppliesDone) team = 'Your team is marked on the compass. Meet them at the car.';
+    else if (g.suppliesDone) team = `Your team is marked on the compass. Meet them at the ${W.thing}.`;
     else if (g.timeLeft <= DUSK_WARNING) team = 'Night is seconds away. Find your team on the compass and board up with them.';
     ui.notify(team, 'toast', 8);
   },

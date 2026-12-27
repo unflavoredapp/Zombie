@@ -93,6 +93,13 @@ export const methods = {
       this.ach.drove(p);
       return this.victory();
     }
+    if (this.act === WORLD.CAVE) {
+      // the way out of the cave is open, and somebody has gone up through it: that is the win
+      this.log('climbed out:', p.name);
+      this.track.drove(p);
+      this.ach.drove(p);
+      return this.victory();
+    }
     this.log('drove off:', p.name);
     // map 1 is beaten: on the record of everybody in the run (as a win is), which opens map 2 games to them
     this.credit(this.players.values(), 'crossings');

@@ -31,7 +31,7 @@ import {
 import { C2S, S2C, SNAP, SELF, ACT, SALVAGE_FROM, WORN, WORN_DO, UNDO_NO, ENT, HOLD, CAR_ID, REJECT_REASON, LEFT_CODE, CHATF, PLF, PROGF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, readInput, writeBoard, qpos, dqpos, usePos, qangle8, qangle16, dqangle16, dqpitch } from '../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, perkIds } from '../shared/progress.js';
 import { worldFor } from '../shared/worlds.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct } from '../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct, isLateAct } from '../shared/acts.js';
 import { fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../shared/felling.js';
 import { hitTree, treeBroken, treeCutMax, TREE_CUT_MIN, TREE_PIECE_MIN } from './trees.js';
 import { blowOf, BLOW } from '../shared/surfaces.js';
@@ -130,7 +130,7 @@ export class Game {
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
     this.bots = new Bots(this, opts.bots);
-    this.startAct = isPlaneAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
+    this.startAct = isLateAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -388,7 +388,7 @@ export class Game {
   zombieLoad() {
     if (!this.world.crowds) return this.zombies.length;
     let n = 0;
-    for (const z of this.zombies) if (!((z.crowd || z.den) && !z.target)) n++;
+    for (const z of this.zombies) if (!((z.crowd || z.den || z.lurk) && !z.target)) n++;
     return n;
   }
   // how many people are in the game, each in a seat of theirs (the bots take none: server/bots.js)

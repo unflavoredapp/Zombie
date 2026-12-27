@@ -36,6 +36,7 @@ export const vitalsMethods = {
     const stb = el('div', 'v-bar', st);
     this.stFill = el('i', 'v-fill', stb);
     svgEl('i', 'v-ico', st, glyph('bolt'));
+    this.airTag = el('span', 'v-air', st, 'AIR'); // (diving: hud.js h.air)
     // what the quick keys have left, each beside the bar it fills: healing items (what the heal key would use) by the
     // health bar, red once there are none; energy drinks (the drink key's) under it, by the stamina line, dimmed once
     // there are none. (Their tooltips name the keys: _keys)
@@ -199,6 +200,11 @@ export const vitalsMethods = {
     if (c.st !== sr) {
       c.st = sr;
       this.stFill.style.transform = `scaleX(${sr})`;
+    }
+    if (c.air !== h.air) {
+      c.air = h.air;
+      this.stRow.classList.toggle('air', !!h.air);
+      this.airTag.textContent = h.air === 2 ? 'AIR TANK' : 'AIR';
     }
     const ex = !!h.exhausted;
     if (c.ex !== ex) {

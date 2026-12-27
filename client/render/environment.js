@@ -324,6 +324,22 @@ export class Environment {
       c.rays *= 1 - down;
     }
 
+    // the cave: a little more to see by than the mine's black, or its great rooms are only a circle of torchlight. No sky
+    if (overrides.cave) {
+      c.hemi = 1.25;
+      c.hemiSky.setRGB(0.34, 0.36, 0.38);
+      c.hemiGround.setRGB(0.13, 0.11, 0.09);
+      c.fogD = 0.021;
+    }
+    this.sky.visible = !overrides.cave;
+    // under the cave's water: green-black, and nothing past a few strokes
+    if (overrides.water) {
+      c.fog.setRGB(0.006, 0.026, 0.026);
+      c.fogD = 0.085;
+      c.hemi = 0.9;
+      c.hemiSky.setRGB(0.1, 0.3, 0.3);
+    }
+
     const smoke = overrides.smoke || 0;
     if (smoke > 0) {
       c.fog.lerp(SMOKED.fog, smoke);

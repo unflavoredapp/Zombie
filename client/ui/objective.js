@@ -151,6 +151,7 @@ export class Objective {
     let dir = '';
     let tone = '';
     const plane = isPlaneAct(this.act);
+    const cave = this.act === WORLD.CAVE;
     if (o.finale) {
       if (o.escapeReady && o.runwayBlocked) {
         // (the plane's stand: warm, but it will not go with the dead on the runway ahead of it)
@@ -182,10 +183,13 @@ export class Objective {
     } else if (o.phase === PHASE.DAY) {
       dir = `Scavenge and find the ${W.parts} before dark`;
     }
+    if (cave && o.finale) dir = o.escapeReady ? `The way out is open. Hold ${bindTag('interact')} at the rockfall to climb out` : o.escapeStalled ? 'The firing line is dead: get back to the rockfall' : `Hold the rockfall · the charges blow in ${fmtTime(o.escapeT)}`;
+    else if (cave && o.suppliesDone) dir = `Everything is there. Hold ${bindTag('interact')} at the rockfall to set the charges, then hold it for 90 seconds.`;
+    else if (cave && o.phase === PHASE.DAY && !o.anyCarried && o.timeLeft > DUSK_WARNING) dir = 'Go down and find the blasting supplies. The last of them are past the water: take an Air Tank';
     this.directive.textContent = dir;
     this.directive.className = 'obj-dir' + (tone ? ' dir-' + tone : '');
     this.directive.hidden = !dir;
-    const next = plane ? '' : 'Then: drive over the old bridge to the mainland, where the airfield is.';
+    const next = plane || cave ? '' : 'Then: drive over the old bridge to the mainland, where the airfield is.';
     this.next.textContent = next;
     this.next.hidden = !next;
     this.root.classList.toggle('compact', o.phase === PHASE.NIGHT || o.finale);

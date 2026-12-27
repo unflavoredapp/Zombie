@@ -48,7 +48,7 @@ import { mulberry32 } from './rng.js';
 import { rideStep, rideCarry } from './fair.js';
 import { cartStep, cartCarry, CART_PUMP, LEVER_HANDS } from './handcar.js';
 import { driveStep, DRIVE_HANDS } from './vehicles.js';
-import { swimming, waterFloor, wadeDepth, riverCurrent, SWIM_HANDS, SWIM_SPEED, SWIM_FAST, SWIM_DOWNED, SWIM_ACCEL, SWIM_DRAG, SWIM_TREAD, SWIM_DRAIN, WADE_FROM, WADE_SLOW, CROUCH_WADE, SWIM_DEPTH } from './swim.js';
+import { diving, submerged, diveTop, DIVE_BREATH, DIVE_TANK, DIVE_REST, DIVE_RISE, swimming, waterFloor, wadeDepth, riverCurrent, SWIM_HANDS, SWIM_SPEED, SWIM_FAST, SWIM_DOWNED, SWIM_ACCEL, SWIM_DRAG, SWIM_TREAD, SWIM_DRAIN, WADE_FROM, WADE_SLOW, CROUCH_WADE, SWIM_DEPTH } from './swim.js';
 import { perkMods } from './progress.js';
 import { DRAG } from './roles.js';
 import { simNunchaku } from './nunchaku.js';
@@ -191,8 +191,10 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   // afloat in the lake or a pond (swim.js): both hands are swimming, and nothing in them works
   const swim = !riding && !carted && !seated && swimming(world, s);
   if (swim) {
-    b &= ~SWIM_HANDS;
-    pressed &= ~SWIM_HANDS;
+    // (in the cave's still water one hand is free for a blade: what lives in it comes for a swimmer)
+    const hands = world.cave && WEAPONS[currentWeapon(s)]?.melee ? BTN.RELOAD : SWIM_HANDS;
+    b &= ~hands;
+    pressed &= ~hands;
   }
   const wade = swim || s.zombie ? 0 : wadeDepth(world, s.x, s.y, s.z);
   // (a crawler on the face blinds them but leaves them their feet: they stumble on, slowed)
@@ -222,7 +224,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const aiming = aimingWith(s, b);
   const moving = wl > 0;
   const pm = perkMods(s.zombie ? 0 : s.perks);
-  const sprint = stepStamina(s, b, fwd, moving, swim, aiming, face, pm, events, dt);
+  const sprint = stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, dt);
   s.sprinting = sprint && moving ? 1 : 0;
   const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm);
 
@@ -242,7 +244,8 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   } else {
     // jumping / zombie leap (not afloat: there is nothing to push off)
     if (!disabled && !face && s.onGround && !s.pulled && !s.downed && !swim) jumpOrLeap(s, b, pressed, sy, cy, events);
-    moveBody(s, world, swim, riding, carted, events, dt);
+    if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
+    else moveBody(s, world, swim, riding, carted, events, dt);
   }
   if (riding) rideCarry(s, world);
   else if (carted) cartCarry(s, world);
@@ -331,7 +334,7 @@ function handsOnWheel(s, cmd, events, dt) {
 // ------------------------------------------------ stamina and pace
 // Stamina for this command: drained by sprinting (and by any swimming), won back after STAMINA_REGEN_DELAY standing
 // easy. -> whether they sprint (1 / 0)
-function stepStamina(s, b, fwd, moving, swim, aiming, face, pm, events, dt) {
+function stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, dt) {
   let sprint = 0;
   if (s.zombie) {
     s.stamina = STAMINA_MAX;
@@ -340,7 +343,14 @@ function stepStamina(s, b, fwd, moving, swim, aiming, face, pm, events, dt) {
     // in deep water stamina only goes: treading water, swimming, hard strokes at the sprinting rate. Run out and the
     // survivor is exhausted and drowning (the server: Game.updatePlayers) until their feet find the bottom again
     sprint = b & BTN.SPRINT && fwd > 0 && !s.exhausted && s.stamina > 0 && !s.downed ? 1 : 0;
-    s.stamina -= (sprint && moving ? STAMINA_DRAIN * pm.staminaDrain : (moving ? SWIM_DRAIN : SWIM_TREAD) * pm.swimDrain) * dt;
+    if (world.cave) {
+      // the cave's still water: a breath under it, and the head out to win it back (swim.js)
+      if (submerged(world, s)) s.stamina -= ((sprint && moving ? 1.6 : 1) * 100 * dt * pm.swimDrain) / (DIVE_BREATH * (s.tank ? DIVE_TANK : 1));
+      else {
+        s.stamina = Math.min(STAMINA_MAX, s.stamina + DIVE_REST * dt);
+        if (s.stamina > 25) s.exhausted = 0;
+      }
+    } else s.stamina -= (sprint && moving ? STAMINA_DRAIN * pm.staminaDrain : (moving ? SWIM_DRAIN : SWIM_TREAD) * pm.swimDrain) * dt;
     s.staminaDelay = STAMINA_REGEN_DELAY;
     if (s.stamina <= 0) {
       s.stamina = 0;
@@ -486,6 +496,46 @@ function moveNoclip(s, b, world, dt) {
 }
 
 const _pos = { x: 0, y: 0, z: 0 };
+
+// In the cave's deep water: no weight, up and down at will, the bed under and the roof over (swim.js)
+function dive(s, world, b, fwd, moving, dt) {
+  const under = submerged(world, s);
+  let want = (b & BTN.JUMP ? DIVE_RISE : 0) - (b & BTN.CROUCH ? DIVE_RISE : 0);
+  // (they swim where they look, once they are under or looking well down)
+  if (!want && moving && fwd && (under || s.pitch < -0.45)) want = Math.sin(s.pitch) * fwd * 2.6;
+  if (!want && !under) want = 0.6; // (at the surface they float back up to it)
+  if (s.downed) want = 0.8;
+  s.vy += (want - s.vy) * Math.min(1, dt * 7);
+  _pos.x = s.x + s.vx * dt;
+  _pos.y = s.y;
+  _pos.z = s.z + s.vz * dt;
+  const hit = resolveBody(world, _pos, PLAYER_RADIUS, 1.7, true);
+  let y = s.y + s.vy * dt;
+  let top = diveTop(world, s, _pos.x, _pos.z);
+  // under a roof that comes down to the water there is no going on but by diving
+  if (y > top + 0.12 && top < diveTop(world, s, s.x, s.z) - 0.02) {
+    _pos.x = s.x;
+    _pos.z = s.z;
+    s.vx = s.vz = 0;
+    top = diveTop(world, s, s.x, s.z);
+  } else if (hit) {
+    s.vx = (_pos.x - s.x) / dt;
+    s.vz = (_pos.z - s.z) / dt;
+  }
+  if (y > top) {
+    y = top;
+    if (s.vy > 0) s.vy = 0;
+  }
+  const bed = groundAt(world, _pos.x, _pos.z, y, PLAYER_RADIUS * 0.7, true);
+  if (y < bed + 0.03) {
+    y = bed + 0.03;
+    if (s.vy < 0) s.vy = 0;
+  }
+  s.x = _pos.x;
+  s.y = y;
+  s.z = _pos.z;
+  s.onGround = 1; // (the water holds them: steered and slowed as afloat)
+}
 
 // Gravity, then the move through the world for this command: the river's current, the colliders, the water's edge
 // for whoever may not swim, the map's edge, and the ground (or the water's surface) under the feet

@@ -107,6 +107,7 @@ export const clockMethods = {
       title = h.escapeReady ? (h.runwayBlocked ? 'Clear the runway!' : W.getIn) : h.escapeStalled ? 'Stalled' : plane ? 'Runway stand' : 'Final stand';
       label = h.escapeReady ? (h.runwayBlocked ? 'The dead are in its way' : h.escapeLeaving ? 'Someone is getting in' : plane ? 'The engines are running' : 'The engine is running') : h.escapeStalled ? (plane && !h.standWarm ? 'Get back to the fuel truck' : `Get back to the ${W.thing}`) : plane ? (h.standWarm ? 'Engines warm in' : 'Tanks full in') : 'Engine ready in';
       time = h.escapeReady ? '' : fmtTime(h.escapeT);
+      if (ACT_NOW === WORLD.CAVE) label = h.escapeReady ? 'The way out is open' : h.escapeStalled ? 'Get back to the rockfall' : 'The charges blow in';
     } else if (state === 'night') {
       title = 'Night ' + day;
       label = (h.waves ? 'Wave ' + h.wave + '/' + h.waves + ' · ' : '') + 'dawn in';

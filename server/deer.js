@@ -287,6 +287,7 @@ export class Deer {
   // the valley's groups for a new game, each on ground of its own
   spawnInitial() {
     this.reset();
+    if (this.g.world.cave) return; // (none down there)
     const rng = this.rng;
     const N = this.N;
     const spots = this.grounds().filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) < this.g.world.half - WALK_IN); // (the rim is where newcomers turn up: dawn)
