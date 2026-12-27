@@ -86,6 +86,8 @@ export const methods = {
       this.clientTick = info.tick;
       this.clockInit = false;
       this.interpExtra = 0;
+      this.kitSent = false; // (what we take into a match: hud.js updateMatch)
+      this.pvpKnown = false;
       this.introPending = !resume; // until NEW_GAME introduces the run this join started, or lateJoinIntro one already under way
       if (!resume) {
         this.runOn = false;

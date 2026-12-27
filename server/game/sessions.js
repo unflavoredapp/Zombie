@@ -445,6 +445,8 @@ export const methods = {
       xpBase: 0, // on their record before this run, once the stats have said (xpLoaded)
       xpRun: new Array(XP_SRC.length).fill(0),
       xpLoaded: false,
+      pvp: 0, // the XP of the matches (shared/pvp.js), once the record has been read (pvpLoaded) with it
+      pvpLoaded: false,
       best: 0, // the furthest day they have ever seen dawn on (from the record)
       perks: 0n, // the perks in force (a bitmask of ids; s.perks carries it into the simulation)
       perksNext: -1, // picked during a night: in force from dawn (-1: nothing waiting)

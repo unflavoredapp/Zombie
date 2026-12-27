@@ -1,0 +1,58 @@
+/* The HUD in play, in both modes: an arcade shooter's - flat dark panels cut on the slant in the corners, bold sans numbers, one
+   yellow accent. (The places and what is on them: ux-hud.css.) The matches go further, below: a square dark radar, the kill feed in
+   the top right corner, a green crosshair and the kill's emblem. */
+.stn-ui.hud-b { --arc: rgba(10, 12, 14, 0.66); --arc-y: #ffcb2e; --arc-f: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; }
+
+/* health, bottom left; the gun, bottom right */
+html:not(.touch) .stn-ui.hud-b .vitals { left: calc(16 * var(--u)); bottom: calc(14 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .vitals > .v-hp { position: relative; padding: calc(7 * var(--u)) calc(38 * var(--u)) calc(7 * var(--u)) calc(14 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .vitals > .v-hp::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--arc-y) calc(4 * var(--u)), var(--arc) calc(4 * var(--u))); clip-path: polygon(0 0, 100% 0, calc(100% - 24 * var(--u)) 100%, 0 100%); }
+html:not(.touch) .stn-ui.hud-b .v-hp .v-num { font-family: var(--arc-f); font-weight: 600; min-width: calc(66 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .v-hp .v-ico { color: var(--arc-y); }
+html:not(.touch) .stn-ui.hud-b.low-hp .v-hp .v-ico { color: #ff4a3a; }
+html:not(.touch) .stn-ui.hud-b .weap { right: calc(16 * var(--u)); bottom: calc(14 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .weap .ammo { position: relative; display: grid; grid-template-columns: auto auto; align-items: center; justify-items: end; column-gap: calc(16 * var(--u)); row-gap: 0; padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(6 * var(--u)) calc(42 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .weap .ammo::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(270deg, var(--arc-y) calc(4 * var(--u)), var(--arc) calc(4 * var(--u))); clip-path: polygon(calc(24 * var(--u)) 0, 100% 0, 100% 100%, 0 100%); }
+html:not(.touch) .stn-ui.hud-b .weap .w-head { flex-direction: column; align-items: center; gap: calc(3 * var(--u)); }
+html:not(.touch) .stn-ui.hud-b .weap .w-name { font-family: var(--arc-f); font-weight: 500; letter-spacing: 0.04em; color: #fff; }
+html:not(.touch) .stn-ui.hud-b .weap .a-mag, html:not(.touch) .stn-ui.hud-b .weap .a-res { font-family: var(--arc-f); font-weight: 600; }
+html:not(.touch) .stn-ui.hud-b .weap .a-mag { color: #fff; }
+html:not(.touch) .stn-ui.hud-b .weap .a-sep, html:not(.touch) .stn-ui.hud-b .weap .a-res { color: var(--arc-y); opacity: 1; }
+html:not(.touch) .stn-ui.hud-b .weap .a-pips { grid-column: 1 / -1; }
+html:not(.touch) .stn-ui.hud-b .weap .slot { background: var(--arc); border-color: transparent; }
+html:not(.touch) .stn-ui.hud-b .weap .slot.active { background: rgba(255, 203, 46, 0.2); border-color: var(--arc-y); box-shadow: none; }
+
+/* ---- the matches */
+body.in-match .stn-ui .match, body.in-match .stn-ui .kf-row { font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; }
+body.in-match .stn-ui .match .kbd { font-family: inherit; }
+body.in-match .stn-ui .a-type, body.in-match .stn-ui .a-pips { display: none; }
+body.in-match .stn-ui .mmap { top: calc(14 * var(--u)); left: calc(14 * var(--u)); border-radius: calc(4 * var(--u)); background: #14181a; box-shadow: 0 0 0 2px rgba(10, 12, 14, 0.9), 0 0 0 3px rgba(255, 255, 255, 0.28); opacity: 0.92; }
+body.in-match .stn-ui .mmap-cv { filter: grayscale(1) brightness(0.52) contrast(1.35); }
+body.in-match .stn-ui .hud-info { top: calc(28 * var(--u) + var(--mm)); left: calc(14 * var(--u)); }
+body.in-match .stn-ui .hud-feed { top: calc(14 * var(--u)); bottom: auto; right: calc(16 * var(--u)); justify-content: flex-start; }
+body.in-match .stn-ui .kf-row { padding: calc(4 * var(--u)) calc(10 * var(--u)); background: rgba(10, 12, 14, 0.62); border: 1px solid transparent; font-weight: 600; letter-spacing: 0.02em; }
+body.in-match .stn-ui .xh i { background: #4dff5c; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+body.in-match .stn-ui .hm-skull { display: none; }
+/* the score: one bar cut on the slant at both ends */
+.stn-ui .match-bar { top: 0; gap: 0; }
+.stn-ui .match-side { width: calc(210 * var(--u)); padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(8 * var(--u)) calc(34 * var(--u)); background: rgba(10, 12, 14, 0.72); border-bottom: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, calc(24 * var(--u)) 100%); }
+.stn-ui .match-side.s1 { padding: calc(6 * var(--u)) calc(34 * var(--u)) calc(8 * var(--u)) calc(16 * var(--u)); clip-path: polygon(0 0, 100% 0, calc(100% - 24 * var(--u)) 100%, 0 100%); }
+.stn-ui .match-name { font-size: calc(16 * var(--u)); font-weight: 600; letter-spacing: 0.02em; }
+.stn-ui .match-n { font-size: calc(32 * var(--u)); }
+.stn-ui .match-time { background: rgba(10, 12, 14, 0.88); font-weight: 600; color: #ffcb2e; }
+.stn-ui .match-badge { right: calc(100% - 14 * var(--u)); top: calc(5 * var(--u)); }
+/* the kill */
+.stn-ui .match-pops { top: 62%; }
+.stn-ui .match-mark { width: calc(230 * var(--u)); animation: match-mark 1.9s both; }
+.stn-ui .match-mark svg { display: block; width: 100%; height: auto; }
+@keyframes match-mark { 0% { opacity: 0; transform: scale(2.1); } 9% { opacity: 1; transform: scale(0.94); } 14% { transform: none; } 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .stn-ui .match-mark { animation: none; } }
+/* two in a row and up: larger and hotter each time, with a flash across the middle of the screen */
+.stn-ui .match-pop.big { position: relative; font-size: calc(40 * var(--u)); font-style: italic; letter-spacing: 0.03em; line-height: 1.05; -webkit-text-stroke: calc(1.2 * var(--u)) rgba(0, 0, 0, 0.75); paint-order: stroke fill; animation: match-big 2.2s both; }
+.stn-ui .match-pop.big::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: calc(620 * var(--u)); height: calc(46 * var(--u)); transform: translate(-50%, -50%); background: linear-gradient(90deg, transparent, currentColor 50%, transparent); opacity: 0.26; }
+.stn-ui .match-pop.big.m2 { color: #ffcb2e; }
+.stn-ui .match-pop.big.m3 { color: #ff9a1f; font-size: calc(46 * var(--u)); }
+.stn-ui .match-pop.big.m4 { color: #ff5a2a; font-size: calc(52 * var(--u)); }
+.stn-ui .match-pop.big.m5 { color: #ff3b52; font-size: calc(58 * var(--u)); }
+.stn-ui .match-pop.big.m6 { color: #d95cff; font-size: calc(64 * var(--u)); }
+@keyframes match-big { 0% { opacity: 0; transform: scale(2.6) skewX(-8deg); } 8% { opacity: 1; transform: scale(0.92); } 13% { transform: scale(1.05); } 18% { transform: none; } 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(calc(-14 * var(--u))); } }

@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { REPO, parseArgs, sleep, startGame, launchChrome, LIFE_MAX, CHEAP_SETTINGS } from './clip/lib.js';
 
-const args = parseArgs(process.argv.slice(2), { out: join(REPO, 'shots', 'yard') });
+const args = parseArgs(process.argv.slice(2), { out: join(REPO, 'shots', 'yard'), seed: 5, mode: 'tdm' });
 const V = { above: [-30, 26, 27, 0, 3, 0], hull: [-9.6, 4.7, 4, 6, 4, -3], north: [-20, 4.7, -15.5, 10, 4.2, -9], end: [-24.5, 4.7, 1.5, -10, 4.3, -2] };
 mkdirSync(String(args.out), { recursive: true });
 let game = null;
 let chrome = null;
 try {
-  game = await startGame(REPO, { seed: 5, build: !!args.build, env: { GODMODE: '0' } });
+  game = await startGame(REPO, { seed: +args.seed || 5, build: !!args.build, env: { GODMODE: '0' } });
   chrome = await launchChrome({ width: 1100, height: 620, life: LIFE_MAX, storage: { 'stn.settings': CHEAP_SETTINGS } });
   const p = chrome.page;
   p.on('pageerror', (e) => console.log('[page]', e.message));
@@ -21,7 +21,12 @@ try {
   const press = (t) => p.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((q) => q.offsetParent && q.textContent.trim().toLowerCase() === x).pop(); b?.click(); return !!b; }, t);
   await sleep(9000); // (the yard behind the menu)
   await shot('menu');
-  await press('create game');
+  await p.evaluate((m) => [...document.querySelectorAll('.sp-modes .seg-btn')][m === 'ffa' ? 1 : 0].click(), args.mode);
+  await press('armory');
+  await sleep(700);
+  await shot('armory');
+  await p.evaluate(() => document.querySelector('.arm-panel .set-close').click());
+  await press('create');
   await sleep(700);
   await shot('create');
   await press('cancel');
@@ -57,11 +62,18 @@ try {
     const g = window.__game;
     g.ui.setRosterOpen(false);
     const foes = [...g.players.keys()].filter((id) => g.isEnemy(id));
-    g.matchKill(g.myId, foes[0], 1, false);
-    g.matchKill(g.myId, foes[1], 1, true);
+    g.matchKill(g.myId, foes[0], 61, false);
+    g.matchKill(g.myId, foes[1], 61, false);
+    g.matchHud.gain(75);
+    g.matchHud.mark = null;
+    g.matchHud.rankUp(6);
+    g.pvpXp = 3600;
   });
   await sleep(350);
   await shot('kills');
+  await p.evaluate(() => { const g = window.__game; g.matchHud.up?.remove(); g.matchHud.pops.textContent = ''; const foes = [...g.players.keys()].filter((id) => g.isEnemy(id)); g.multi = 3; g.lastKill = g.time; g.matchKill(g.myId, foes[2], 61, true); g.matchHud.gain(200); });
+  await sleep(350);
+  await shot('quadra');
   for (let i = 0; i < 400 && (await p.evaluate(() => window.__game.self.alive)); i++) await sleep(150);
   await sleep(900);
   await shot('dead');

@@ -229,6 +229,8 @@ try {
     const m1 = await P.post({ map: 5, quick: true });
     const m2 = await P.post({ map: 5, quick: true });
     check('Play PvP makes a public match of twelve, and the next press finds it', m1.status === 201 && m1.body.map === 5 && m1.body.max === 12 && !m1.body.inviteOnly && m1.body.code !== run.room.code && m2.body.code === m1.body.code, JSON.stringify([m1, m2]));
+    const ffa = await P.post({ map: 5, quick: true, mode: 'ffa' });
+    check('...a free-for-all is another game, of ten', ffa.status === 201 && ffa.body.mode === 1 && ffa.body.max === 10 && ffa.body.code !== m1.body.code, JSON.stringify(ffa));
     const p = await P.client(m1.body.code, 'Pia');
     check('...which can be joined by its code, while a zombie quick join stays out of it', p.id && p.room?.code === m1.body.code && (await P.client('', 'Zed')).room?.code === run.room.code, JSON.stringify(p.room));
   }
@@ -284,7 +286,7 @@ try {
   console.log('FAIL  threw', err);
 } finally {
   for (const s of servers) s.proc.kill('SIGTERM');
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); // (the servers are still letting go of it)
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

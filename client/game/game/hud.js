@@ -1,8 +1,10 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
+import { GUNS, SIDEARMS, CAMOS, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
+import { kit, setKit } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
-import { ENT } from '../../../shared/protocol.js';
+import { ACT, ENT } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
 import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
@@ -13,18 +15,39 @@ import { ROLE, GUARD, DRAG } from '../../../shared/roles.js';
 import { HEAL_ITEMS } from './inventory.js';
 import { updateMeters } from '../hudmeters.js';
 
-const MULTI_S = 4; // s between two kills that still make a double
-
 export const methods = {
   // the deathmatch's score, clock and class cards (ui/match.js)
   updateMatch(dt) {
     const m = this.match;
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
+    if (m && !this.kitSent && m.teams.has(this.myId)) this.sendKit();
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow });
+  },
+
+  // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
+  sendKit(change) {
+    const k = (this.kitNow = change ? setKit(change) : kit());
+    this.kitSent = true;
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo);
+  },
+  // the keys of the death card: 1-7 a gun, 8 the next sidearm, 9 the next camo - of those that are open
+  matchKey(n) {
+    const { level } = pvpInfo(this.pvpXp);
+    const next = (list, k) => {
+      do k = (k + 1) % list.length;
+      while (list[k].level > level);
+      return k;
+    };
+    const now = allowed(this.kitNow, level);
+    if (n <= GUNS.length) {
+      if (GUNS[n - 1].level <= level) this.sendKit({ gun: n - 1 });
+    } else if (n === 8) this.sendKit({ side: next(SIDEARMS, now.side) });
+    else if (n === 9) this.sendKit({ camo: next(CAMOS, now.camo) });
+    this.audio.playLocal('ui_click', { volume: 0.4 });
   },
 
   // the kill feed says who (Game events killfeed): a kill of ours goes up under the crosshair, and who had us is on the death card
@@ -38,7 +61,8 @@ export const methods = {
     this.multi = this.time - (this.lastKill ?? -99) < MULTI_S ? (this.multi || 0) + 1 : 1;
     this.lastKill = this.time;
     this.streak = (this.streak || 0) + 1;
-    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { head, multi: this.multi, streak: this.streak });
+    if (this.multi > 1) this.audio.playLocal('kill_ding', { rate: 1 + 0.13 * Math.min(6, this.multi) }); // (higher with each)
+    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { head, multi: this.multi, streak: this.streak, kind: WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast' });
   },
 
   updateHud(dt, s, aiming, wdef) {

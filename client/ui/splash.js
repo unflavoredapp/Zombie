@@ -1,6 +1,10 @@
 // The title screen and the way into a game: a name, then Play PvP (a public match with a place in it, or a new one:
 // lobby.js quickMatch), Zombies (a quick join into the campaign: the busiest public game with a seat, or a new one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
+import { MODES } from '../../shared/deathmatch.js';
+import { pvpInfo, dashesOf } from '../../shared/pvp.js';
+import { rankIcon } from './ranks.js';
+import { Armory } from './armory.js';
 import { GAME } from '../../shared/brand.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
@@ -22,9 +26,9 @@ function setBadge(b, n) {
 }
 
 // what the game asks of the player: on every splash, whichever tagline is drawn under it
-const GOAL = 'Six against six. Three seconds to respawn. First team to 75.';
+const GOAL = 'Pick a fight. Three seconds to respawn. Rank up.';
 const TAGLINES = [
-  'Two crews. One yard. Nobody shares.',
+  'Two maps, by turns. Learn the corners.',
   'Bots fill every empty place, so there is always a fight.',
   'Watch the gaps in the hull.',
   'Tired of people? The dead are still out there.',
@@ -107,6 +111,19 @@ export class Splash {
     this.joinTxt = el('span', 'sp-jb-t', jt, 'Play PvP');
     this.joinSub = el('span', 'sp-jb-sub', jt, '');
     svgEl('i', 'btn-ico sp-go', this.joinBtn, glyph('arrowRight'));
+    // which kind of match that is
+    const modes = (this.modes = el('div', 'set-seg sp-modes', form));
+    this.mode = MODES.some((m) => m.id === lsGet('stn.mode', '')) ? lsGet('stn.mode', '') : 'tdm';
+    this.modeBtns = MODES.map((m) => {
+      const b = button('seg-btn', modes, m.name);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        this.mode = m.id;
+        lsSet('stn.mode', m.id);
+        this._syncBtn();
+      });
+      return [m.id, b];
+    });
     // "as <name> playing <survivor>": the name is typed right there (signed in, it is the account's, and opens it);
     // the survivor opens the picker
     const as = el('p', 'sp-as', form);
@@ -152,9 +169,14 @@ export class Splash {
     zed.addEventListener('click', () => this.join(''));
     const alt = el('div', 'sp-alt', main);
     this.quickAlt = tile(alt, 'bolt', 'Play PvP', () => this.playPvp());
-    this.browseBtn = tile(alt, 'search', 'Browse games', () => this.browser.show());
+    this.armBtn = tile(alt, 'star', 'Armory', () => this.armory.show());
+    this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
+    this.armBadge = el('i', 'sp-rank');
+    this.armBtn.prepend(this.armBadge);
+    onProgress((v) => this._syncRank(v));
+    this.browseBtn = tile(alt, 'search', 'Browse', () => this.browser.show());
     this.browseN = el('b', 'sp-count', this.browseBtn, '');
-    tile(alt, 'plus', 'Create game', () => this.creator.show());
+    tile(alt, 'plus', 'Create', () => this.creator.show());
 
     // Who you are, in one card (account.js, progress.js): a guest is asked to sign in, once; signed in, the name
     // (the way to the account), the level and the XP to the next, and the runs on the record
@@ -215,6 +237,7 @@ export class Splash {
 
     this.browser = new GameBrowser(ui, root, this);
     this.creator = new GameCreator(ui, root, this);
+    this.armory = new Armory(ui, root);
     this.code = ''; // the game this page was opened for (its invite link)
     this.game = null; // ...as the server last described it
     this.gone = false; // ...and it is not there (any more)
@@ -349,7 +372,7 @@ export class Splash {
     this.err.hidden = true;
     this._syncBtn();
     try {
-      const g = await quickMatch();
+      const g = await quickMatch(this.mode);
       this.finding = false;
       if (!this.root.hidden) this.join(g.code);
     } catch (err) {
@@ -379,9 +402,11 @@ export class Splash {
   _syncBtn() {
     const full = this.invited && !!this.game?.full;
     this.joinBtn.disabled = this.joining || this.finding || full;
+    this.modes.hidden = this.invited;
+    for (const [id, b] of this.modeBtns) b.classList.toggle('on', id === this.mode);
     this.zedBtn.disabled = this.joining || this.finding;
     this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Play PvP' : full ? 'Game full' : 'Join game';
-    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : '6v6 team deathmatch, bots included';
+    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : this.mode === 'ffa' ? 'Free-for-all · first to 25' : 'Team deathmatch · 6v6';
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
 
@@ -397,6 +422,15 @@ export class Splash {
     const parts = [n ? `${n} playing` : '', unread ? `${unread} new message${unread === 1 ? '' : 's'}` : ''].filter(Boolean);
     this.friendsBtn.title = parts.length ? `Friends · ${parts.join(' · ')}` : 'Friends';
     this.friendsBtn.setAttribute('aria-label', this.friendsBtn.title);
+  }
+
+  // the PvP rank's badge on the armory's button
+  _syncRank(v) {
+    const xp = v?.pvp?.xp || 0;
+    if (xp === this.rankOn) return;
+    this.rankOn = xp;
+    this.armBadge.innerHTML = rankIcon(pvpInfo(xp).level, dashesOf(xp));
+    this.armBtn.querySelector('.btn-ico')?.remove();
   }
 
   _syncPerks(v) {
@@ -516,6 +550,7 @@ export class Splash {
     this._syncAccount();
     this._syncFriends();
     this._syncPerks(lastProgress());
+    this._syncRank(lastProgress());
     this._syncAch();
     fetchProgress().catch(() => {}); // (what the run just played earned: the button says if a pick is waiting)
     this.syncRecord();
@@ -540,6 +575,7 @@ export class Splash {
     this.joining = false;
     this.browser.hide();
     this.creator.hide();
+    this.armory.hide();
     this.character.panel.hide();
     this.character.panel.creator.close(); // (an edit not saved is kept for the next time it opens)
     releaseStage(); // (the picker's renderer: not needed in play)

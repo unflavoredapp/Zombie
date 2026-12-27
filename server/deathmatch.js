@@ -1,13 +1,16 @@
-// The team deathmatch in Breaker's Yard (map 5: shared/arena.js, shared/deathmatch.js). Two teams of six, bots in every place no
-// one has taken; a kill is a point, the dead are back in three seconds, and the first team to TDM.KILLS - or the one ahead when
-// the clock runs out - has it. Then a short break, and the next match.
-// It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, no
-// XP or record comes of it, and the backpack a survivor keeps (packs.js) stays where it was.
+// The matches people play against each other (map 5: shared/arena.js, shared/deathmatch.js). Team deathmatch: two teams of six, a
+// kill is a point for yours. Free-for-all: everybody against everybody. Bots are in every place no one has taken, the dead are back in
+// three seconds, and the first to the mode's kills - or whoever is ahead when the clock runs out - has it. Then a short break, and
+// the next match on the other map.
+// It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, the
+// campaign's perks do nothing, and the backpack a survivor keeps (packs.js) stays where it was. What it earns is a level of its own (shared/pvp.js).
 import { ITEM, WEAPONS, AMMO_ITEMS, SOUND } from '../shared/defs.js';
 import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
 import { WORLD } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
-import { TDM, TEAMS, CLASSES, CAMO_OF } from '../shared/deathmatch.js';
+import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
+import { GUNS, SIDEARMS, CAMOS, STARTERS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf } from '../shared/pvp.js';
+import { randomSeed } from './game/run.js';
 import { eyeHeight } from '../shared/playersim.js';
 import { createInventory } from './inventory.js';
 
@@ -15,12 +18,18 @@ import { createInventory } from './inventory.js';
 const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PING, ACT.HOLD_END]);
 
 export class Deathmatch {
-  constructor(game) {
+  constructor(game, mode = MODE.TDM) {
     this.g = game;
+    this.ffa = mode === MODE.FFA; // (then everybody's team is 0, and means nothing: enemies)
     this.score = [0, 0];
     this.over = 0; // s of the break left (0: a match is on)
-    this.won = -1;
+    this.won = -1; // the team that won, or in a free-for-all who did (their id); -1: nobody
     this.dirty = true;
+  }
+  // the next match's world: of the other map (shared/deathmatch.js mapOf)
+  nextSeed() {
+    const { seed, fixedSeed } = this.g;
+    return fixedSeed ? seed ^ 1 : ((randomSeed() & ~1) | (~seed & 1)) >>> 0;
   }
   static on(game) {
     return game.act === WORLD.ARENA;
@@ -46,13 +55,13 @@ export class Deathmatch {
   // the team with fewer people on it; for a bot, the one with fewer of anybody
   enlist(p) {
     const n = [this.side(0, !p.bot), this.side(1, !p.bot)];
-    p.team = n[1] < n[0] ? 1 : 0;
-    p.klass = p.bot ? Math.floor(this.g.rng() * CLASSES.length) : 0;
+    p.team = !this.ffa && n[1] < n[0] ? 1 : 0;
+    p.wish = p.bot ? { gun: Math.floor(this.g.rng() * STARTERS), side: 0, camo: 0 } : p.wish || null; // (what they asked for: pick)
     p.tdm = { deaths: 0, guard: 0 };
     this.dirty = true;
   }
   enemies(p, q) {
-    return p !== q && p.team !== undefined && q.team !== undefined && p.team !== q.team;
+    return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
   }
   safe(p) {
     return this.over > 0 || (p.tdm && this.g.time < p.tdm.guard);
@@ -63,20 +72,13 @@ export class Deathmatch {
     const g = this.g;
     if (p.team === undefined) this.enlist(p);
     const s = p.state;
-    const c = CLASSES[p.klass] || CLASSES[0];
     p.maxHp = p.hp = PLAYER_MAX_HP;
     p.armor = p.armorMax = p.armorItem = p.backpackItem = 0;
     p.inv = createInventory();
     p.inv[0] = { item: ITEM.GRENADE, count: 2 };
-    s.weapons = [c.gun, ITEM.PISTOL, ITEM.KNIFE, 0, 0];
-    s.mags = [WEAPONS[c.gun].mag, WEAPONS[ITEM.PISTOL].mag];
-    s.ammo = AMMO_ITEMS.map(() => 0);
-    for (const w of [c.gun, ITEM.PISTOL]) s.ammo[WEAPONS[w].ammo] += WEAPONS[w].mag * 5;
-    s.fit = c.fit;
-    s.slot = SLOT_PRIMARY;
-    p.silenced = c.quiet ? 1 : 0;
-    p.paint = [CAMO_OF[p.team], CAMO_OF[p.team]];
+    this.equip(p);
     p.tdm.guard = g.time + TDM.GUARD;
+    p.tdm.bornT = g.time;
     const at = this.place(p);
     s.x = at.x + (g.rng() - 0.5) * 0.8;
     s.z = at.z + (g.rng() - 0.5) * 0.8;
@@ -86,44 +88,84 @@ export class Deathmatch {
     g.fillHistory(p);
     g.syncThrow(p);
   }
+  // what is in their hands: what they asked for, as far as their level goes
+  equip(p) {
+    const s = p.state;
+    const kit = (p.kit = allowed(p.wish, p.bot ? 1 : pvpInfo(p.pvp).level));
+    const c = GUNS[kit.gun];
+    const side = SIDEARMS[kit.side].gun;
+    p.klass = kit.gun;
+    s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
+    s.mags = [WEAPONS[c.gun].mag, WEAPONS[side].mag];
+    s.ammo = AMMO_ITEMS.map(() => 0);
+    for (const w of [c.gun, side]) s.ammo[WEAPONS[w].ammo] += Math.max(15, WEAPONS[w].mag * 5);
+    s.fit = c.fit;
+    s.slot = SLOT_PRIMARY;
+    p.silenced = c.quiet ? 1 : 0;
+    const camo = CAMOS[kit.camo].item || CAMO_OF[this.ffa ? 1 : p.team];
+    p.paint = [camo, camo];
+    p.selfSync = p.invDirty = p.styleDirty = true;
+  }
+  // their record has been read: the level it makes may open what they asked for as they came in
+  ready(p) {
+    this.dirty = true;
+    this.fresh(p);
+  }
+  // just in, and nothing done with it yet: they may still change their mind
+  fresh(p) {
+    if (p.alive && p.tdm && this.g.time - (p.tdm.bornT ?? -99) < 6 && !((p.tdm.shotT ?? -99) >= p.tdm.bornT)) this.equip(p);
+  }
   place(p) {
     const g = this.g;
-    const { spawns } = g.world.arena;
+    const { spawns, posts } = g.world.arena;
+    const ways = this.ffa ? [...spawns, posts.map((q) => ({ ...q, yaw: Math.atan2(q.x, q.z) }))] : spawns; // (alone: anywhere, looking to the middle)
     let best = null;
     let bs = -Infinity;
-    for (const end of [0, 1]) for (const at of spawns[end]) {
+    for (const [end, list] of ways.entries()) for (const at of list) {
       let near = 60;
       let mates = 0;
       for (const q of g.players.values()) {
         if (q === p || !q.alive) continue;
         const d = Math.hypot(q.state.x - at.x, q.state.z - at.z);
-        if (q.team !== p.team) near = Math.min(near, d);
+        if (this.enemies(p, q)) near = Math.min(near, d);
         else if (d < 1.6) mates++;
       }
       // (their own end, unless somebody is waiting in it)
-      const v = Math.min(near, 24) + (end === p.team ? 9 : 0) - mates * 6 + g.rng() * 2;
+      const v = Math.min(near, 24) + (!this.ffa && end === p.team ? 9 : 0) - mates * 6 + g.rng() * 2;
       if (v > bs) [bs, best] = [v, at];
     }
     return best;
   }
 
   // p is dead. by: whoever did it, if anybody
-  died(p, by) {
+  died(p, by, head = false) {
     if (!p.tdm) return;
     p.tdm.deaths++;
+    p.tdm.multi = 0;
     p.respawnT = TDM.RESPAWN;
     if (this.over) return;
-    if (by && this.enemies(p, by)) this.score[by.team]++;
     this.dirty = true;
-    const t = this.score.findIndex((n) => n >= TDM.KILLS);
-    if (t >= 0) this.end(t);
+    if (!by || !this.enemies(p, by)) return;
+    const k = by.tdm;
+    k.multi = this.g.time - (k.killT ?? -99) < MULTI_S ? (k.multi || 0) + 1 : 1;
+    k.killT = this.g.time;
+    this.g.creditPvp(by, (p.bot ? PVP_XP.BOT : PVP_XP.KILL) + (head ? PVP_XP.HEAD : 0) + multiXp(k.multi));
+    if (this.ffa) {
+      this.score[0] = Math.max(this.score[0], by.kills); // (the leader's)
+      if (by.kills >= TDM.FFA_KILLS) this.end(by.id);
+    } else if (++this.score[by.team] >= TDM.KILLS) this.end(by.team);
   }
   end(t) {
     this.won = t;
+    for (const p of this.g.players.values()) {
+      // (whoever only just came in has not played it)
+      if (p.bot || !(p.kills + p.tdm?.deaths > 2)) continue;
+      this.g.creditPvp(p, PVP_XP.MATCH + ((this.ffa ? p.id : p.team) === t ? PVP_XP.WIN : 0));
+    }
     this.over = TDM.BREAK;
     this.dirty = true;
     this.g.sound(SOUND.DAWN, 0, 0, 0, 0);
-    this.g.log(`deathmatch: ${t < 0 ? 'a draw' : TEAMS[t].name} ${this.score.join('-')}`);
+    this.g.log(`match: ${t < 0 ? 'a draw' : this.ffa ? this.g.players.get(t)?.name : TEAMS[t].name} ${this.score.join('-')}`);
   }
 
   update(dt) {
@@ -132,13 +174,9 @@ export class Deathmatch {
     if (this.over > 0) {
       this.over -= dt;
       if (this.over <= 0) {
-        this.begin();
-        for (const p of g.players.values()) {
-          p.kills = p.zkills = 0;
-          p.tdm = { deaths: 0, guard: 0 };
-          g.spawnHuman(p);
-        }
-        g.playersDirty = true;
+        for (const p of g.players.values()) p.tdm = { deaths: 0, guard: 0 };
+        g.startGame(); // (on the other map: nextSeed. It begins this, and everybody is back on their feet)
+        return;
       }
     } else {
       const was = Math.ceil(g.timeLeft);
@@ -146,7 +184,7 @@ export class Deathmatch {
       if (Math.ceil(g.timeLeft) !== was && was % 5 === 0) g.globalDirty = true;
       if (g.timeLeft <= 0) {
         g.timeLeft = 0;
-        this.end(this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1);
+        this.end(this.leader());
       }
     }
     for (const p of g.players.values()) {
@@ -156,8 +194,15 @@ export class Deathmatch {
     this.level();
     if (this.dirty) this.tell();
   }
+  // who is ahead: the team, or whoever has the most kills; -1 when that is nobody
+  leader() {
+    if (!this.ffa) return this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
+    const top = [...this.g.players.values()].sort((a, b) => b.kills - a.kills);
+    return top.length && top[0].kills > (top[1]?.kills ?? 0) ? top[0].id : -1;
+  }
   // people changing the count: one crosses over when a team is two up on the other (the last to come, once they are dead)
   level() {
+    if (this.ffa) return;
     const n = [this.side(0, true), this.side(1, true)];
     if (Math.abs(n[0] - n[1]) < 2) return;
     const from = n[0] > n[1] ? 0 : 1;
@@ -169,31 +214,35 @@ export class Deathmatch {
   }
   // how many bots each team is short of its six
   want() {
+    if (this.ffa) return [Math.max(0, TDM.FFA_SIDE - this.side(0, true)), 0];
     return [0, 1].map((t) => Math.max(0, TDM.SIDE - this.side(t, true)));
   }
 
-  pick(p, k) {
-    if (CLASSES[k]) {
-      p.klass = k;
-      this.dirty = true;
-      this.tell(p);
-    }
+  // what to come back with. (Just in: at once)
+  pick(p, kit) {
+    p.wish = kit;
+    if (!p.alive && p.tdm) p.klass = allowed(kit, pvpInfo(p.pvp).level).gun;
+    this.fresh(p);
+    this.tell(p);
   }
 
   // the score and who is on which side (S2C.MATCH), to everyone or to one
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(16 + list.length * 6);
+    const w = new Writer(18 + list.length * 8);
     w.u8(S2C.MATCH);
+    w.u8(this.ffa ? 1 : 0);
     w.u8(Math.min(255, this.score[0]));
     w.u8(Math.min(255, this.score[1]));
     w.u8(this.over > 0 ? 1 : 0);
-    w.u8(this.won < 0 ? 255 : this.won);
+    w.u16(this.won < 0 ? 65535 : this.won);
     w.u8(list.length);
     for (const p of list) {
       w.u16(p.id);
       w.u8(p.team | (p.klass << 1));
+      w.u8(p.bot ? 0 : pvpInfo(p.pvp).level);
+      w.u8(p.bot ? 0 : dashesOf(p.pvp));
       w.u16(Math.min(65535, p.tdm.deaths));
     }
     if (to) return void to.session.conn.send(w.bytes());

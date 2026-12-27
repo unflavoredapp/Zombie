@@ -43,7 +43,7 @@
 //       mask and the admin's spectate target; PFLAG.SPECTATE hides an admin who is watching someone else
 //   63: NOTIFY.RUN_PLAN, NOTIFY.SHOT_HORDE and NOTIFY.DAY_SURPRISE
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
-export const PROTOCOL_VERSION = 67;
+export const PROTOCOL_VERSION = 68;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -159,7 +159,7 @@ export const ACT = uniqueIds('ACT', {
   SKIP: 36, // (nothing): skip the crossing's cutscene, once everyone connected has asked (PHASE.CROSSING, shared/acts.js)
   CAT_PUT: 37, // (nothing): the stray cat in this survivor's arms is set down (picking it up is ACT.INTERACT on it)
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
-  CLASS: 41, // u8: the class to come back as in the deathmatch (shared/deathmatch.js CLASSES)
+  CLASS: 41, // u8 gun, u8 sidearm, u8 camo: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS)
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)
 });

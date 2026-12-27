@@ -188,7 +188,7 @@ export const methods = {
     if (act === ACT.SKIP) return this.skipCrossing(p);
     if (this.phase === PHASE.CROSSING) return; // (nobody acts while the cutscene plays)
     if (this.match) {
-      if (act === ACT.CLASS) return this.match.pick(p, r.u8());
+      if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8() });
       if (!this.match.may(act)) return;
     }
     if (!p.alive) return;

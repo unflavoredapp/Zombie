@@ -1,6 +1,7 @@
 // The lobby's panels, opened from the splash: the list of public games (Browse games) and making a game of your own
 // (Create game). Both are panels (panel.js: the settings panel's card) and close the same ways: the cross, Esc, or a
 // click outside the card. The lobby itself is client/net/lobby.js.
+import { MODES } from '../../shared/deathmatch.js';
 import { PHASE, MAX_PLAYERS } from '../../shared/constants.js';
 import { DIFFICULTIES, NIGHTFALL, difficultyLabel } from '../../shared/difficulty.js';
 import { el, svgEl, button } from './dom.js';
@@ -21,8 +22,8 @@ export function phaseText(phase, day) {
   return 'Starting';
 }
 // what a game in a list, or an invitation, is: a match, or a run at its day
-export const PVP = 5; // (the map that is the team deathmatch: shared/acts.js WORLD.ARENA)
-export const gameText = (g) => (g.map === PVP ? 'PvP · team deathmatch · 6v6' : `Zombies · ${MAP_NAMES[g.map] || 'Island'} · ${difficultyText(g.difficulty)} · ${phaseText(g.phase, g.day)}`);
+export const PVP = 5; // (the map that is the matches: shared/acts.js WORLD.ARENA)
+export const gameText = (g) => (g.map === PVP ? `PvP · ${MODES[g.mode | 0].name}` : `Zombies · ${MAP_NAMES[g.map] || 'Island'} · ${difficultyText(g.difficulty)} · ${phaseText(g.phase, g.day)}`);
 const MAP_NAMES = { 2: 'Mainland', 3: 'Airport', 4: 'Cave' };
 export const seatsText = (g) => `${g.players} / ${g.max}`;
 // whether this player has beaten map 1, as far as the last answer about their progress says (progress.js): what opens
@@ -129,6 +130,7 @@ export class GameCreator extends Panel {
     this.seats = MAX_PLAYERS;
     this.cap = MAX_PLAYERS;
     this.bots = 0; // how many survivors the server plays in it (server/bots.js)
+    this.mode = 'tdm'; // which kind of match (shared/deathmatch.js MODES)
     this.map = PVP; // the match, or the map every run of it begins on (2: the mainland, once map 1 is beaten)
 
     const nameRow = el('label', 'set-row', this.body);
@@ -145,12 +147,16 @@ export class GameCreator extends Panel {
     this.modeHint = el('span', 'set-hint', mdl, '');
     const modeSeg = el('div', 'set-seg', modeRow);
     this.modeBtns = [
-      [true, 'PvP 6v6'],
-      [false, 'Zombies'],
+      ['tdm', 'PvP 6v6'],
+      ['ffa', 'Free-for-all'],
+      ['', 'Zombies'],
     ].map(([pvp, label]) => {
       const b = button('seg-btn', modeSeg, label);
       b.addEventListener('click', () => {
-        if (pvp) this.map = PVP;
+        if (pvp) {
+          this.map = PVP;
+          this.mode = pvp;
+        }
         else if (this.map === PVP) this.map = 1;
         this.sync();
       });
@@ -283,8 +289,8 @@ export class GameCreator extends Panel {
       b.disabled = map === 2 && !open2;
     }
     const pvp = this.map === PVP;
-    for (const [m, b] of this.modeBtns) b.classList.toggle('on', m === pvp);
-    this.modeHint.textContent = pvp ? "Team deathmatch in Breaker's Yard: first team to 75 kills. Bots fill every empty place" : 'Co-op survival: scavenge by day, hold on by night, get out';
+    for (const [m, b] of this.modeBtns) b.classList.toggle('on', m === (pvp ? this.mode : ''));
+    this.modeHint.textContent = pvp ? `${this.mode === 'ffa' ? 'Everybody against everybody, first to 25 kills' : 'Six against six, first team to 75 kills'}. Bots fill every empty place, and the map changes every match` : 'Co-op survival: scavenge by day, hold on by night, get out';
     if (this.splash.name) this.name.placeholder = `${this.splash.playerName()}'s ${pvp ? 'match' : 'game'}`;
     for (const row of this.campaignRows) row.hidden = pvp;
     this.mapHint.textContent = this.map === 4 ? 'Mammoth Cave: 5.8 km of it. Shafts to rope down, rivers to dive, and four things that live nowhere else' : this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
@@ -316,7 +322,7 @@ export class GameCreator extends Panel {
     this.sync();
     try {
       const host = this.splash.playerName();
-      const g = await createGame({ name: this.name.value.trim() || `${host}'s ${this.map === PVP ? 'match' : 'game'}`, host, inviteOnly: this.inviteOnly, maxPlayers: this.seats, difficulty: this.difficulty, map: this.map, bots: this.bots, guestId: playerId() });
+      const g = await createGame({ name: this.name.value.trim() || `${host}'s ${this.map === PVP ? 'match' : 'game'}`, host, inviteOnly: this.inviteOnly, maxPlayers: this.seats, difficulty: this.difficulty, map: this.map, mode: this.mode, bots: this.bots, guestId: playerId() });
       rememberDifficulty(this.difficulty);
       this.hide();
       this.splash.join(g.code);

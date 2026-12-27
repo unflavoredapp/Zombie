@@ -160,6 +160,7 @@ export const methods = {
     p.styleDirty = true;
     p.invDirty = true;
     this.fillHistory(p);
+    if (this.match) p.perks = s.perks = 0n;
     this.match?.spawn(p);
     this.playersDirty = true;
   },

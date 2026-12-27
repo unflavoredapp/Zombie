@@ -774,15 +774,23 @@ two passages cross in plan. `isLateAct(act)` gives it the late start; it ends at
 - Drawn by `client/render/cave.js`; the torch's throw shrinks with depth (`Lights.reach`, `updateSurroundings`).
 - `scripts/test-cave.js` plays it; `scripts/cave-shots.js` takes pictures. `/map4`, and `/rope <1-5>` for an admin.
 
-## Map 5: Breaker's Yard, the team deathmatch
+## Map 5: the matches (PvP)
 
-A mode of its own beside the campaign, picked under Create game ("PvP 6v6"): six a side, bots in every seat no person is
-in, first to `TDM.KILLS`. `shared/arena.js` lays the yard out (the same turned by half a turn, so neither end is better),
-`shared/deathmatch.js` holds the rules, teams and classes, `server/deathmatch.js` runs it (`Game.match`, null in the
-campaign) and thinks for the bots, `client/ui/match.js` draws the score, the class cards and the end. Nothing crosses over
-to the campaign: no zombies, cats or deer, no loot, no XP, and the packs survivors keep are left alone. An admin does not
-start in god mode here. Everybody has their name over them in their team's color; the other team's only while in sight
-(`inSight`), and never on the minimap. `scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it.
+The game's first mode (docs/design.md), and apart from the campaign: no zombies, no loot, none of its XP, perks or packs.
+
+- **Modes** (`shared/deathmatch.js` MODES): team deathmatch, six a side, first to `TDM.KILLS`; free-for-all, eight or more, first to
+  `TDM.FFA_KILLS`. A room has one (`room.mode`), picked on the title screen or under Create. Bots fill every empty place.
+- **Maps** (`shared/arena.js`): Breaker's Yard and The Brickworks, each the same turned by half a turn. The world's seed says which
+  (`mapOf`), and they take turns: a match that ends begins the next on the other one (`Deathmatch.nextSeed`, then `startGame`).
+- **The match** (`server/deathmatch.js`, `Game.match`, null in the campaign) keeps the score, spawns, and thinks for the bots.
+  `client/ui/match.js` draws the score, the death card, the board, the end and the pop-ups of a kill (their emblems: `killmark.js`); the HUD's look is `ux-arcade.css`. An admin does not start in god mode here.
+- **The PvP level** (`shared/pvp.js`): what a match earns, the level that makes, and the guns, sidearms and camos it opens. Kept in
+  `player_stats.pvp_xp` (migration 028), or the stats file. The browser asks for a kit (`client/net/pvpkit.js`, `ACT.CLASS`); the
+  server gives what the level allows (`allowed`). Bots pay half. Ranks are ten names of five steps, their badges drawn in
+  `client/ui/ranks.js`; `client/ui/armory.js` is where it is all looked at.
+- Everybody has their name over them in their side's color; the other side's only while in sight (`inSight`), and never on the minimap.
+
+`scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it (`--seed 4`: the Brickworks; `--mode ffa`).
 
 ## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps
 

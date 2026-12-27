@@ -112,8 +112,7 @@ export const methods = {
       v.setBackpack?.(pack);
     }
     // the deathmatch: everyone in their team's color, so that nobody is mistaken for the other side
-    const mt = g.match?.teams.get(e.id);
-    const tint = mt ? TEAMS[mt.team].tint : 0;
+    const tint = TEAMS[g.sideOf(e.id)]?.tint || 0;
     if (tint !== (e.teamTint || 0) || (tint && e.tinted !== v)) {
       e.teamTint = tint;
       e.tinted = v;

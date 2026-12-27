@@ -2,12 +2,17 @@
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
 import { el } from './dom.js';
 import { itemIcon } from './icons.js';
-import { TDM, TEAMS, CLASSES } from '../../shared/deathmatch.js';
+import { TDM, TEAMS } from '../../shared/deathmatch.js';
+import { GUNS, SIDEARMS, CAMOS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { rankIcon } from './ranks.js';
+import { camoSwatch } from './armory.js';
 import './ux-match.css';
+import './ux-arcade.css';
+import { killMark } from './killmark.js';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-const MULTI = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Killing spree']; // (within MULTI_S of each other: Game.ownKill)
+const MULTI = ['', '', 'Double kill', 'Triple kill', 'Quadra kill', 'Penta kill', 'Unstoppable']; // (within MULTI_S of each other: Game.ownKill)
 
 export class MatchHud {
   constructor(parent) {
@@ -21,6 +26,7 @@ export class MatchHud {
       const fill = el('i', 'match-fill', el('span', 'match-track', s));
       return { s, name, n, fill };
     });
+    this.badge = el('i', 'match-badge', bar); // our rank, and how far it is to the next
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
     // what a kill of ours says, one over the other, under the crosshair
@@ -39,14 +45,21 @@ export class MatchHud {
     this.by = el('div', 'match-by', this.dead);
     this.deadT = el('div', 'match-dead-t', this.dead);
     const row = el('div', 'match-classes', this.dead);
-    this.cards = CLASSES.map((c, k) => {
+    this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
       el('span', 'kbd', d, String(k + 1));
       el('i', 'match-ico', d).innerHTML = itemIcon(c.gun);
       el('b', '', d, c.name);
-      el('span', '', d, c.blurb);
+      el('span', 'match-c-sub', d, c.level > 1 ? `Level ${c.level}` : c.blurb);
       return d;
     });
+    const more = el('div', 'match-more', this.dead);
+    [this.sideT, this.camoT] = ['8', '9'].map((k) => {
+      const d = el('div', '', more);
+      el('span', 'kbd', d, k);
+      return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
+    });
+    this.sideT.sw.hidden = true;
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
     this.endS = el('div', 'match-end-s', this.end);
@@ -55,30 +68,39 @@ export class MatchHud {
 
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
-  // killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board }) {
+  // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
       document.body.classList.toggle('in-match', on);
     }
     if (!on) return;
-    const mine = m.teams.get(me)?.team ?? 0;
+    // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
+    let rival = null;
+    if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
+    const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
+    const goal = m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
+    const { level } = pvpInfo(xp);
+    const has = allowed(kit, level);
+    const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
-    this._board(m, me, mine, players, board || m.over);
+    this._board(m, me, mine, players, board || m.over); // (every frame: it has a key of its own)
     const back = Math.max(0, Math.ceil(TDM.RESPAWN - dead));
-    const klass = m.teams.get(me)?.klass ?? 0;
-    const key = [m.score, m.over, m.won, t, alive, back, klass, mine, best?.name, best?.kills, killer?.name].join();
+    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, xp, mine, best?.name, best?.kills, killer?.name].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
     [mine, 1 - mine].forEach((team, k) => {
       const S = this.sides[k];
       S.s.style.setProperty('--team', TEAMS[team].color);
-      S.name.textContent = k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
-      S.n.textContent = String(m.score[team]);
-      S.fill.style.width = `${Math.min(100, (m.score[team] / TDM.KILLS) * 100)}%`;
+      S.name.textContent = m.ffa ? (k ? (rival?.name || '').replace(/ \[BOT\]$/, '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
+      S.n.textContent = String(score[team]);
+      S.fill.style.width = `${Math.min(100, (score[team] / goal) * 100)}%`;
     });
+    const bk = `${level}|${dashesOf(xp)}`;
+    if (bk !== this.bk) this.badge.innerHTML = rankIcon(level, dashesOf(xp));
+    this.bk = bk;
     this.time.textContent = t;
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over;
@@ -92,17 +114,28 @@ export class MatchHud {
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
     }
     this.deadT.textContent = back > 0 ? `Back in ${back}` : 'Coming in';
-    this.cards.forEach((c, k) => c.classList.toggle('on', k === klass));
+    this.cards.forEach((c, k) => {
+      c.classList.toggle('on', k === has.gun);
+      c.classList.toggle('locked', GUNS[k].level > level);
+    });
+    this.sideT.t.textContent = `Sidearm: ${SIDEARMS[has.side].name}`;
+    this.camoT.t.textContent = `Camo: ${CAMOS[has.camo].name}`;
+    this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
     this.end.hidden = !m.over;
     if (m.over) {
-      this.endT.textContent = m.won < 0 ? 'Draw' : m.won === mine ? 'Victory' : 'Defeat';
-      this.endT.style.color = m.won < 0 ? '' : TEAMS[m.won].color;
-      this.endS.textContent = `${m.score[mine]} to ${m.score[1 - mine]}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
+      this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';
+      this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
+      this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
     }
   }
 
   // a kill of ours: who, and what it makes it (several at once, a run of them without dying)
-  kill(name, color, { head = false, multi = 1, streak = 1 } = {}) {
+  kill(name, color, { head = false, multi = 1, streak = 1, kind = 'gun' } = {}) {
+    this.mark?.remove();
+    this.mark = el('div', 'match-mark');
+    this.mark.innerHTML = killMark(head ? 'head' : kind, multi);
+    const mark = this.mark;
+    setTimeout(() => mark.remove(), 1900);
     const row = el('div', 'match-pop');
     el('span', '', row, head ? 'Headshot ' : 'Eliminated ');
     el('b', '', row, name).style.color = color;
@@ -110,10 +143,36 @@ export class MatchHud {
     const big = MULTI[Math.min(multi, MULTI.length - 1)] || (streak >= 5 && streak % 5 === 0 ? `${streak} in a row` : '');
     if (big) {
       this.pops.querySelector('.big')?.remove();
-      this.pops.prepend(el('div', 'match-pop big', null, big));
+      const b = el('div', `match-pop big m${Math.min(6, multi)}`, null, big);
+      this.pops.prepend(b);
     }
-    while (this.pops.childElementCount > 4) this.pops.lastElementChild.remove();
-    for (const e of [row, big && this.pops.firstElementChild]) if (e) setTimeout(() => e.remove(), 2200);
+    this.pops.prepend(mark);
+    while (this.pops.childElementCount > 5) this.pops.lastElementChild.remove();
+    for (const e of [row, big && this.pops.querySelector('.big')]) if (e) setTimeout(() => e.remove(), 2200);
+  }
+
+  // XP that came in: onto the last kill said, or by itself
+  gain(n) {
+    const row = this.pops.querySelector('.match-pop:not(.big):not(.paid)');
+    if (row) {
+      row.classList.add('paid');
+      el('em', '', row, ` +${n}`);
+    } else {
+      const e = el('div', 'match-pop paid', null, `+${n} XP`);
+      this.pops.prepend(e);
+      setTimeout(() => e.remove(), 2200);
+    }
+  }
+  // a new level: its badge, its name and what it opens, under the score
+  rankUp(level) {
+    this.up?.remove();
+    const e = (this.up = el('div', 'match-up', this.root));
+    el('i', '', e).innerHTML = rankIcon(level, 0);
+    const t = el('div', '', e);
+    el('b', '', t, rankName(level));
+    const open = opensAt(level);
+    el('span', '', t, open.length ? `Unlocked: ${open.join(', ')}` : `PvP level ${level}`);
+    setTimeout(() => e.remove(), 5000);
   }
 
   _board(m, me, mine, players, on) {
@@ -122,7 +181,7 @@ export class MatchHud {
     const list = [];
     for (const [id, t] of m.teams) {
       const p = players.get(id);
-      if (p) list.push({ id, team: t.team, name: p.name, kills: p.kills | 0, deaths: t.deaths, ping: /\[BOT\]$/.test(p.name) ? 'bot' : Math.round(p.ping || 0) });
+      if (p) list.push({ id, team: m.ffa ? 0 : t.team, level: t.level, dashes: t.dashes, name: p.name, kills: p.kills | 0, deaths: t.deaths, ping: /\[BOT\]$/.test(p.name) ? 'bot' : Math.round(p.ping || 0) });
     }
     list.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
     const key = JSON.stringify([list.map((p) => ({ ...p, ping: p.ping === 'bot' ? 0 : Math.round(p.ping / 10) })), m.score]);
@@ -131,11 +190,15 @@ export class MatchHud {
     [mine, 1 - mine].forEach((team, k) => {
       const H = this.halves[k];
       H.h.style.setProperty('--team', TEAMS[team].color);
-      H.name.textContent = `${TEAMS[team].name} · ${m.score[team]}`;
+      H.h.hidden = m.ffa && k === 1;
+      H.name.textContent = m.ffa ? 'Free-for-all' : `${TEAMS[team].name} · ${m.score[team]}`;
       H.rows.textContent = '';
       for (const p of list) if (p.team === team) {
         const row = el('div', 'match-row' + (p.id === me ? ' me' : ''), H.rows);
-        el('span', 'match-r-n', row, p.name.replace(/ \[BOT\]$/, ''));
+        const n = el('span', 'match-r-n', row);
+        const b = el('i', 'match-rank', n);
+        if (p.level) b.innerHTML = rankIcon(p.level, p.dashes);
+        el('span', '', n, p.name.replace(/ \[BOT\]$/, ''));
         for (const v of [p.kills, p.deaths, p.ping]) el('span', '', row, String(v));
       }
     });

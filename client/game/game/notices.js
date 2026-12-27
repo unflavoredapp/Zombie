@@ -1,6 +1,6 @@
 // Game: what the server's notifications (NOTIFY) say and do, and how a run is introduced: a new game, a late join, the
 // first look at the car.
-import { TDM, TEAMS } from '../../../shared/deathmatch.js';
+import { TEAMS, MAPS, MODES, MODE, mapOf } from '../../../shared/deathmatch.js';
 import { Briefing } from '../../ui/briefing.js';
 import { PHASE, DUSK_WARNING, DAWN_RETURN, MOON } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZOMBIE_DEFS, SOUND, NOTIFY, CACHE_GAVE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
@@ -53,8 +53,9 @@ export const methods = {
   matchNotice(msg) {
     if (msg === NOTIFY.NEW_GAME) {
       const t = this.conn.match?.teams.get(this.myId)?.team;
-      this.ui.notify("BREAKER'S YARD", 'big', 4);
-      this.ui.notify(t === undefined ? `First team to ${TDM.KILLS} kills` : `You are with the ${TEAMS[t].name}. First team to ${TDM.KILLS} kills`, 'sub', 5);
+      const ffa = !!this.conn.match?.ffa;
+      this.ui.notify(MAPS[mapOf(this.seed)].toUpperCase(), 'big', 4);
+      this.ui.notify(ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[MODE.TDM].goal}`, 'sub', 5);
     }
   },
 

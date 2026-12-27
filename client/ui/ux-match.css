@@ -13,11 +13,11 @@
 .stn-ui .match-dead { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); text-align: center; }
 .stn-ui .match-dead-t { font-size: calc(26 * var(--u)); margin-bottom: calc(12 * var(--u)); text-shadow: 0 2px 10px #000; }
 .stn-ui .match-classes { display: flex; gap: calc(8 * var(--u)); }
-.stn-ui .match-class { position: relative; width: calc(158 * var(--u)); padding: calc(12 * var(--u)) calc(10 * var(--u)); display: grid; justify-items: center; gap: calc(4 * var(--u)); background: rgba(9, 9, 10, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); font-size: calc(12 * var(--u)); }
+.stn-ui .match-class { position: relative; width: calc(124 * var(--u)); padding: calc(12 * var(--u)) calc(10 * var(--u)); display: grid; justify-items: center; gap: calc(4 * var(--u)); background: rgba(9, 9, 10, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); font-size: calc(12 * var(--u)); }
 .stn-ui .match-class.on { border-color: #ffc65a; background: rgba(58, 42, 14, 0.85); }
-.stn-ui .match-class b { font-size: calc(16 * var(--u)); }
+.stn-ui .match-class b { font-size: calc(14 * var(--u)); text-align: center; }
 .stn-ui .match-class .kbd { position: absolute; left: calc(6 * var(--u)); top: calc(6 * var(--u)); }
-.stn-ui .match-ico { height: calc(34 * var(--u)); width: calc(104 * var(--u)); display: grid; place-items: center; }
+.stn-ui .match-ico { height: calc(34 * var(--u)); width: calc(94 * var(--u)); display: grid; place-items: center; }
 .stn-ui .match-ico svg { max-width: 100%; max-height: 100%; }
 .stn-ui .match-end { position: absolute; left: 0; right: 0; top: 11%; padding: calc(12 * var(--u)) 0; text-align: center; background: linear-gradient(90deg, transparent, rgba(6, 6, 7, 0.86) 25%, rgba(6, 6, 7, 0.86) 75%, transparent); }
 .stn-ui .match-end-t { font-size: calc(54 * var(--u)); line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
@@ -44,3 +44,22 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-row.head { font-size: calc(12 * var(--u)); opacity: 0.9; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
 .stn-ui .match-row.head .match-r-n { font-size: calc(18 * var(--u)); font-weight: 700; color: var(--team); }
 .stn-ui .match-row.me { background: rgba(255, 198, 90, 0.16); color: #ffd98a; font-weight: 700; }
+.stn-ui .match-c-sub { display: none; }
+.stn-ui .match-class.locked { opacity: 0.55; }
+.stn-ui .match-class.locked .match-c-sub { display: block; color: #ffc65a; }
+.stn-ui .match-class.locked .kbd { visibility: hidden; }
+.stn-ui .match-more { display: flex; justify-content: center; gap: calc(22 * var(--u)); margin-top: calc(10 * var(--u)); font-size: calc(14 * var(--u)); text-shadow: 0 0 3px #000, 0 1px 6px #000; }
+.stn-ui .match-more > div { display: flex; align-items: center; gap: calc(7 * var(--u)); }
+.stn-ui .match-sw { width: calc(26 * var(--u)); height: calc(13 * var(--u)); border: 1px solid #000; }
+.stn-ui .match-pop em { font-style: normal; color: #ffc65a; }
+.stn-ui .match-r-n { display: flex; align-items: center; gap: calc(8 * var(--u)); }
+.stn-ui .match-rank { flex: 0 0 auto; width: calc(28 * var(--u)); height: calc(32 * var(--u)); margin: calc(-6 * var(--u)) 0; }
+.stn-ui .match-rank svg { display: block; width: 100%; height: 100%; }
+.stn-ui .match-up { position: absolute; left: 50%; top: calc(110 * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(8 * var(--u)) calc(22 * var(--u)) calc(8 * var(--u)) calc(12 * var(--u)); background: rgba(9, 9, 10, 0.82); border-bottom: 2px solid #ffc65a; white-space: nowrap; }
+.stn-ui .match-up > i { width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+.stn-ui .match-up svg { display: block; width: 100%; height: 100%; }
+.stn-ui .match-up > div { display: grid; gap: calc(4 * var(--u)); }
+.stn-ui .match-up b { font-size: calc(24 * var(--u)); }
+.stn-ui .match-up span { font-size: calc(14 * var(--u)); color: #ffd98a; }
+.stn-ui .match-badge { position: absolute; right: calc(100% + 10 * var(--u)); top: 0; width: calc(48 * var(--u)); height: calc(55 * var(--u)); }
+.stn-ui .match-badge svg { display: block; width: 100%; height: 100%; }

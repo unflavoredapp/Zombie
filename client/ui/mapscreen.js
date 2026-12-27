@@ -246,7 +246,7 @@ export class MapScreen {
     this.world = world;
     // the mainland has a plane where the island has a car (game/act.js: Game sets the act before the world)
     const plane = !!world.car?.plane;
-    this.titleName.textContent = world.arena ? "Breaker's Yard" : world.cave ? 'Mammoth Cave' : plane ? 'The Calder Coast' : 'Harlan Valley';
+    this.titleName.textContent = world.arena ? world.arena.name : world.cave ? 'Mammoth Cave' : plane ? 'The Calder Coast' : 'Harlan Valley';
     this.carH.t.textContent = W.The;
     for (const k of this.carKeys || []) {
       setBadge(k.b, 'car', glyph(W.glyph));

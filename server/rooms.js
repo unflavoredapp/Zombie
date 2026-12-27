@@ -10,7 +10,7 @@
 // guessing, and an address that keeps asking for codes that are not there is told every code is not there for a
 // while (find).
 import { WORLD } from '../shared/acts.js';
-import { TDM } from '../shared/deathmatch.js';
+import { TDM, MODES } from '../shared/deathmatch.js';
 import { botsOf } from './botcount.js';
 import { Worker } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
@@ -181,9 +181,9 @@ export class Lobby {
   }
 
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
-  create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, bots = 0, quick = false, maker = '', code = null } = {}) {
+  create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, mode = 0, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
-    const seats = this.seatsFor(startAct === WORLD.ARENA ? TDM.SIDE * 2 : maxPlayers); // (a match has two teams' worth, whatever was asked)
+    const seats = this.seatsFor(startAct === WORLD.ARENA ? (mode ? TDM.FFA_MAX : TDM.SIDE * 2) : maxPlayers); // (a match has two teams' worth, whatever was asked)
     const room = new Room(this, {
       code: code || this.newCode(inviteOnly ? PRIVATE_CODE : PUBLIC_CODE),
       name: cleanTitle(name, 28),
@@ -191,13 +191,14 @@ export class Lobby {
       inviteOnly: !!inviteOnly,
       maxPlayers: seats,
       difficulty,
-      startAct: quick && startAct !== WORLD.ARENA ? 1 : startAct, // (a quick join is the island, or a deathmatch: quickMatch)
+      startAct: quick && startAct !== WORLD.ARENA ? 1 : startAct, // (a quick join is the island, or a match: quickMatch)
+      mode,
       bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
       maker,
     });
     this.addRoom(room);
-    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : room.startAct === 5 ? ", a deathmatch in Breaker's Yard" : room.startAct === 4 ? ', in the cave' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
+    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : room.startAct === 5 ? `, ${MODES[room.mode].name.toLowerCase()}` : room.startAct === 4 ? ', in the cave' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
     return { room };
   }
 
@@ -220,15 +221,15 @@ export class Lobby {
   }
   // The Play button's (lobby.js POST /api/games, quick): a public match with a place in it, or a new one. Nobody's one game at
   // a time is spent on it (maker), but an address can still only make so many
-  async quickMatch({ ip = '' } = {}) {
-    const room = this.quickPick(WORLD.ARENA);
-    return room ? { room } : this.make({ startAct: WORLD.ARENA, quick: true }, { ip });
+  async quickMatch({ ip = '', mode = 0 } = {}) {
+    const room = this.quickPick(WORLD.ARENA, mode);
+    return room ? { room } : this.make({ startAct: WORLD.ARENA, mode, quick: true }, { ip });
   }
-  quickPick(act = WORLD.ISLAND) {
+  quickPick(act = WORLD.ISLAND, mode = 0) {
     let best = null;
     let bestKey = -1;
     for (const room of this.rooms.values()) {
-      if (room.inviteOnly || room.startAct !== act || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
+      if (room.inviteOnly || room.startAct !== act || room.mode !== mode || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
       const ending = room.st.phase === PHASE.GAMEOVER || room.st.phase === PHASE.VICTORY;
       const key = (ending ? 0 : 1000) + room.open;
       if (key > bestKey) {
@@ -496,6 +497,7 @@ export class Lobby {
           maxPlayers: room.maxPlayers,
           difficulty: room.difficulty,
           startAct: room.startAct,
+          mode: room.mode,
           quick: room.quick,
           maker: room.maker,
           first: room.first,
@@ -599,7 +601,7 @@ export class Lobby {
       maxPlayers: this.seatsFor(m.maxPlayers),
       difficulty: m.difficulty, // absent on a save from before difficulties: the room treats that as Nightfall
       bots: botsOf(m.bots), // (absent on a save from before there were any: none)
-      startAct: m.startAct === 2 || m.startAct === 3 || m.startAct === 4 || m.startAct === 5 ? m.startAct : 1, // (absent on a save from before map 2 games: the island)
+      startAct: m.startAct === 2 || m.startAct === 3 || m.startAct === 4 || m.startAct === 5 ? m.startAct : 1, mode: m.mode === 1 ? 1 : 0, // (absent on a save from before map 2 games: the island)
       quick: !!m.quick,
       maker: typeof m.maker === 'string' ? m.maker.slice(0, 80) : '',
       first: cleanTitle(m.first, 16),

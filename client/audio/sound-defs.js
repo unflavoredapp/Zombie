@@ -356,6 +356,7 @@ export const LOCAL = {
   build: { bank: 'build', vol: 0.65, rec: R_HAMMER },
   build_fail: { bank: 'build_fail', vol: 0.45, bus: 'ui' },
   hitmarker: { bank: 'flesh', vol: 0.1, bus: 'ui', jit: 0.06, send: 0, rec: R_HIT_CONFIRM },
+  kill_ding: { bank: 'bike_bell', vol: 0.34, bus: 'ui', jit: 0, send: 0.04 }, // (a second kill in a row, and each after it: a match)
   headshot: { bank: 'headshot_w', vol: 0.15, bus: 'ui', jit: 0.05, send: 0, rec: R_HEAD_CONFIRM },
   hurt: { bank: 'hurt', vol: 0.65, jit: 0.05, send: 0.05, rec: R_P_HURT },
   heal: { bank: 'heal', vol: 0.35, bus: 'ui', jit: 0, send: 0 },

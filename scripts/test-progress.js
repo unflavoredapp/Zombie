@@ -159,6 +159,7 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
         if (t === S2C.WELCOME) c.id = r.u16();
         else if (t === S2C.PROGRESS) {
           c.prog = { xp: r.varu(), flags: r.u8(), run: XP_SRC.map(() => r.varu()) };
+          c.prog.pvp = r.varu(); // (shared/pvp.js)
           if (r.left) throw new Error('trailing progress bytes');
         } else if (t === S2C.CHAT) c.chats.push((r.u16(), r.u8(), r.str()));
         else if (t === S2C.PLAYERS) {
@@ -375,6 +376,19 @@ const sharedGame = new Game({ seed: 4242, godMode: true, dayLength: 3600, stats:
   const db = await openDb('pglite:memory');
   await migrate(db);
   const stats = new DbStats({ db });
+  {
+    // the matches' XP (shared/pvp.js): its own column, kept apart from the campaign's, and a guest's goes with them to their account
+    const id = 'e'.repeat(8) + '-1111-4111-8111-' + 'e'.repeat(12);
+    const rec = stats.enter(id, 'Pat');
+    stats.bump(rec, 'pvp', 700);
+    const before = await stats.progress(rec);
+    await stats.flush();
+    stats.bump(rec, 'pvp', 50);
+    await stats.flush();
+    const after = await stats.progress(rec);
+    check('the matches\' XP is kept, and is not the campaign\'s', before.pvp === 700 && after.pvp === 750 && after.xp === 0, JSON.stringify([before.pvp, after.pvp, after.xp]));
+    stats.leave(rec);
+  }
   const browser = randomUUID();
   const g = stats.enter(browser, 'Guesty');
   stats.bump(g, 'xp', xpForLevel(3));

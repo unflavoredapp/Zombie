@@ -2,6 +2,7 @@
 // record held), the perks in force, and the leaderboard's tallies (stats.js: credit, sendBoard). What they had is
 // loaded as they join (loadProgress; a game in a room's worker hears it from the network thread: onProgress) and
 // what this run earns goes to the client as it changes (sendProgress).
+import { pvpInfo, dashesOf } from '../../shared/pvp.js';
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
 import { S2C, CHATF, PROGF, Writer, writeBoard } from '../../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, prestigeXp } from '../../shared/progress.js';
@@ -36,7 +37,10 @@ export const methods = {
       p.xpBase = Math.max(0, Math.floor(+m.xp || 0));
       p.prestige = Math.max(0, m.prestige | 0);
       p.best = Math.max(0, m.best | 0);
+      p.pvp += Math.max(0, m.pvp | 0); // (on top of what they have earned while it was looked up)
+      p.pvpLoaded = true;
       p.xpLoaded = true;
+      this.match?.ready(p);
       this.playersDirty = true;
       this.ach?.loaded(p, m);
     } else if (m.prestigeUp) {
@@ -47,7 +51,7 @@ export const methods = {
       const bonus = p.prestige >= 2 ? 'double XP' : 'half again as much XP';
       this.sendChat(p, 0, CHATF.SYSTEM, `Prestige ${p.prestige}: your level stays, and you earn ${bonus}.`);
     }
-    if (Array.isArray(m.perks)) {
+    if (Array.isArray(m.perks) && !this.match) { // (the campaign's perks do nothing in a match)
       const mask = perkMask(m.perks);
       // a pick made while the night is on waits for dawn: nobody changes their kit mid-fight
       if (m.first || !this.fighting()) {
@@ -100,6 +104,16 @@ export const methods = {
     this.records.bump(p.rec, 'xp', n);
     p.progDirty = true;
     if (this.levelOf(p) !== was) this.playersDirty = true;
+  },
+  // the XP of a match (shared/pvp.js), on the level that is its own
+  creditPvp(p, n) {
+    if (!p || p.bot || n <= 0) return;
+    const at = () => pvpInfo(p.pvp).level * 10 + dashesOf(p.pvp);
+    const was = at();
+    p.pvp += n;
+    this.records.bump(p.rec, 'pvp', n);
+    p.progDirty = true;
+    if (at() !== was) this.match.dirty = true; // (everybody's rank and its dashes are on the board)
   },
   // one of the dead put down by a survivor: half what it was worth, the other half as the fresh-night bonus on the
   // night's first XP.killsFull, and nothing for one that had been stuck for a while (z.wedgeT) - the dead piled up at
@@ -158,6 +172,7 @@ export const methods = {
     w.varu(this.xpOf(p));
     w.u8((p.xpLoaded ? PROGF.LOADED : 0) | (p.rec ? PROGF.KEPT : 0));
     for (let i = 0; i < XP_SRC.length; i++) w.varu(Math.max(0, Math.floor(p.xpRun[i] || 0)));
+    w.varu(p.pvp); // (shared/pvp.js)
     p.session.conn.send(w.bytes());
     this.stats.bytesOut += w.o;
     this.stats.msgsOut++;

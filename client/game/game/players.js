@@ -1,4 +1,5 @@
 // Game: the other players - the player list, their looks, chat, our XP, and what the HUD says about the team.
+import { pvpInfo } from '../../../shared/pvp.js';
 import { TEAMS } from '../../../shared/deathmatch.js';
 import { ZONE_NAMES } from '../../../shared/defs.js';
 import { ENT, PFLAG, CHATF, PLF, PROGF, dqpos } from '../../../shared/protocol.js';
@@ -19,7 +20,13 @@ export const methods = {
   // is player id on the other side of the deathmatch we are in (Game.match)?
   // the color of player id's team, '' for nobody's
   teamColor(id) {
-    return TEAMS[this.match?.teams.get(id)?.team]?.color || '';
+    return TEAMS[this.sideOf(id)]?.color || '';
+  },
+  // which of the two colors that is: their team's; in a free-for-all, ours is the first and everybody else's the other
+  sideOf(id) {
+    const m = this.match;
+    const t = m?.teams.get(id);
+    return !t ? undefined : m.ffa ? (id === this.myId ? 0 : 1) : t.team;
   },
 
   isEnemy(id) {
@@ -27,7 +34,7 @@ export const methods = {
     if (!m || id === this.myId) return false;
     const a = m.teams.get(this.myId);
     const b = m.teams.get(id);
-    return !!a && !!b && a.team !== b.team;
+    return !!a && !!b && (m.ffa || a.team !== b.team);
   },
 
   onChat(id, flags, text) {
@@ -138,12 +145,28 @@ export const methods = {
     return { dist, dir, place };
   },
 
+  // the XP of the matches: what came in goes up with the kill it was for, and a new level with what it opens
+  onPvpXp(xp, loaded) {
+    const was = this.pvpXp;
+    this.pvpXp = xp;
+    if (!this.pvpKnown) return void (this.pvpKnown = loaded); // (what is on their record, not earned just now)
+    if (xp <= was) return;
+    this.matchHud?.gain(xp - was);
+    const now = pvpInfo(xp).level;
+    if (now > pvpInfo(was).level) {
+      this.matchHud?.rankUp(now);
+      this.audio.stinger?.('car_part');
+    }
+  },
+
   // S2C.PROGRESS: our XP as the server counts it (shared/progress.js), this run's by source. A level gained during
   // the run is announced, with the perk it brings
   onProgress(r) {
     const xp = r.varu();
     const f = r.u8();
     const run = XP_SRC.map(() => r.varu());
+    const pvp = r.left ? r.varu() : 0; // (shared/pvp.js)
+    if (this.world?.arena) this.onPvpXp(pvp, !!(f & PROGF.LOADED));
     const was = this.progress;
     const p = (this.progress = { xp, run, loaded: !!(f & PROGF.LOADED), kept: !!(f & PROGF.KEPT) });
     if (was?.loaded && p.loaded && p.kept) {

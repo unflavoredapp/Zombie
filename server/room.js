@@ -37,7 +37,7 @@ export class Room {
   // the save (Lobby.prepare). from: that save as it was claimed ({ meta, body }), kept until the game is up. pin: the
   // build whose code runs this game instead of this server's ({ id, dir, client, since }: builds.js), because this
   // server's could not read its save
-  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = 1, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
+  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = 1, mode = 0, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
     this.lobby = lobby;
     this.code = code;
     this.name = name; // as its maker called it ('' for one a quick join made)
@@ -50,6 +50,7 @@ export class Room {
     // the map every run of it begins on: 1 the island, 2 the mainland (acts.js MAINLAND_START). A game that starts on
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
     this.startAct = startAct === 2 || startAct === 3 || startAct === 4 || startAct === 5 ? startAct : 1;
+    this.mode = this.startAct === 5 && mode === 1 ? 1 : 0; // (which kind of match: shared/deathmatch.js MODE)
     this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;
@@ -92,7 +93,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements && this.startAct !== 5, bestiary: !!lobby.bestiary, packs: !!lobby.packs };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements && this.startAct !== 5, bestiary: !!lobby.bestiary, packs: !!lobby.packs };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;
@@ -139,7 +140,7 @@ export class Room {
   // what the lobby shows of it (its code included: list() only hands out public games', find() only to whoever has it)
   info() {
     const s = this.st;
-    return { code: this.code, name: this.title, players: Math.max(s.players, 0), seats: this.open, max: this.maxPlayers, full: this.noRoom, phase: s.phase, day: s.day, seed: s.seed, inviteOnly: this.inviteOnly, difficulty: this.difficulty, map: this.startAct, ready: this.ready, ageS: Math.round((Date.now() - this.created) / 1000) };
+    return { code: this.code, name: this.title, players: Math.max(s.players, 0), seats: this.open, max: this.maxPlayers, full: this.noRoom, phase: s.phase, day: s.day, seed: s.seed, inviteOnly: this.inviteOnly, difficulty: this.difficulty, map: this.startAct, mode: this.mode, ready: this.ready, ageS: Math.round((Date.now() - this.created) / 1000) };
   }
 
   // ---------------------------------------------------------------- sockets
@@ -512,7 +513,7 @@ export class Room {
   // since when it has been (pinnedAt)
   meta(match) {
     const build = this.pin?.id || this.lobby.builds?.id || undefined;
-    return { name: this.name, host: this.host, maker: this.maker, first: this.first, inviteOnly: this.inviteOnly, quick: this.quick, maxPlayers: this.maxPlayers, difficulty: this.difficulty, startAct: this.startAct, created: this.created, match, build, pinnedAt: this.pin ? this.pin.since : undefined };
+    return { name: this.name, host: this.host, maker: this.maker, first: this.first, inviteOnly: this.inviteOnly, quick: this.quick, maxPlayers: this.maxPlayers, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, created: this.created, match, build, pinnedAt: this.pin ? this.pin.since : undefined };
   }
 
   // A game carried on by an older build is not kept on it for ever: when its run is over (after its end screen has had

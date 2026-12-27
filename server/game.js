@@ -245,7 +245,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = this.startAct === WORLD.ARENA ? new Deathmatch(this) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = this.startAct === WORLD.ARENA ? new Deathmatch(this, opts.mode) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);
   }

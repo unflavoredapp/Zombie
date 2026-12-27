@@ -89,7 +89,7 @@ export const methods = {
       return;
     }
     // the deathmatch: the class to come back as, picked while dead
-    if (this.match && !this.self.alive && /^Digit[1-4]$/.test(code)) return void this.conn.action(ACT.CLASS, +code[5] - 1);
+    if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
     if (has('pledge') && !ui.isTyping()) {
       if (ui.pledgeOpen) this.togglePledge(false);
       else if (ui.pledge.view.open && !ui.pauseOpen) this.togglePledge(true);

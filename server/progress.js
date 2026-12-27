@@ -5,6 +5,7 @@
 //
 // Who is asking is their account (the session cookie) or, for a guest, the browser's id from the request's body:
 // the id is what proves who a guest is, so it is only ever posted, and goes no further than progressOf.
+import { pvpInfo } from '../shared/pvp.js';
 import { progressView, perkLock, perkDependents, levelOf, PERK_BY_ID, PERK_POINTS, LEVEL_CAP, PRESTIGE_MAX, canPrestige, prestigeAt } from '../shared/progress.js';
 import { HttpError } from './http.js';
 
@@ -18,7 +19,7 @@ const REFUSED = {
 };
 
 // What view() answers for record p, with the picks and the respec count it has now (or after a write)
-const viewOf = (p, perks = p.perks, respecs = p.respecs) => ({ ...progressView(p.xp, perks, p.prestige || 0), respecs, map1: !!p.map1 });
+const viewOf = (p, perks = p.perks, respecs = p.respecs) => ({ ...progressView(p.xp, perks, p.prestige || 0), respecs, map1: !!p.map1, pvp: { xp: p.pvp || 0, ...pvpInfo(p.pvp) } });
 
 export class Progress {
   // stats: PlayerStats or DbStats. changed(key, perks): a player's picks are different now (Lobby.progressChanged

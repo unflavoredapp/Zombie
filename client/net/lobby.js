@@ -57,4 +57,5 @@ export const gameInfo = (code) => call(`/api/games/${encodeURIComponent(code)}`)
 export const createGame = (opts) => post('/api/games', opts, 8000);
 
 // Play: the public match with the most people and a place in it, or a new one -> its info
-export const quickMatch = () => post('/api/games', { map: 5, quick: true }, 8000);
+// mode: 'tdm' or 'ffa' (shared/deathmatch.js MODES)
+export const quickMatch = (mode = 'tdm') => post('/api/games', { map: 5, quick: true, mode }, 8000);

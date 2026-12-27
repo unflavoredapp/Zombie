@@ -128,7 +128,7 @@ export class Bots {
     p.xpLoaded = true;
     if (team !== undefined) {
       g.match.enlist(p);
-      p.team = team;
+      p.team = g.match.ffa ? 0 : team;
       g.spawnHuman(p);
       g.playersDirty = true;
     }

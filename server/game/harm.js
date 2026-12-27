@@ -209,7 +209,7 @@ export const methods = {
       s.weapons = [0, 0, 0, 0, 0];
       p.flashlight = false;
       this.sound(SOUND.PLAYER_DEATH, s.x, s.y + 1, s.z, 60);
-      this.match.died(p, src.kind === KILLER.PLAYER ? this.players.get(src.id) : null);
+      this.match.died(p, src.kind === KILLER.PLAYER ? this.players.get(src.id) : null, !!src.headshot);
     } else if (!p.zombie) {
       this.nightStats.deaths++;
       this.packs.keep(p); // (their backpack stays theirs: server/packs.js)

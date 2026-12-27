@@ -1,9 +1,10 @@
-// Breaker's Yard (map 5: shared/arena.js) and the team deathmatch on it (server/deathmatch.js): the map is the same from either
+// The maps of the matches (map 5: shared/arena.js) and the matches on them (server/deathmatch.js): the map is the same from either
 // end and all of it can be walked to; the bots fill both teams, find each other and fight; and a match is won, and played again.
 import { createArena } from '../shared/arena.js';
 import { Game } from '../server/game.js';
 import { Nav } from '../server/nav.js';
-import { TDM, CLASSES } from '../shared/deathmatch.js';
+import { TDM, MODE, MAPS, mapOf } from '../shared/deathmatch.js';
+import { GUNS, CAMOS, PVP_XP, multiXp, pvpInfo, dashesOf } from '../shared/pvp.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, KILLER } from '../shared/defs.js';
 import { ACT, C2S, PROTOCOL_VERSION, S2C, Writer } from '../shared/protocol.js';
@@ -16,12 +17,13 @@ const check = (name, ok, info = '') => {
   if (!ok) bad++;
 };
 // ---- the map
-{
-  const w = createArena(5);
-  check('the same yard twice', JSON.stringify(worldPrint(w)) === JSON.stringify(worldPrint(createArena(5))));
+for (const seed of [5, 4]) {
+  const w = createArena(seed);
+  console.log(`---- ${w.arena.name}`);
+  check('the same twice', JSON.stringify(worldPrint(w)) === JSON.stringify(worldPrint(createArena(seed))));
   const solid = (x, z) => w.staticGrid.query(x, z, 0.01, []).some((c) => c.y1 > w.arena.level + 0.6 && c.y0 < w.arena.level + 1.5 && footprintContains(c, x, z, 0));
   let odd = 0;
-  for (let x = -26.5; x <= 26.5; x += 0.25) for (let z = -18.5; z <= 18.5; z += 0.25) if (solid(x, z) !== solid(-x, -z)) odd++;
+  for (let x = 0.5 - w.arena.hx; x <= w.arena.hx - 0.5; x += 0.25) for (let z = -18.5; z <= 18.5; z += 0.25) if (solid(x, z) !== solid(-x, -z)) odd++;
   check('neither end is the better one: it is the same turned about', odd < 12, `${odd} spots differ`);
   const nav = new Nav(w);
   const S = nav.size;
@@ -66,7 +68,7 @@ run(2);
 const team = (t) => [...g.players.values()].filter((p) => p.team === t);
 check('it is the yard, and bots make up both teams to six', g.world.kind === WORLD.ARENA && team(0).length === 6 && team(1).length === 6, `${team(0).length} v ${team(1).length}`);
 check('nothing of the campaign is there', !g.zombies.length && !g.items.length && !g.caches.length);
-check('she has her class\'s gun, two grenades and no way to build', ann.state.weapons[0] === CLASSES[0].gun && ann.inv[0].item === ITEM.GRENADE && !ann.state.weapons[4]);
+check('she has her class\'s gun, two grenades and no way to build', ann.state.weapons[0] === GUNS[0].gun && ann.inv[0].item === ITEM.GRENADE && !ann.state.weapons[4]);
 check('she is told the teams', told.some((b) => b[0] === S2C.MATCH));
 const foe = team(1 - ann.team)[0];
 const mate = team(ann.team).find((p) => p !== ann);
@@ -83,12 +85,24 @@ check('...and back in three seconds, a survivor, covered for a moment', foe.aliv
 const cls = new Writer(8);
 cls.u8(C2S.ACTION);
 cls.u8(ACT.CLASS);
-cls.u8(3);
+cls.u8(3); // the shotgun, and what her level does not open yet
+cls.u8(2);
+cls.u8(6);
 g.onMessage(ann.session, cls.bytes().slice());
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });
 run(TDM.RESPAWN + 0.2);
-check('she comes back as the class she picked', ann.state.weapons[0] === CLASSES[3].gun);
+check('she comes back as the class she picked', ann.state.weapons[0] === GUNS[3].gun);
+check('...without what her level has not opened', ann.kit.side === 0 && ann.kit.camo === 0);
+check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.BOT && !ann.xpRun.some((n) => n), ann.pvp);
+ann.pvp = 1e5;
+g.match.pick(ann, { gun: 5, side: 2, camo: 6 });
+ann.tdm.guard = 0;
+g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });
+run(TDM.RESPAWN + 0.2);
+check('a high level carries the rifle, the big pistol and gold', ann.state.weapons[0] === ITEM.HUNTING_RIFLE && ann.state.weapons[1] === ITEM.DEAGLE && ann.paint[0] === CAMOS[6].item, pvpInfo(ann.pvp).level);
+check('nobody brings the campaign\'s perks', [...g.players.values()].every((p) => !p.state.perks));
+ann.pvp = 0;
 // the bots by themselves
 g.match.begin();
 let stuck = 0;
@@ -114,10 +128,47 @@ lost.tdm.guard = 0;
 g.damagePlayer(lost, 500, { kind: KILLER.PLAYER, id: won.id, weapon: ITEM.AK47, x: 0, z: 0 });
 check('the last kill ends the match', g.match.over > 0 && g.match.won === 0);
 run(TDM.BREAK + 1);
+check('...the next is on the other map, everybody standing in it', mapOf(g.seed) === 1 && g.world.arena.name === MAPS[1] && [...g.players.values()].every((p) => p.alive && Math.abs(p.state.x) < g.world.arena.hx && Math.abs(p.state.z) < g.world.arena.hz) && told.some((b) => b[0] === S2C.WORLD_RESET));
 check('...and another begins, from nothing', g.match.over === 0 && g.match.won === -1 && g.match.score[0] + g.match.score[1] < 5 && g.timeLeft > TDM.TIME - 5);
 const bob = enter('Bob');
 run(3);
 check('a second person goes on the other team, in a bot\'s place', bob.team !== ann.team && team(0).length === 6 && team(1).length === 6, `${team(0).length} v ${team(1).length}`);
+run(60);
+check('the bots fight there too', g.match.score[0] >= 4 && g.match.score[1] >= 4, g.match.score.join('-'));
 console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
+// ---- ranks: six dashes to each, and the next after the sixth
+{
+  check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 25 && multiXp(4) === 75 && multiXp(20) === multiXp(6));
+  const need = pvpInfo(0).need;
+  check('six dashes under a rank, then the next rank with none', dashesOf(0) === 0 && dashesOf(need / 2) === 3 && dashesOf(need - 1) === 5 && dashesOf(need) === 0 && pvpInfo(need).level === 2);
+}
+// ---- free-for-all
+{
+  const f = new Game({ seed: 4, startAct: WORLD.ARENA, mode: MODE.FFA, bots: 0, maxPlayers: TDM.FFA_MAX, log: () => {} });
+  const session = f.onOpen({ send() {}, close() {}, end() {} });
+  const w = new Writer(96);
+  w.u8(C2S.JOIN);
+  w.u8(PROTOCOL_VERSION);
+  w.str('Cy');
+  f.onMessage(session, w.bytes().slice());
+  const go = (n) => {
+    for (let i = 0; i < n * 20; i++) f.update();
+  };
+  go(2);
+  const cy = [...f.players.values()].find((p) => p.name === 'Cy');
+  const rest = [...f.players.values()].filter((p) => p !== cy);
+  check('free-for-all: eight in it, and everybody is against everybody', rest.length === TDM.FFA_SIDE - 1 && rest.every((p) => f.match.enemies(cy, p) && f.match.enemies(p, rest.find((q) => q !== p))), rest.length + 1);
+  go(60);
+  const kills = rest.map((p) => p.kills);
+  check('...the bots with each other as well', kills.reduce((a, b) => a + b, 0) >= 6, kills.join());
+  cy.kills = TDM.FFA_KILLS - 1;
+  const had = cy.pvp;
+  const v = rest.find((p) => p.alive);
+  v.tdm.guard = 0;
+  f.damagePlayer(v, 500, { kind: KILLER.PLAYER, id: cy.id, weapon: ITEM.AK47, x: 0, z: 0 });
+  check('...and whoever is first to the count wins it, and is paid', f.match.over > 0 && f.match.won === cy.id && cy.pvp === had + PVP_XP.BOT + PVP_XP.MATCH + PVP_XP.WIN, cy.pvp - had);
+  go(TDM.BREAK + 2);
+  check('...then the next one starts, with nobody ahead', !f.match.over && cy.kills === 0 && mapOf(f.seed) === 0);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);
