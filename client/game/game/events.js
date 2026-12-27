@@ -4,7 +4,6 @@ import { WEAPONS, ZOMBIE_DEFS, SOUND, KILLER } from '../../../shared/defs.js';
 import { currentWeapon } from '../../../shared/playersim.js';
 import { heardShow, loadHeardSeen, saveHeardSeen } from '../../ui/heard.js';
 import { achievementEvent } from '../../net/achievements.js';
-import { bestiaryEvent } from '../../net/bestiary.js';
 import { strippedKey } from '../harvest.js';
 import { PSTATUS } from './players.js';
 import { nkRemoteHit } from '../nunchaku.js';
@@ -96,7 +95,6 @@ export const methods = {
         g.audio.playLocal('pickup');
       },
       zombieDie(id, yaw, flags) {
-        g.entities.zombieDie(id, yaw, flags);
         if (id === g.ringFrom) {
           // the screecher that left our ears ringing is dead: they clear
           g.ringFrom = 0;
@@ -104,7 +102,6 @@ export const methods = {
         }
       },
       zombieLeg(id, legs, yaw) {
-        g.entities.zombieLeg(id, legs, yaw);
       },
       structBreak(x, y, z) {
         g.effects.structBreak(x, y, z);
@@ -149,7 +146,6 @@ export const methods = {
         achievementEvent(flags, add, ids);
       },
       bestiary(flags, mask) {
-        bestiaryEvent(flags, mask);
       },
       heard(what, woke, loud, ids) {
         g.heardSeen ||= loadHeardSeen();

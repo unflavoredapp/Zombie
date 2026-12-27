@@ -75,7 +75,6 @@ export const methods = {
     // the cat that crossed in somebody's arms, beside them at the bridgehead (whoever is there, if they have gone)
     if (c.cat) {
       const by = this.players.get(c.cat.by) || this.players.values().next().value;
-      if (by) this.cm.spawnBeside(by.state, c.cat.variant);
       c.cat = null;
     }
     this.globalDirty = true;

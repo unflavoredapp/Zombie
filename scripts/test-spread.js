@@ -104,7 +104,7 @@ const cm = (rad, D) => rad * D * 100;
 
 // ---------------------------------------------------------------- the server and the prediction
 {
-  const game = new Game({ seed: 1, godMode: true, dayLength: 3600, themes: false, log: () => {} });
+  const game = new Game({ seed: 1, noBots: true, godMode: true, dayLength: 3600, themes: false, log: () => {} });
   const conn = {
     id: 0,
     send(bytes) {

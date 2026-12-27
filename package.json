@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Co-op horror survival FPS - scavenge by day, board up wherever you stand by night, fix the car and escape. three.js client, authoritative Node uWebSockets.js server",
+  "description": "PvP browser FPS: Team Deathmatch, Free-for-all and 24v24 Conquest, with bots. three.js client, authoritative Node uWebSockets.js server",
   "engines": {
     "node": "24.x"
   },
@@ -32,8 +32,6 @@
     "test:e2e:cards": "node scripts/e2e-cards.js --live",
     "test:e2e:joinlock": "node scripts/e2e-joinlock.js",
     "test:cluster": "node scripts/test-cluster.js",
-    "posttest": "node scripts/test-itemguide.js",
-    "test:sim": "node scripts/sim-smoke.js",
     "stress": "node scripts/stress.js",
     "clip:survey": "node scripts/clip/survey.js",
     "clip:pairs": "node scripts/clip/pairs.js",

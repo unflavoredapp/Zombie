@@ -228,11 +228,7 @@ export class ProfilePanel extends Panel {
     const found = this.ui.cards?.c?.s;
     const perks = lastProgress()?.perks || perkIds(this.p.perks || 0);
     for (const [label, t] of [
-      ['Bestiary', bestiaryTally(bestiaryView().mask)],
-      ['Loadout items', this.loadoutTally],
-      ['Dead Hand cards', found?.loaded ? cardTally(found.found) : null],
       ['Achievements', achievementTally(achievementsView().unlocked)],
-      ['Perks', perkTally(perks)],
     ]) {
       const b = el('span', 'ac-bit', this.coll);
       el('span', '', b, label);
@@ -251,10 +247,6 @@ export class ProfilePanel extends Panel {
     const me = accountState();
     const note = (text) => el('span', 'pf-note', this.acts, text);
     if (p.self) {
-      actionButton(this.acts, 'btn-ghost', 'arrowUp', 'Your perks', () => {
-        this.hide();
-        this.ui.progress.show();
-      });
       return;
     }
     if (!p.account) return void note('Playing as a guest: they can be added once they sign in.');

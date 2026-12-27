@@ -1,52 +1,12 @@
-// Game: what is on screen out of play - a cutscene (cutscene.js), or the walk behind the splash.
-import { PHASE, GAME_OVER_DELAY } from '../../../shared/constants.js';
-import { WORLD, CROSSING, TAKEOFF_TIME, isPlaneAct } from '../../../shared/acts.js';
-import { Crossing, Takeoff } from '../cutscene.js';
+// Game: what is behind the splash.
 import { MenuTour } from '../menutour.js';
 
 export const methods = {
-  // The cutscene that is on, if one is (cutscene.js): the crossing while the server's phase is PHASE.CROSSING, the
-  // take-off for the first TAKEOFF_TIME seconds of a victory on the mainland. Started and ended here, off the global
-  // state, so a client that joins or comes back in the middle of one is in it at the right moment.
+  // (nothing takes the picture over in a match but the kill cam: game/killcam.js)
   updateCine() {
-    const g = this.global;
-    if (g.phase === PHASE.CROSSING) {
-      if (!(this.cine instanceof Crossing)) {
-        this.endCine();
-        this.startCine(new Crossing(this));
-      }
-      this.cine.sync(CROSSING.TIME - g.timeLeft);
-    } else if (g.phase === PHASE.VICTORY && isPlaneAct(this.act) && this.live?.plane) {
-      if (!this.cine && !this.tookOff) {
-        this.tookOff = true;
-        const left = g.restartT - (GAME_OVER_DELAY + 6);
-        if (left > 1) {
-          this.startCine(new Takeoff(this, this.live.plane));
-          this.cine.t = Math.max(0, TAKEOFF_TIME - left);
-        }
-      } else if (this.cine && this.cine.t >= TAKEOFF_TIME) this.endCine();
-    } else {
-      this.tookOff = false;
-      this.endCine();
-    }
-    return this.cine || null;
+    return null;
   },
-
-  startCine(c) {
-    this.cine = c;
-    this.hideScreens();
-    this.closeBuildMenu();
-    this.ui.setRosterOpen(false);
-    if (this.ui.inventoryOpen) this.toggleInventory(false);
-    this.endHold();
-    this.inputBuffer.clear();
-  },
-
-  endCine() {
-    if (!this.cine) return;
-    this.cine.dispose();
-    this.cine = null;
-  },
+  endCine() {},
 
   // Behind the splash: a walk around the valley at eye level (menutour.js), or, in one with no road to walk, a slow
   // turn around the car

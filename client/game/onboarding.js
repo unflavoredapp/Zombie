@@ -13,7 +13,6 @@ import { glyph } from '../ui/icons.js';
 import { strippedKey } from './harvest.js';
 import { SUPPLIES, SUPPLY_NEED } from './act.js';
 import { onUnlock } from '../net/achievements.js';
-import { onSeen } from '../net/bestiary.js';
 
 const EVERY = 0.2; // seconds between looks
 const GATHERED = new Set([ITEM.STICK, ITEM.WOOD, ITEM.STONE]);
@@ -39,7 +38,6 @@ export class Onboarding {
     this.flags = { gathered: false, picked: false };
     this.marks = []; // world markers for the HUD: Game.buildMarkers adds them
     onUnlock(() => this.achievement());
-    onSeen((list) => this.newKinds(list));
   }
 
   // a run starts under us

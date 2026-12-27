@@ -14,8 +14,6 @@ import './ux-screens.css';
 const TABS = [
   ['inventory', 'grid', 'Inventory'],
   ['map', 'map', 'Map'],
-  ['perks', 'arrowUp', 'Perks'],
-  ['achievements', 'trophy', 'Achievements'],
 ];
 const bars = new Set();
 let held = null; // the row the HUD's clock is in...

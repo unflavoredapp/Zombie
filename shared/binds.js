@@ -65,11 +65,6 @@ export const ACTIONS = [
 
   { id: 'map', label: 'Field map', group: 'Interface', keys: ['KeyM', null], menu: true },
   { id: 'board', label: 'Leaderboard', group: 'Interface', keys: ['KeyL', null], menu: true },
-  { id: 'bestiary', label: 'Bestiary', group: 'Interface', keys: ['KeyJ', null], menu: true },
-  { id: 'cards', label: 'Dead Hand (cards)', group: 'Interface', keys: ['KeyK', null], menu: true },
-  { id: 'perks', label: 'Perks', group: 'Interface', keys: ['KeyP', null], menu: true },
-  { id: 'achievements', label: 'Achievements', group: 'Interface', keys: ['KeyU', null], menu: true },
-  { id: 'pledge', label: 'Pledge & buy (as a run begins)', group: 'Interface', keys: ['KeyO', null], menu: true },
   { id: 'players', label: 'Player list (hold)', group: 'Interface', keys: ['Tab', null], menu: true },
 ].map((a) => Object.freeze({ ctx: CTX_ANY, hold: false, menu: false, ...a, keys: Object.freeze(a.keys) }));
 

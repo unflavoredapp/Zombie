@@ -1,4 +1,4 @@
-// An admin's first join turns god mode and noclip on. /god off and /noclip off turn them off, damage respects god,
+// An admin plays a match like anybody else until they turn a power on. /god off and /noclip off turn them off, damage respects god,
 // and noclip walks through a wall the same body cannot cross with it off.
 import { Game } from '../server/game.js';
 import { createPlayerState, simulatePlayer } from '../shared/playersim.js';
@@ -20,8 +20,10 @@ p.arriving = null;
 game.armAdminPowers(p);
 game.spawnHuman(p);
 p.arriving = null;
-check('first join turns god on', p.god && p.state.god === 1);
-check('first join turns noclip on', p.noclip && p.state.noclip === 1);
+check('an admin starts a match like anybody else: no god, no noclip', !p.god && !p.noclip && !p.state.god && !p.state.noclip);
+game.debugCommand(p, ['god', 'on']);
+game.debugCommand(p, ['noclip', 'on']);
+check('...and turns them on for themselves', p.state.god === 1 && p.state.noclip === 1);
 
 const hp = p.hp;
 game.damagePlayer(p, 40, { kind: 0 });
@@ -29,6 +31,7 @@ check('god mode ignores damage', p.hp === hp && p.alive);
 
 game.debugCommand(p, ['god', 'off']);
 check('/god off clears the switch', !p.god && p.state.god === 0);
+p.tdm.guard = 0;
 game.damagePlayer(p, 15, { kind: 0 });
 check('with god off, damage lands', p.hp < hp);
 

@@ -10,7 +10,7 @@
 //   role { user, isAdmin }         an account's admin flag changed: its player here has it from now on
 //   command { cmd, player?, ... }  one of COMMANDS: the admin chat commands that make sense from outside a game, run
 //                                  as that command is in the game (Game.debugCommand), through one of its players
-import { ZTYPE, ZOMBIE_DEFS, ITEM, ITEM_DEFS } from '../shared/defs.js';
+import { ITEM, ITEM_DEFS } from '../shared/defs.js';
 import { PHASE } from '../shared/constants.js';
 
 const TEXT_MAX = 200;
@@ -18,31 +18,12 @@ const TEXT_MAX = 200;
 export const cleanText = (v, max = TEXT_MAX) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 // The zombie types and items the panel may name, by the key the game's own tables know them under
-export const ZOMBIE_KEYS = Object.keys(ZTYPE).filter((k) => ZOMBIE_DEFS[ZTYPE[k]]);
 export const ITEM_KEYS = Object.keys(ITEM).filter((k) => ITEM_DEFS[ITEM[k]]);
-export const SPAWN_MAX = 20; // (as /spawn)
 export const GIVE_MAX = 200;
 
 // cmd -> { when: the phase it needs, player: it is done at / to one player (else through whoever has been in longest), args(m): the chat
 // command's words, or throws }. Everything a chat command reads comes from here: never from the panel as text.
 export const COMMANDS = {
-  // the clock
-  night: { about: 'Skip to nightfall (only by day)', when: PHASE.DAY, not: 'It is not day in that game.', args: () => ['night'] },
-  day: { about: 'Skip to daybreak (only by night)', when: PHASE.NIGHT, not: 'It is not night in that game.', args: () => ['day'] },
-  // the dead
-  spawn: {
-    about: 'Spawn zombies 12 m ahead of a player',
-    player: true,
-    args(m) {
-      const type = typeof m.type === 'string' ? m.type.toUpperCase() : '';
-      if (!ZOMBIE_KEYS.includes(type)) throw new Error('No such zombie type.');
-      const n = Math.floor(Number(m.count));
-      if (!(n >= 1 && n <= SPAWN_MAX)) throw new Error(`Spawn 1 to ${SPAWN_MAX} at a time.`);
-      return ['spawn', String(ZTYPE[type]), String(n)]; // (by id: a name could fit two types)
-    },
-    label: (m) => `spawn ${m.count} x ${ZOMBIE_DEFS[ZTYPE[m.type.toUpperCase()]].name}`,
-  },
-  clear: { about: 'Every zombie in the game drops dead', args: () => ['clear', '100000'] },
   // help for a team
   give: {
     about: 'Put an item in a player’s backpack',
@@ -56,9 +37,6 @@ export const COMMANDS = {
     },
     label: (m) => `give ${m.count} x ${ITEM_DEFS[ITEM[m.item.toUpperCase()]].name}`,
   },
-  airdrop: { about: 'Call in a supply drop', args: () => ['airdrop'] },
-  unlock: { about: 'Unlock every schematic for the team', args: () => ['unlock'] },
-  parts: { about: 'Install every car part', args: () => ['parts'] },
 };
 
 function detail(game) {
@@ -116,7 +94,7 @@ function reset(game) {
   game.takeoffHold = 0;
   game.stepMode = false;
   game.startGame();
-  game.systemChat('An admin restarted this game: a new run, from day 1.');
+  game.systemChat('An admin restarted this match.');
   return { ok: true, players: game.players.size, was, seed: game.seed >>> 0 };
 }
 

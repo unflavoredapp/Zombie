@@ -778,24 +778,7 @@ function gameView(el, code) {
 
   // ---- the commands
   const cmdCard = card(grid, 'Commands', 'The admin chat commands that make sense from here, run in the game as if typed. The players see a [debug] line.', 'st-half');
-  const quick = h('div', 'ad-btnrow', cmdCard);
-  const cmd = (name, label) => button(quick, label, '', (e) => post('command', { cmd: name }, e.target));
-  const bNight = cmd('night', 'Skip to night');
-  const bDay = cmd('day', 'Skip to day');
-  cmd('clear', 'Clear the zombies');
-  cmd('airdrop', 'Supply drop');
-  cmd('unlock', 'Unlock schematics');
-  cmd('parts', 'Install car parts');
   const playerSel = () => select([['', 'No players']]);
-  const spawnRow = h('form', 'ad-inline ad-inline-w', cmdCard);
-  const spawnType = select(catalog.zombies.map((z) => [z.key, z.boss ? `${z.name} (boss)` : z.name]), 'WALKER');
-  const spawnN = input({ type: 'number', min: 1, max: catalog.limits.spawn, value: 5 });
-  const spawnAt = playerSel();
-  field(spawnRow, 'Spawn', spawnType);
-  field(spawnRow, 'How many', spawnN);
-  field(spawnRow, 'Ahead of', spawnAt);
-  const spawnGo = Object.assign(h('button', 'ad-btn', spawnRow, 'Spawn'), { type: 'submit' });
-  spawnRow.addEventListener('submit', (e) => (e.preventDefault(), post('command', { cmd: 'spawn', type: spawnType.value, count: +spawnN.value, player: +spawnAt.value }, spawnGo)));
   const giveRow = h('form', 'ad-inline ad-inline-w', cmdCard);
   const giveItem = select(
     catalog.items.slice().sort((a, b) => a.name.localeCompare(b.name)).map((i) => [i.key, i.name]),
@@ -819,12 +802,12 @@ function gameView(el, code) {
     h('p', '', l, text);
     return button(r, label, 'ad-btn-danger', fn);
   };
-  dzRow('Reset this game', 'A new run from day 1 in the same game. Same code, same players, a new valley. Everything built, found and carried is gone.', 'Reset game', async (e) => {
+  dzRow('Reset this game', 'A new match in the same game. Same code, same players, the score back to nothing.', 'Reset game', async (e) => {
     const n = d?.players.length || 0;
     const ok = await confirmDialog({
       title: 'Reset this game?',
       target: `${gameName(d.game)} · ${code} · ${plural(n, 'player')}`,
-      lines: ['The run they are on ends now and is recorded as abandoned.', 'A new run starts at once: day 1 on the island, in a new valley.', 'Everyone stays in the game and starts again with a day-1 kit. What they built, found and carried is gone.', 'The code, the name, the seats and the difficulty stay. Accounts keep their XP, perks and stats.'],
+      lines: ['The match they are in ends now.', 'A new one starts at once.', 'Everyone stays in the game and starts again with their loadout. What they built, found and carried is gone.', 'The code, the name, the seats and the difficulty stay. Accounts keep their XP, perks and stats.'],
       action: 'Reset game',
     });
     if (ok) post('reset', { confirm: code }, e.target);
@@ -900,13 +883,10 @@ function gameView(el, code) {
       key: (p) => [p.id, p.name, p.account, p.admin, p.state, p.held && p.held.handoff, Math.round(p.hp / 5), p.kills, p.level, Math.round(p.ping / 10), p.addr],
     });
     const opts = d.players.length ? d.players.map((p) => [String(p.id), p.held ? `${p.name} (held)` : p.name]) : [['', 'No players']];
-    setOptions(spawnAt, opts);
     setOptions(giveTo, opts);
     const running = x && (x.phase === 1 || x.phase === 2);
     for (const b of quick.children) b.disabled = !running || !d.players.length;
-    bNight.disabled = !running || x.phase !== 1 || !d.players.length;
-    bDay.disabled = !running || x.phase !== 2 || !d.players.length;
-    spawnGo.disabled = giveGo.disabled = !running || !d.players.length;
+    giveGo.disabled = !running || !d.players.length;
     clear(detailFacts);
     const fact = (k, v) => (h('dt', '', detailFacts, k), h('dd', '', detailFacts, v));
     fact('Code', g.code);

@@ -30,8 +30,6 @@ import { HoldRing } from './holdring.js';
 import { SkyFlares } from './skyflares.js';
 import { Voice } from './voice.js';
 import { Environment } from '../render/environment.js';
-import { Crowd } from '../render/crowd.js';
-import { getCrowdMaterial, crowdBones } from '../render/models/skinning.js';
 import { FixtureUI } from './fixtures.js';
 import { RadioClient } from './radio.js';
 import { Lights } from '../render/lights.js';
@@ -40,7 +38,7 @@ import { PowerViews } from './power.js';
 import { Onboarding } from './onboarding.js';
 import { KeyHints } from '../ui/keyhints.js';
 import { KeyGuard } from './keyguard.js';
-import { CardsClient } from './cards.js';
+import { NO_PANEL } from '../ui/nopanel.js';
 import { installParts } from './game/index.js';
 import { CRAFT_BURST } from './game/inventory.js';
 import { PING_LIFE } from './game/markers.js';
@@ -153,8 +151,6 @@ export class Game {
     ui.map.onWaypoint = (at) => this.setWaypoint(at);
     ui.map.onClose = () => this.toggleMap(false);
     ui.board.onClose = () => this.toggleBoard(false);
-    ui.bestiary.onClose = () => this.toggleBestiary(false);
-    ui.cards.onClose = () => this.toggleCards(false);
     ui.progress.onHide = () => this.togglePerks(false);
     ui.pledge.onSend = (data) => this.conn.pledge(data);
     ui.pledge.onClose = () => this.togglePledge(false);
@@ -214,7 +210,7 @@ export class Game {
       close: (code, reason) => this.onDisconnect(code, code === ENDED_CODE ? reason || 'This game was ended by an admin.' : ''),
     });
     this.voice = new Voice(this.conn, audio);
-    this.cards = new CardsClient(this); // Dead Hand, the card game: the collection, decks, asks, a match or a trade
+    this.cards = NO_PANEL; // Dead Hand, the card game: the collection, decks, asks, a match or a trade
     this.voice.onState = (s) => this.ui.setVoiceState({ ...s, speakers: this.speakers() });
     this.env = new Environment(this.scene);
     this.weather = new Weather();
@@ -222,8 +218,6 @@ export class Game {
     this.lights = new Lights(this.scene, this.camera, renderer.q);
     this.vm = null; // built with the first world (ensureViewModel), not here: the splash has to paint first
     this.vmItem = -1;
-    // the dead are drawn as a crowd: one draw call for all of a kind, one texture for all their bones (render/crowd.js)
-    this.crowd = new Crowd(this.scene, getCrowdMaterial(), crowdBones, () => (this.renderer.q.shadowDist || 60) + 15);
     this.entities = new Entities(this);
     this.lasers = new Lasers(this.scene); // the laser sights' beams
     this.fixtures = new FixtureUI(this); // the chapel bell and the Relay Station's radio: prompts and notices

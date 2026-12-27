@@ -11,15 +11,12 @@ import { canReach } from '../../shared/collision.js';
 import { PICK_RADIUS, MATE_PICK_Y } from '../../shared/constants.js';
 import { setZombieViewer } from '../render/models/characters.js';
 import { createCat } from '../render/models/cat.js';
-import { ScreechFx } from '../render/screechfx.js';
-import { createDeerView, deerAnimChanged, removeDeerView, updateDeer } from './deer.js';
 import { createPickup } from '../render/models/pickups.js';
 import { StructureBatch } from '../render/structbatch.js';
 import { createSupplyCrate } from '../render/models/misc.js';
 import { getTexture } from '../render/textures.js';
 import { rayNear } from './pickray.js';
 import { Samples, KEEP } from './entities/samples.js';
-import { methods as zombieMethods } from './entities/zombies.js';
 import { methods as survivorMethods } from './entities/survivors.js';
 import { methods as structureMethods } from './entities/structures.js';
 import { methods as projectileMethods } from './entities/projectiles.js';
@@ -45,9 +42,6 @@ export class Entities {
     this.g = game;
     this.ents = new Map();
     this.charShadows = !!game.renderer?.q?.charShadows;
-    this.corpses = [];
-    this.zombieCount = 0;
-    this.screechFx = new ScreechFx(game.scene);
     this.store = {
       ents: this.ents,
       onCreate: (e, t) => this.onCreate(e, t),
@@ -70,7 +64,6 @@ export class Entities {
     this.remoteFlash = [];
     this.fireSources = [];
     this.tmp = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
-    this.bossEnt = null;
     this.frustum = _frustum; // this frame's view (update): what is out of it is not posed
     this.initGlints();
     this.caches = new Set();
@@ -98,8 +91,6 @@ export class Entities {
     this.caches.clear();
     this.loose.clear();
     this.stations.length = 0;
-    for (const c of this.corpses) this.disposeZombieView(c.view);
-    this.corpses.length = 0;
     for (const r of this.ropes) this.scene.remove(r);
     this.ropes.length = 0;
   }
@@ -152,9 +143,6 @@ export class Entities {
         case ENT.CACHE:
           this.caches.add(e);
           break;
-        case ENT.ZOMBIE:
-          this.createZombieView(e);
-          break;
         case ENT.PLAYER:
           this.createSurvivorView(e);
           break;
@@ -174,9 +162,6 @@ export class Entities {
           break;
         case ENT.HANDCAR:
           g.handcar.attach(e); // a handcar on the railway: client/game/handcar.js draws it on the line
-          break;
-        case ENT.DEER:
-          createDeerView(this, e);
           break;
         case ENT.ITEM: {
           const cat = ITEM_DEFS[e.item]?.cat;
@@ -228,10 +213,6 @@ export class Entities {
 
   onUpdate(e, mask, t, initial = false) {
     switch (e.kind) {
-      case ENT.ZOMBIE:
-        if (!initial && mask & 0b11) this.pushSample(e, t);
-        this.zombieUpdated(e, mask, initial);
-        break;
       case ENT.PLAYER:
         if (!initial && mask & 0b11) this.pushSample(e, t);
         if (mask & 0b100000 && !initial) this.survivorFired(e); // (PF.FIRE: fireCount changed -> third person anim)
@@ -250,10 +231,6 @@ export class Entities {
       case ENT.VEHICLE:
         if (!initial && mask & 0b11) this.pushSample(e, t);
         if (!initial) this.g.vehicles.changed(e);
-        break;
-      case ENT.DEER:
-        if (!initial && mask & 0b11) this.pushSample(e, t);
-        if (mask & 0b100) deerAnimChanged(this, e, initial);
         break;
       case ENT.ITEM:
         if (!initial && mask & 1) {
@@ -293,8 +270,6 @@ export class Entities {
   }
 
   onRemove(e) {
-    if (e.kind === ENT.ZOMBIE && this.keepCorpse(e)) return; // (the dead lie there a while)
-    if (e.kind === ENT.DEER && removeDeerView(this, e)) return;
     this.destroyView(e);
   }
 
@@ -309,11 +284,7 @@ export class Entities {
       if (i >= 0) this.stations.splice(i, 1);
       this.structs.remove(e);
     }
-    if (e.kind === ENT.ZOMBIE) {
-      this.zombieCount--;
-      this.disposeZombieView(e.view);
-      if (this.bossEnt === e) this.bossEnt = null;
-    } else if (e.kind === ENT.PLAYER || e.kind === ENT.CAT || e.kind === ENT.DEER) {
+    if (e.kind === ENT.PLAYER || e.kind === ENT.CAT || e.kind === ENT.DEER) {
       if (e.kind === ENT.CAT) g.cat.detach(e);
       if (e.view) {
         this.scene.remove(e.view.object);
@@ -374,23 +345,16 @@ export class Entities {
     const flashCands = [];
     const cam = g.camera;
     setZombieViewer(cam.position.x, cam.position.y, cam.position.z);
-    this.screechFx.update(dt);
     // this frame's view frustum: a zombie turning into view is posed now, not one frame late (with a stale pose)
     cam.updateMatrixWorld();
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const e of this.ents.values()) {
       switch (e.kind) {
-        case ENT.ZOMBIE:
-          this.updateZombie(e, dt, renderTick, time, camPos);
-          break;
         case ENT.PLAYER:
           this.survivorUpdate(e, dt, renderTick, time, camPos, flashCands);
           break;
         case ENT.CAT:
           this.updateCat(e, dt, renderTick, time, camPos);
-          break;
-        case ENT.DEER:
-          updateDeer(this, e, dt, renderTick, time, camPos);
           break;
         case ENT.PROJECTILE:
           this.updateProjectile(e, dt, renderTick, time);
@@ -410,7 +374,6 @@ export class Entities {
     g.vehicles.lampCands(flashCands, camPos); // (a lit headlamp is a light like a survivor's torch)
     flashCands.sort((a, b) => a.d - b.d);
     for (let i = 0; i < Math.min(2, flashCands.length); i++) this.remoteFlash.push(flashCands[i]);
-    this.updateCorpses(dt, time);
     this.hideUnusedRopes();
     this.updateGlints(time, camPos);
   }
@@ -549,7 +512,7 @@ export class Entities {
   }
 }
 
-for (const methods of [zombieMethods, survivorMethods, structureMethods, projectileMethods, ropeMethods, glintMethods]) {
+for (const methods of [survivorMethods, structureMethods, projectileMethods, ropeMethods, glintMethods]) {
   // laid on as if they had been written in the class (not enumerable, like a class's own); a name given twice is a mistake
   for (const [k, v] of Object.entries(methods)) {
     if (k in Entities.prototype) throw new Error(`Entities.${k} is defined twice`);

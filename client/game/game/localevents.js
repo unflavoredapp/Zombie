@@ -75,7 +75,6 @@ export const methods = {
         case 'shove':
           // a shove at the leaper on us: the hands thrust (the viewmodel), the palms thump into it, the HUD's key jolts
           this.vm.shove(ev.v);
-          this.faceLatch?.jolt(); // (a crawler on our face jolts off it)
           this.shoves = (this.shoves | 0) + 1;
           a.playLocal('hit', { volume: 0.3 + 0.25 * ev.v, rate: 0.75 });
           this.shakeView(0.05);

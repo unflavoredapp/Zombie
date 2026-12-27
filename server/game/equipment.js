@@ -49,7 +49,6 @@ export const methods = {
     if (def.cat === 'cons') {
       const c = CONSUMABLES[it.item];
       if (!c || useWasted(it.item, { hp: p.hp, maxHp: p.maxHp, battery: p.battery, downed: p.downed, stamina: s.stamina, exhausted: s.exhausted })) return;
-      if (s.pet) this.cm.put(p); // (the hands go to it: the cat in them is set down first)
       // The hands go onto it (s.using: no weapon goes off until it is used up or put away, simulatePlayer) from the
       // client's next command on, which is where its prediction has them go: it sends every command it has made
       // before it asks (Game.useConsumable), so that is the one after the newest that has come in. Those still

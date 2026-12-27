@@ -11,7 +11,6 @@ import { CHATF, qpos } from '../../shared/protocol.js';
 import { XP, XPS } from '../../shared/progress.js';
 import { swimming } from '../../shared/swim.js';
 import { playerMods } from '../loadouts.js';
-import * as Director from '../director.js';
 
 export const methods = {
   setAlight(p) {
@@ -115,7 +114,6 @@ export const methods = {
       }
     }
     this.track.hurt(p, amount, src);
-    Director.hurt(this, p, amount, src);
     p.hp -= amount;
     p.lastDamageT = this.time;
     p.lastSrc = src;
@@ -162,7 +160,6 @@ export const methods = {
     }
     this.nightStats.downs++;
     this.track.down(p);
-    Director.down(this, p);
     this.notify(NOTIFY.DOWNED, p.id);
     this.sound(SOUND.DOWNED, s.x, s.y + 0.6, s.z, 70);
     this.playersDirty = true;

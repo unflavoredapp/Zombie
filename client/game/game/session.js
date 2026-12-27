@@ -11,7 +11,6 @@ import { readHeader, readGlobal, readSelf, readEntities, readEvents } from '../.
 import { playerId } from '../../net/identity.js';
 import { accountState } from '../../net/account.js';
 import { joinedGame } from '../../net/achievements.js';
-import { joinedBestiary } from '../../net/bestiary.js';
 import { warmSurvivor } from '../../render/models/characters.js';
 import { recordRun } from '../../ui/records.js';
 import { finishOnboarding } from '../../ui/firstrun.js';
@@ -108,7 +107,6 @@ export const methods = {
       if (!resume) this.waypoint = null;
       if (this.admin && !resume && !this.world?.arena) this.ui.addChat('', touchMode() ? 'Admin: MORE, then SPAWN, opens the spawn menu. God mode and noclip start on; turn them off there.' : 'Admin: the key under Esc ( ` ~ ) opens the spawn menu. God mode and noclip start on; turn them off there.', { system: true });
       joinedGame(!!accountState().user); // (a guest's achievements count the days played on here; an account's, the server)
-      joinedBestiary(); // (whose bestiary this game keeps: its first EVT.BESTIARY says)
     } finally {
       this.conn.release();
     }

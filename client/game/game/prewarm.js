@@ -2,11 +2,9 @@
 import * as THREE from 'three';
 import { ITEM, WEAPONS, STRUCT_ORDER, THROW_ITEMS, ZTYPE, PROJ } from '../../../shared/defs.js';
 import { CHARACTER_COUNT } from '../../../shared/characters.js';
-import { DEER_UNDEAD } from '../../../shared/deer.js';
 import { createGhost, createStructure } from '../../render/models/structures.js';
-import { createZombie, createSurvivor, zombieVariants, warmSurvivor } from '../../render/models/characters.js';
+import { createSurvivor, warmSurvivor } from '../../render/models/characters.js';
 import { createCat } from '../../render/models/cat.js';
-import { createDeer } from '../../render/models/deer.js';
 import { createPickup } from '../../render/models/pickups.js';
 import { createSupplyCrate, createProjectile } from '../../render/models/misc.js';
 
@@ -73,25 +71,6 @@ export const methods = {
     set.visible = false;
     const chars = (set.userData.chars = []); // these cast shadows on the presets where characters do
     const steps = [() => this.ensureViewModel()];
-    // every zombie rig. createZombie picks the variant from its seed, so go through seeds until a rig turns up that
-    // has not been built yet; one view is kept, they all share a material
-    for (const t of Object.values(ZTYPE)) {
-      const rigs = new Set();
-      let seed = 0;
-      for (let v = zombieVariants(t); v > 0; v--) {
-        steps.push(() => {
-          for (let fresh = false, tries = 0; !fresh && tries < 64; tries++) {
-            const z = createZombie(t, seed++);
-            const rig = z.object.getObjectByProperty('isSkinnedMesh', true).geometry;
-            if (z.member) this.crowd.batch(rig); // (its batch in the crowd, in the scene from now on: its programs are built with the scene's)
-            fresh = !rigs.has(rig);
-            rigs.add(rig);
-            if (chars.length) z.dispose();
-            else set.add(chars[0] = z.object);
-          }
-        });
-      }
-    }
     // every survivor's model, and each one turned, built now rather than when a player picks them or dies
     for (let v = 0; v < CHARACTER_COUNT; v++) steps.push(() => warmSurvivor(v));
     steps.push(() => {
@@ -104,8 +83,6 @@ export const methods = {
       set.add(...this.highlight.warm(sv.object.getObjectByProperty('isSkinnedMesh', true))); // the outline on what [E] would act on (a downed one too)
     });
     steps.push(() => set.add(createCat(0, 1).object));
-    for (const v of [0, 2, 1]) steps.push(() => set.add(createDeer(v, 1).object)); // a doe of each coat, the buck
-    for (const v of [0, 2, 1]) steps.push(() => set.add(createDeer(v | DEER_UNDEAD, 1).object)); // ...and the mainland's undead
     steps.push(() => set.add(createSupplyCrate()));
     for (const p of Object.values(PROJ)) steps.push(() => set.add(createProjectile(p)));
     const items = Object.values(ITEM).filter((it) => it);

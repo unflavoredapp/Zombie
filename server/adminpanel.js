@@ -27,8 +27,8 @@ import { Allowance } from './allowance.js';
 import { CODE_RE } from './rooms.js';
 import { SETTINGS } from './serversettings.js';
 import { setAdminById, AdminRuleError } from './admin.js';
-import { COMMANDS, ZOMBIE_KEYS, ITEM_KEYS, SPAWN_MAX, GIVE_MAX, cleanText } from './gameadmin.js';
-import { ZTYPE, ZOMBIE_DEFS, ITEM, ITEM_DEFS } from '../shared/defs.js';
+import { COMMANDS, ITEM_KEYS, GIVE_MAX, cleanText } from './gameadmin.js';
+import { ITEM, ITEM_DEFS } from '../shared/defs.js';
 import { DIFFICULTIES, chosenDifficulty } from '../shared/difficulty.js';
 import { ENDED_CODE, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { PHASE } from '../shared/constants.js';
@@ -209,11 +209,6 @@ export class AdminPanel {
       if (!Object.hasOwn(COMMANDS, cmd)) throw bad('No such command.');
       const m = { cmd };
       if (COMMANDS[cmd].player) m.player = this.playerId(b.player);
-      if (cmd === 'spawn') {
-        m.type = typeof b.type === 'string' ? b.type.toUpperCase() : '';
-        if (!ZOMBIE_KEYS.includes(m.type)) throw bad('No such zombie type.');
-        m.count = this.count(b.count, SPAWN_MAX);
-      }
       if (cmd === 'give') {
         m.item = typeof b.item === 'string' ? b.item.toUpperCase() : '';
         if (!ITEM_KEYS.includes(m.item)) throw bad('No such item.');
@@ -527,11 +522,10 @@ export class AdminPanel {
 
   catalog() {
     return {
-      zombies: ZOMBIE_KEYS.map((key) => ({ key, name: ZOMBIE_DEFS[ZTYPE[key]].name, boss: !!ZOMBIE_DEFS[ZTYPE[key]].boss })),
       items: ITEM_KEYS.map((key) => ({ key, name: ITEM_DEFS[ITEM[key]].name, cat: ITEM_DEFS[ITEM[key]].cat || '' })),
       commands: Object.fromEntries(Object.entries(COMMANDS).map(([k, c]) => [k, { about: c.about, player: !!c.player, when: c.when ?? null }])),
       difficulties: DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, rank: d.rank })),
-      limits: { message: MESSAGE_MAX, reason: REASON_MAX, spawn: SPAWN_MAX, give: GIVE_MAX },
+      limits: { message: MESSAGE_MAX, reason: REASON_MAX, give: GIVE_MAX },
       phases: PHASE,
     };
   }

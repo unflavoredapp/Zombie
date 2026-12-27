@@ -239,7 +239,6 @@ export class Pledges {
       const put = addItem(p.inv, item, count, invCap(p));
       if (put < count) g.dropItem(item, count - put, s.x, s.y, s.z, { spread: 0.8 });
     }
-    if (give.cat) g.cm.spawnBeside(s);
     p.invDirty = true;
     g.syncThrow(p);
     g.playersDirty = true;

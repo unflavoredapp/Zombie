@@ -10,7 +10,6 @@ import { ViewModel } from '../../render/models/weapons.js';
 import { eyeHeight, currentWeapon, shotClimb, aimingWith } from '../../../shared/playersim.js';
 import { SLOT_BUILD, BTN } from '../../../shared/constants.js';
 import { pryWeapon } from '../../../shared/trunk.js';
-import { FaceLatch } from '../facelatch.js';
 import { nkSounds } from '../nunchaku.js';
 
 const _wcF = new THREE.Vector3(), _wcR = new THREE.Vector3(), _wcU = new THREE.Vector3(), _wcD = new THREE.Vector3();
@@ -310,10 +309,6 @@ export const methods = {
       _beamAt.set(0.13 * off + 0.02, -0.11 * off - 0.04, -0.75).applyQuaternion(cam.quaternion).add(cam.position);
       this.lasers.add(this.world, _beamAt, cam.position, _beamD);
     }
-    // a crawler on our face: the animal itself over our eyes, its belly to them (built the first time one lands)
-    const latched = vmState.pinned && !s.zombie && !cine && !this.debugCam && !!this.latchedBy();
-    if (latched && !this.faceLatch) this.faceLatch = new FaceLatch(this.renderer.vmScene);
-    this.faceLatch?.update(dt, latched, s.shove, time);
     if (this.vm.itemId === ITEM.NUNCHAKU && this.vm.nk) nkSounds(this.audio, this.vm.nk.core, null, this.nkSt, time);
     if (this.vmMuzzleT > 0) {
       this.vmMuzzleT -= dt;

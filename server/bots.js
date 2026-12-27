@@ -61,9 +61,10 @@ const _ray = { t: -1, col: null, terrain: false };
 const freshBot = () => ({ seq: 0, foe: 0, foeT: 0, tx: 0, tz: 0, go: false, run: false, side: 0, sideT: 0, still: 0, lostT: 0, lx: 0, lz: 0, burst: 0, err: 0, errT: 0, pitch: 0, mate: 0, healT: 0, ty: 0, tu: false, job: null, skip: new Map(), at0: 0, hp0: 0, since: 0, swing: null, slot: 255, face: null, route: null, awayT: 0, kept: false });
 
 export class Bots {
-  constructor(game, want) {
+  constructor(game, want, none = false) {
     this.g = game;
     this.want = botsOf(want);
+    this.none = !!none; // (tests: a match with nobody made up)
     this.saidAt = -99;
     this.phase = -1;
     this.jobs = new BotJobs(game, this);
@@ -95,7 +96,7 @@ export class Bots {
   // the deathmatch (deathmatch.js): each team made up to its six, and every one of them playing to win
   fight() {
     const g = this.g;
-    if (g.phase !== PHASE.DAY || !g.humanSeats()) return;
+    if (g.phase !== PHASE.DAY || !g.humanSeats() || this.none) return;
     if (g.tick % SERVER_TICK_RATE === 0) {
       const want = g.match.want();
       for (const t of [0, 1]) {

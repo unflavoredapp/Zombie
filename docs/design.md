@@ -2,49 +2,33 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-## Two modes
+This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards, and **Conquest**, twenty-four a side over an
+airport terminal, a jumbo jet and the tunnels under them. The co-op zombie campaign is on the other branches.
 
-Since December 2026 the game leads with **PvP**: a fast team shooter, six a side, that the big button on the title screen
-starts, and **Conquest**, twenty-four a side over the airport terminal, a crashed jumbo jet and the tunnels under them. **Zombies**, the co-op campaign everything below is about, is the second mode. They share the guns, the movement and
-the accounts, and nothing earned in one is spent in the other.
+## Who it's for
 
-What PvP is for: **a fight within ten seconds of pressing Play.** So: no menu between the button and the yard, bots in every
-empty place, three seconds to respawn, matches under ten minutes, and nobody stronger for having played longer. A feature
-that slows the way in, or sells an edge, does not belong in it.
+People who want a match now, alone or with friends, from a link.
 
-## Who it's for (Zombies)
+## What it is
 
-**A group of friends, together on voice, seeing how far they can get through the whole campaign.**
-
-The fantasy is *the group that made it out together*: off the island, across the bridge, onto the plane.
+**A fight within ten seconds of pressing Play.** It runs in a desktop browser, with nothing to install.
 
 ## Pillars
 
 Every feature should make at least one of these stronger and none of them weaker.
 
-1. **Together or not at all.** Friends need each other: one carries, one covers, one revives. Anything that lets a
-   player go it alone, or turns players against each other, weakens the game.
-2. **How far can we get.** The campaign is the score. Progress through the objectives (fix the car, cross the bridge,
-   fly out) is what a group talks about afterwards, and losing partway is a story, not a waste.
-3. **Fast pace.** Always moving toward the next objective. Days are for running and scavenging, nights are for
-   holding on. A minute spent in a menu is a minute not playing.
-4. **The base buys time, nothing more.** A barricade, a turret or a workbench is there to keep the group alive long
-   enough to reach the objective. It is not a building game: no decorating, no long crafting trees, no base to
-   come back to.
+1. **Straight in.** No menu between the button and the fight, bots in every empty place, a few seconds to respawn, a match over in minutes.
+2. **The gun feels right.** What the hands, the sights, the recoil, the shell and the sound do is most of what a player does here.
+3. **A fair fight.** Somebody who has played longer has more to choose from, never something plainly better: an unlock costs what it gives
+   (a round that burns hits softer). What can be earned to show off - ranks, camo, calling cards - has no effect at all.
+4. **Room to be clever.** Walls that shots go through, doors that explosives open, a way round for every way in.
+
+A feature that slows the way in, or sells an edge, does not belong in it.
 
 ## Not this game
 
-- **Base building or crafting for its own sake.** If it takes longer to build than the night it saves, it is too much.
-- **PvP** inside the campaign: it has its own mode.
-- **Solo grind** or progress that only pays off over many sessions apart from the group.
-- **Side games** that pull the group out of the run (card games, markets, rides) and do not feed the objectives.
-
-## Before a PR
-
-Every PR says which pillar it serves (`.claude/skills/create-pr/SKILL.md`), or "none, tooling/infra".
+Anything a player has to manage between matches to keep up, and anything bought that wins a fight.
 
 ## Experiments
 
-Sandbox pages (`client/sandbox/`) and admin-only spawns are the place to mess around. Before one reaches the
-public game, write down in its PR which pillar it serves and what it costs the others. If no pillar fits, it stays an
-experiment or goes.
+Special rounds, vehicles and walls that come down are here to be tried. What does not make a better fight goes.

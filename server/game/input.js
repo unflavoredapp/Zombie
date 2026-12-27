@@ -109,7 +109,6 @@ export const methods = {
         this.gun.drop(p); // reached for a weapon with the mounted gun in their arms: it goes down where they stand
         break;
       case 'cat_drop':
-        this.cm.put(p); // ...or with the cat in their arms: it is set down in front of them
         break;
       case 'fire':
         this.combat.fire(p, ev);
@@ -364,7 +363,7 @@ export const methods = {
       case ACT.GUN_PUT:
         return this.gun.put(p, r.u8());
       case ACT.CAT_PUT:
-        return this.cm.put(p);
+        return;
       case ACT.RIDE:
         return this.fair.board(p, r.u8());
       case ACT.ROPE:

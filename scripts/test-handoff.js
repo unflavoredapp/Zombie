@@ -1,6 +1,6 @@
 // A deploy, end to end (server/handoff.js, gamestate.js, rooms.js handoffAll / restore, index.js shutdown): two real
 // server processes sharing a HANDOFF_DIR, as the old and the new deployment of a Railway deploy. Bots play an
-// invite-only game on A into its first night; B starts; A is sent SIGTERM. Every bot's socket is closed with
+// invite-only game on A under way; B starts; A is sent SIGTERM. Every bot's socket is closed with
 // MOVED_CODE, A exits cleanly, and each bot that joins the same code on B with its browser id is given back its own
 // player in the same run - the same valley, night and day - and is told the server was updated. A bot that never
 // comes back is let go after HANDOFF_RESERVE; one with no browser id joins as a newcomer. Then the next deploy goes
@@ -98,7 +98,7 @@ async function rejoin(s, code, name, pid) {
 }
 
 try {
-  // ---------------------------------------------------------------- A: a game into its first night
+  // ---------------------------------------------------------------- A: a match under way
   const A = server('A', base);
   check('server A is up', await up(A), A.log);
   const made = await api(A, '/api/games', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Deploy night', inviteOnly: true, maxPlayers: 6, difficulty: 'ember' }) });
@@ -113,10 +113,10 @@ try {
   let info = null;
   for (let i = 0; i < 60; i++) {
     info = (await api(A, `/api/games/${code}`)).body;
-    if (info?.phase === PHASE.NIGHT) break;
+    if (info?.phase === PHASE.DAY && info.players >= 1) break;
     await sleep(250);
   }
-  check('night has fallen on A', info?.phase === PHASE.NIGHT && info.day === 1, JSON.stringify(info));
+  check('the match is on, on A', info?.phase === PHASE.DAY && info.day === 1, JSON.stringify(info));
   await sleep(2000); // (some of the night's horde out)
 
   // ---------------------------------------------------------------- B starts; A is told to stop
@@ -142,7 +142,7 @@ try {
   const bot2 = await rejoin(B, code, 'Bot', '');
   check('a bot with no browser id joins as a newcomer', bot2?.id && bot2.id !== bot.id, `${bot2?.id} vs ${bot.id}`);
   info = (await api(B, `/api/games/${code}`)).body;
-  check('the run carries on: still night 1, the invite-only game under its name, still Ember', info?.phase === PHASE.NIGHT && info.day === 1 && info.inviteOnly && info.name === 'Deploy night' && info.difficulty === 'ember', JSON.stringify(info));
+  check('the run carries on: the invite-only game under its name, still Ember', info?.phase === PHASE.DAY && info.day === 1 && info.inviteOnly && info.name === 'Deploy night' && info.difficulty === 'ember', JSON.stringify(info));
   check('...with the seats of those not back yet kept (Cy, and the old Bot)', info?.players === 5, JSON.stringify(info));
   await sleep(1000);
   check('...and it streams to them', ann2?.snaps > 10 && ben2?.snaps > 10, `${ann2?.snaps} ${ben2?.snaps}`);

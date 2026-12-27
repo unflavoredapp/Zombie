@@ -138,6 +138,36 @@ check('a second person goes on the other team, in a bot\'s place', bob.team !== 
 run(60);
 check('the bots fight there too', g.match.score[0] >= 4 && g.match.score[1] >= 4, g.match.score.join('-'));
 console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
+// ---- leaving and coming back in: a loadout is not a kit to keep (it once took the whole match down)
+{
+  const m = new Game({ seed: 9, startAct: WORLD.ARENA, bots: 0, log: () => {} });
+  const join = (name) => {
+    const session = m.onOpen({ send() {}, close() {}, end() {} });
+    const w = new Writer(96);
+    w.u8(C2S.JOIN);
+    w.u8(PROTOCOL_VERSION);
+    w.str(name);
+    m.onMessage(session, w.bytes().slice());
+    return [...m.players.values()].find((p) => p.name === name);
+  };
+  const steps = (n) => {
+    for (let i = 0; i < n; i++) m.update();
+  };
+  join('Stays');
+  const dee = join('Dee');
+  steps(60);
+  m.removePlayer(dee);
+  steps(5);
+  let threw = '';
+  let back = null;
+  try {
+    back = join('Dee');
+    steps(60);
+  } catch (e) {
+    threw = e.message;
+  }
+  check('somebody who leaves a match can come back into it', !threw && !!back && back.alive && back.state.weapons[0] > 0, threw);
+}
 // ---- ranks: six dashes to each, and the next after the sixth
 {
   check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 25 && multiXp(4) === 75 && multiXp(20) === multiXp(6));

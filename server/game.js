@@ -1,9 +1,4 @@
-// Authoritative game simulation.
-//
-// Iteration 2 loop: by day the team scavenges the valley (containers, wrecks, trees, schematics) and
-// hunts for the car supplies hidden around the map; by night the horde comes in waves to wherever the
-// survivors are, so they throw up a temporary shelter on the spot. Every night is harder. Once every
-// supply is in the car, starting the engine triggers the final stand - survive it and drive away.
+// Authoritative game simulation: a match of team deathmatch, free-for-all or Conquest (deathmatch.js, conquest.js).
 //
 // Game is the composition root: this file holds its state (the constructor), the entity registry, the events a tick
 // sends, the tick itself (update) and the handoff's save / load; every other part of a game is a module of
@@ -38,17 +33,13 @@ import { hitTree, treeBroken, treeCutMax, TREE_CUT_MIN, TREE_PIECE_MIN } from '.
 import { blowOf, BLOW } from '../shared/surfaces.js';
 import { WRECK_SALVAGE, WRECK_HITS_MAX, HITF, WRECKF, WRECK_ALARM, ALARM, ALARM_SAY, alarmStep, wreckOf, wreckLocal, wreckUnit, wreckHalf } from '../shared/wrecks.js';
 import { mulberry32 } from '../shared/rng.js';
-import * as Director from './director.js';
 import { difficultyOf } from '../shared/difficulty.js';
-import { Zombies } from './zombies.js';
+import { Bodies } from './bodies.js';
 import { Bots } from './bots.js';
-import { Cats } from './cats.js';
-import { Deer } from './deer.js';
 import { Combat } from './combat.js';
 import { TickStats, T_INPUTS, T_PHASE, T_PLAYERS, T_ZOMBIES, T_CATS, T_COMBAT, T_UPKEEP, T_SNAPSHOTS } from './tickstats.js';
 import { PlayerStats } from './stats.js';
 import { Fixtures } from './fixtures.js';
-import { Cemetery } from './cemetery.js';
 import { MountedGun } from './mountedgun.js';
 import { Fair } from './fair.js';
 import { Handcars } from './handcar.js';
@@ -134,8 +125,8 @@ export class Game {
     // starts it again on the island: a run that has got to the mainland stays there. (A game made to start there
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
-    this.bots = new Bots(this, opts.bots);
-    this.startAct = isLateAct(opts.startAct) || isMatchAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
+    this.bots = new Bots(this, opts.bots, opts.noBots);
+    this.startAct = opts.startAct === WORLD.FRONT ? WORLD.FRONT : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -208,7 +199,6 @@ export class Game {
     this.stepAsked = 0;
     this.leftKits = new Map(); // leaverKey -> what is left of the starting kit of a player who left this run (parkKit)
     this.nightStats = { kills: 0, structLost: 0, downs: 0, deaths: 0, revives: 0 };
-    this.pace = Director.newPace(); // the pacing director's read of tonight (server/director.js)
     this.moon = MOON.NORMAL; // tonight's moon, from the dusk horn to dawn (Director.pickMoon)
     this.lastMoon = MOON.NORMAL; // last night's
     this.skullAwards = new Set(); // loadout economy ledger ids already emitted by this run
@@ -219,12 +209,9 @@ export class Game {
     this.ew = new Writer(1 << 14);
     this.events = [];
 
-    this.zm = new Zombies(this);
-    this.cm = new Cats(this);
-    this.dm = new Deer(this);
+    this.zm = new Bodies(this);
     this.combat = new Combat(this);
     this.fixtures = new Fixtures(this); // the chapel bell and the Relay Station's radio
-    this.cemetery = new Cemetery(this); // the dead that come up out of the graves at St. Agnes (cemetery.js)
     this.gun = new MountedGun(this); // the mounted gun at the Army Checkpoint, on the maps that have one
     this.fair = new Fair(this); // the Tri-County Fair: its generator and who is on its rides
     this.ropes = 0; // the cave's shafts with a rope down them, a bit each
@@ -237,7 +224,6 @@ export class Game {
     this.stats = { bytesOut: 0, msgsOut: 0, lastReport: Date.now(), tickMs: 0 };
     this.tickStats = new TickStats(1000 / SERVER_TICK_RATE); // how long ticks take and where a slow one went (update)
     this.track = new MatchTracker(this, opts.analytics); // match analytics (analytics.js): a no-op without opts.analytics
-    this.director = Director; // the pacing director (director.js): combat.js and zombies.js tell it of kills and grabs
     this.inviteOnly = !!opts.inviteOnly; // only its link gets anyone in (rooms.js): the Plus One achievement
     // achievements (achievements.js). opts.achieve: where an account's go (the network thread); none: no accounts
     this.ach = new AchievementTracker(this, opts.achieve);
@@ -247,7 +233,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = this.startAct === WORLD.FRONT ? new Conquest(this) : this.startAct === WORLD.ARENA ? new Deathmatch(this, opts.mode) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = this.startAct === WORLD.FRONT ? new Conquest(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);
@@ -605,21 +591,14 @@ export class Game {
     ts.mark(T_INPUTS);
     this.updatePhase(dt);
     this.pledges.update(dt);
-    if (!this.match) this.updateSupplyHelp(dt);
     this.roles.update(dt);
-    if (!this.match) this.cemetery.update(dt);
     ts.mark(T_PHASE);
     this.updatePlayers(dt);
     this.followSpectators();
     for (const p of this.players.values()) p.firePresses = 0; // (each counted this tick: updateFire)
     this.gun.update(dt);
     ts.mark(T_PLAYERS);
-    if (!this.match) this.zm.update(dt); // (a deathmatch has no dead, cats or deer walking in on it)
     ts.mark(T_ZOMBIES);
-    if (!this.match) {
-      this.cm.update(dt);
-      this.dm.update(dt);
-    }
     ts.mark(T_CATS);
     this.combat.updateProjectiles(dt);
     this.combat.updateAreas(dt);

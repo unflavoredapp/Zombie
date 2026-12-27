@@ -11,7 +11,6 @@ import {
 } from './skeleton.js';
 import { clearPose, R, A, chestPitch, arm, headLook, legCycle, legsStatic, posture, n1, frac, twitch, rotXYZ, rotVec } from './posekit.js';
 import { poseGait, solveLegs, plantStatic } from './gait.js';
-import { ATTACKS, SPECIALS, SPECIAL_FROM_IDLE } from '../zombies/index.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -193,9 +192,6 @@ function poseAttack(z, p) {
     else legsStatic(z, p, 0.35, -0.35, -0.15, -0.1, st.legSplay || 0.05);
     z.standOn = true;
   }
-  // a kind's own swing (zombies/<kind>.js attack), else the two-arm grab
-  const attack = ATTACKS[type];
-  if (attack) return attack(z, p, u);
   // two-arm grab + claw swipes, lunge with the head (walker, runner, spitter, leaper, roper)
   const lean = st.quad ? -0.75 : -0.42;
   const lunge = Math.max(0, Math.sin(u * TAU));
@@ -211,11 +207,7 @@ function poseAttack(z, p) {
 }
 
 function poseSpecial(z, p) {
-  // a kind's own windup (zombies/<kind>.js special), else the lunge bite (walker, runner)
-  const special = SPECIALS[z.type];
-  if (!special) return poseAttack(z, p);
-  if (SPECIAL_FROM_IDLE.has(z.type)) poseIdle(z, p);
-  special(z, p);
+  poseAttack(z, p);
 }
 
 /** Standing over the prey between swipes: braced like the attack, arms up clutching at it, heaving, jaw snapping. */

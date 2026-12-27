@@ -182,9 +182,10 @@ export class Lobby {
   }
 
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
-  create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, mode = 0, bots = 0, quick = false, maker = '', code = null } = {}) {
+  create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
-    const seats = this.seatsFor(startAct === WORLD.FRONT ? CQ.SIDE * 2 : startAct === WORLD.ARENA ? (mode ? TDM.FFA_MAX : TDM.SIDE * 2) : maxPlayers); // (a match has two teams' worth, whatever was asked)
+    const most = startAct === WORLD.FRONT ? CQ.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
+    const seats = this.seatsFor(Math.min(+maxPlayers || (this.maxPlayers === MAX_PLAYERS ? most : this.maxPlayers), most)); // (MAX_PLAYERS in the environment makes every quick game that small)
     const room = new Room(this, {
       code: code || this.newCode(inviteOnly ? PRIVATE_CODE : PUBLIC_CODE),
       name: cleanTitle(name, 28),
@@ -192,7 +193,7 @@ export class Lobby {
       inviteOnly: !!inviteOnly,
       maxPlayers: seats,
       difficulty,
-      startAct: quick && !isMatchAct(startAct) ? 1 : startAct, // (a quick join is the island, or a match: quickMatch)
+      startAct,
       mode,
       bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
@@ -227,7 +228,7 @@ export class Lobby {
     const room = this.quickPick(act, mode);
     return room ? { room } : this.make({ startAct: act, mode, quick: true }, { ip });
   }
-  quickPick(act = WORLD.ISLAND, mode = 0) {
+  quickPick(act = WORLD.ARENA, mode = 0) {
     let best = null;
     let bestKey = -1;
     for (const room of this.rooms.values()) {
@@ -603,7 +604,7 @@ export class Lobby {
       maxPlayers: this.seatsFor(m.maxPlayers),
       difficulty: m.difficulty, // absent on a save from before difficulties: the room treats that as Nightfall
       bots: botsOf(m.bots), // (absent on a save from before there were any: none)
-      startAct: m.startAct === 2 || m.startAct === 3 || m.startAct === 4 || isMatchAct(m.startAct) ? m.startAct : 1, mode: m.mode | 0, // (absent on a save from before map 2 games: the island)
+      startAct: isMatchAct(m.startAct) ? m.startAct : WORLD.ARENA, mode: m.mode | 0, // (absent on a save from before map 2 games: the island)
       quick: !!m.quick,
       maker: typeof m.maker === 'string' ? m.maker.slice(0, 80) : '',
       first: cleanTitle(m.first, 16),

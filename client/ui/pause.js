@@ -8,13 +8,10 @@
 // into two columns (ux-pause.css).
 import { el, svgEl, button, replay } from './dom.js';
 import { glyph } from './icons.js';
-import { difficultyText } from './games.js';
 import { accountState, onAccountChange } from '../net/account.js';
 import { unreadCount, onSocialChange, socialState } from '../net/friends.js';
 import { achievementsView, onAchievements, ACH_TOTAL } from '../net/achievements.js';
 import { lastProgress, onProgress } from '../net/progress.js';
-import { bestiaryView, onBestiary } from '../net/bestiary.js';
-import { BESTIARY, seenCount } from '../../shared/bestiary.js';
 import './ux-pause.css'; // the Esc menu (Pause)
 
 // how long the "You're taking hits" bar stays up after the last hit
@@ -138,12 +135,6 @@ export class Pause {
     });
     this.fr = row(g, 'star', 'Friends', () => this.ui.friends.show());
     g = group('Progress');
-    this.perks = row(g, 'arrowUp', 'Perks', () => this.ui.progress.show(), ' pm-perks');
-    this.ach = row(g, 'trophy', 'Achievements', () => this.ui.achPanel.show());
-    this.best = row(g, 'skull', 'Bestiary', () => this.ui.cb.onBestiary());
-    this.notes = row(g, 'map', 'Field notes', () => this.ui.fieldNotes.show());
-    this.notes.hint.textContent = 'Tonight · tracked';
-    row(g, 'cards', 'Dead Hand', () => this.ui.cb.onCards());
     this.spawnRow = row(g, 'hammer', 'Spawn', () => this.ui.cb.onSpawn?.());
     this.spawnRow.b.hidden = true;
     this.spawnRow.hint.textContent = 'Admin';
@@ -202,7 +193,6 @@ export class Pause {
     onAchievements(sync);
     onSocialChange(sync);
     onAccountChange(sync);
-    onBestiary(sync);
 
     // captured before input.js, which would otherwise take Enter for the chat
     window.addEventListener('keydown', (e) => this._key(e), true);
@@ -267,7 +257,7 @@ export class Pause {
     if (!room) return void (this.sub.textContent = '');
     this.code.textContent = room.code;
     const list = this._players;
-    const parts = [difficultyText(room.difficulty), room.inviteOnly ? 'Invite only' : 'Public'];
+    const parts = [room.inviteOnly ? 'Invite only' : 'Public'];
     if (list.length) parts.push(`${list.filter((p) => p.status === 'alive' || p.status === 'downed').length} alive of ${list.length}`);
     else {
       const n = this.ui.cb.onPeers?.()?.players?.length || 0;
@@ -285,7 +275,7 @@ export class Pause {
     const others = list.filter((p) => !p.self);
     this.askQ.textContent = room ? `Leave ${room.name}?` : 'Leave this game?';
     let cost = 'Leaves at once.';
-    if (!me || me.status === 'alive' || me.status === 'downed') cost += ' What you found drops where you stand for the team; your starting kit goes with you.';
+    if (!me || me.status === 'alive' || me.status === 'downed') cost += ' A bot takes your place.';
     if (list.length && !others.length) cost += ' You’re the only one here, so the run ends.';
     else if (room) cost += ` Back in with ${room.code}.`;
     if (this.cost.textContent !== cost) this.cost.textContent = cost;
@@ -303,11 +293,7 @@ export class Pause {
     };
     const p = lastProgress();
     const pending = p?.pending || 0;
-    count(this.perks.hint, pending, [pending ? 'to spend' : '', p?.prestige ? `P${p.prestige}` : '', p?.level ? `Lv ${p.level}` : ''].filter(Boolean).join(' · '));
     const a = achievementsView();
-    this.ach.hint.textContent = a.loading || a.error ? '' : `${Object.keys(a.unlocked).length} / ${ACH_TOTAL}`;
-    const b = bestiaryView();
-    this.best.hint.textContent = b.loading ? '' : `${seenCount(b.mask)} / ${BESTIARY.length} seen`;
     const s = socialState();
     const user = !!accountState().user;
     const unread = user ? unreadCount() : 0;

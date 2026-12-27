@@ -9,7 +9,6 @@ import { applyTouchSetting, installTouchGestures, touchMode } from './game/touch
 import { AudioEngine } from './audio/audio.js';
 import { Game } from './game/game.js';
 import { loadBinds, askLayout } from './game/binds.js';
-import { LobbyCardsClient } from './game/cardlobby.js';
 import { startBindsSync } from './net/accountbinds.js';
 import { startCustomsSync } from './net/accountcustoms.js';
 import { playerId } from './net/identity.js';
@@ -28,7 +27,6 @@ import { sampleUrls } from './audio/samples.js';
 import { startSessionPack } from './audio/sessionpack.js';
 
 let game = null;
-let lobbyCards = null;
 let joining = false;
 applyNewPlayer(); // ?newplayer: this tab plays as a brand-new player, to see the first run again (ui/firstrun.js)
 applyTouchSetting(loadSettings().touchControls); // a phone or a tablet: on-screen controls, and buttons named for keys (game/touchmode.js)
@@ -250,10 +248,6 @@ const callbacks = {
     joining = true;
     lastName = name;
     try {
-      if (lobbyCards) {
-        lobbyCards.closeSocket();
-        ui.setCardsOpen(false);
-      }
       // The click on Join is a gesture too, so the engine starts here at the latest - but the join does not wait
       // for it. The socket opens at once, and if the banks are still rendering the game is silent until they are
       // done (a sound asked for before that is dropped; ambience and music come in from the state of the moment).
@@ -324,9 +318,6 @@ const callbacks = {
     return { room: game.room, players: [...game.players].map(([id, p]) => ({ id, name: p.name, account: accounts.get(id) || '', self: id === game.myId })) };
   },
   onAccountName: (id) => game?.conn.accounts.get(id) || '',
-  onBestiary: () => game?.toggleBestiary(true),
-  onCards: () => game?.toggleCards(true),
-  onLobbyCards: () => lobbyCards?.open('lobby'),
 };
 
 const ui = new UI(document.getElementById('ui'), callbacks);
@@ -347,7 +338,6 @@ const aniso = Math.min(constrainedDevice() ? 4 : 8, renderer.renderer.capabiliti
 setMaxAnisotropy(aniso);
 setCharAnisotropy(aniso);
 game = new Game({ renderer, ui, audio, settings });
-lobbyCards = new LobbyCardsClient({ ui, audio, name: () => ui.splash.playerName() });
 applySettings(settings);
 ui.showSplash();
 // Download the recordings now, while the splash is up, and keep the bytes for the session.
@@ -483,7 +473,6 @@ function frame(now) {
   const t0 = performance.now();
   try {
     game.update(dt);
-    if (game.state === 'menu') lobbyCards?.update(dt);
   } catch (err) {
     console.error('update error', err);
   }

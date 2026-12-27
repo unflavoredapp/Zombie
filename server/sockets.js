@@ -67,13 +67,6 @@ export function gameSockets(app, { lobby, store, builds, auth, stats, netMetrics
     else if (CONN_PER_IP && (perIp.get(d.ip) || 0) >= CONN_PER_IP) reason = REJECT_REASON.FULL;
     else {
       room = d.code ? lobby.find(d.code, d.ip) : lobby.quick();
-      // a game that starts on the mainland: only for whoever has beaten map 1, which takes their JOIN to know (a guest is
-      // their browser's id) and a look at their record first
-      if (room && room.startAct === 2 && !d.map1 && !mayPlayMap2(d.user)) {
-        if (join) return map1Gate(ws, room, join, early);
-        if (!d.knocked) knock(ws);
-        return;
-      }
       if (room?.full && d.code && !join && !d.knocked) {
         knock(ws);
         return;
@@ -107,33 +100,6 @@ export function gameSockets(app, { lobby, store, builds, auth, stats, netMetrics
     setTimeout(() => {
       if (d.early && !d.room && d.knocked) seat(ws, new Uint8Array(0)); // (never said who it is: turned away, or seated if there is room now)
     }, KNOCK_MS);
-  }
-  // Whether the player whose JOIN this is has beaten map 1 (stats map1Cleared), before they are seated in a game that
-  // starts on the mainland. What the socket sends meanwhile is kept, and goes to the game after the JOIN once they are
-  // in. One who has not is told so (REJECT_REASON.MAP1_FIRST). The record that cannot be read lets them in: the gate is
-  // the game's design, not anybody's safety.
-  function map1Gate(ws, room, join, early) {
-    const d = ws.getUserData();
-    const sent = early?.length ? early : [join];
-    d.knocked = false;
-    d.early = []; // (message: kept here meanwhile)
-    const key = room.keyOf(join, d.user);
-    const who = d.user ? { userId: d.user.id } : key.startsWith('g:') ? { guestKey: key.slice(2) } : null;
-    const ask = room.keys.includes(key) ? Promise.resolve(true) : who ? Promise.resolve(stats.map1Cleared(who)) : Promise.resolve(false);
-    ask
-      .catch((err) => {
-        log(`game ${room.code}: whether a player has beaten map 1 could not be read (${err.message}): let in`);
-        return true;
-      })
-      .then((ok) => {
-        const later = d.early;
-        d.early = null;
-        if (!later) return; // (closed while it waited)
-        if (!ok) return turnAway(ws, REJECT_REASON.MAP1_FIRST, room);
-        d.map1 = true;
-        seat(ws, join);
-        for (const bytes of [...sent, ...later]) if (d.room) hear(ws, bytes);
-      });
   }
   // a message from a game socket, for its game
   function hear(ws, bytes) {

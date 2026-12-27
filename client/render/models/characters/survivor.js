@@ -19,7 +19,7 @@ import {
 import { clearPose, R, A, chestPitch, arm, legCycle, blendPose } from './posekit.js';
 import { poseHumanoid } from './pose.js';
 import { gaitLen } from './gait.js';
-import { STYLES } from '../zombies/index.js';
+import { STRIDE, LOPE } from './stride.js';
 import { SURVIVOR_LOOKS, PACK_PIVOT, getSurvivorRig, holdLook, dropLook } from './survivorrig.js';
 
 const PI = Math.PI;
@@ -225,7 +225,7 @@ class SurvivorInstance {
     this.s = null;
     // zombie-mode animation shim (reuses humanoid zombie pose code)
     this.z = {
-      type: ZTYPE.WALKER, def: ZOMBIE_DEFS[ZTYPE.WALKER], st: STYLES[ZTYPE.RUNNER], P: this.P, nb: this.nb, pose: this.pose,
+      type: ZTYPE.WALKER, def: ZOMBIE_DEFS[ZTYPE.WALKER], st: LOPE, P: this.P, nb: this.nb, pose: this.pose,
       X: this.X, seed: this.seed, off: this.off, rate: 1, limpSide: 0, armSide: 1, deadDir: this.seed & 1 ? 1 : -1, tilt: 1,
       state: ZANIM.IDLE, stateT: 0, time: 0, phase: 0, speed: 0, sacPulse: 0, bellyPulse: 0, abdPulse: 0,
     };
@@ -437,7 +437,7 @@ class SurvivorInstance {
     const z = this.z;
     let cyc = lerp(lerp(lerp(1.7, 2.5, clamp(speed / 7, 0, 1)), 1.1, this.crouchW), 0.95, this.proneW);
     if (this.zombie) {
-      z.st = STYLES[ZTYPE.RUNNER];
+      z.st = LOPE;
       cyc = gaitLen(z, speed > 3, speed); // the runner gait plants its feet against this stride
     }
     this.stepMotion(dt, s, speed);
@@ -480,7 +480,7 @@ class SurvivorInstance {
       z.time = time;
       z.speed = speed;
       z.phase = this.phase;
-      z.st = this.zombie ? STYLES[ZTYPE.RUNNER] : SURV_STYLE;
+      z.st = this.zombie ? LOPE : SURV_STYLE;
       z.deadDir = this.deadDir;
       poseHumanoid(z);
       if (anim === ZANIM.ATTACK && this.zombie) {
@@ -1157,7 +1157,7 @@ function ikLeg(S, T, L1, L2, pole, qUpper, qLower) {
   qLower.setFromAxisAngle(_XAX, -Math.acos(Math.min(1, Math.max(-1, _klu.dot(_klf)))));
 }
 
-const SURV_STYLE = Object.assign({}, STYLES[ZTYPE.WALKER], { idleLean: 0, walkLean: -0.05, runLean: -0.2, limp: 0, headTilt: 0, jaw: 0 });
+const SURV_STYLE = Object.assign({}, STRIDE, { idleLean: 0, walkLean: -0.05, runLean: -0.2, limp: 0, headTilt: 0, jaw: 0 });
 
 /**
  * Create a survivor (player avatar). character: a roster id (shared/characters.js), or a custom survivor's key

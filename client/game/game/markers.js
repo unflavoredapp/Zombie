@@ -8,7 +8,6 @@ import { SUPPLIES, SUPPLY_NEED, W, supplyOfHint } from '../act.js';
 import { SUPPLY_HELP, narrowedAt } from '../../../shared/supplyhelp.js';
 import { roleList } from '../../../shared/roles.js';
 import { raycastWorld } from '../../../shared/collision.js';
-import { DEER_UNDEAD } from '../../../shared/deer.js';
 import { itemIcon, glyph } from '../../ui/icons.js';
 import { bearing, PING_LABEL } from '../../ui/hud2.js';
 
@@ -307,7 +306,6 @@ export const methods = {
       } else if (e.kind === ENT.ZOMBIE) {
         if (!e.dead && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: e.ztype === ZTYPE.TANK || !!ZOMBIE_DEFS[e.ztype]?.boss });
       } else if (e.kind === ENT.DEER) {
-        if (!e.dead && e.variant & DEER_UNDEAD && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: false }); // (the mainland's: they hunt you)
       } else if (e.kind === ENT.CRATE && e.q[3] !== 2) crates.push({ x: e.rx, z: e.rz });
     }
     const carried = {};

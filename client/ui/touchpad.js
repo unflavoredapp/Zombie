@@ -57,8 +57,6 @@ const MORE = [
   { act: 'talk', icon: 'mic', label: 'TALK (HOLD)' },
   { act: 'players', icon: 'people', label: 'PLAYERS (HOLD)' },
   { act: 'board', icon: 'trophy' },
-  { act: 'bestiary', icon: 'skull' },
-  { act: 'cards', icon: 'cards' },
   { act: 'spawn', icon: 'hammer', label: 'SPAWN' },
 ];
 const MOVES = ['forward', 'back', 'left', 'right'];

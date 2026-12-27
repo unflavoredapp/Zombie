@@ -8,8 +8,6 @@
 //   - the terrain: every cell of the heightfield is in exactly one piece of the one index buffer;
 //   - the view the vegetation is culled to (render/foliage.js ViewCull): while it holds, nothing the camera can see
 //     is outside it, whichever way the camera has turned or moved since;
-//   - the crowd (render/crowd.js): a row of bones per zombie, no two sharing one; who is drawn is who is in the view,
-//     who casts is who is in the shadows' range; a zombie that leaves gives its row back and is drawn by its own mesh;
 //   - the level of detail of the dead: the far copy past 15 m, the near one again inside 12 m, and the same picture
 //     of where the head is either way;
 //   - how often a zombie is posed, and how often the shadow maps are drawn: every frame at ordinary frame rates.
@@ -22,14 +20,10 @@ import { dirname, join } from 'node:path';
 const THREE = await import('three');
 const { worldFor } = await import('../shared/worlds.js');
 const { WORLD } = await import('../shared/acts.js');
-const { ZTYPE, ZANIM } = await import('../shared/defs.js');
 const { MultiMesh, ALWAYS } = await import('../client/render/multimesh.js');
 const { StaticWorld } = await import('../client/render/staticworld.js');
 const { buildTerrain } = await import('../client/render/terrain.js');
 const { ViewCull, VIEW_PAD, VIEW_TURN, VIEW_MOVE } = await import('../client/render/foliage.js');
-const { Crowd, MAX_BONES } = await import('../client/render/crowd.js');
-const { createZombie, setZombieViewer } = await import('../client/render/models/characters.js');
-const { getCrowdMaterial, crowdBones } = await import('../client/render/models/skinning.js');
 const { POSE_NEAR, POSE_HZ, SHADOW_HZ, ShadowRate } = await import('../client/render/rates.js');
 
 const seed = +(process.argv[2] || 1337);
@@ -62,10 +56,9 @@ const sphere = new THREE.Sphere();
 // it that are see-through, each a draw call of its own when in sight; the terrain's vertices. Mainland Layout 12
 // (issue #232) set the mainland's: 6.73 M triangles, 0.79 M a view, 216 see-through pieces, 1025 x 1025 vertices.
 const BUDGET = {
-  island: { tris: 0.61e6, view: 0.11e6, single: 42, grid: 321 },
-  mainland: { tris: 7.0e6, view: 0.84e6, single: 230, grid: 1025 },
+  terminal: { tris: 7.0e6, view: 0.84e6, single: 230, grid: 1025 },
 };
-for (const [name, act, eyes] of [['island', WORLD.ISLAND, 60], ['mainland', WORLD.MAINLAND, 40]]) {
+for (const [name, act, eyes] of [['terminal', WORLD.FRONT, 40]]) {
   const world = worldFor(seed, act);
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
@@ -233,87 +226,6 @@ for (const [name, act, eyes] of [['island', WORLD.ISLAND, 60], ['mainland', WORL
   check('...and with no camera (a sandbox page) nothing is culled', view.sees(0, 2, 60, 2) === true);
 }
 
-// ---------------------------------------------------------------- the crowd
-{
-  const scene = new THREE.Scene();
-  const sun = new THREE.DirectionalLight();
-  sun.castShadow = true;
-  scene.add(sun);
-  const crowd = new Crowd(scene, getCrowdMaterial(), crowdBones, () => 100);
-  const cam = cameraAt(0, 1.6, 0, 0, 0);
-  const views = [];
-  const types = [ZTYPE.WALKER, ZTYPE.RUNNER, ZTYPE.BOSS_HIVEQUEEN, ZTYPE.BAT, ZTYPE.TANK];
-  for (let i = 0; i < 120; i++) {
-    const v = createZombie(types[i % types.length], i);
-    // a ring round the eye: a quarter of them ahead of it
-    const a = (i / 120) * Math.PI * 2, d = 6 + (i % 7) * 12;
-    v.object.position.set(-Math.sin(a) * d, 0, -Math.cos(a) * d);
-    v.object.rotation.y = a;
-    v.object.traverse((o) => o.isMesh && (o.castShadow = i % 2 === 0));
-    scene.add(v.object);
-    crowd.add(v.member);
-    views.push(v);
-  }
-  const rows = new Set(views.map((v) => v.member.row));
-  check('the crowd: a row of the bone texture for each zombie, no two sharing one', rows.size === views.length && crowd.texture.image.width === MAX_BONES * 4 && crowd.texture.image.height >= views.length);
-  check('...its own mesh is not drawn, and it is out of the scene the renderer walks', views.every((v) => v.member.mesh.visible === false && v.object.parent === crowd.holder));
-  check('...no rig has more bones than a row holds', views.every((v) => v._inst.nb <= MAX_BONES));
-  scene.updateMatrixWorld();
-  scene.onBeforeRender(null, scene, cam, null);
-  const fr = frustumOf(cam);
-  let wantView = 0, wantCast = 0;
-  for (const v of views) {
-    const mesh = v.member.mesh;
-    mesh.updateWorldMatrix(true, false);
-    sphere.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld);
-    if (fr.intersectsSphere(sphere)) wantView++;
-    if (mesh.castShadow && sphere.center.distanceTo(cam.position) < 100 + sphere.radius) wantCast++;
-  }
-  const count = (k) => [...crowd.batches.values()].reduce((a, b) => a + b[k].count, 0);
-  check(`...who is drawn is who is in the view (${wantView} of ${views.length}), who is in the shadow maps is who casts within their range (${wantCast})`, count('view') === wantView && count('cast') === wantCast && wantView > 10 && wantView < 80 && wantCast > 10, `${count('view')} / ${wantView}, ${count('cast')} / ${wantCast}`);
-  check('...a batch for each body in sight, its caster only in a shadow map', crowd.batches.size >= 5 && [...crowd.batches.values()].every((b) => b.cast.intersectsFrustum(fr) === false && b.view.frustumCulled === false));
-  // the bones in the texture are the skeleton's own
-  const v0 = views.find((v) => v.member.geometry === v._inst.rig.geometry && crowd.batches.get(v.member.geometry).view.count > 0);
-  const bm = v0._inst.skeleton.boneMatrices;
-  let same = true;
-  for (let i = 0; i < bm.length; i++) same &&= crowd.data[v0.member.row * MAX_BONES * 16 + i] === bm[i];
-  check("...a zombie's row is its skeleton's matrices", same && bm.length <= MAX_BONES * 16);
-  // one leaves: its row is free, its mesh draws it again
-  const gone = views[5];
-  const row = gone.member.row;
-  crowd.remove(gone.member);
-  const again = createZombie(ZTYPE.WALKER, 999);
-  scene.add(again.object);
-  crowd.add(again.member);
-  check('...one that leaves is drawn by its own mesh again, and its row goes to the next', gone.member.mesh.visible === true && gone.object.parent === scene && again.member.row === row);
-  gone.dispose();
-  again.dispose();
-  check('...and one that is disposed of is out of the crowd', !crowd.members.has(again.member) && !crowd.members.has(gone.member));
-  // hidden: not drawn
-  for (const v of views) v.object.visible = false;
-  scene.onBeforeRender(null, scene, cam, null);
-  check('...a hidden zombie is not drawn', count('view') === 0 && count('cast') === 0);
-
-  // ---- the level of detail of the dead
-  const z = createZombie(ZTYPE.WALKER, 7);
-  const inst = z._inst;
-  const at = (d) => {
-    z.object.position.set(0, 0, -d);
-    setZombieViewer(0, 1.6, 0);
-    z.update(1 / 60, ZANIM.WALK, 1.5, 10 + d, true);
-    return inst.mesh.geometry === inst.rigFar.geometry;
-  };
-  const steps = [5, 11.9, 14.9, 15.1, 30, 15.1, 12.5, 11.9, 5].map(at);
-  check('the dead: the far copy past 15 m, the near one again inside 12 m (nothing switches between the two)', steps.join() === [false, false, false, true, true, true, true, false, false].join() && inst.rigFar.tris < inst.rig.tris * 0.6 && inst.rigFar.tris > 1500, `${steps.join()} ${inst.rig.tris} / ${inst.rigFar.tris}`);
-  check('...and in a crowd it is drawn with the copy it is at', (at(30), inst.member.geometry === inst.rigFar.geometry) && (at(3), inst.member.geometry === inst.rig.geometry));
-  const head = new THREE.Vector3(), head2 = new THREE.Vector3();
-  at(14.9);
-  z.anchorWorld(z.object.userData.head, head);
-  at(15.1);
-  z.anchorWorld(z.object.userData.head, head2);
-  check('...the head is where it was across the switch (the two copies are one skeleton)', Math.abs(head.y - head2.y) < 0.03 && Math.abs(head.x - head2.x) < 0.03, `${head.y} ${head2.y}`);
-  crowd.dispose();
-}
 
 // ---------------------------------------------------------------- how often things are done
 {

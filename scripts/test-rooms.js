@@ -98,7 +98,7 @@ try {
   {
     const { body } = await S.get('/api/games');
     const g = body.list.find((x) => x.code === q1.room.code);
-    check('the quick game is listed with its players, named after the first in', g && g.players === 2 && g.max === 8 && g.name === "Ann's game" && g.difficulty === 'nightfall', JSON.stringify(body.list));
+    check('the quick game is listed with its players, named after the first in', g && g.players === 2 && g.max === 12 && g.name === "Ann's match" && g.difficulty === 'nightfall', JSON.stringify(body.list));
   }
 
   // ---- an invite-only game
@@ -165,7 +165,7 @@ try {
   // ---- making games: what is asked for, and what is refused
   {
     const big = await S.post({ name: 'Big', maxPlayers: 99, difficulty: 'blackout' }, undefined, '203.0.113.2');
-    check('a game asked for with too many seats gets the most there may be', big.status === 201 && big.body.max === 16 && !big.body.inviteOnly && big.body.difficulty === 'blackout' && /^[A-Z2-9]{6}$/.test(big.body.code), JSON.stringify(big));
+    check('a game asked for with too many seats gets the most there may be', big.status === 201 && big.body.max === 12 && !big.body.inviteOnly && big.body.difficulty === 'blackout' && /^[A-Z2-9]{6}$/.test(big.body.code), JSON.stringify(big));
     check('a form post is refused', (await S.post('name=x', 'application/x-www-form-urlencoded')).status === 415);
     check('a difficulty the game does not have is refused', (await S.post({ name: 'Nope', difficulty: 'god' })).status === 400);
     check('so is bad JSON', (await S.post('{nope')).status === 400);
@@ -228,7 +228,7 @@ try {
     // Play PvP: a match of its own, never a run of the campaign, and the next press goes to the same one
     const m1 = await P.post({ map: 5, quick: true });
     const m2 = await P.post({ map: 5, quick: true });
-    check('Play PvP makes a public match of twelve, and the next press finds it', m1.status === 201 && m1.body.map === 5 && m1.body.max === 12 && !m1.body.inviteOnly && m1.body.code !== run.room.code && m2.body.code === m1.body.code, JSON.stringify([m1, m2]));
+    check('Play PvP makes a public match of twelve, and the next press finds it', m1.status === 201 && m1.body.map === 5 && m1.body.max === 12 && !m1.body.inviteOnly && m2.body.code === m1.body.code, JSON.stringify([m1, m2]));
     const ffa = await P.post({ map: 5, quick: true, mode: 'ffa' });
     check('...a free-for-all is another game, of ten', ffa.status === 201 && ffa.body.mode === 1 && ffa.body.max === 10 && ffa.body.code !== m1.body.code, JSON.stringify(ffa));
     const p = await P.client(m1.body.code, 'Pia');

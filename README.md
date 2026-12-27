@@ -1,3 +1,7 @@
+# CombatArms (FPS only)
+
+This branch is the shooter on its own: Team Deathmatch, Free-for-all and 24v24 Conquest, with bots in every empty place. The zombie campaign was taken out of it; what is written about the campaign further down describes the other branches.
+
 # Ztranded
 
 This repository runs the public [Survive the Night FPS](https://github.com/webdevcody/survive-the-night-fps) game: its three.js client, authoritative server, and shared simulation, under the MIT license in `LICENSE` (copyright 2026 Web Dev Cody). The earlier custom renderer is in `legacy/`.

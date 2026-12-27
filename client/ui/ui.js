@@ -16,24 +16,18 @@ import { SettingsPanel } from './settings.js';
 import { loadSettings, saveSettings, fitSettings, DEFAULT_SETTINGS } from './settingsstore.js';
 import { MapScreen } from './mapscreen.js';
 import { Leaderboard } from './leaderboard.js';
-import { Bestiary } from './bestiary.js';
-import { CardsScreen } from './cards.js';
 import { SpawnMenu } from './spawnmenu.js';
 import { PledgePanel } from './pledge.js';
 import './ux-pledge.css';
 import { Roster } from './roster.js';
 import { FriendsPanel } from './friends.js';
 import { AccountPanel } from './account.js';
-import { ProgressPanel } from './progress.js';
-import { LoadoutPanel } from './loadout.js';
-import { AuctionPanel } from './auction.js';
 import { ProfilePanel } from './profile.js';
 import { AchievementsPanel } from './achievements.js';
 import { AchievementToasts } from './achtoasts.js';
-import { AchTracker, FieldNotes } from './books.js';
+import { NO_PANEL } from './nopanel.js';
 import { isFriendName } from '../net/friends.js';
 import { onUnlock } from '../net/achievements.js';
-import { onSeen } from '../net/bestiary.js';
 import { Death, EndScreen, DawnLine } from './endscreens.js';
 import './ux-modals.css'; // (every modal's close cross: one size, in its card's top-right corner)
 import { screenLeft } from './screentabs.js';
@@ -65,9 +59,6 @@ const CALLBACKS = [
   'onUiSound',
   'onPeers', // () -> { room, players: [{ id, name, account, self }] } while in a game, else null (the friends panel)
   'onAccountName', // (player id) -> the account they are signed in to, '' for a guest
-  'onBestiary', // the pause menu's Bestiary button: the game opens it (it frees the pointer)
-  'onCards', // the pause menu's Dead Hand row: the game opens the card game's screen (it frees the pointer)
-  'onLobbyCards', // the splash's Dead Hand button: lobby tables outside a run
 ];
 
 const SVG_DEFS = `<svg class="stn-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -122,8 +113,8 @@ export class UI {
     this.pause = new Pause(this, ovL);
     // A modal layer lets the same board sit over both the in-game/end overlays and the splash screen.
     this.board = new Leaderboard(this, modalL);
-    this.bestiary = new Bestiary(this, modalL);
-    this.cards = new CardsScreen(this, modalL); // Dead Hand, the card game (Game.toggleCards)
+    this.bestiary = { ...NO_PANEL };
+    this.cards = { ...NO_PANEL }; // Dead Hand, the card game (Game.toggleCards)
     this.spawn = new SpawnMenu(this, modalL); // (admins only: Game.toggleSpawn)
     this.pledge = new PledgePanel(this, modalL); // the pledge window as a run begins (Game.togglePledge: it sets the callbacks)
     this.roster = new Roster(this, ovL);
@@ -132,18 +123,14 @@ export class UI {
     this.invitePanel = new InvitePanel(this, modalL);
     this.friends = new FriendsPanel(this, modalL);
     this.accountPanel = new AccountPanel(this, modalL);
-    this.progress = new ProgressPanel(this, modalL);
-    this.loadout = new LoadoutPanel(this, modalL);
-    this.auction = new AuctionPanel(this, modalL);
+    this.progress = { ...NO_PANEL };
+    this.fieldNotes = { ...NO_PANEL };
+    this.loadout = { ...NO_PANEL };
+    this.auction = { ...NO_PANEL };
     this.profile = new ProfilePanel(this, modalL);
     this.achPanel = new AchievementsPanel(this, modalL);
     this.updating = new UpdatingModal(modalL);
     onUnlock((list) => this.achToasts.show(list));
-    onSeen((list) => this.achToasts.showKinds(list)); // (a card in the achievement banner's corner: issue #220)
-    // the tracked achievements under the objective, and the pause menu's field notes (books.js; the game sets
-    // fieldNotes.ctx)
-    this.achTracker = new AchTracker(this, this.hud.objective.root.parentElement, [this.hud.objective.root, this.hud.tracked.root]);
-    this.fieldNotes = new FieldNotes(this, this.pause.root);
 
     this._bindSounds();
     this._voice = { enabled: false, transmitting: false };

@@ -8,7 +8,7 @@
 // usage: node scripts/run-tests.js              the per-PR set (npm test)
 //        node scripts/run-tests.js --nightly    only the nightly sweeps (npm run test:nightly)
 //        node scripts/run-tests.js --all        both
-//        node scripts/run-tests.js test-cards.js sim-act2.js ...   just these steps
+//        node scripts/run-tests.js test-conquest.js ...   just these steps
 import { readdirSync, writeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -17,16 +17,12 @@ import { fileURLToPath } from 'node:url';
 // (written straight to the file: console.log to a pipe is queued, and spawnSync would hold it back until the end)
 const say = (line) => writeSync(1, line + '\n');
 const here = dirname(fileURLToPath(import.meta.url));
-// run by scripts of their own instead: test:cluster, and posttest (the item guide, after everything else)
-const ELSEWHERE = new Set(['test-cluster.js', 'test-itemguide.js']);
+// run by scripts of their own instead: test:cluster
+const ELSEWHERE = new Set(['test-cluster.js']);
 const FIRST = ['check.js'];
-const LAST = ['sim-act2.js', 'sim-rejoin.js', 'sim-smoke.js'];
-// many seeds, team sizes or a whole two-act playthrough each: sweeps, not checks a PR needs every time (issue #351).
-// test-layout12.js still checks the mainland's layout on a few seeds per PR.
-//   test-vehicles.js  seats for every team size on two dozen seeds (~9 min) - vehicles, cars, the garage
-//   test-mainland.js  the mainland generated for many seeds (~2.5 min) - mainland.js, the places on it
-//   sim-act2.js       a full playthrough of both acts (~2.5 min) - acts, the boat, the end of the run
-const NIGHTLY = new Set(['test-vehicles.js', 'test-mainland.js', 'sim-act2.js']);
+const LAST = [];
+// slow sweeps a PR need not wait for (none, at the moment)
+const NIGHTLY = new Set([]);
 const STEP_MS = 40 * 60_000; // (the slowest step, test-vehicles, takes 9 minutes, and up to about 20 on a busy machine)
 const tests = readdirSync(here)
   .filter((f) => /^test-.+\.js$/.test(f) && !ELSEWHERE.has(f))

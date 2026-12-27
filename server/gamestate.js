@@ -114,9 +114,7 @@ export function saveGame(g) {
   s.crates = g.crates.map((e) => plain(e));
   s.flyovers = g.flyovers.map((f) => data(f, 0));
   s.zombies = g.zombies.map((z) => plain(z, ZOMBIE_SKIP));
-  s.zm = g.zm.save();
   s.fixtures = g.fixtures.save();
-  s.cemetery = g.cemetery.save();
   s.gun = g.gun.save();
   s.fair = g.fair.save();
   s.handcars = g.handcars.save();
@@ -208,16 +206,7 @@ export function loadGame(g, s) {
   }
   for (const se of s.crates) if (g.spawnEntityAt({ ...se }, se.id)) g.crates.push(g.ents[se.id]);
   g.flyovers = s.flyovers;
-  for (const sz of s.zombies) {
-    if (!ZOMBIE_DEFS[sz.ztype]) continue;
-    const z = over(g.zm.make(sz.ztype, sz.x, sz.y, sz.z), sz);
-    if (!g.spawnEntityAt(z, sz.id)) continue;
-    g.fillHistory(z);
-    g.zombies.push(z);
-  }
-  g.zm.load(s.zm);
   g.fixtures.load(s.fixtures);
-  g.cemetery.load(s.cemetery);
   g.gun.load(s.gun);
   g.fair.load(s.fair);
   g.handcars.load(s.handcars);
@@ -233,10 +222,6 @@ export function loadGame(g, s) {
   // nobody is held by a leaper or a roper any more, and nobody is at the gun: its gunner is away
   for (const p of g.players.values()) g.releaseHolds(p);
   if (g.gun.ent && g.gun.ent.gunner) g.gun.ent.gunner = 0;
-  g.zm.rebuildHash();
-  // the deer and the cat, as at a new run
-  g.dm.spawnInitial();
-  g.cm.spawnInitial();
   g.globalDirty = true;
   g.playersDirty = true;
   g.log(`restored day ${g.day} (phase ${g.phase}, ${Math.round(g.timeLeft)} s left): ${g.players.size} players, ${g.zombies.length} zombies, ${g.structures.length} structures, ${g.items.length} items`);

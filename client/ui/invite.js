@@ -2,7 +2,6 @@
 // ways as the others.
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
-import { difficultyText } from './games.js';
 import { Panel } from './panel.js';
 
 export class InvitePanel extends Panel {
@@ -29,7 +28,7 @@ export class InvitePanel extends Panel {
 
   set(room, link) {
     if (!room) return this.hide();
-    this.sub.textContent = `${room.name} · ${difficultyText(room.difficulty)} · ${room.inviteOnly ? 'invite only' : 'public'}`;
+    this.sub.textContent = `${room.name} · ${room.inviteOnly ? 'invite only' : 'public'}`;
     this.code.textContent = room.code;
     this.link.value = link;
     this.note.textContent = room.inviteOnly ? 'Only people with this link can join.' : 'Anyone can join from Browse games, or straight in with this link.';

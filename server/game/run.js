@@ -9,7 +9,6 @@ import { S2C, ENT, Writer, usePos } from '../../shared/protocol.js';
 import { WORLD, MAINLAND_START, isPlaneAct, isLateAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { clearLoadoutRun } from '../loadouts.js';
-import * as Director from '../director.js';
 import { worldFor } from '../../shared/worlds.js';
 import { Nav } from '../nav.js';
 import { worldPrint } from '../handoff.js';
@@ -189,7 +188,6 @@ export const methods = {
     this.deepSlain = false; // (the cave: what lives at the bottom is dead - specials/deep.js)
     this.warned = false;
     this.nightStats = { kills: 0, structLost: 0, downs: 0, deaths: 0, revives: 0 };
-    this.pace = Director.newPace();
     this.moon = this.lastMoon = MOON.NORMAL;
     this.scheduleSupplyDrops();
     const w = this.world;
@@ -206,14 +204,10 @@ export const methods = {
     for (const c of this.caches) this.armTrunk(c);
     this.placeSchematics();
     this.placeSupplies();
-    this.cemetery.reset();
     this.gun.spawn();
     this.fair.reset();
     this.handcars.spawn();
     // zone guards + roaming dead
-    this.zm.spawnInitial();
-    this.cm.spawnInitial();
-    this.dm.spawnInitial();
     this.vehicles.spawn(); // (last: the ids and the random draws of everything above are as they were without them)
   },
 

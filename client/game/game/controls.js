@@ -139,16 +139,6 @@ export const methods = {
       this.toggleBoard(!ui.boardOpen);
       return;
     }
-    if (has('bestiary')) {
-      if (ui.inventoryOpen || ui.isTyping()) return;
-      this.toggleBestiary(!ui.bestiaryOpen);
-      return;
-    }
-    if (has('cards')) {
-      if (ui.inventoryOpen || ui.isTyping()) return;
-      this.toggleCards(!ui.cardsOpen);
-      return;
-    }
     // Y as in Half-Life. Input only passes it on while in play; Enter also gets through from the inventory.
     if (has('chat')) {
       // (not from the map: the chat box is hidden under it and could never take the focus, which left

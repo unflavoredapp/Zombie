@@ -22,7 +22,7 @@ import { buildClinic, disposeClinic } from '../../render/clinic.js';
 import { Graves } from '../../render/cemetery.js';
 import { buildRailway } from '../../render/railway.js';
 import { BridgeView } from '../../render/bridge.js';
-import { LoadingCard, liveProps } from '../cutscene.js';
+import { LoadingCard } from '../loadingcard.js';
 import { StaticWorld } from '../../render/staticworld.js';
 import { Foliage } from '../../render/foliage.js';
 import { Effects } from '../../render/effects.js';
@@ -62,26 +62,16 @@ export const methods = {
   // card must be on screen first. If it has not been drawn yet (this clock a little behind the server's), it goes up
   // now and the build waits a frame or two for it, with what the server sends after this held back until then.
   onWorld(seed, act) {
-    const card = this.cine?.card;
-    if (card && !card.painted && act !== this.act) {
-      card.set(true, true);
-      this.conn.hold();
-      whenPainted(card, () => {
-        this.swapWorld(seed, act);
-        this.conn.release();
-      });
-      return;
-    }
     // A new world in play with no cutscene to cover it (/map2, a new run's island): a loading card of its own goes up
     // first, as the crossing's does, and the build waits for it to be on screen - the page shows nothing else for the
     // seconds it takes (the server holds the dead off meanwhile: Game.newWorldForAll)
-    if (!card && this.state !== 'menu' && this.world && (act !== this.act || seed !== this.seed)) {
+    if (this.state !== 'menu' && this.world && (act !== this.act || seed !== this.seed)) {
       const root = document.createElement('div');
       root.className = 'cine';
       document.body.appendChild(root);
       // (of whatever map it is: its number, and where it is as the game words it - act.js)
       const where = wordsOf(act).where;
-      const own = new LoadingCard(root, null, { title: `Loading map ${act}`, sub: where[0].toUpperCase() + where.slice(1) });
+      const own = new LoadingCard(root, null, { title: 'Next map', sub: where[0].toUpperCase() + where.slice(1) });
       own.set(true, true);
       this.conn.hold();
       whenPainted(own, () => {
@@ -197,7 +187,6 @@ export const methods = {
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
     this.bridge = this.world.bridge ? new BridgeView(this.scene, this.world) : null; // (the mainland: the bridge the car came over)
-    this.live = liveProps(this.scene, this.world); // (...the car they came in and the plane: the props a cutscene moves)
     this.ships = buildShips(this.scene, this.world); // (the mainland's: the freighter at the docks' quay, drawn only)
     this.under = 0;
     const t2 = performance.now();

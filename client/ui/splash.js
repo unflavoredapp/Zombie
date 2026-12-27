@@ -1,5 +1,5 @@
-// The title screen and the way into a game: a name, then Play PvP (a public match with a place in it, or a new one:
-// lobby.js quickMatch), Zombies (a quick join into the campaign: the busiest public game with a seat, or a new one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
+// The title screen and the way into a game: a name, then the big button (a public match with a place in it, or a new one: lobby.js
+// quickMatch), Rooms or Create room (games.js). A page opened from a game's invite link (?g=CODE) shows
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
 import { CAMO_OF } from '../../shared/deathmatch.js';
 import { getStage } from './stage.js';
@@ -7,7 +7,6 @@ import { CAN } from '../render/models/fittings.js';
 import yardPic from './art/map-yard.jpg';
 import frontPic from './art/map-front.jpg';
 import brickPic from './art/map-brickworks.jpg';
-import valleyPic from './splash-still.jpg';
 import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { rankIcon } from './ranks.js';
 import { Armory } from './armory.js';
@@ -24,7 +23,6 @@ import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../
 import { serverPath } from '../net/api.js';
 import { accountState, onAccountChange, refreshAccount } from '../net/account.js';
 import { playingFriends, unreadCount, onSocialChange } from '../net/friends.js';
-import { achievementsView, onAchievements, ACH_TOTAL } from '../net/achievements.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
 import { CharacterCard, releaseStage, lobbyRef } from './picker.js';
 
@@ -34,12 +32,11 @@ function setBadge(b, n) {
   b.textContent = n > 99 ? '99+' : n ? String(n) : '';
 }
 
-// what the big button goes into: a match of either kind (shared/deathmatch.js MODES), or the campaign
+// what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
   { id: 'conquest', name: 'Conquest', sub: '24 v 24 · flags, cars and helicopters', pic: frontPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
-  { id: 'zom', name: 'Zombies', sub: 'Co-op · scavenge, hold the night, escape', pic: valleyPic },
 ];
 
 export class Splash {
@@ -225,15 +222,6 @@ export class Splash {
     // achievements. A guest who has played sees them too, as quiet links: what this browser has kept for them.
     const mine = (this.mine = el('div', 'sp-mine', colMe));
     this.mineL = el('span', 'sp-mine-l', mine, 'Saved in this browser');
-    this.perksBtn = tile(mine, 'arrowUp', 'Perks', () => this.ui.progress.show(), 'sp-perks');
-    this.perksTxt = this.perksBtn.txt;
-    this.perksBadge = el('b', 'sp-badge', this.perksBtn, '');
-    this.perksBadge.hidden = true;
-    onProgress((v) => this._syncPerks(v));
-    tile(mine, 'star', 'Loadout', () => this.ui.loadout.show());
-    this.achBtn = tile(mine, 'trophy', 'Achievements', () => this.ui.achPanel.show());
-    this.achN = el('b', 'sp-count', this.achBtn, '');
-    onAchievements(() => this._syncAch());
 
     this.err = el('div', 'sp-err', colPlay, '');
     this.err.hidden = true;
@@ -250,11 +238,10 @@ export class Splash {
       return [id, b];
     }));
     tab('Armory', () => this.armory.show());
-    tab('Zombie perks', () => this.ui.progress.show());
     tab('Ranking', () => this._showLeaderboard());
     tab('Account', () => this.ui.accountPanel.show());
 
-    // More: the rest, as words (Dead Hand and the auction are side games: docs/design.md)
+    // More: the rest, as words
     const more = el('nav', 'sp-more', page);
     more.setAttribute('aria-label', 'More');
     el('span', 'sp-more-l', more, 'More');
@@ -263,8 +250,6 @@ export class Splash {
       b.addEventListener('click', fn);
       return b;
     };
-    link('Dead Hand', () => this.ui.cb.onLobbyCards());
-    this.auctionBtn = link('Auction', () => this.ui.auction.show());
     // (/stats, client/stats/), in a tab of its own
     const gs = link('Server stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
     gs.title = 'Every game on this server, in a new tab';
@@ -272,7 +257,6 @@ export class Splash {
     onAccountChange(() => {
       this._syncAccount();
       this._syncFriends();
-      this._syncAch();
     });
 
     this.browser = new GameBrowser(ui, root, this);
@@ -364,7 +348,6 @@ export class Splash {
     const played = !!t.runs || (v?.xp | 0) > 0 || !!v?.pending;
     this.mine.hidden = !user && !played;
     this.mine.classList.toggle('quiet', !user);
-    this.auctionBtn.hidden = !user;
   }
 
   // the line under the big button: "as <name> playing <survivor>"
@@ -375,12 +358,6 @@ export class Splash {
     const w = this.name.value ? this.name.scrollWidth : 0;
     this.name.style.width = w ? `${w + 2}px` : `${Math.max(4, (this.name.placeholder || '').length)}ch`;
     this.name.title = this.name.readOnly ? 'Your account' : 'Change your name';
-  }
-
-  // Achievements: how many of them are unlocked (this browser's, or the account's while signed in)
-  _syncAch() {
-    const a = achievementsView();
-    this.achN.textContent = a.loading || a.error ? '' : `${Object.keys(a.unlocked).length}/${ACH_TOTAL}`;
   }
 
   // the name to play under (one is made up if the field is empty)
@@ -434,7 +411,6 @@ export class Splash {
 
   _join() {
     if (this.invited) this.join(this.code);
-    else if (this.mode === 'zom') this.join(''); // (a quick join into the campaign: the busiest public game with a seat, or a new one)
     else this.playPvp();
   }
 
@@ -524,13 +500,6 @@ export class Splash {
     this._syncKit();
   }
 
-  _syncPerks(v) {
-    this.perksTxt.textContent = 'Perks';
-    this.perksBtn.classList.toggle('lit', !!v?.pending);
-    setBadge(this.perksBadge, v?.pending || 0);
-    this.perksBtn.title = v?.pending ? 'A perk point is waiting to be spent' : v ? `Level ${v.level} · the perk tree` : 'Your level and the perk tree';
-    this._syncWho();
-  }
 
   _syncInvite() {
     this.invite.hidden = !this.code;
@@ -642,9 +611,7 @@ export class Splash {
     this._syncBtn();
     this._syncAccount();
     this._syncFriends();
-    this._syncPerks(lastProgress());
     this._syncRank(lastProgress());
-    this._syncAch();
     fetchProgress().catch(() => {}); // (what the run just played earned: the button says if a pick is waiting)
     this.syncRecord();
     this.character.show();

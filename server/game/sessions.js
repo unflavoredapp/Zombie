@@ -532,6 +532,7 @@ export const methods = {
   // team. Dropping the kit and issuing a fresh one on the way back in would let a reconnect loop pile rounds and
   // bandages up at the team's feet, and refill anyone who had used theirs up (or lost them by dying).
   parkKit(p) {
+    if (this.match) return; // (a match hands out a loadout at every spawn: there is nothing to keep for them)
     const kit = p.kit;
     if (!kit) return;
     const s = p.state;

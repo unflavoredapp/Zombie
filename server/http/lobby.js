@@ -94,16 +94,15 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         if (!o || typeof o !== 'object') return json(res, 400, { error: 'Bad request' });
         const difficulty = chosenDifficulty(o.difficulty);
         if (!difficulty) return json(res, 400, { error: 'Pick easy, standard, or hard.' });
-        if (o.map !== undefined && ![1, 2, 3, 4, 5, 6].includes(o.map)) return json(res, 400, { error: 'Pick map 1 to 6.' });
+        if (o.map !== undefined && !isMatchAct(o.map)) return json(res, 400, { error: 'There is no such map.' });
         if (o.bots !== undefined && !BOT_CHOICES.includes(o.bots)) return json(res, 400, { error: 'Pick 4, 5, 6 or 12 bots, or none.' });
-        const startAct = isMatchAct(o.map) ? (modeOf(o.mode) === MODE.CONQUEST ? WORLD.FRONT : WORLD.ARENA) : o.map === 2 || o.map === 3 || o.map === 4 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
+        const startAct = modeOf(o.mode) === MODE.CONQUEST ? WORLD.FRONT : WORLD.ARENA;
         const mode = modeOf(o.mode); // (a match's: 'tdm', and left off, or 'ffa')
         // who it is made by, for their one game at a time: the account signed in, else the address
         const user = token ? auth.userForToken(token).catch(() => null) : null;
         Promise.resolve(user)
           .then(async (u) => {
-            if (startAct === 2 && !mayPlayMap2(u) && !(await stats.map1Cleared(u ? { userId: u.id } : { guestKey: idKey(o.guestId) }))) return { error: MAP1_FIRST, status: 403 };
-            if (o.quick === true && isMatchAct(startAct)) return lobby.quickMatch({ ip, mode });
+            if (o.quick === true) return lobby.quickMatch({ ip, mode });
             return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct, mode, bots: o.bots }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
           })
           .then(async (made) => {

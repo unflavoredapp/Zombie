@@ -37,8 +37,7 @@ import { rocketStrikesWorld } from '../shared/rocket.js';
 import { SKYFLARE, launchFlare, flareStep } from '../shared/skyflare.js';
 import { blowOf } from '../shared/surfaces.js';
 import { WRECK_SALVAGE, wreckUnit } from '../shared/wrecks.js';
-import { strikeHeight, strikeOpen } from './specials/util.js';
-import { pinsDown } from './specials/leaper.js';
+import { strikeHeight, strikeOpen } from './bodies.js';
 
 // the projectile each throwable flies as
 const THROW_PROJ = Object.fromEntries(Object.entries(PROJ_ITEM).map(([ptype, item]) => [item, +ptype]));
@@ -617,7 +616,6 @@ export class Combat {
   damageZombie(z, amount, attacker, opts = {}) {
     const g = this.g;
     if (z.dead) return false;
-    if (z.kind === ENT.DEER) return g.dm.damage(z, amount, attacker, opts); // not one of the dead: nothing below is for it
     if (opts.fire && z.def.fireproof && !z.onFire) return false; // the flammer: no fire hurts it but the sun's
     // a shade pinned by light shrugs off most of what hits it and cannot be shoved (the dawn sun still burns it)
     const solid = z.lit && !z.onFire;
@@ -630,7 +628,6 @@ export class Combat {
     z.hp -= amount;
     if (z.link) {
       z.linkDmg += amount;
-      if (opts.melee && pinsDown(z)) g.zm.releaseLink(z); // (a blow knocks one off whoever it has pinned)
     }
     if (attacker) {
       z.aggroId = attacker.id;
@@ -807,7 +804,6 @@ export class Combat {
         if (killed) kills++;
       });
       if (opts.owner?.kind === ENT.PLAYER) g.ach?.blast(opts.owner, opts.weapon, kills);
-      g.dm.blast(x, y, z, radius, opts.zombies, opts.owner, opts.weapon);
       for (const h of g.players.values()) {
         if (!h.alive || !opts.owner || (g.match ? !g.match.enemies(opts.owner, h) : !h.zombie)) continue;
         const d = Math.hypot(h.state.x - x, h.state.z - z);
@@ -1249,7 +1245,6 @@ export class Combat {
             z.trapSlow = Math.min(z.trapSlow, 0.75);
           }
         });
-        g.dm.scorch(a, dt);
         for (const h of g.players.values()) {
           if (!h.alive) continue;
           if (!h.zombie) {

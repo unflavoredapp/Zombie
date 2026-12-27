@@ -117,12 +117,12 @@ export const clockMethods = {
       label = 'The horde is coming';
       time = fmtTime(tl);
     } else if (state === 'day') {
-      title = 'Day ' + day;
-      label = 'Nightfall in';
+      title = 'Match';
+      label = 'ends in';
       time = fmtTime(tl);
     } else if (state === 'wait') {
-      title = 'The calm';
-      label = 'Waiting for survivors';
+      title = 'Match';
+      label = 'waiting for players';
       time = '';
     } else {
       title = day ? 'Night ' + day : '';

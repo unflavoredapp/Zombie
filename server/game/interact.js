@@ -116,7 +116,6 @@ export const methods = {
       return;
     }
     if (e.kind === ENT.CAT) {
-      this.cm.lift(p, e); // the stray cat, into their arms (cats.js)
       return;
     }
     if (e.kind === ENT.STRUCTURE) {
