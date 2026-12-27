@@ -522,7 +522,7 @@ export function seatAt(kind, k, x, y, z, yaw, out) {
 export const seatFeet = (kind, hipY) => hipY + VEHICLES[kind].eye - EYE_HEIGHT;
 
 // ---------------------------------------------------------------- where they stand when a run begins
-// Only the mainland has any (the island is walked: its one car is the quest's, and is not driven there). How many
+// Only the mainland and the airport have any (the island is walked: its one car is the quest's, and is not driven there). How many
 // of each stand about it: [mopeds, cars, bicycles], besides the car the team crossed in (questCar) and the ones left
 // near the bridgehead for a team too big for that car (starterSpots).
 export const VEH_COUNT = [7, 5, 6];
@@ -545,7 +545,7 @@ function plan(world) {
   const out = [];
   res = { starters: [], rest: out };
   spotsOf.set(world, res);
-  if (world.kind !== 2) return res; // (the island has none)
+  if (!world.car?.plane) return res; // (the island has none)
   let rng = mulberry32((world.seed ^ 0x57a47e4) >>> 0);
   const [nM, nC, nB] = VEH_COUNT;
   const start = world.start || world.car;
@@ -716,7 +716,7 @@ const questOf = new WeakMap();
 export function questCar(world) {
   if (questOf.has(world)) return questOf.get(world);
   let at = null;
-  const prop = world.kind === 2 ? world.props.find((p) => p.type === 'car' && p.live) : null;
+  const prop = world.car?.plane ? world.props.find((p) => p.type === 'car' && p.live) : null;
   if (prop) {
     at = { x: prop.x, y: prop.y, z: prop.z, yaw: wrapAngle(prop.ry) };
     const seen = new Set();

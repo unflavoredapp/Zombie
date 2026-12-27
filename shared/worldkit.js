@@ -3,6 +3,7 @@
 // with one, mainland.js the mainland: the same walls, rooms, roofs, props and placement rules in both.
 import { ZONE, CONT } from './defs.js';
 import { PROPS, collidersOf, planOf, unitOf } from './props.js';
+import { SCRAP_OF } from './scrap.js';
 import { ColliderGrid, makeBox, makeCyl, footprintContains, COL } from './collision.js';
 
 const PI = Math.PI;
@@ -34,7 +35,7 @@ export function createKit({ rng, heightAt, half }) {
     const tag = prop || (bare[type] ||= { type, bare: true });
     const c = Math.cos(ry);
     const s = Math.sin(ry);
-    const flags = COL.STATIC | (def.salvage ? COL.SALVAGE : 0);
+    const flags = COL.STATIC | (def.salvage || SCRAP_OF[type] ? COL.SALVAGE : 0);
     // (the colliders of the variant that is drawn: props.js `vary`)
     const cols = collidersOf(type, prop ? prop.seed : 0);
     // a wreck is stripped as one thing, or as its few units, whichever of its boxes is struck: every collider of a
@@ -43,8 +44,8 @@ export function createKit({ rng, heightAt, half }) {
     let k = 0;
     const put = (col) => {
       col.tag = tag;
-      if (def.salvage) {
-        const u = unitOf(type, k);
+      if (def.salvage || SCRAP_OF[type]) {
+        const u = def.salvage ? unitOf(type, k) : 0; // (furniture is one thing to take apart, whatever its boxes)
         col.main = mains[u] ||= col;
       }
       k++;

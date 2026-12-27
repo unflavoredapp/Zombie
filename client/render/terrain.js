@@ -235,6 +235,7 @@ export function* terrainSteps(world) {
     return t;
   };
   groundNoiseTexture();
+  const HOLES = Math.max(2, world.mine?.portals.length || 0); // (the mouths of what is under the ground: two of a mine's, more of the airport's)
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const uniforms = {
     tGrass: { value: tex('ground_grass') },
@@ -254,7 +255,7 @@ export function* terrainSteps(world) {
     uCut: { value: 1e9 },
     // (the quarry's pit, if the world has one: x, z, radius)
     uPit: { value: new THREE.Vector3(...((world.marks || []).find((m) => m.kind === 'pit') ? ((m) => [m.x, m.z, m.r])(world.marks.find((m) => m.kind === 'pit')) : [0, 0, 0])) },
-    uHole: { value: [0, 1].map((k) => (world.mine ? new THREE.Vector4(world.mine.portals[k].x, world.mine.portals[k].z, world.mine.portals[k].dx, world.mine.portals[k].dz) : new THREE.Vector4(1e6, 1e6, 1, 0))) },
+    uHole: { value: Array.from({ length: HOLES }, (_, k) => (world.mine?.portals[k] ? new THREE.Vector4(world.mine.portals[k].x, world.mine.portals[k].z, world.mine.portals[k].dx, world.mine.portals[k].dz) : new THREE.Vector4(1e6, 1e6, 1, 0))) },
   };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -278,7 +279,7 @@ export function* terrainSteps(world) {
         uniform sampler2D tDirt;
         uniform sampler2D tGravel;
         uniform float uMain;
-        uniform vec4 uHole[2];
+        uniform vec4 uHole[${HOLES}];
         uniform float uCut;
         uniform vec3 uPit;
         varying vec4 vSplat;
@@ -317,7 +318,7 @@ export function* terrainSteps(world) {
         /* glsl */ `
         vec2 wp = vWPos.xz;
         if (distance(wp, cameraPosition.xz) > uCut) discard;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < ${HOLES}; i++) {
           vec2 hd = wp - uHole[i].xy;
           float hs = dot(hd, uHole[i].zw);
           if (hs > 0.0 && hs < ${PORTAL.HOLE.toFixed(2)} && abs(hd.y * uHole[i].z - hd.x * uHole[i].w) < ${(MINE_R + PORTAL.LINER).toFixed(2)}) discard;
@@ -495,7 +496,7 @@ export function* terrainSteps(world) {
         `,
       );
   };
-  mat.customProgramCacheKey = () => 'terrain-splat-8';
+  mat.customProgramCacheKey = () => `terrain-splat-8-${HOLES}`;
   const group = new THREE.Group();
   group.name = 'terrain';
   const mesh = new MultiMesh(geo, mat, runs);

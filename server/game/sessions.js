@@ -144,7 +144,7 @@ export const methods = {
   // sends any, is as it was)
   newWorldForAll() {
     if (ARRIVE_MAX <= 0) return;
-    for (const p of this.players.values()) if (p.session && !p.away && p.hasSeq) p.arriving = { until: this.time + ARRIVE_MAX, n: 0, tick: -1 };
+    for (const p of this.players.values()) if (p.session && !p.away && p.hasSeq && !p.bot) p.arriving = { until: this.time + ARRIVE_MAX, n: 0, tick: -1 };
   },
   // a command packet from one who is back: their client is running. ARRIVE_TICKS ticks with one, and they are playing
   arrived(p) {
@@ -157,7 +157,7 @@ export const methods = {
   frozen() {
     if (!this.thawAt) return false;
     let playing = false;
-    for (const p of this.players.values()) if (!p.away && !p.arriving) playing = true;
+    for (const p of this.players.values()) if (!p.away && !p.arriving && !p.bot) playing = true;
     if (!playing && this.players.size && Date.now() < this.thawAt) return true;
     this.thawAt = 0;
     this.log(`${playing ? 'the game runs on: a player is back' : 'the game runs on: nobody came back in time'} (runs again: stood still ${Date.now() - this.frozenAt} ms)`);
@@ -303,7 +303,7 @@ export const methods = {
     // seat (Room.mayComeBack let it in). Otherwise the same browser in another tab is a player of its own, as ever.
     // (Without conn.back a drop with a seat free made a second, new player with a starting kit beside the old body.)
     if (key) {
-      const full = this.players.size >= this.maxPlayers;
+      const full = this.humanSeats() >= this.maxPlayers;
       const back = full || session.conn.back === true;
       // (theirs in two tabs: a held one first, else the one heard from longest ago - its socket is the dead one)
       let q = null;
@@ -317,7 +317,7 @@ export const methods = {
         return this.resume(session, q);
       }
     }
-    if (this.players.size >= this.maxPlayers) return reject(REJECT_REASON.FULL);
+    if (this.humanSeats() >= this.maxPlayers) return reject(REJECT_REASON.FULL);
     if (!this.admitJoin(session)) return reject(REJECT_REASON.FULL); // (the one "try again later" the client knows)
     // unique names
     const names = new Set([...this.players.values()].map((p) => p.name));
@@ -376,7 +376,7 @@ export const methods = {
     if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the survivors.`);
     this.playersDirty = true;
     this.globalDirty = true;
-    this.log(`join ${p.name} (${this.players.size}/${this.maxPlayers})`);
+    this.log(`join ${p.name} (${this.humanSeats()}/${this.maxPlayers})`);
   },
 
   // Once a tick (Game.update): the join allowances that have worn off are forgotten (see allow), and the held whose
@@ -544,6 +544,18 @@ export const methods = {
     if (this.leftKits.size > LEFT_KITS_MAX) this.leftKits.delete(this.leftKits.keys().next().value); // (the oldest)
   },
 
+  // Nobody is left but the bots: they go too, and the game waits for its next player (server/bots.js musters them again)
+  dismissBots() {
+    for (const p of [...this.players.values()]) {
+      this.releaseHolds(p);
+      this.players.delete(p.id);
+      this.nav.removeField(p.id);
+      this.nav.removeField(-1000 - p.id);
+      this.removeEntity(p);
+    }
+    this.playersDirty = true;
+  },
+
   removePlayer(p) {
     this.track.leave(p); // (before anything of theirs is touched)
     this.ach.leave(p);
@@ -562,8 +574,10 @@ export const methods = {
     // (whoever arrived unannounced leaves unannounced; an announced one always gets their line, and it counts)
     if (p.greeted && this.allow(this.greets, Infinity, GREET_EVERY)) this.systemChat(`${p.name} left.`);
     this.playersDirty = true;
-    this.log(`leave ${p.name} (${this.players.size}/${this.maxPlayers})`);
-    if (this.players.size === 0) this.resetToWaiting();
-    else this.checkAllDead();
+    this.log(`leave ${p.name} (${this.humanSeats()}/${this.maxPlayers})`);
+    if (!this.humanSeats()) {
+      this.dismissBots();
+      this.resetToWaiting();
+    } else this.checkAllDead();
   },
 };

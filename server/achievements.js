@@ -362,7 +362,7 @@ export class AchievementTracker {
     for (const p of g.players.values()) {
       if (!p.alive || p.zombie) continue;
       if (Math.hypot(p.state.x - car.x, p.state.z - car.z) <= ESCAPE_RADIUS) this.bump(p, 'escapes');
-      if (!this.runDeaths && g.startAct !== WORLD.MAINLAND) this.feat(p, 'flawless'); // (the whole campaign: not a run begun on the mainland)
+      if (!this.runDeaths && g.startAct === WORLD.ISLAND) this.feat(p, 'flawless'); // (the whole campaign: not a run begun on another map)
       this.send(p);
     }
   }

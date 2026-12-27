@@ -278,7 +278,7 @@ export class MapScreen {
       else if (u < 0.1) l.classList.add('edge-l');
     };
     this.labelEls = world.zones.map((z) => {
-      const l = el('div', 'map-lab' + (z.minor ? ' sub' : world.kind === 2 ? ' big' : ''), this.labels);
+      const l = el('div', 'map-lab' + (z.minor ? ' sub' : world.kind >= 2 ? ' big' : ''), this.labels);
       at(l, ...(z.label || [z.x, z.z]), !!z.label);
       l.dataset.zone = z.id;
       return l;

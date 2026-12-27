@@ -180,11 +180,11 @@ export const methods = {
   buildBlocked(def, x, y, z, yaw) {
     const col = makeBox(x, z, y - 0.3, y + def.sy, def.sx, def.sz, yaw, def.block ? COL.STRUCT : COL.STRUCT | COL.NOBLOCK);
     const tmp = this._bq || (this._bq = []);
-    const down = !!this.world.mine?.under(x, y + 0.3, z); // (what stands on the ground over a drift is not in the way)
+    // (what stands on the ground over a drift is not in the way)
     if (!def.snap) {
       this.world.staticGrid.query(x, z, col.r + 0.2, tmp);
       for (const o of tmp) {
-        if (o.y1 < y + 0.2 || (down && o.y0 > y + def.sy + 0.5)) continue;
+        if (o.y1 < y + 0.2 || o.y0 > y + def.sy + 0.5) continue; // (nor is a roof)
         if (overlapBoxes(col, o)) return true;
       }
     }

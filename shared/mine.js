@@ -22,15 +22,15 @@ export const MINE_PAD = 0.1; // a body keeps this much further from the rock tha
 // drift is not yet under the ground. The terrain is not drawn (HOLE) or walked on inside it.
 export const PORTAL = { LEN: 8, HOLE: 7.2, LINER: 0.3, PIER: 3.2, TOP: 4.4, SLAB: 3.4 };
 
-const CELL = 0.5; // resolution of the baked fields
-const FAR = 3.5; // the distance field is only kept this far out from the rock face...
+export const CELL = 0.5; // resolution of the baked fields
+export const FAR = 3.5; // the distance field is only kept this far out from the rock face...
 const NEAR = 2; // ...and only trusted this far: further than anything gets into the rock in one step
-const DECLINE = 0.42; // the grade of the declines behind the portals
+export const DECLINE = 0.42; // the grade of the declines behind the portals
 const GRADE = 0.2; // the steepest the drift runs anywhere else
 const COVER = 4; // rock kept between a roof and the ground above it
 const COVER_MIN = 1.5; // ...and what is always there, by raising the ground if it has to be (over the declines)
 const RUN = 22; // a decline runs straight this far before the drift turns
-const STUB = 6; // the distance field runs on this far out of a portal, so a body walks out of it unhindered
+export const STUB = 6; // the distance field runs on this far out of a portal, so a body walks out of it unhindered
 const APRON = 7; // levelled ground in front of a portal
 // the hillock a portal is set into: height, how far behind the mouth, radii. It starts FRONT m behind the mouth: the
 // heightfield has a point every 2 m, and a raised one any nearer would lift the ground in front of the mouth with it
@@ -296,6 +296,35 @@ function workings({ rng, A, B, main, bays, heights, heightAt, roadDistAt, dry, i
   for (const g of galleries) for (let i = 0; i < g.n; i++) cover(g.x[i], g.z[i], g.y[i], MINE_R);
   for (const rm of rooms) cover(rm.x, rm.z, rm.y, rm.r);
 
+  const { sdf, floorOf, outside, floorFor, voidFloor, confine, inHole } = levelQueries({ ox, oz, nx, nz, sd, fl, portals, heightAt });
+  // how far down the workings (x,z) is from daylight: metres from the nearer mouth
+  const depth = (x, z) => Math.min(Math.hypot(x - A.x, z - A.z), Math.hypot(x - B.x, z - B.z));
+  // (the plan keeps its lines as plain arrays of points)
+  const lines = [main, ...galleries].map((l) => ({ x: Array.from(l.x), y: Array.from(l.y), z: Array.from(l.z), n: l.n }));
+
+  return {
+    portals, // [{ x, y, z, dx, dz, ry, zone }]: the middle of the mouth on the floor, the unit vector into the drift
+    main: lines[0], // { x, y, z, n }: the floor along the centre line, a point every metre
+    galleries: lines.slice(1),
+    rooms, // [{ x, y, z, r, kind, dx, dz }]: the junction, then the room at the end of each gallery (dx,dz: the way in)
+    jx: main.jx,
+    length: main.len,
+    grid: { ox, oz, nx, nz, cell: CELL, sd, fl },
+    sdf,
+    floorOf,
+    floorFor,
+    voidFloor,
+    confine,
+    outside,
+    inHole,
+    depth,
+    under: (x, y, z) => floorFor(x, z, y) === floorFor(x, z, y),
+  };
+}
+
+// The queries of a level under the ground, off its baked fields (sd: how far from its walls, negative inside; fl: the
+// height of its floor; CELL apart from ox, oz) and its mouths. The mines' and the airport's (shared/airport/underground.js)
+export function levelQueries({ ox, oz, nx, nz, sd, fl, portals, heightAt }) {
   // ---------------------------------------------------------------- queries
   // bilinear reads of the baked fields (FAR / 0 outside them)
   const sdf = (x, z) => {
@@ -325,7 +354,7 @@ function workings({ rng, A, B, main, bays, heights, heightAt, roadDistAt, dry, i
   };
   // on the daylight side of a portal: the stub of the distance field in front of its mouth is open ground
   const outside = (x, z, y) => {
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < portals.length; k++) {
       const p = portals[k];
       const s = (x - p.x) * p.dx + (z - p.z) * p.dz;
       if (s < 0 && s > -STUB - 4 && y > p.y - 2 && Math.abs(-(x - p.x) * p.dz + (z - p.z) * p.dx) < MINE_R + FAR) return true;
@@ -374,29 +403,7 @@ function workings({ rng, A, B, main, bays, heights, heightAt, roadDistAt, dry, i
     }
     return false;
   };
-  // how far down the workings (x,z) is from daylight: metres from the nearer mouth
-  const depth = (x, z) => Math.min(Math.hypot(x - A.x, z - A.z), Math.hypot(x - B.x, z - B.z));
-  // (the plan keeps its lines as plain arrays of points)
-  const lines = [main, ...galleries].map((l) => ({ x: Array.from(l.x), y: Array.from(l.y), z: Array.from(l.z), n: l.n }));
-
-  return {
-    portals, // [{ x, y, z, dx, dz, ry, zone }]: the middle of the mouth on the floor, the unit vector into the drift
-    main: lines[0], // { x, y, z, n }: the floor along the centre line, a point every metre
-    galleries: lines.slice(1),
-    rooms, // [{ x, y, z, r, kind, dx, dz }]: the junction, then the room at the end of each gallery (dx,dz: the way in)
-    jx: main.jx,
-    length: main.len,
-    grid: { ox, oz, nx, nz, cell: CELL, sd, fl },
-    sdf,
-    floorOf,
-    floorFor,
-    voidFloor,
-    confine,
-    outside,
-    inHole,
-    depth,
-    under: (x, y, z) => floorFor(x, z, y) === floorFor(x, z, y),
-  };
+  return { sdf, floorOf, outside, floorFor, voidFloor, confine, inHole };
 }
 
 // a polyline with every corner rounded: a quadratic curve between the points a tangent length either side of each

@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { BTN, INTERACT_REACH } from '../../shared/constants.js';
 import { ITEM_DEFS, AMMO, SOUND, NOTIFY, VEH_NO, VEH_OFFS } from '../../shared/defs.js';
 import { ACT, VACT, VFLAG, HOLD, SIPHON_ID, qpos, dqangle16 } from '../../shared/protocol.js';
-import { WORLD } from '../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../shared/acts.js';
 import { VEH, VSTATE, VEHICLES, VEH_NAMES, FIX, REPAIR, HORN, STARTER_TIME, vehicleGrid, parkedCollider, questCar, siphonOf, seatFeet } from '../../shared/vehicles.js';
 import { raycastWorld } from '../../shared/collision.js';
 import { VehicleModel, GRIP_HOLD, SEAT_POSE, SIT_T, SIT_K, SEAT_HIP, ANKLE } from '../render/models/vehicles.js';
@@ -695,7 +695,7 @@ export class VehicleClient {
   siphonLook(cam) {
     const g = this.g;
     const w = g.world;
-    if (!w || w.kind !== WORLD.MAINLAND || g.prediction.state.drive || g.prediction.state.pass) return false;
+    if (!w || !isPlaneAct(w.kind) || g.prediction.state.drive || g.prediction.state.pass) return false;
     cam.getWorldDirection(_v);
     raycastWorld(w, cam.position.x, cam.position.y, cam.position.z, _v.x, _v.y, _v.z, INTERACT_REACH, _ray);
     const prop = _ray.col?.tag;

@@ -37,7 +37,7 @@ export class Room {
   // the save (Lobby.prepare). from: that save as it was claimed ({ meta, body }), kept until the game is up. pin: the
   // build whose code runs this game instead of this server's ({ id, dir, client, since }: builds.js), because this
   // server's could not read its save
-  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = 1, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
+  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = 1, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
     this.lobby = lobby;
     this.code = code;
     this.name = name; // as its maker called it ('' for one a quick join made)
@@ -49,7 +49,8 @@ export class Room {
     this.difficulty = difficultyOf(difficulty).id; // Ember, Nightfall or Blackout (a quick join, and a save from before this, is Nightfall)
     // the map every run of it begins on: 1 the island, 2 the mainland (acts.js MAINLAND_START). A game that starts on
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
-    this.startAct = startAct === 2 ? 2 : 1;
+    this.startAct = startAct === 2 || startAct === 3 ? startAct : 1;
+    this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;
     this.emptySince = Date.now(); // (a restored game nobody comes back to closes as any empty one does)
@@ -91,7 +92,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, bots: this.bots, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;

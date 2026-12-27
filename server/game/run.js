@@ -5,7 +5,7 @@
 import { PHASE, MOON } from '../../shared/constants.js';
 import { LOOT_TABLES, NOTIFY, ZONE } from '../../shared/defs.js';
 import { S2C, ENT, Writer, usePos } from '../../shared/protocol.js';
-import { WORLD, MAINLAND_START } from '../../shared/acts.js';
+import { WORLD, MAINLAND_START, isPlaneAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { clearLoadoutRun } from '../loadouts.js';
 import * as Director from '../director.js';
@@ -49,7 +49,7 @@ export const methods = {
     this.gather?.clear(); // (what was used up was of the world before this one)
     this.ringing?.clear();
     this.zm?.setWorld(); // (its grids and per-world caches)
-    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
+    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
   },
 
   // Every playthrough gets a valley of its own: once a game has been played on this one, generate the next
@@ -136,7 +136,7 @@ export const methods = {
     this.phase = PHASE.DAY;
     this.runPlan = false;
     this.daySurprise = 0;
-    const mainland = act === WORLD.MAINLAND;
+    const mainland = isPlaneAct(act); // (the airport is begun as the mainland is: day, kit and crates)
     this.day = mainland ? Math.max(this.startDayNum, MAINLAND_START.DAY) : this.startDayNum;
     if (mainland) this.checkpoint = { day: this.day, used: 0, unlocked: 0, kits: [] }; // (for dayLen: the long first day)
     this.timeLeft = this.dayLen;
@@ -219,7 +219,7 @@ export const methods = {
     s.x = sp.x + (this.rng() - 0.5) * 1.5;
     s.z = sp.z + (this.rng() - 0.5) * 1.5;
     s.y = groundAt(w, s.x, s.z, 50, 0.3);
-    const car = w.kind === WORLD.MAINLAND ? { x: w.bridge.x1 - 40, z: w.bridge.z } : w.car;
+    const car = w.bridge ? { x: w.bridge.x1 - 40, z: w.bridge.z } : w.kind === WORLD.AIRPORT ? { x: w.start.x + 40, z: w.start.z } : w.car; // (at the airport: the road in, the terminal ahead)
     s.yaw = Math.atan2(-(car.x - s.x), -(car.z - s.z)) + Math.PI; // back to the car (or the bridge), facing the road
   },
 };

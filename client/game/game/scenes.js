@@ -1,6 +1,6 @@
 // Game: what is on screen out of play - a cutscene (cutscene.js), or the walk behind the splash.
 import { PHASE, GAME_OVER_DELAY } from '../../../shared/constants.js';
-import { WORLD, CROSSING, TAKEOFF_TIME } from '../../../shared/acts.js';
+import { WORLD, CROSSING, TAKEOFF_TIME, isPlaneAct } from '../../../shared/acts.js';
 import { Crossing, Takeoff } from '../cutscene.js';
 import { MenuTour } from '../menutour.js';
 
@@ -16,7 +16,7 @@ export const methods = {
         this.startCine(new Crossing(this));
       }
       this.cine.sync(CROSSING.TIME - g.timeLeft);
-    } else if (g.phase === PHASE.VICTORY && this.act === WORLD.MAINLAND && this.live?.plane) {
+    } else if (g.phase === PHASE.VICTORY && isPlaneAct(this.act) && this.live?.plane) {
       if (!this.cine && !this.tookOff) {
         this.tookOff = true;
         const left = g.restartT - (GAME_OVER_DELAY + 6);

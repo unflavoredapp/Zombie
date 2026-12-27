@@ -7,6 +7,7 @@
 import { COL } from './collision.js';
 import { qpos, dqpos } from './protocol.js';
 import { BLOW } from './surfaces.js';
+import { scrapOf } from './scrap.js';
 import { planOf } from './props.js';
 
 export const WRECK_SALVAGE = 5; // hits a wreck gives scrap for in a day (Game.gatherHit)
@@ -61,8 +62,8 @@ export const wreckUnit = (col) => (col && col.main) || col;
 export const wreckHalf = (prop, col) => Math.max(0.5, (planOf(prop.type)?.boxes?.[0]?.[5] ?? col.hz * 2) / 2);
 
 // The wreck a collider is a solid of: the prop the world put down (worldkit.js tags its colliders), or null - a
-// tree, a wall, a wreck the game draws for itself (the plane that is mended).
-export const wreckOf = (col) => (col && col.flags & COL.SALVAGE && col.tag && typeof col.tag === 'object' && !col.tag.bare && !col.tag.live ? col.tag : null);
+// tree, a wall, a table (scrap.js), a wreck the game draws for itself (the plane that is mended).
+export const wreckOf = (col) => (col && col.flags & COL.SALVAGE && col.tag && typeof col.tag === 'object' && !col.tag.bare && !col.tag.live && !scrapOf(col) ? col.tag : null);
 
 // Where along a wreck a point is, in the wreck's own frame: [x across, y above its base, z along (-: its nose)].
 export function wreckLocal(prop, x, y, z, out = [0, 0, 0]) {

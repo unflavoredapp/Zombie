@@ -42,7 +42,8 @@
 //   62: a defibrillator, a riot vest and a silencer (items 29, 42, 18); the inventory ends with the silenced-slot
 //       mask and the admin's spectate target; PFLAG.SPECTATE hides an admin who is watching someone else
 //   63: NOTIFY.RUN_PLAN, NOTIFY.SHOT_HORDE and NOTIFY.DAY_SURPRISE
-export const PROTOCOL_VERSION = 63;
+//   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
+export const PROTOCOL_VERSION = 64;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

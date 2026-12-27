@@ -18,7 +18,9 @@ const DARK = [0.085, 0.09, 0.11];
 // what a lamp down the drift gives at its foot (irradiance, warm white: an electric bulb), times the baked aLamp
 const LAMP = [13, 9.2, 5.4];
 // tint of the timbering by kind (world.mine.frames): timber, rail, sleeper
-const FRAME_TINT = [[0.5, 0.42, 0.34], [0.4, 0.2, 0.13], [0.62, 0.54, 0.44]];
+// ...and of what is under the airport (shared/airport/underground.js): yellow, black tile, white tile, a lamp's tube,
+// the blue of its signs, steel
+const FRAME_TINT = [[0.5, 0.42, 0.34], [0.4, 0.2, 0.13], [0.62, 0.54, 0.44], [0.95, 0.68, 0.08], [0.07, 0.07, 0.08], [0.85, 0.85, 0.8], [1, 0.98, 0.9], [0.08, 0.2, 0.5], [0.55, 0.57, 0.6]];
 
 // smooth value noise on a lattice, 0..1 (the clinic's blotches too: render/clinic.js)
 export function noise3(x, y, z) {
@@ -148,6 +150,9 @@ export function buildMine(world) {
   const rock = soup();
   const floor = soup();
   const wood = soup();
+  // (the airport's: poured and tiled - straight walls, a level ceiling, none of the rock's roughness)
+  const tiled = mine.style === 'station';
+  const ceiling = tiled ? soup() : rock;
   // how much daylight reaches (x,z): all of it in a mouth, none a dozen metres down the drift (or as far below a
   // mouth, where the drift doubles back under its own yard)
   const skyAt = (x, z) => {
@@ -163,6 +168,11 @@ export function buildMine(world) {
   };
   // blotchy rock: darker seams, a little rust in it
   const stone = (to, p, shade) => {
+    if (tiled) {
+      const q = shade * (0.86 + 0.2 * noise3(p[0] * 0.3, p[1] * 0.6, p[2] * 0.3));
+      vert(to, p, q, q * 0.99, q * 0.95);
+      return;
+    }
     const n = noise3(p[0] * 0.35, p[1] * 0.5, p[2] * 0.35);
     const k = shade * (0.72 + 0.4 * n);
     vert(to, p, k * (1 + 0.1 * n), k, k * (0.96 - 0.06 * n));
@@ -197,7 +207,7 @@ export function buildMine(world) {
     for (const p of near(pts[0][0], pts[0][2])) pts = clip(pts, p);
     if (pts.length >= 3) poly(to, pts, shade);
   };
-  const roofAt = (x, z, f) => f + MINE_H + 0.42 * noise3(x * 0.55, 3.7, z * 0.55);
+  const roofAt = (x, z, f) => tiled ? f + MINE_H + 0.02 : f + MINE_H + 0.42 * noise3(x * 0.55, 3.7, z * 0.55);
 
   // a strip of wall over the contour from a to b, three rows high
   const wall = (a, b) => {
@@ -224,7 +234,7 @@ export function buildMine(world) {
       const deep = Math.min(1, mine.depth(q[0], q[1]) / (PORTAL.LEN + 2));
       return [-0.15, 1.5, MINE_H + 0.5].map((h) => {
         const y = f + h;
-        const out = 0.04 + (0.08 + 0.2 * deep) * noise3(q[0] * 0.8, y * 0.8, q[1] * 0.8);
+        const out = tiled ? 0.03 : 0.04 + (0.08 + 0.2 * deep) * noise3(q[0] * 0.8, y * 0.8, q[1] * 0.8);
         return [q[0] + gx * out, y, q[1] + gz * out];
       });
     };
@@ -257,7 +267,7 @@ export function buildMine(world) {
       const f01 = fl[k + nx];
       const f11 = fl[k + nx + 1];
       emit(floor, [[x0, f00, z0], [x0, f01, z1], [x1, f11, z1], [x1, f10, z0]], 0.85);
-      emit(rock, [[x0, roofAt(x0, z0, f00), z0], [x1, roofAt(x1, z0, f10), z0], [x1, roofAt(x1, z1, f11), z1], [x0, roofAt(x0, z1, f01), z1]], 0.62);
+      emit(ceiling, [[x0, roofAt(x0, z0, f00), z0], [x1, roofAt(x1, z0, f10), z0], [x1, roofAt(x1, z1, f11), z1], [x0, roofAt(x0, z1, f01), z1]], 0.62);
       // ---- walls: the zero contour through this cell
       const code = (s00 < 0 ? 1 : 0) | (s10 < 0 ? 2 : 0) | (s11 < 0 ? 4 : 0) | (s01 < 0 ? 8 : 0);
       if (code === 0 || code === 15) continue;
@@ -314,7 +324,8 @@ export function buildMine(world) {
   }
   const group = new THREE.Group();
   group.name = 'mine';
-  group.add(mesh('rock', rock, 'rock', lamps), mesh('floor', floor, 'ground_dirt', lamps), mesh('timber', wood, 'wood', lamps));
+  group.add(mesh('rock', rock, tiled ? 'lino' : 'rock', lamps), mesh('floor', floor, tiled ? 'concrete' : 'ground_dirt', lamps), mesh('timber', wood, tiled ? 'paint' : 'wood', lamps));
+  if (tiled) group.add(mesh('ceiling', ceiling, 'concrete', lamps));
   group.matrixAutoUpdate = false;
   return group;
 }

@@ -2,6 +2,7 @@
 // glass, Second Chance), going down and bleeding out, being revived, dying (killPlayer: what they carried goes on
 // the ground, and they rise as one of the dead), and being on fire (PLAYER_FIRE: setAlight, updateFire, putOut,
 // dousing). A turned player is hurt here too.
+import { BOT_HURT } from '../botcount.js';
 import { PHASE, SLOT_PISTOL, DOWN_TIME, REVIVE_HP, SLOT_RADIO } from '../../shared/constants.js';
 import { ITEM_DEFS, ZTYPE, SOUND, EVT, NOTIFY, KILLER, PLAYER_FIRE } from '../../shared/defs.js';
 import { CHATF, qpos } from '../../shared/protocol.js';
@@ -80,6 +81,7 @@ export const methods = {
     // The dead, a fall, the lake. Not a player's own bomb: that should do what the player threw it to do.
     if (!p.zombie && src && (src.kind === KILLER.ZOMBIE || src.kind === KILLER.WORLD)) amount *= this.diff.hurt;
     if (!p.zombie) amount *= playerMods(p).hurt;
+    if (p.bot) amount *= BOT_HURT; // (nobody ducks for them)
     // in a vehicle (vehicles.js): a car takes what the dead meant for who is in it, while it still has its glass
     if (!p.zombie && src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && !((amount = this.vehicles.shield(p, amount)) > 0)) return;
     if (p.downed) {

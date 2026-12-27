@@ -313,7 +313,7 @@ function onMessage(m) {
       parentPort.close();
       return;
   }
-  if (game.players.size !== lastPlayers) status();
+  if (game.humanSeats() !== lastPlayers) status();
 }
 parentPort.on('message', onMessage);
 
@@ -332,14 +332,15 @@ function tickError(err) {
   console.error(tag, 'tick error', err);
 }
 function status() {
-  lastPlayers = game.players.size;
+  lastPlayers = game.humanSeats();
   let lead = '';
   let held = 0; // (dropped, or brought over from the last server: their places are kept for them)
   for (const p of game.players.values()) {
+    if (p.bot) continue;
     lead ||= p.name; // (the one who has been in longest: the map keeps join order)
     if (p.away) held++;
   }
-  post({ t: 'status', players: game.players.size, held, lead, phase: game.phase, day: game.day, seed: game.seed >>> 0, shape: game.worldShape, tick: game.tickStats.status(performance.now()), load, heapMb: Math.round(process.memoryUsage().heapUsed / 1e5) / 10, act: game.act, zombies: game.zombies.length, errs, lastErr });
+  post({ t: 'status', players: game.humanSeats(), held, lead, phase: game.phase, day: game.day, seed: game.seed >>> 0, shape: game.worldShape, tick: game.tickStats.status(performance.now()), load, heapMb: Math.round(process.memoryUsage().heapUsed / 1e5) / 10, act: game.act, zombies: game.zombies.length, errs, lastErr });
 }
 setInterval(() => {
   const now = performance.now();
@@ -415,7 +416,7 @@ function loop() {
   if (now - next > 1000) next = now; // way behind (debugger / sleep): resync
   if (steps) {
     flush(); // this tick's snapshots go now, not after whatever else is queued
-    if (game.players.size !== lastPlayers) status();
+    if (game.humanSeats() !== lastPlayers) status();
   }
   const armed = performance.now();
   const wait = Math.max(0, next - armed);

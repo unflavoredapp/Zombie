@@ -3,7 +3,7 @@
 import { PHASE, SERVER_TICK_RATE, INTERP_DELAY } from '../../../shared/constants.js';
 import { ZONE } from '../../../shared/defs.js';
 import { LEFT_CODE, MOVED_CODE, SNAP } from '../../../shared/protocol.js';
-import { WORLD, MAINLAND_START } from '../../../shared/acts.js';
+import { WORLD, MAINLAND_START, isPlaneAct } from '../../../shared/acts.js';
 import { chosenCharacter } from '../../ui/picker.js';
 import { lookKey } from '../../../shared/appearance.js';
 import { nearestRoster } from '../../render/models/looks.js';
@@ -269,7 +269,7 @@ export const methods = {
       // how much of the run was played before we saw it: nothing when it starts under us. A run starts on day 1, on
       // the mainland's first day in a game made to start there, or on whatever day a restart at the bridge does
       // (we saw the try before it end)
-      const first = g.day === 1 || this.sawRunEnd || (this.room?.startAct === WORLD.MAINLAND && g.day === MAINLAND_START.DAY);
+      const first = g.day === 1 || this.sawRunEnd || (isPlaneAct(this.room?.startAct) && g.day === MAINLAND_START.DAY);
       this.sawRunEnd = false;
       const gone = g.phase === PHASE.DAY && first ? g.phaseLen - g.timeLeft : Infinity;
       // kills0: our score when the run began. The server's count can carry over from the run before

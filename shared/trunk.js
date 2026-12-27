@@ -3,6 +3,7 @@
 // the hand, the blows the lever makes on the way (EVT.STRIKE, as any swing that lands on a wreck) and that the lid
 // then stands open for everybody (the container's own searched state: client/render/wrecks.js `pry`).
 // Every number of it is here.
+import { scrapOf } from './scrap.js';
 import { CONT } from './defs.js';
 import { COL } from './collision.js';
 import { WEAPON_LIST } from './weapons/index.js';
@@ -35,7 +36,7 @@ export function trunkCar(world, c) {
   let best = null, bd = 0.6;
   for (const col of world.staticGrid.query(c.x, c.z, 4.5, _near)) {
     const p = col.tag;
-    if (!(col.flags & COL.SALVAGE) || !p || typeof p !== 'object' || p.bare || p.live) continue;
+    if (!(col.flags & COL.SALVAGE) || !p || typeof p !== 'object' || p.bare || p.live || scrapOf(col)) continue;
     const back = backOf(p.type);
     const d = Math.hypot(p.x + Math.sin(p.ry) * back - c.x, p.z + Math.cos(p.ry) * back - c.z);
     if (d < bd) {

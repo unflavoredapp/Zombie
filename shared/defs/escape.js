@@ -11,7 +11,7 @@ export const SUPPLY_NEED = [1, 1, 1, 1, 3];
 export const PLANE_PARTS = [ITEM.PROPELLER, ITEM.MAGNETO, ITEM.HYDRAULIC_PUMP, ITEM.FLIGHT_RADIO, ITEM.AVGAS];
 export const PLANE_NEED = [1, 1, 1, 1, 3];
 // what the escape of an act takes: { items, need }
-export const suppliesOf = (act) => (act === 2 ? { items: PLANE_PARTS, need: PLANE_NEED } : { items: SUPPLIES, need: SUPPLY_NEED });
+export const suppliesOf = (act) => (act >= 2 ? { items: PLANE_PARTS, need: PLANE_NEED } : { items: SUPPLIES, need: SUPPLY_NEED });
 
 // Where supply i is still worth looking for. hints: the place each hidden one is rumoured to be in (the 4 parts,
 // then the 3 jerry cans; 255: none); found: a bit per hint, set once that one has been taken from its hiding place.

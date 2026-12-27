@@ -4,7 +4,7 @@ import { PHASE, dayLength, NIGHT_LENGTH, DUSK_WARNING } from '../../../shared/co
 import { el, svgEl, fmtTime, clamp } from '../dom.js';
 import { glyph } from '../icons.js';
 import { W, ACT_NOW } from '../../game/act.js'; // (this act, and the words for what its parts go into)
-import { WORLD } from '../../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../../shared/acts.js';
 
 const ARC = { cx: 120, cy: 70, rx: 100, ry: 56 };
 
@@ -103,7 +103,7 @@ export const clockMethods = {
     if (h.finale) {
       // a stalled warm-up keeps its time on show: it stopped there, it did not start over. (A title that fits one
       // line: a second one pushes the horde counter down into the kill feed.)
-      const plane = ACT_NOW === WORLD.MAINLAND;
+      const plane = isPlaneAct(ACT_NOW);
       title = h.escapeReady ? (h.runwayBlocked ? 'Clear the runway!' : W.getIn) : h.escapeStalled ? 'Stalled' : plane ? 'Runway stand' : 'Final stand';
       label = h.escapeReady ? (h.runwayBlocked ? 'The dead are in its way' : h.escapeLeaving ? 'Someone is getting in' : plane ? 'The engines are running' : 'The engine is running') : h.escapeStalled ? (plane && !h.standWarm ? 'Get back to the fuel truck' : `Get back to the ${W.thing}`) : plane ? (h.standWarm ? 'Engines warm in' : 'Tanks full in') : 'Engine ready in';
       time = h.escapeReady ? '' : fmtTime(h.escapeT);

@@ -3,13 +3,14 @@
 // they go into. SUPPLIES / SUPPLY_NEED here are live: the HUD, the map and the prompts import them from this file
 // instead of shared/defs.js, and read the act's list whichever is being played. Game.loadWorld sets the act.
 import { suppliesOf } from '../../shared/defs.js';
-import { WORLD } from '../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../shared/acts.js';
 
 export let ACT_NOW = WORLD.ISLAND;
 export let SUPPLIES = suppliesOf(ACT_NOW).items;
 export let SUPPLY_NEED = suppliesOf(ACT_NOW).need;
 const WORDS = {
   [WORLD.ISLAND]: { thing: 'car', The: 'The car', your: 'Your car', glyph: 'car', supplies: 'supplies', parts: 'car supplies', start: 'start the engine', go: 'drive away', getIn: 'Get in the car!', where: 'the valley' },
+  [WORLD.AIRPORT]: { thing: 'plane', The: 'The plane', your: 'The plane', glyph: 'plane', supplies: 'parts', parts: 'plane parts', start: 'fuel it, warm it up', go: 'take off', getIn: 'Get in the plane!', where: 'the airport' },
   [WORLD.MAINLAND]: { thing: 'plane', The: 'The plane', your: 'The plane', glyph: 'plane', supplies: 'parts', parts: 'plane parts', start: 'fuel it, warm it up', go: 'take off', getIn: 'Get in the plane!', where: 'the mainland' },
 };
 // the words for this act's vehicle
@@ -22,7 +23,7 @@ export const wordsOf = (act) => WORDS[act] || WORDS[WORLD.ISLAND];
 export const supplyOfHint = (k) => Math.min(k, SUPPLIES.length - 1);
 
 export function setAct(act) {
-  ACT_NOW = act === WORLD.MAINLAND ? WORLD.MAINLAND : WORLD.ISLAND;
+  ACT_NOW = isPlaneAct(act) ? act : WORLD.ISLAND;
   ({ items: SUPPLIES, need: SUPPLY_NEED } = suppliesOf(ACT_NOW));
   W = WORDS[ACT_NOW];
 }

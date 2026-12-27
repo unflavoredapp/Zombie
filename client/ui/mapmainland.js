@@ -29,7 +29,7 @@ export function drawMainland(g, world, S, mapX, mapY) {
   drawToIsland(g, world, S, mapY);
   // the legend, in the south-west corner of the sea where the picture has it
   drawLegend(g, PX);
-  drawTitle(g, PX);
+  drawTitle(g, PX, world.kind === 3 ? 'CLEVELAND HOPKINS' : 'THE CALDER COAST');
   drawSheet(g, world, S);
 }
 
@@ -70,9 +70,8 @@ function drawToIsland(g, world, S, mapY) {
 
 // the sheet's title, as the picture writes its own over the north-west corner: spaced bold capitals in a light
 // halo, a rule under them
-function drawTitle(g, PX) {
+function drawTitle(g, PX, t) {
   const k = PX / 4096;
-  const t = 'THE CALDER COAST';
   g.save();
   g.font = `bold ${Math.round(124 * k)}px Georgia, serif`;
   g.letterSpacing = `${Math.round(7 * k)}px`;

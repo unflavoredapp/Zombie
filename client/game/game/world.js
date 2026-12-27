@@ -2,7 +2,7 @@
 // down - and the trees in it chopped, shot apart and grown back.
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
-import { WORLD } from '../../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../../shared/acts.js';
 import { setAct, wordsOf } from '../act.js';
 import { usePos } from '../../../shared/protocol.js';
 import { Crows } from '../../render/crows.js';
@@ -119,7 +119,7 @@ export const methods = {
   loadWorldSoon(seed, act = WORLD.ISLAND) {
     this.finishBuild();
     if (this.seed === seed && this.act === act && this.world) return Promise.resolve();
-    const b = (this.building = { pre: textureSteps(act === WORLD.MAINLAND), steps: this.buildWorld(seed, act), done: null });
+    const b = (this.building = { pre: textureSteps(isPlaneAct(act)), steps: this.buildWorld(seed, act), done: null });
     return new Promise((done) => {
       b.done = done;
       const slice = () => {

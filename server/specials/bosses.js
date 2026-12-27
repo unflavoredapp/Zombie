@@ -34,7 +34,7 @@ export const triggers = {
       z.summonCd = def.summonRate;
       let pack = 0;
       for (const o of g.zombies) if (!o.dead && o !== z && o.pack === z.pack) pack++;
-      if (pack < def.summonMax && g.zombies.length < 115) {
+      if (pack < def.summonMax && g.zombieLoad() < 115) {
         z.howlN = Math.min(def.summon, def.summonMax - pack);
         this.windup(z, 1.0, 10, SOUND.DOG_HOWL);
         return true;
@@ -61,7 +61,7 @@ export const triggers = {
       return true;
     }
     // it hunches and shrieks, and the bats tear out of the hive on its back (act 15)
-    if (z.summonCd <= 0 && g.zombies.length < 125) {
+    if (z.summonCd <= 0 && g.zombieLoad() < 125) {
       z.summonCd = def.broodRate;
       this.windup(z, def.broodWindup, 15, SOUND.BAT_SCREECH);
       return true;

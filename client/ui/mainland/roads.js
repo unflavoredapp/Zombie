@@ -25,6 +25,24 @@ export function drawRoads(g, world, S, mapX, mapY) {
   g.lineCap = 'round';
   g.lineJoin = 'round';
   const styleOf = (road) => (road.width > 6 ? 'runway' : road.kind === 3 ? 'trail' : road.kind === 1 ? 'dirt' : road.width >= 3.5 ? 'main' : road.width >= 3.3 ? 'street' : road.width >= 2.7 ? 'secondary' : 'lane');
+  // (the airport's: taxiways and runways as strips of their own)
+  for (const t of world.strips || []) {
+    g.lineCap = t.runway ? 'butt' : 'round';
+    for (const [w, c] of t.runway ? [[t.hw * 2 * S + 4, '#2a2420'], [t.hw * 2 * S, '#6f6c66']] : [[t.hw * 2 * S, '#9a958b']]) {
+      g.beginPath();
+      t.pts.forEach(([x, z], i) => (i ? g.lineTo(mapX(x), mapY(z)) : g.moveTo(mapX(x), mapY(z))));
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.stroke();
+    }
+    if (!t.runway) continue;
+    g.setLineDash([12, 9]);
+    g.strokeStyle = '#e4ddcf';
+    g.lineWidth = 1.6;
+    g.stroke();
+    g.setLineDash([]);
+  }
+  g.lineCap = 'round';
   for (const road of world.roads) {
     if (styleOf(road) !== 'runway') continue;
     path(road);

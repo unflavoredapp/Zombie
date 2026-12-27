@@ -18,7 +18,7 @@
 import { PLAYER_RADIUS, HISTORY_TICKS, WATER_LEVEL } from '../shared/constants.js';
 import { SOUND, ZONE } from '../shared/defs.js';
 import { ENT } from '../shared/protocol.js';
-import { WORLD } from '../shared/acts.js';
+import { WORLD, isPlaneAct } from '../shared/acts.js';
 import { resolveBody, groundAt, deepWaterAt } from '../shared/collision.js';
 import { mulberry32 } from '../shared/rng.js';
 import { DEER, DANIM, DEER_LOOT, DEER_UNDEAD, UNDEAD, UNDEAD_LOOT } from '../shared/deer.js';
@@ -71,7 +71,7 @@ export class Deer {
 
   // the mainland's deer are undead, every one of them
   get undead() {
-    return this.g.world.kind === WORLD.MAINLAND;
+    return isPlaneAct(this.g.world.kind);
   }
 
   // the numbers the valley's groups go by

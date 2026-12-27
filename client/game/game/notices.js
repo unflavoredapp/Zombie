@@ -3,7 +3,7 @@
 import { PHASE, DUSK_WARNING, DAWN_RETURN, MOON } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZOMBIE_DEFS, SOUND, NOTIFY, CACHE_GAVE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
 import { UNDO_NO } from '../../../shared/protocol.js';
-import { WORLD, RUNWAY } from '../../../shared/acts.js';
+import { WORLD, RUNWAY, isPlaneAct } from '../../../shared/acts.js';
 import { SUPPLIES, SUPPLY_NEED, W } from '../act.js';
 import { gridRef } from '../../ui/mapmarks.js';
 import { nightTheme } from '../../../shared/nights.js';
@@ -132,11 +132,11 @@ export const methods = {
       case NOTIFY.CAR_PART:
         ui.notify(`${ITEM_DEFS[arg]?.name || 'Part'} installed in the ${W.thing}`, 'good', 4);
         a.playLocal('install_part');
-        if (arg === ITEM.CAR_BATTERY && this.act !== WORLD.MAINLAND) this.carRadio();
+        if (arg === ITEM.CAR_BATTERY && !isPlaneAct(this.act)) this.carRadio();
         break;
       case NOTIFY.SUPPLIES_DONE:
-        ui.notify(this.act === WORLD.MAINLAND ? 'THE PLANE IS FIXED' : 'EVERY SUPPLY IS IN', 'big', 5);
-        if (this.act === WORLD.MAINLAND) ui.notify(`Hold ${bindTag('interact')} at the plane to start fuelling. Hold the fuel truck for ${RUNWAY.FUEL_TIME} seconds, then the plane for ${RUNWAY.WARM_TIME}, and keep the runway clear.`, 'sub', 9);
+        ui.notify(isPlaneAct(this.act) ? 'THE PLANE IS FIXED' : 'EVERY SUPPLY IS IN', 'big', 5);
+        if (isPlaneAct(this.act)) ui.notify(`Hold ${bindTag('interact')} at the plane to start fuelling. Hold the fuel truck for ${RUNWAY.FUEL_TIME} seconds, then the plane for ${RUNWAY.WARM_TIME}, and keep the runway clear.`, 'sub', 9);
         else ui.notify(`Fortify the car. Hold ${bindTag('interact')} at the car to start the engine - it takes 90 seconds to warm up.`, 'sub', 7);
         a.stinger?.('car_part');
         break;
@@ -330,6 +330,12 @@ export const methods = {
         this.graves?.reset();
         this.introPending = false;
         ui.notify(`DAY ${arg}`, 'big', 5);
+        if (this.act === WORLD.AIRPORT) {
+          this.discovered = new Set([ZONE.AP_ENTRANCE]);
+          ui.notify('THE AIRPORT', 'big', 6);
+          ui.notify('One plane on runway 24L can still fly. Find its parts round the airport and under it, fit them, fly out. Break open the gun crates here first.', 'sub', 9);
+          break;
+        }
         if (this.act === WORLD.MAINLAND) {
           // a game that starts on the mainland (map 2): at the bridgehead, with the gun crates (acts.js MAINLAND_START)
           this.discovered = new Set([ZONE.BRIDGEHEAD]);
@@ -390,7 +396,10 @@ export const methods = {
       ui.notify('You joined a run in progress: every supply is in. Your team is at the car.', 'toast', 8);
       return;
     }
-    if (this.act === WORLD.MAINLAND) {
+    if (this.act === WORLD.AIRPORT) {
+      ui.notify('The team is at the airport. Find the parts of the plane, fix it, fly out.', 'sub', 6);
+      ui.notify(g.suppliesDone ? 'You joined a run in progress: every part is in. Fuelling the plane is next.' : `You joined a run in progress: ${have} of ${need} plane parts are in.`, 'toast', 8);
+    } else if (this.act === WORLD.MAINLAND) {
       ui.notify('The team crossed the bridge to the mainland. Find the parts of the plane, fix it, fly out.', 'sub', 6);
       ui.notify(g.suppliesDone ? 'You joined a run in progress: every part is in. Fuelling the plane is next.' : `You joined a run in progress, in its second act: ${have} of ${need} plane parts are in.`, 'toast', 8);
     } else {

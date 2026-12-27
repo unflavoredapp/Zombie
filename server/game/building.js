@@ -57,7 +57,7 @@ export const methods = {
     if (!door) {
       this.world.staticGrid.query(x, z, col.r + 0.2, tmp);
       for (const o of tmp) {
-        if (o.y1 < y + 0.2 || (down && o.y0 > y + def.sy + 0.5)) continue; // (what stands on the ground over a drift is not in the way down there)
+        if (o.y1 < y + 0.2 || o.y0 > y + def.sy + 0.5) continue; // (a roof overhead is in nobody's way; and what stands on the ground over a drift is not in the way down there)
         if (overlapBoxes(col, o)) return fail();
       }
     }

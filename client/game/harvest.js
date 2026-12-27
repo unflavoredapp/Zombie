@@ -5,6 +5,7 @@ import { ITEM, ITEM_DEFS, WEAPONS, RECIPES, LOOT_TABLES, CONT_TABLES } from '../
 import { raycastWorld, COL } from '../../shared/collision.js';
 import { eyeHeight } from '../../shared/playersim.js';
 import { qpos } from '../../shared/protocol.js';
+import { scrapOf } from '../../shared/scrap.js';
 import { wreckUnit } from '../../shared/wrecks.js';
 import { bindTag, onBindsChange } from './binds.js';
 
@@ -27,6 +28,14 @@ const HARVESTABLE = HARVEST.reduce((flags, h) => flags | h.flag, 0);
 const _ray = { t: -1, col: null, terrain: false };
 const _near = [];
 
+// ...and what a piece of furniture, a machine or a locker is broken up for (shared/scrap.js): an entry of the same shape
+const _made = new Map();
+function furniture([main, extra]) {
+  const key = main * 1024 + extra;
+  if (!_made.has(key)) _made.set(key, { flag: 4096 + key, verb: 'break up', where: 'break up furniture', gives: [main, extra], spent: 'Stripped · nothing left to break off until dawn' });
+  return _made.get(key);
+}
+
 // The HARVEST entry a swing from player state `s` would land on, or null. It is the server's own trace: from the eye
 // along the view, the carried melee weapon's range + SWING_PAD, stopped by whatever stands in the way - so a prompt
 // built on it never offers a hit that falls short. With no melee weapon carried it assumes the shortest reach.
@@ -41,6 +50,8 @@ export function harvestAt(world, s) {
   raycastWorld(world, s.x, s.y + eyeHeight(s), s.z, -Math.sin(s.yaw) * cp, Math.sin(s.pitch), -Math.cos(s.yaw) * cp, range, _ray);
   const col = _ray.col;
   if (!col) return null;
+  const made = scrapOf(col);
+  if (made) return furniture(made);
   for (let i = 0; i < HARVEST.length; i++) if (col.flags & HARVEST[i].flag) return HARVEST[i];
   return null;
 }

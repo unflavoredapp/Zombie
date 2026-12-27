@@ -107,7 +107,7 @@ export function saveGame(g) {
   s.supplySpots = (g.supplySpots || []).map((sp) => g.world.partSpots.indexOf(sp));
   s.lootPoints = g.lootPoints.map((lp) => lp.respawnAt);
   s.registry = { gens: Array.from(g.gens.subarray(0, g.nextId)), freeIds: [...g.freeIds], quarantine: [...g.quarantine], nextId: g.nextId };
-  s.players = [...g.players.values()].map((p) => ({ ...plain(p, PLAYER_SKIP), state: plain(p.state), splitKeep: [...p.splitKeep] }));
+  s.players = [...g.players.values()].filter((p) => !p.bot).map((p) => ({ ...plain(p, PLAYER_SKIP), state: plain(p.state), splitKeep: [...p.splitKeep] }));
   s.structures = g.structures.map((e) => plain(e, new Set(['collider'])));
   s.caches = g.caches.map((e) => plain(e));
   s.items = g.items.map((e) => ({ ...plain(e, new Set(['point'])), point: e.point ? g.lootPoints.indexOf(e.point) : -1 }));

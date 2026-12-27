@@ -172,6 +172,15 @@ export const methods = {
   // everything a survivor carries goes on the ground around them (one who leaves the game has had what is left of
   // their starting kit taken out first: parkKit)
   dropAll(p) {
+    if (p.bot) {
+      // (what a bot carries was never the team's - server/bots.js - but for the parts it was bringing home)
+      for (let i = 0; i < p.inv.length; i++) {
+        const it = p.inv[i];
+        if (it && ITEM_DEFS[it.item]?.cat === 'part') this.dropItem(it.item, it.count, p.state.x, p.state.y, p.state.z, { spread: 1, noAuto: 2 });
+        p.inv[i] = null;
+      }
+      return;
+    }
     const s = p.state;
     const x = s.x;
     const y = s.y;
@@ -306,7 +315,7 @@ export const methods = {
     // auto-pickup of materials / ammo / consumables the survivors walk over
     if (this.tick % 4 === 0) {
       for (const p of this.players.values()) {
-        if (!p.alive || p.zombie || p.downed) continue;
+        if (!p.alive || p.zombie || p.downed || p.bot) continue;
         const s = p.state;
         for (let i = this.items.length - 1; i >= 0; i--) {
           const e = this.items[i];

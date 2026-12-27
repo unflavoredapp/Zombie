@@ -63,7 +63,7 @@ const ACT_SKIP = ACT.SKIP;
 // show on, whole once they are all in, its propellers turning once the engines are started. Game keeps one of these
 // per world.
 export function liveProps(scene, world) {
-  if (world.kind !== WORLD.MAINLAND) return null;
+  if (!world.car?.plane) return null;
   const root = new THREE.Group();
   root.name = 'live-props';
   const place = (obj, at) => {

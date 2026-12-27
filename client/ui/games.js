@@ -123,6 +123,7 @@ export class GameCreator extends Panel {
     this.first = false; // no run in this browser's record yet
     this.seats = MAX_PLAYERS;
     this.cap = MAX_PLAYERS;
+    this.bots = 0; // how many survivors the server plays in it (server/bots.js)
     this.map = 1; // the map every run of it begins on (2: the mainland, once map 1 is beaten)
 
     const nameRow = el('label', 'set-row', this.body);
@@ -154,6 +155,7 @@ export class GameCreator extends Panel {
     this.mapBtns = [
       [1, 'Map 1'],
       [2, 'Map 2'],
+      [3, 'Map 3: Airport'],
     ].map(([map, label]) => {
       const b = button('seg-btn', mapSeg, label);
       b.addEventListener('click', () => {
@@ -168,6 +170,19 @@ export class GameCreator extends Panel {
     const sl = el('span', 'set-label', seatRow, 'Players');
     el('span', 'set-hint', sl, 'the most that can be in it at once');
     this.seatSeg = el('div', 'set-seg', seatRow);
+
+    const botRow = el('div', 'set-row', this.body);
+    const bl = el('span', 'set-label', botRow, 'Bots');
+    this.botHint = el('span', 'set-hint', bl, '');
+    const botSeg = el('div', 'set-seg', botRow);
+    this.botBtns = [0, 4, 5, 6].map((n) => {
+      const b = button('seg-btn', botSeg, n ? String(n) : 'None');
+      b.addEventListener('click', () => {
+        this.bots = n;
+        this.sync();
+      });
+      return [n, b];
+    });
 
     const whoRow = el('div', 'set-row', this.body);
     const wl = el('span', 'set-label', whoRow, 'Who can join');
@@ -240,7 +255,9 @@ export class GameCreator extends Panel {
       b.classList.toggle('on', map === this.map);
       b.disabled = map === 2 && !open2;
     }
-    this.mapHint.textContent = this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
+    this.mapHint.textContent = this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
+    for (const [n, b] of this.botBtns) b.classList.toggle('on', n === this.bots);
+    this.botHint.textContent = this.bots ? 'survivors who fight beside you. They take no seat, and the horde grows with them' : 'only the people who join';
     for (const [only, b] of this.whoBtns) b.classList.toggle('on', only === this.inviteOnly);
     this.whoHint.textContent = this.inviteOnly ? 'only people you send the link to' : 'listed under Browse games for anybody';
     this.go.disabled = this.busy;
@@ -267,7 +284,7 @@ export class GameCreator extends Panel {
     this.sync();
     try {
       const host = this.splash.playerName();
-      const g = await createGame({ name: this.name.value.trim() || `${host}'s game`, host, inviteOnly: this.inviteOnly, maxPlayers: this.seats, difficulty: this.difficulty, map: this.map, guestId: playerId() });
+      const g = await createGame({ name: this.name.value.trim() || `${host}'s game`, host, inviteOnly: this.inviteOnly, maxPlayers: this.seats, difficulty: this.difficulty, map: this.map, bots: this.bots, guestId: playerId() });
       rememberDifficulty(this.difficulty);
       this.hide();
       this.splash.join(g.code);

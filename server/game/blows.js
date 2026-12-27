@@ -3,6 +3,7 @@
 // used up, cut down or ringing is told to everybody as it happens, and to whoever joins later (tellStripped,
 // tellCut, tellWrecks). Game.gather holds it: collider -> { left, day } and, of a wreck that was hit, { hits, alarm,
 // ringT, pulseT }; Game.ringing the wrecks whose alarm is going.
+import { scrapOf } from '../../shared/scrap.js';
 import { NOISE } from '../../shared/constants.js';
 import { ITEM, EVT, NOTIFY, HEARD } from '../../shared/defs.js';
 import { qpos, qangle8 } from '../../shared/protocol.js';
@@ -27,7 +28,7 @@ export const methods = {
     const quarry = rock && !!(col.flags & COL.QUARRY);
     let g = this.gather.get(col);
     if (!g) {
-      g = { left: tree ? TREE_CHOPS : rock ? (quarry ? QUARRY_HITS : ROCK_HITS) : WRECK_SALVAGE };
+      g = { left: tree ? TREE_CHOPS : rock ? (quarry ? QUARRY_HITS : ROCK_HITS) : (scrapOf(col)?.[3] ?? WRECK_SALVAGE) };
       this.gather.set(col, g);
     }
     // (a tree shot to pieces gives none: what is left of it is splinters)
@@ -51,6 +52,12 @@ export const methods = {
       if (r() < plankChance) this.giveOrDrop(p, ITEM.WOOD, 1);
       if (!dead && r() < 0.07) this.giveOrDrop(p, ITEM.HERB, 1);
       this.zm.noise(x, z, NOISE.CHOP, undefined, p, HEARD.CHOP); // (what it sounds like is the blow's: EVT.STRIKE)
+    } else if (scrapOf(col)) {
+      // (furniture, a machine, a fence of lockers: what it is made of - shared/scrap.js)
+      const [main, extra, often] = scrapOf(col);
+      this.giveOrDrop(p, main, 1 + (weapon !== ITEM.KNIFE && r() < 0.4 ? 1 : 0));
+      if (r() < often) this.giveOrDrop(p, extra, extra === ITEM.NAILS ? 2 + Math.floor(r() * 3) : 1);
+      this.zm.noise(x, z, NOISE.SALVAGE * 0.7, undefined, p, HEARD.SALVAGE);
     } else {
       this.giveOrDrop(p, ITEM.SCRAP, weapon === ITEM.HAMMER ? 1 + (r() < 0.5 ? 1 : 0) : 1);
       if (r() < 0.3) this.giveOrDrop(p, ITEM.NAILS, 2 + Math.floor(r() * 3));

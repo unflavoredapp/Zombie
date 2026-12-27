@@ -9,6 +9,7 @@
 // link gets you in). Either way its code is the way in. An invite-only game's code is long enough not to be found by
 // guessing, and an address that keeps asking for codes that are not there is told every code is not there for a
 // while (find).
+import { botsOf } from './botcount.js';
 import { Worker } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
@@ -177,7 +178,7 @@ export class Lobby {
   }
 
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
-  create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, quick = false, maker = '', code = null } = {}) {
+  create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
     const seats = this.seatsFor(maxPlayers);
     const room = new Room(this, {
@@ -188,11 +189,12 @@ export class Lobby {
       maxPlayers: seats,
       difficulty,
       startAct: quick ? 1 : startAct, // (a quick join is always the island)
+      bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
       maker,
     });
     this.addRoom(room);
-    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
+    this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
     return { room };
   }
 
@@ -217,7 +219,7 @@ export class Lobby {
     let best = null;
     let bestKey = -1;
     for (const room of this.rooms.values()) {
-      if (room.inviteOnly || room.startAct === 2 || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
+      if (room.inviteOnly || room.startAct !== 1 || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
       const ending = room.st.phase === PHASE.GAMEOVER || room.st.phase === PHASE.VICTORY;
       const key = (ending ? 0 : 1000) + room.open;
       if (key > bestKey) {
@@ -378,7 +380,7 @@ export class Lobby {
     const congestion = new SharedArrayBuffer(4 * (this.roomMaxPlayers * 2 + 2));
     let worker;
     try {
-      worker = new Worker(new URL('./room-worker.js', import.meta.url), { workerData: { code, congestion, prepare: { seed: +info.seed >>> 0, act: info.act === 2 ? 2 : 1 } }, resourceLimits: WORKER_LIMITS });
+      worker = new Worker(new URL('./room-worker.js', import.meta.url), { workerData: { code, congestion, prepare: { seed: +info.seed >>> 0, act: info.act >= 2 && info.act <= 3 ? info.act : 1 } }, resourceLimits: WORKER_LIMITS });
     } catch (err) {
       return void this.log(`game ${code}: its valley could not be built ahead (${err.message})`);
     }
@@ -587,7 +589,8 @@ export class Lobby {
       inviteOnly: !!m.inviteOnly,
       maxPlayers: this.seatsFor(m.maxPlayers),
       difficulty: m.difficulty, // absent on a save from before difficulties: the room treats that as Nightfall
-      startAct: m.startAct === 2 ? 2 : 1, // (absent on a save from before map 2 games: the island)
+      bots: botsOf(m.bots), // (absent on a save from before there were any: none)
+      startAct: m.startAct === 2 || m.startAct === 3 ? m.startAct : 1, // (absent on a save from before map 2 games: the island)
       quick: !!m.quick,
       maker: typeof m.maker === 'string' ? m.maker.slice(0, 80) : '',
       first: cleanTitle(m.first, 16),

@@ -78,12 +78,12 @@ export const methods = {
     if (!p.alive || p.zombie || !humans.length) return;
     const count = Math.max(2, Math.round((CAR_ALARM_MIN_ZOMBIES + Math.floor(this.rng() * (CAR_ALARM_MAX_ZOMBIES - CAR_ALARM_MIN_ZOMBIES + 1))) * this.diff.zombies));
     this.makeZombieRoom(count, humans);
-    if (this.zombies.length >= MAX_ZOMBIES_ALIVE) return;
+    if (this.zombieLoad() >= MAX_ZOMBIES_ALIVE) return;
     this.notify(NOTIFY.CAR_ALARM, 0);
     this.sound(SOUND.HORDE_HORN, c.x, c.y, c.z, 140);
     this.zm.noise(c.x, c.z, NOISE.CAR_ALARM, undefined, p, HEARD.CAR_ALARM);
     let spawned = 0;
-    for (let i = 0; i < count && this.zombies.length < MAX_ZOMBIES_ALIVE; i++) {
+    for (let i = 0; i < count && this.zombieLoad() < MAX_ZOMBIES_ALIVE; i++) {
       const sp = this.pickCarAlarmSpawn(p, c, humans);
       if (!sp) break;
       const r = this.rng();
@@ -108,11 +108,11 @@ export const methods = {
   // the day's wanderers fill most of the zombie cap: idle ones far out of everyone's sight drift off so n more fit
   // (not the dog packs or the wandering herd: the day's upkeep would only spawn them again)
   makeZombieRoom(n, humans) {
-    let over = this.zombies.length + n - MAX_ZOMBIES_ALIVE;
+    let over = this.zombieLoad() + n - MAX_ZOMBIES_ALIVE;
     if (over <= 0) return;
     const far = [];
     for (const z of this.zombies) {
-      if (z.dead || z.horde || z.boss || z.pack || z.herd || z.target) continue;
+      if (z.dead || z.horde || z.boss || z.pack || z.herd || z.crowd || z.target) continue;
       const md = this.distToHumans(z.x, z.z, humans);
       if (md > 150) far.push({ z, md });
     }

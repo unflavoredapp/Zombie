@@ -260,7 +260,7 @@ export class Pledges {
       done: pk.done,
       group: GROUP_OFFERS.map((o) => [o.id, pooled(all, o.id), pk.group.get(o.id) || 0]),
       own: [...pk.own],
-      players: [...this.game.players.values()].filter((q) => !q.away).map((q) => [q.id, this.picks.get(q.id)?.done || '', this.canSpend(q) ? 1 : 0]),
+      players: [...this.game.players.values()].filter((q) => !q.away && !q.bot).map((q) => [q.id, this.picks.get(q.id)?.done || '', this.canSpend(q) ? 1 : 0]),
     };
   }
 

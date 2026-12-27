@@ -359,8 +359,41 @@ export class Zombies {
     for (let i = 0; i < this.herds.want(); i++) this.herds.spawn([]);
     // ...and the ones that never came up out of the mine
     this.stockMine([]);
+    this.stockCrowds([]);
     // ...nor out of the wards of the clinic
     this.wards.stock([]);
+  }
+
+  // The crowds (world.crowds: the airport's halls, its ramp, its car parks): packed where people were waiting when it
+  // happened. Stocked as a run begins, and made up again at every sunrise where nobody is near to see it
+  stockCrowds(humans) {
+    const g = this.g;
+    const spots = g.world.crowds;
+    if (!spots) return 0;
+    const here = new Map();
+    for (const z of g.zombies) if (!z.dead && z.crowd) here.set(z.crowd, (here.get(z.crowd) || 0) + 1);
+    let n = 0;
+    for (const [k, c] of spots.entries()) {
+      if (humanWithin(humans, c.x, c.z, ROAM_CLEAR)) continue;
+      const want = Math.round(c.n * g.diff.zombies) - (here.get(k + 1) || 0);
+      for (let i = 0; i < want; i++) {
+        let x = 0, zz = 0, ok = false;
+        for (let t = 0; t < 6 && !ok; t++) {
+          const a = g.rng() * Math.PI * 2;
+          const r = Math.sqrt(g.rng()) * c.r;
+          x = c.x + Math.sin(a) * r;
+          zz = c.z + Math.cos(a) * r;
+          ok = !g.nav.isBlocked(x, zz) && g.nav.segClear(c.x, c.z, x, zz);
+        }
+        if (!ok) continue;
+        const sp = g.rng() < 0.12 ? daySpecial(g, x, zz) : -1;
+        const z = this.spawn(sp >= 0 ? sp : g.rng() < 0.13 ? ZTYPE.RUNNER : ZTYPE.WALKER, x, zz, { hpMul: 0.9 + 0.05 * g.day });
+        if (!z) return n;
+        z.crowd = k + 1;
+        n++;
+      }
+    }
+    return n;
   }
 
   // The dead that live down in the mine: one to a den (world.mine.dens: the rooms, the drift between them), topped
@@ -774,10 +807,10 @@ export class Zombies {
     const want = night ? 3 : g.day === 1 ? Math.min(4, 2 + humans.length) : Math.min(6, 3 + humans.length);
     g.makeZombieRoom(want, humans);
     // day population already sits near the cap; after making room, a full valley calls nobody new
-    if (g.zombies.length >= 118) return 0;
-    if (night && g.zombies.length > 108) return 0;
+    if (g.zombieLoad() >= 118) return 0;
+    if (night && g.zombieLoad() > 108) return 0;
     let spawned = 0;
-    for (let i = 0; i < want && g.zombies.length < 120; i++) {
+    for (let i = 0; i < want && g.zombieLoad() < 120; i++) {
       const sp = this.pickSpawnAround(x, z, humans, 34, 56);
       if (!sp) break;
       const type = g.rng() < (night ? 0.5 : 0.35) ? ZTYPE.RUNNER : ZTYPE.WALKER;
@@ -830,6 +863,9 @@ export class Zombies {
     const zs = g.zombies;
     for (let i = zs.length - 1; i >= 0; i--) {
       const z = zs[i];
+      // (a crowd nobody is near stands: each of it is looked at now and then, not every tick)
+      if (z.crowd && !z.target && !z.dead && z.asleep && (i + g.tick) % 10) continue;
+      if (z.crowd) z.asleep = !z.target && !z.alertT && nearestHuman(humans, z.x, z.z) > 110;
       if (!z.dead) this.updateOne(z, dt, humans);
     }
   }
@@ -881,7 +917,7 @@ export class Zombies {
     let alive = 0;
     let dogs = 0;
     for (const z of g.zombies) {
-      if (z.dead || z.horde || z.den || z.ward) continue;
+      if (z.dead || z.horde || z.den || z.ward || z.crowd) continue;
       if (z.pack) dogs++;
       else if (!z.herd) alive++;
     }
@@ -1451,6 +1487,10 @@ export class Zombies {
   // fields; between the levels it goes by the portal that makes the shortest trip: to the spot outside its mouth by
   // the valley's flow field, straight through the mouth, and on down the drift. Writes _dir; false when a straight
   // line is all there is (same cell, no field out here, no way).
+  // ...the same for a survivor nobody plays (server/bots.js), as { x, z }; null: straight on, or no way
+  wayBetween(e, tx, tz, tu) {
+    return this.steerLevels(e, tx, tz, tu) ? _dir : null;
+  }
   steerLevels(z, tx, tz, tu) {
     const g = this.g;
     const mn = g.mineNav;

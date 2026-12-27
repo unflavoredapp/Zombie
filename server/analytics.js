@@ -197,7 +197,7 @@ export class MatchTracker {
     if (!this.sink) return;
     if (this.m) this.finish('abandoned');
     const g = this.g;
-    const act = g.act === 2 ? 2 : 1; // (2: a match picked up on the mainland after a deploy: Game.load)
+    const act = g.act >= 2 ? g.act : 1; // (2: a match picked up on the mainland after a deploy: Game.load)
     const m = (this.m = {
       id: randomUUID(),
       t0: g.time,
@@ -224,7 +224,7 @@ export class MatchTracker {
       bosses: [],
       bossOf: new Map(), // zombie -> its entry in bosses
       supplies: supplyRows(1),
-      planeParts: act === 2 ? supplyRows(2) : null,
+      planeParts: act >= 2 ? supplyRows(2) : null,
       startAct: act,
       crossing: null,
       moving: false, // the crossing is being played: the island is being taken down
@@ -285,7 +285,7 @@ export class MatchTracker {
       this.account();
       const phase = this.phase();
       const driver = outcome === 'victory' ? m.driver : null;
-      this.event(outcome, driver && g.players.get(driver.id) === driver ? driver : null, { survivors: this.survivors(), players: g.players.size, driver: driver ? driver.name : null });
+      this.event(outcome, driver && g.players.get(driver.id) === driver ? driver : null, { survivors: this.survivors(), players: g.humanSeats(), driver: driver ? driver.name : null });
       if (m.night) this.endNight(outcome === 'victory' ? 'escaped' : outcome === 'wipe' ? 'wipe' : 'abandoned');
       let escaped = 0;
       for (const p of g.players.values()) {
@@ -296,7 +296,7 @@ export class MatchTracker {
       }
       const t = this.t();
       const installed = g.supplies.reduce((a, b) => a + b, 0);
-      const act = g.act === 2 ? 2 : 1;
+      const act = g.act >= 2 ? g.act : 1;
       this.emit({
         k: 'match_end',
         matchId: m.id,
@@ -373,6 +373,7 @@ export class MatchTracker {
 
   // ---------------------------------------------------------------- stints
   beginStint(p, carried = false) {
+    if (p.bot) return; // (nobody's: server/bots.js)
     const m = this.m;
     const g = this.g;
     const id = identity(p);
@@ -451,8 +452,8 @@ export class MatchTracker {
         longestLifeS: 0,
       },
     };
-    m.peak = Math.max(m.peak, g.players.size);
-    this.event('join', p, { state: stateOf(p), firstStint: first, carried, players: g.players.size });
+    m.peak = Math.max(m.peak, g.humanSeats());
+    this.event('join', p, { state: stateOf(p), firstStint: first, carried, players: g.humanSeats() });
   }
 
   closeStint(p, reason, outcome) {
@@ -527,7 +528,7 @@ export class MatchTracker {
     const s = p.ts;
     if (!m || !s) return;
     m.leaves++;
-    this.event('leave', p, { state: stateOf(p), seconds: r1(this.g.time - s.t), players: this.g.players.size - 1 });
+    this.event('leave', p, { state: stateOf(p), seconds: r1(this.g.time - s.t), players: this.g.humanSeats() - 1 });
     this.closeStint(p, 'left', 'left');
   }
 
@@ -646,10 +647,10 @@ export class MatchTracker {
       bossKilled: false,
       hordeSize: horde,
       hordeHpMul: r2(g.hordeHpMul),
-      playersStart: g.players.size,
+      playersStart: g.humanSeats(),
       survivorsStart: survivors,
     };
-    this.event('night_start', null, { night: g.day, theme: m.night.theme, moon: m.night.moon, boss: m.night.boss, hordeSize: horde, hordeHpMul: m.night.hordeHpMul, survivors, players: g.players.size });
+    this.event('night_start', null, { night: g.day, theme: m.night.theme, moon: m.night.moon, boss: m.night.boss, hordeSize: horde, hordeHpMul: m.night.hordeHpMul, survivors, players: g.humanSeats() });
   }
   // Game.startDay, with the day moved on and before the dead come back (night: the number of the night just over)
   dawn(night) {
@@ -662,7 +663,7 @@ export class MatchTracker {
       for (const p of g.players.values()) if (p.ts && p.alive && !p.zombie) p.ts.nightsSurvived++;
     }
     const st = g.nightStats;
-    this.event('dawn', null, { night, survivors: this.survivors(), players: g.players.size, kills: st.kills, downs: st.downs, deaths: st.deaths, revives: st.revives, structuresLost: st.structLost });
+    this.event('dawn', null, { night, survivors: this.survivors(), players: g.humanSeats(), kills: st.kills, downs: st.downs, deaths: st.deaths, revives: st.revives, structuresLost: st.structLost });
     this.endNight('dawn');
   }
   endNight(outcome) {
@@ -928,8 +929,8 @@ export class MatchTracker {
     const item = itemName(e.item);
     const zone = ZONE_NAME[g.supplyHints[e.hint]] ?? null;
     const t = this.t();
-    const act = g.act === 2 ? 2 : 1;
-    const sp = (act === 2 ? m.planeParts : m.supplies)?.[item];
+    const act = g.act >= 2 ? g.act : 1;
+    const sp = (act >= 2 ? m.planeParts : m.supplies)?.[item];
     if (sp) {
       sp.found++;
       if (sp.firstFoundS === null) {
@@ -947,11 +948,11 @@ export class MatchTracker {
     const g = this.g;
     if (p.ts) p.ts.suppliesInstalled += n;
     const name = itemName(item);
-    const act = g.act === 2 ? 2 : 1;
+    const act = g.act >= 2 ? g.act : 1;
     const { items, need } = suppliesOf(act);
     const i = items.indexOf(item);
     const t = this.t();
-    const sp = (act === 2 ? m.planeParts : m.supplies)?.[name];
+    const sp = (act >= 2 ? m.planeParts : m.supplies)?.[name];
     if (sp && i >= 0) {
       sp.installed = g.supplies[i];
       if (sp.firstInstalledS === null) sp.firstInstalledS = t;
@@ -981,7 +982,7 @@ export class MatchTracker {
     const g = this.g;
     m.engineS = this.t();
     m.engineDay = g.day;
-    this.event('engine_start', p, { during: g.phase === PHASE.NIGHT ? 'night' : 'day', survivors: this.survivors(), players: g.players.size });
+    this.event('engine_start', p, { during: g.phase === PHASE.NIGHT ? 'night' : 'day', survivors: this.survivors(), players: g.humanSeats() });
   }
   // Game.updateEscape: the engine is warm, somebody can drive
   engineReady() {
@@ -1003,7 +1004,7 @@ export class MatchTracker {
     const g = this.g;
     this.account();
     const car = g.world.car;
-    const c = { t: this.t(), day: g.day, phase: this.phase(), night: !!night, driver: by ? by.name : null, players: g.players.size, alive: 0, downed: 0, dead: 0, turned: 0, aboard: 0, back: null, arrivedS: null, arrivedDay: null, engineStartedS: m.engineS, engineStartedDay: m.engineDay, engineReadyS: m.engineReadyS };
+    const c = { t: this.t(), day: g.day, phase: this.phase(), night: !!night, driver: by ? by.name : null, players: g.humanSeats(), alive: 0, downed: 0, dead: 0, turned: 0, aboard: 0, back: null, arrivedS: null, arrivedDay: null, engineStartedS: m.engineS, engineStartedDay: m.engineDay, engineReadyS: m.engineReadyS };
     for (const p of g.players.values()) {
       if (!p.alive || p.zombie) m.fallen.push(p);
       if (!p.alive) c.dead++;
@@ -1035,7 +1036,7 @@ export class MatchTracker {
     c.arrivedDay = this.g.day;
     for (const p of m.fallen) if (p.ts && p.alive && !p.zombie) p.ts.lifeT = this.g.time; // (a survivor again)
     m.fallen = [];
-    this.event('arrival', null, { back, day: c.arrivedDay, survivors: this.survivors(), players: this.g.players.size, crossingS: r1(c.arrivedS - c.t) });
+    this.event('arrival', null, { back, day: c.arrivedDay, survivors: this.survivors(), players: this.g.humanSeats(), crossingS: r1(c.arrivedS - c.t) });
   }
   // Game.flySupplyDrop: a plane is on its way with a crate for (x, z)
   crateDrop(x, z) {

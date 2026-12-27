@@ -77,8 +77,31 @@ export const ZONE = uniqueIds('ZONE', {
   SOUTH_FOREST: 67, // the campsites of South Forest
   PASSAGE: 68, // the South Passage Mines: the workings under the river, and their yard
   LIGHTHOUSE: 69, // on its islet off the south-west coast
+  // the airport (shared/airport.js): map 3
+  AP_ENTRANCE: 70,
+  AP_STATION: 71,
+  AP_TERMINAL: 72,
+  AP_CONC_A: 73,
+  AP_CONC_B: 74,
+  AP_CONC_C: 75,
+  AP_CONC_D: 76,
+  AP_GARAGE: 77,
+  AP_LOTS: 78,
+  AP_HANGARS: 79,
+  AP_TOWER: 80,
+  AP_CARGO: 81,
+  AP_POSTAL: 82,
+  AP_EXPO: 83,
+  AP_LAB: 84,
+  AP_FLIGHTLAB: 85,
+  AP_SOUTH_HANGAR: 86,
+  AP_FUEL: 87,
+  AP_FIRE: 88,
+  AP_DEICE: 89,
+  AP_CRASH: 90,
 });
 export const MAINLAND_ZONES = [27, 69]; // the first and the last of the mainland's places
+export const AIRPORT_ZONES = [70, 90]; // ...and of the airport's
 
 export const ZONE_NAMES = [
   'The Breakdown',
@@ -151,4 +174,25 @@ export const ZONE_NAMES = [
   'South Forest',
   'South Passage Mines',
   'Lighthouse',
+  'Airport Entrance',
+  'Red Line Station',
+  'Main Terminal',
+  'Concourse A',
+  'Concourse B',
+  'Concourse C',
+  'Concourse D',
+  'Parking Garage',
+  'Red Lot',
+  'North Hangars',
+  'Control Tower',
+  'Cargo Road',
+  'Airmail Facility',
+  'Exposition Center',
+  'Research Campus',
+  'Flight Research Hangar',
+  'South Hangar',
+  'Fuel Farm',
+  'Airport Fire Station',
+  'De-icing Pads',
+  'Runway Wreck',
 ];

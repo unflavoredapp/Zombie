@@ -4,7 +4,7 @@
 import { PHASE, dayLength, NIGHT_LENGTH, DUSK_WARNING, NIGHT_WAVES, WAVE_TIMES, TANK_BOSS_HP, BOSS_WAVE, BOSS_HP_PER_PLAYER, BOSS_HP_PER_NIGHT, MOON, BLOOD_MOON_HORDE, GAME_OVER_DELAY, HORDE_SPAWN_MIN, HORDE_SPAWN_MAX } from '../../shared/constants.js';
 import { ZTYPE, CONT_DEFS, SOUND, EVT, NOTIFY, KILLER } from '../../shared/defs.js';
 import { ENT } from '../../shared/protocol.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, TAKEOFF_TIME } from '../../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, TAKEOFF_TIME, isPlaneAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { supplyHelpLevel, SUPPLY_HELP } from '../../shared/supplyhelp.js';
 import { nightBoss, hasJoined } from '../../shared/nights.js';
@@ -22,7 +22,7 @@ export const methods = {
   // the island's - acts.js - and the difficulty stretches those as it does the island's)
   get dayLen() {
     if (this.dayLenOverride) return this.dayLenOverride;
-    if (this.act === WORLD.MAINLAND) return Math.round((this.checkpoint && this.day === this.checkpoint.day ? ARRIVAL_DAY : dayLength(this.day) + MAINLAND_DAY_MORE) * this.diff.day);
+    if (isPlaneAct(this.act)) return Math.round((this.checkpoint && this.day === this.checkpoint.day ? ARRIVAL_DAY : dayLength(this.day) + MAINLAND_DAY_MORE) * this.diff.day);
     return Math.round(dayLength(this.day) * this.diff.day);
   },
 
@@ -46,7 +46,7 @@ export const methods = {
     const want = which === 1 ? 3 : 4;
     this.makeZombieRoom(want, humans);
     let spawned = 0;
-    for (let i = 0; i < want && this.zombies.length < MAX_ZOMBIES_ALIVE; i++) {
+    for (let i = 0; i < want && this.zombieLoad() < MAX_ZOMBIES_ALIVE; i++) {
       const sp = this.zm.pickSpawnAround(anchor.x, anchor.z, humans, 40, 68);
       if (!sp) break;
       const type = which === 2 && this.rng() < 0.45 ? ZTYPE.RUNNER : ZTYPE.WALKER;
@@ -125,6 +125,8 @@ export const methods = {
     const hs = this.humans();
     for (const z of [...this.zombies]) {
       if (z.dead) continue;
+      // (the airport's crowds, and what is under it, stay where they stand: only those close by come along)
+      if (this.world.crowds && (z.crowd || z.den) && this.distToHumans(z.x, z.z, hs) >= 35) continue;
       if (this.distToHumans(z.x, z.z, hs) < 95 || z.boss) z.horde = true;
       else {
         this._listRemove(this.zombies, z);
@@ -172,6 +174,7 @@ export const methods = {
     }
     // ...and the mine fills up again with the ones that live down there
     this.zm.stockMine(this.humans());
+    this.zm.stockCrowds(this.humans());
     this.zm.wards.stock(this.humans());
     this.cemetery.dawn();
     // ...and deer walk in from the rim for the ones that were hunted
@@ -197,7 +200,7 @@ export const methods = {
     this.ach.victory();
     this.cards.runEnded(); // (the matches being played are void: the bets go back)
     this.phase = PHASE.VICTORY;
-    this.restartT = GAME_OVER_DELAY + 6 + (this.act === WORLD.MAINLAND ? TAKEOFF_TIME : 0); // (the take-off is watched first)
+    this.restartT = GAME_OVER_DELAY + 6 + (isPlaneAct(this.act) ? TAKEOFF_TIME : 0); // (the take-off is watched first)
     this.checkpoint = null;
     this.escape.active = false;
     this.credit(this.players.values(), 'wins'); // the run is the team's: won by everybody in it, the turned and the left-behind too
@@ -266,7 +269,7 @@ export const methods = {
   spawnHordeGroup(type0Queue, anchor) {
     const humans = this.humans();
     if (!humans.length) return 0;
-    const alive = this.zombies.length;
+    const alive = this.zombieLoad();
     if (alive >= MAX_ZOMBIES_ALIVE) return 0;
     // a group led by dogs comes out of the woods
     const dogs = type0Queue[type0Queue.length - 1] === ZTYPE.DOG;

@@ -10,7 +10,7 @@
 import { SERVER_DT, CMD_DT, INTERACT_REACH, INTERACT_SLACK, PLAYER_RADIUS, PLAYER_HEIGHT, NOISE, PHASE, BTN, WATER_LEVEL } from '../shared/constants.js';
 import { SOUND, NOTIFY, HEARD, ITEM, KILLER, VEH_NO, VEH_OFFS, SCHEM_BIT } from '../shared/defs.js';
 import { ENT, VACT, VFLAG, qpos, dqpos, qangle16, dqangle16 } from '../shared/protocol.js';
-import { WORLD } from '../shared/acts.js';
+import { WORLD, isPlaneAct } from '../shared/acts.js';
 import { VEH, VSTATE, VEHICLES, fixMask, QUEST_FUEL, QUEST_HP, HORN, stepVehicle, seatAt, seatFeet, vehicleSpots, starterSpots, questCar, vehicleGrid, parkedCollider } from '../shared/vehicles.js';
 import { COL, resolveBody, groundAt, pushCircle } from '../shared/collision.js';
 import { mulberry32 } from '../shared/rng.js';
@@ -62,7 +62,7 @@ export class Vehicles {
     vehicleGrid(w);
     const q = questCar(w); // (also takes the parked prop's own collider out of the world: the vehicle has its box)
     this.rng = mulberry32((g.seed ^ 0x0ca75) >>> 0);
-    if (w.kind !== WORLD.MAINLAND) return;
+    if (!isPlaneAct(w.kind)) return;
     if (q) {
       const P = VEHICLES[VEH.CAR];
       this.make(VEH.CAR, q.x, q.z, q.yaw, { state: VSTATE.OK, need: 0, fuel: P.tank * QUEST_FUEL, hp: P.hp * QUEST_HP, tint: 7, quest: true });
@@ -90,7 +90,7 @@ export class Vehicles {
   build(p, kind, dry = false) {
     const g = this.g;
     const w = g.world;
-    if (w.kind !== WORLD.MAINLAND) return VEH_NO.NOT_HERE;
+    if (!isPlaneAct(w.kind)) return VEH_NO.NOT_HERE;
     const P = VEHICLES[kind];
     const s = p.state;
     const grid = vehicleGrid(w);
@@ -130,10 +130,10 @@ export class Vehicles {
   // that the next of the bridgehead's vehicles is stood out. Those want no parts, only a few seconds' work ([E] held:
   // nothing a passing teammate can walk off with stands between a survivor and a seat), and a can of fuel lies
   // beside each. Always the first of them, as a spare. Called as the map is stocked and again whenever somebody joins.
-  provide(team = this.g.players.size) {
+  provide(team = this.g.humanSeats()) {
     const g = this.g;
     const w = g.world;
-    if (w.kind !== WORLD.MAINLAND) return;
+    if (!isPlaneAct(w.kind)) return;
     const spots = starterSpots(w);
     let seats = QUEST_SEATS;
     for (let i = 0; i < this.starters; i++) seats += VEHICLES[spots[i].kind].seats.length;

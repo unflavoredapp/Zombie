@@ -88,7 +88,10 @@ export class Connection {
             // (and the map every run begins on, after that: 1 from a server that does not send it)
             const room = { code: r.str(), name: r.str(), inviteOnly: !!(r.u8() & ROOMF.INVITE_ONLY), difficulty: NIGHTFALL.id, startAct: 1 };
             if (r.left) room.difficulty = r.str();
-            if (r.left) room.startAct = r.u8() === 2 ? 2 : 1;
+            if (r.left) {
+              const act = r.u8();
+              room.startAct = act === 2 || act === 3 ? act : 1;
+            }
             this.room = room;
             break;
           }

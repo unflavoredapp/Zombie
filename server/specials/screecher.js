@@ -33,7 +33,7 @@ export const methods = {
     const def = z.def;
     const humans = this.humansCache;
     let n = Math.min(SCREECH_HORDE_MAX, def.screamHorde + def.screamHordeEach * Math.max(0, humans.length - 1));
-    n = Math.min(n, SCREECH_HORDE_ALIVE - g.hordeAlive(), SCREECH_ALIVE_MAX - g.zombies.length);
+    n = Math.min(n, SCREECH_HORDE_ALIVE - g.hordeAlive(), SCREECH_ALIVE_MAX - g.zombieLoad());
     let called = 0;
     const at = target ? target.state : z;
     while (n > 0 && humans.length) {

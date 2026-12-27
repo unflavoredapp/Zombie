@@ -5,7 +5,7 @@ import { PHASE, GAME_OVER_DELAY } from '../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZTYPE, ZOMBIE_DEFS, SCHEMATICS, CONT, KILLER } from '../../shared/defs.js';
 import { ENT, CHATF } from '../../shared/protocol.js';
 import { perkMask, perkIds } from '../../shared/progress.js';
-import { WORLD } from '../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../shared/acts.js';
 import { WRECK_SALVAGE, WRECK_ALARM, ALARM, ALARM_SAY, wreckOf, wreckUnit } from '../../shared/wrecks.js';
 import { groundAt } from '../../shared/collision.js';
 import { SUPPLY_HELP_AT } from '../../shared/supplyhelp.js';
@@ -371,6 +371,12 @@ export const methods = {
         this.startGame(WORLD.ISLAND);
         this.sendChat(p, 0, CHATF.SYSTEM, `on the island (map 1): day ${this.day}`);
         break;
+      case 'map3':
+      case 'airport':
+        // /map3 (or /airport): a new run at the airport, from anywhere
+        this.startGame(WORLD.AIRPORT);
+        this.sendChat(p, 0, CHATF.SYSTEM, `at the airport (map 3): day ${this.day}`);
+        break;
       case 'takeoff':
         // /takeoff [hold | go]: the plane goes, now (the run's last shot, and the victory). hold: the clock that ends
         // the game stops (for looking at it) - first at the start of the take-off, then after /takeoff go with the end
@@ -379,7 +385,7 @@ export const methods = {
           this.takeoffHold--;
           if (this.takeoffHold) this.restartT = GAME_OVER_DELAY + 6; // (the take-off is over: the end screen)
           this.globalDirty = true;
-        } else if (this.act === WORLD.MAINLAND && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) {
+        } else if (isPlaneAct(this.act) && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) {
           this.supplies = this.sup.need.slice();
           this.victory();
           if (args[1] === 'hold') this.takeoffHold = 2;

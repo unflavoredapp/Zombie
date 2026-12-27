@@ -742,6 +742,34 @@ Off unless `CLUSTER=1` with Postgres; docs/scaling.md has the design, the settin
   proxy goes down), `index.js` (the HTTP routes, the lobby and `/status` merged from every server).
 - **Tests:** `npm run test:cluster` (local Postgres), `scripts/verify-cluster.js` (a cluster that is up).
 
+## Map 3: the airport
+
+`shared/airport.js` (act 3, `WORLD.AIRPORT`) is Cleveland Hopkins (CLE), 2048 m across, laid out from its real plan at
+0.56 of its size: `shared/airport/layout.js` holds every runway, taxiway, road and building where it stands (runway data
+from the FAA; the rest read off OpenStreetMap, (c) OpenStreetMap contributors, ODbL). It is played as the mainland is -
+`isPlaneAct(act)` in `shared/acts.js` is what the plane's rules ask - and is open to everybody ("Map 3" on the new-game
+card, `/map3` for an admin).
+
+- `airport/ground.js` the field, the hills, the river's gorge, the roads; `airport/terminal.js` the headhouse, Concourses
+  A-D, the parked airliners, the garage; `airport/airside.js` the runways' paint, the hangars, tower, cargo road, expo hall,
+  research campus; `airport/dress.js` the last pass: what stands along every wall, what can be searched, the crowds.
+- `airport/underground.js` is what a mine is to the rest of the game (`world.mine`, the same baked fields and queries:
+  `levelQueries` in `shared/mine.js`), with six mouths and `style: 'station'`, which has `client/render/mine.js` tile it.
+- `world.crowds`: where the dead stand packed. `ZombieManager.stockCrowds` stocks them; standing idle they are left out of
+  the zombie caps (`Game.zombieLoad`).
+- `scripts/test-airport.js` holds that all of it can be walked to; `scripts/airport-shots.js` takes pictures of it.
+
+## Bots
+
+A game can be made with 4-6 of them (`bots` in POST /api/games). `server/bots.js` plays them: real players in
+`Game.players` with `p.bot` set and nobody at the other end, whose commands are made on the server and run through the
+same simulation. They take no seat, keep no record and do not hold a game open. `server/botjobs.js` is their day: roles
+(guard, runner and escort for the escape's parts, builder, looters), a shared pool of materials, a building picked, shut and
+held at night. Said in chat, "bots follow", "bots base", "bots parts", "bots loot" and "bots work" move them about.
+`scripts/test-bots.js`.
+
+`shared/scrap.js`: furniture and fittings break up for materials under a melee weapon, on every map.
+
 ## The two acts: the island, the bridge, the mainland
 
 A run is two maps (issue #111, `shared/acts.js`). Act 1 is the island: fix the car, survive its final stand, drive

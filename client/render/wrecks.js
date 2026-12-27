@@ -175,11 +175,13 @@ export class Wrecks {
     }
     P.worker.onmessage = (e) => {
       const { key, gen, pieces, isles, error } = e.data;
+      // (a reply for the world before this one: what is being waited on now is another wreck)
+      if (gen !== P.gen) return;
       const sent = P.sent;
       P.busy = P.sent = null;
       if (error) return this.dropWorker(error);
       // (a world swapped meanwhile, or a blow came first and made it on the main thread)
-      if (gen !== P.gen || this.fines.has(key)) return;
+      if (this.fines.has(key)) return;
       pieces.forEach((p, i) => (p.mat = sent[i].mat));
       this.keepFine(key, { pieces, isles });
     };

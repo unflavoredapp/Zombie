@@ -155,7 +155,7 @@ export class MineNav {
     const a = this.cellOf(x, z);
     const b = this.cellOf(tx, tz);
     if (a < 0 || b < 0 || a === b) return false;
-    const f = b === this.portals[0].cell ? this.portals[0].dist : b === this.portals[1].cell ? this.portals[1].dist : this._field(b);
+    const f = this.portals.find((p) => p.cell === b)?.dist || this._field(b);
     const nx = this.nx;
     const ai = a % nx;
     const aj = (a - ai) / nx;
@@ -200,7 +200,7 @@ export class MineNav {
   between(ux, uz, sx, sz) {
     let best = null;
     let bd = Infinity;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < this.portals.length; k++) {
       const p = this.portals[k];
       const d = this.fromPortal(k, ux, uz) + Math.hypot(p.out.x - sx, p.out.z - sz) + 5.5;
       if (d < bd) {

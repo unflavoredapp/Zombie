@@ -31,7 +31,7 @@ import {
 import { C2S, S2C, SNAP, SELF, ACT, SALVAGE_FROM, WORN, WORN_DO, UNDO_NO, ENT, HOLD, CAR_ID, REJECT_REASON, LEFT_CODE, CHATF, PLF, PROGF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, readInput, writeBoard, qpos, dqpos, usePos, qangle8, qangle16, dqangle16, dqpitch } from '../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, perkIds } from '../shared/progress.js';
 import { worldFor } from '../shared/worlds.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE } from '../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct } from '../shared/acts.js';
 import { fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../shared/felling.js';
 import { hitTree, treeBroken, treeCutMax, TREE_CUT_MIN, TREE_PIECE_MIN } from './trees.js';
 import { blowOf, BLOW } from '../shared/surfaces.js';
@@ -40,6 +40,7 @@ import { mulberry32 } from '../shared/rng.js';
 import * as Director from './director.js';
 import { difficultyOf } from '../shared/difficulty.js';
 import { Zombies } from './zombies.js';
+import { Bots } from './bots.js';
 import { Cats } from './cats.js';
 import { Deer } from './deer.js';
 import { Combat } from './combat.js';
@@ -128,7 +129,8 @@ export class Game {
     // starts it again on the island: a run that has got to the mainland stays there. (A game made to start there
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
-    this.startAct = opts.startAct === WORLD.MAINLAND ? WORLD.MAINLAND : WORLD.ISLAND;
+    this.bots = new Bots(this, opts.bots);
+    this.startAct = isPlaneAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -374,9 +376,25 @@ export class Game {
     for (const p of this.players.values()) if (p.alive && !p.zombie && !p.downed) n++;
     return n;
   }
+  // (how many the horde and its bosses are sized for: three bots count for one survivor)
   humanCount() {
     let n = 0;
-    for (const p of this.players.values()) if (!p.zombie) n++;
+    let bots = 0;
+    for (const p of this.players.values()) if (!p.zombie) p.bot ? bots++ : n++;
+    return n + Math.ceil(bots / 3);
+  }
+  // how many of the dead count against the caps (MAX_ZOMBIES_ALIVE and its like): all but the crowds and what is under
+  // the ground of a map that has crowds (world.crowds: the airport), as long as they only stand there
+  zombieLoad() {
+    if (!this.world.crowds) return this.zombies.length;
+    let n = 0;
+    for (const z of this.zombies) if (!((z.crowd || z.den) && !z.target)) n++;
+    return n;
+  }
+  // how many people are in the game, each in a seat of theirs (the bots take none: server/bots.js)
+  humanSeats() {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.bot) n++;
     return n;
   }
   // how far (x, z) is from the nearest of survivors hs (on the ground plan; Infinity with none)
@@ -541,6 +559,7 @@ export class Game {
       this.endTick();
       return;
     }
+    this.bots.update();
     this.processInputs();
     this.fair.update();
     this.handcars.update();

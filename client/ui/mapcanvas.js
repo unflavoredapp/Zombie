@@ -23,7 +23,7 @@ export function renderMapCanvas(world) {
   cv.width = cv.height = MAP_PX;
   const g = cv.getContext('2d');
   // (the mainland is drawn as the picture it was built to: mapmainland.js)
-  if (world.kind === 2) {
+  if (world.kind >= 2) {
     drawMainland(g, world, S, mapX, mapY);
     drawWorkings(g, world);
     return cv;

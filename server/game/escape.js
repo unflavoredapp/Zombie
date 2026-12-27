@@ -5,7 +5,7 @@ import { PHASE, ESCAPE_TIME, ESCAPE_RADIUS } from '../../shared/constants.js';
 import { ZTYPE, SOUND, NOTIFY } from '../../shared/defs.js';
 import { HOLD } from '../../shared/protocol.js';
 import { XP, XPS } from '../../shared/progress.js';
-import { WORLD, RUNWAY } from '../../shared/acts.js';
+import { WORLD, RUNWAY, isPlaneAct } from '../../shared/acts.js';
 import { MAX_ZOMBIES_ALIVE } from './phases.js';
 
 // The final stand is sized from the night of the same number (hordeSize), so it follows the team the way the nightly
@@ -29,7 +29,7 @@ export const methods = {
   // How many of the dead the final stand brings in all. It is read whenever a group is due (updateEscape), so it
   // follows the survivors still alive: a death shrinks what is still to come, a late joiner adds to it.
   finalStandSize() {
-    return Math.round(FINAL_STAND_SIZE * this.diff.stand * (this.act === WORLD.MAINLAND ? RUNWAY.SIZE : 1) * this.hordeSize(this.day, Math.max(1, this.humanCount())));
+    return Math.round(FINAL_STAND_SIZE * this.diff.stand * (isPlaneAct(this.act) ? RUNWAY.SIZE : 1) * this.hordeSize(this.day, Math.max(1, this.humanCount())));
   },
 
   // How many Tanks the final stand may bring (the boss comes on top). At least one: Ember halves it, not to nothing.
@@ -40,7 +40,7 @@ export const methods = {
   startEngine(p) {
     if (this.escape.active || !this.allSuppliesIn()) return;
     if (this.phase !== PHASE.DAY && this.phase !== PHASE.NIGHT) return;
-    this.escape = { ...this.noEscape(), active: true, t: this.act === WORLD.MAINLAND ? RUNWAY.FUEL_TIME : ESCAPE_TIME, spawnT: 3 };
+    this.escape = { ...this.noEscape(), active: true, t: isPlaneAct(this.act) ? RUNWAY.FUEL_TIME : ESCAPE_TIME, spawnT: 3 };
     const car = this.world.car;
     this.notify(NOTIFY.ENGINE_START, p ? p.id : 0);
     this.sound(SOUND.ENGINE_CRANK, car.x, car.y + 0.8, car.z, 300);
@@ -85,7 +85,7 @@ export const methods = {
   // On the mainland it is the plane, and it does not go while the dead stand on the runway ahead of it.
   driveOff(p) {
     if (!this.escape.active || !this.escape.ready) return;
-    if (this.act === WORLD.MAINLAND) {
+    if (isPlaneAct(this.act)) {
       const n = this.onRunway();
       if (n > RUNWAY.CLEAR) return this.notify(NOTIFY.RUNWAY_BLOCKED, n, p.id);
       this.log('took off:', p.name);
@@ -131,7 +131,7 @@ export const methods = {
     const car = this.world.car;
     // The plane's stand (acts.js RUNWAY) has two things to hold, one after the other: the fuel truck while it pumps,
     // then the plane while its engines warm. The car's has the one.
-    const plane = this.act === WORLD.MAINLAND;
+    const plane = isPlaneAct(this.act);
     const at = plane && e.stage === 0 ? this.world.runway.truck : car;
     const reach = plane && e.stage === 0 ? RUNWAY.HOLD : ESCAPE_RADIUS;
     let held = false; // somebody stands at it

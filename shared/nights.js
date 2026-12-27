@@ -3,7 +3,7 @@
 // card, at the dusk horn and on the night's title) each work it out for themselves: nothing crosses the wire.
 import { ZTYPE, ZOMBIE_DEFS } from './defs.js';
 import { mulberry32 } from './rng.js';
-import { WORLD, nightRank } from './acts.js';
+import { WORLD, nightRank, isPlaneAct } from './acts.js';
 
 // Which kinds of the dead are out. Night 1 (and its day) is walkers and runners alone; every night after it one more
 // special joins, in an order drawn from the run's seed, until all of them are out (on night SPECIALS.length + 1). A
@@ -112,7 +112,7 @@ function mainlandBoss(seed, night) {
 }
 
 export function nightBoss(seed, night, act = WORLD.ISLAND) {
-  if (act === WORLD.MAINLAND) return mainlandBoss(seed, night);
+  if (isPlaneAct(act)) return mainlandBoss(seed, night);
   let prev = FIRST_BOSS;
   const met = new Set([prev]);
   for (let n = 2; n <= night; n++) {

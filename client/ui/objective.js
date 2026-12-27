@@ -2,7 +2,7 @@
 // recipe tracked from the crafting panel. Same conventions as hud.js: update() every frame, the DOM touched on change.
 import { ITEM_DEFS, ZONE_NAMES, supplyRumours } from '../../shared/defs.js';
 import { SUPPLIES, SUPPLY_NEED, W, ACT_NOW } from '../game/act.js'; // (this act's: the car's supplies, or the plane's parts)
-import { WORLD, RUNWAY } from '../../shared/acts.js';
+import { WORLD, RUNWAY, isPlaneAct } from '../../shared/acts.js';
 import { PHASE, DUSK_WARNING } from '../../shared/constants.js';
 import { el, svgEl, fmtTime } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
@@ -150,7 +150,7 @@ export class Objective {
     // what to do right now
     let dir = '';
     let tone = '';
-    const plane = this.act === WORLD.MAINLAND;
+    const plane = isPlaneAct(this.act);
     if (o.finale) {
       if (o.escapeReady && o.runwayBlocked) {
         // (the plane's stand: warm, but it will not go with the dead on the runway ahead of it)

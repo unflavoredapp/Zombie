@@ -21,6 +21,7 @@ export const methods = {
       p.chatCount = 0;
     }
     if (++p.chatCount > 6) return;
+    this.bots.jobs.hear(p, text); // ("bots base", "bots follow"...: server/botjobs.js)
     // text chat reaches everyone in the game, wherever they are (the voice still carries only so far: TALK_RANGE)
     if (this.radioInHand(p)) this.ach.onAir(p);
     const w = new Writer(text.length * 3 + 8);

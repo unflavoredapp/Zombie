@@ -245,7 +245,7 @@ export const methods = {
     let need = 0;
     let got = 0;
     for (const p of this.players.values()) {
-      if (p.away) continue;
+      if (p.away || p.bot) continue;
       need++;
       if (c && c.skip.includes(p.id)) got++;
     }

@@ -8,7 +8,7 @@ import { WORLD } from '../../shared/acts.js';
 export const AIRPORT_SIGN = { W: 1.6, H: 0.8, UP: 2.4, EVERY: 1, MAX: 8 };
 
 export function airportSigns(world) {
-  if (world.kind === WORLD.MAINLAND || !world.car) return [];
+  if (world.car?.plane || !world.car) return [];
   const p = world.highway?.pts;
   if (!p || p.length < 8) return [];
   const n = p.length / 2;

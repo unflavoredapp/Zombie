@@ -1,6 +1,7 @@
 // The lobby's HTTP routes (index.js; the lobby itself is rooms.js): the public games and what a new one can be, one
 // game by its code (an invite card), what runs here (/api/version, which a page moved by a deploy asks), making a game,
 // and /status. These are plain uWS routes, older than http.js api(): each writes its JSON itself (json).
+import { BOT_CHOICES } from '../botcount.js';
 import { abortWatch, readBody } from '../http.js';
 import { chosenDifficulty } from '../../shared/difficulty.js';
 import { mayPlayMap2 } from '../devadmin.js';
@@ -90,14 +91,15 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         if (!o || typeof o !== 'object') return json(res, 400, { error: 'Bad request' });
         const difficulty = chosenDifficulty(o.difficulty);
         if (!difficulty) return json(res, 400, { error: 'Pick easy, standard, or hard.' });
-        if (o.map !== undefined && o.map !== 1 && o.map !== 2) return json(res, 400, { error: 'Pick map 1 or map 2.' });
-        const startAct = o.map === 2 ? 2 : 1;
+        if (o.map !== undefined && ![1, 2, 3].includes(o.map)) return json(res, 400, { error: 'Pick map 1, 2 or 3.' });
+        if (o.bots !== undefined && !BOT_CHOICES.includes(o.bots)) return json(res, 400, { error: 'Pick 4, 5 or 6 bots, or none.' });
+        const startAct = o.map === 2 || o.map === 3 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
         // who it is made by, for their one game at a time: the account signed in, else the address
         const user = token ? auth.userForToken(token).catch(() => null) : null;
         Promise.resolve(user)
           .then(async (u) => {
             if (startAct === 2 && !mayPlayMap2(u) && !(await stats.map1Cleared(u ? { userId: u.id } : { guestKey: idKey(o.guestId) }))) return { error: MAP1_FIRST, status: 403 };
-            return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
+            return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct, bots: o.bots }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
           })
           .then(async (made) => {
             if (made.error) return aborted() || json(res, made.status, made.code ? { error: made.error, code: made.code } : { error: made.error });

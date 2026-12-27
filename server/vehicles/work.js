@@ -4,7 +4,7 @@
 import { INTERACT_REACH, INTERACT_SLACK } from '../../shared/constants.js';
 import { SOUND, NOTIFY, ITEM, AMMO, AMMO_MAX, VEH_NO } from '../../shared/defs.js';
 import { ENT, HOLD, SIPHON_ID, qpos } from '../../shared/protocol.js';
-import { WORLD } from '../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../shared/acts.js';
 import { VSTATE, VEHICLES, VEH_NAMES, FIX, REPAIR, REPAIR_HP, FIX_TIME, STARTER_TIME, FIX_FREE, REPAIR_TIME, FUEL_TIME, FUEL_POUR, SIPHON_TIME, siphonOf } from '../../shared/vehicles.js';
 import { countItem, removeItem } from '../inventory.js';
 
@@ -99,7 +99,7 @@ export const workMethods = {
     if (this.propsOf !== w) {
       this.propsOf = w;
       this.props = new Map();
-      if (w.kind === WORLD.MAINLAND) for (const pr of w.props) if (siphonOf(pr) > 0) this.props.set(`${qpos(pr.x)},${qpos(pr.z)}`, pr);
+      if (isPlaneAct(w.kind)) for (const pr of w.props) if (siphonOf(pr) > 0) this.props.set(`${qpos(pr.x)},${qpos(pr.z)}`, pr);
     }
     return this.props;
   },
