@@ -5,6 +5,7 @@
 //
 // Every name on this page (players, games, accounts) is somebody else's text: it only ever goes into the page as
 // text (textContent), never as markup.
+import { GAME } from '../../shared/brand.js';
 import { el as h } from '../ui/dom.js';
 
 const POLL_MS = 3000;
@@ -208,8 +209,8 @@ const root = document.getElementById('admin');
 const top = h('header', 'st-top ad-top', root);
 const brand = h('a', 'st-brand', top);
 brand.href = '/';
-h('span', 'st-brand-a', brand, 'Survive');
-h('span', 'st-brand-b', brand, 'The Night');
+h('span', 'st-brand-a', brand, GAME.top);
+h('span', 'st-brand-b', brand, GAME.bottom);
 h('div', 'ad-title', top, 'Control room');
 const who = h('div', 'ad-who', top);
 const main = h('main', 'ad-main', root);

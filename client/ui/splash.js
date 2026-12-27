@@ -1,6 +1,7 @@
 // The title screen and the way into a game: a name, then Play PvP (a public match with a place in it, or a new one:
 // lobby.js quickMatch), Zombies (a quick join into the campaign: the busiest public game with a seat, or a new one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
+import { GAME } from '../../shared/brand.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
 import { glyph } from './icons.js';
@@ -74,30 +75,16 @@ export class Splash {
     this.sceneX = 0.5;
     window.addEventListener('resize', () => this._measure());
     const logo = el('h1', 'logo', main);
-    logo.setAttribute('aria-label', 'Survive the Night');
+    logo.setAttribute('aria-label', GAME.name);
     const l1 = el('div', 'logo-1', logo);
-    [...'SURVIVE'].forEach((ch, i) => {
+    [...GAME.top.toUpperCase()].forEach((ch, i) => {
       const s = el('span', 'lg-ch' + (i === 3 ? ' flick-a' : i === 5 ? ' flick-b' : ''), l1, ch);
       s.setAttribute('aria-hidden', 'true');
     });
     const l2 = el('div', 'logo-2', logo);
     el('i', 'logo-rule', l2);
-    const l2t = el('span', 'logo-2t', l2, 'THE NIGHT');
+    const l2t = el('span', 'logo-2t', l2, GAME.bottom.toUpperCase());
     el('i', 'logo-rule', l2);
-    // blood drips hanging off "THE NIGHT"
-    const drips = [
-      [9, 0.9, 1.6, 0],
-      [23, 0.6, 3.1, 1.4],
-      [41, 1.2, 2.2, 0.4],
-      [58, 0.7, 4.2, 2.4],
-      [67, 1.0, 1.4, 0.9],
-      [86, 0.8, 2.8, 1.8],
-    ];
-    for (const [x, w, len, delay] of drips) {
-      const d = el('i', 'drip', l2t);
-      d.style.cssText = `left:${x}%;--w:${w};--len:${len};--d:${delay}s`;
-    }
-
     el('p', 'sp-goal', main, GOAL);
     el('p', 'sp-tag', main, TAGLINES[(Math.random() * TAGLINES.length) | 0]);
 

@@ -1,3 +1,4 @@
+import { GAME } from './shared/brand.js';
 import { defineConfig } from 'vite';
 import { join, resolve } from 'node:path';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -64,10 +65,13 @@ const precompress = () => {
   };
 };
 
+// %GAME% in the pages: the game's name (shared/brand.js)
+const brandPages = { name: 'brand-pages', transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('%GAME%', GAME.name) } };
+
 export default defineConfig({
   root: 'client',
   publicDir: 'public',
-  plugins: [statsPage, precompress()],
+  plugins: [brandPages, statsPage, precompress()],
   server: {
     port: Number(process.env.VITE_PORT || 5173),
     host: true,

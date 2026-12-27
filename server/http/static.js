@@ -1,6 +1,7 @@
 // The built client (dist/): the page, its scripts, styles and sounds, served by the network thread (index.js). A file
 // the build also wrote compressed is sent that way to a browser that takes it; the page carries what it was built as
 // (stamp); and a game an older build carries on here (builds.js) is played with that build's page and files.
+import { GAME } from '../../shared/brand.js';
 import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -119,7 +120,7 @@ const NOT_FOUND = (res) => res.cork(() => res.writeStatus('404 Not Found').end('
 // (client/main.js forgets the count once a page is up), then says so. Never the page of another build in its place: a
 // page of this build for a game an older build runs would be sent to that game's page again, and again.
 const retryPage = (why) =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Survive the Night</title></head><body style="background:#0b0d12;color:#ddd;font:16px system-ui,sans-serif;padding:2em"><p id="why">${why}</p><script>(function(){var k='stn.retry.'+location.pathname+location.search,n=0;try{n=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,n+1)}catch(e){}if(n<5)setTimeout(function(){location.reload()},1000*(n+1));else{try{sessionStorage.removeItem(k)}catch(e){}document.getElementById('why').innerHTML='${why} It still is: try again in a minute, or <a href="'+location.pathname+'" style="color:#9cf">start or join another game</a>.'}})()</script></body></html>`;
+  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${GAME.name}</title></head><body style="background:#0b0d12;color:#ddd;font:16px system-ui,sans-serif;padding:2em"><p id="why">${why}</p><script>(function(){var k='stn.retry.'+location.pathname+location.search,n=0;try{n=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,n+1)}catch(e){}if(n<5)setTimeout(function(){location.reload()},1000*(n+1));else{try{sessionStorage.removeItem(k)}catch(e){}document.getElementById('why').innerHTML='${why} It still is: try again in a minute, or <a href="'+location.pathname+'" style="color:#9cf">start or join another game</a>.'}})()</script></body></html>`;
 const UNAVAILABLE = (res, why) =>
   res.cork(() => res.writeStatus('503 Service Unavailable').writeHeader('Retry-After', '2').writeHeader('Cache-Control', 'no-store').writeHeader('Content-Type', MIME['.html']).end(retryPage(why)));
 

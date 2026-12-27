@@ -1,5 +1,6 @@
 // The stats page (/stats): the whole game's numbers from GET /api/stats (server/publicstats.js), drawn again every
 // half minute, and the admin's part from GET /api/stats/admin when the browser is signed in as an admin.
+import { GAME } from '../../shared/brand.js';
 import { fmt, lineChart, barChart, hbars, donut, heatmap } from './charts.js';
 import { serverPath } from '../net/api.js';
 import { el as h } from '../ui/dom.js'; // (an element, as the game's UI makes them)
@@ -94,8 +95,8 @@ let range = RANGE_LABEL[params.get('range')] ? params.get('range') : '30d';
 const head = h('header', 'st-top', root);
 const brand = h('a', 'st-brand', head);
 brand.href = '/';
-h('span', 'st-brand-a', brand, 'Survive');
-h('span', 'st-brand-b', brand, 'The Night');
+h('span', 'st-brand-a', brand, GAME.top);
+h('span', 'st-brand-b', brand, GAME.bottom);
 const live = h('div', 'st-live', head);
 const liveDot = h('i', 'st-dot', live);
 const liveTxt = h('span', '', live, 'Counting the living…');
