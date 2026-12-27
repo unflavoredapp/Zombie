@@ -157,6 +157,7 @@ export const ACT = uniqueIds('ACT', {
   SKIP: 36, // (nothing): skip the crossing's cutscene, once everyone connected has asked (PHASE.CROSSING, shared/acts.js)
   CAT_PUT: 37, // (nothing): the stray cat in this survivor's arms is set down (picking it up is ACT.INTERACT on it)
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
+  ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)
 });
 // NOTIFY.UNDO_GONE: why an undo brought nothing back

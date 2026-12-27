@@ -18,6 +18,7 @@ import { CatClient } from './catcarry.js';
 import { RocketsClient } from './rockets.js';
 import { FairClient } from './fair.js';
 import { HandcarClient } from './handcar.js';
+import { RopesClient } from './ropes.js';
 import { VehicleClient } from './vehicles.js';
 import { Highlight } from './highlight.js';
 import { Input, LOOK_PER_PX } from './input.js';
@@ -220,6 +221,7 @@ export class Game {
     this.cat = new CatClient(this); // the stray cat, in somebody's arms
     this.rockets = new RocketsClient(this); // our own RPG grenades in flight
     this.fair = new FairClient(this); // the Tri-County Fair: its rides, its lights, who sits where
+    this.ropes = new RopesClient(this); // the ropes down the cave's shafts
     this.handcar = new HandcarClient(this); // the handcars on the railway: where they are drawn, who rides them
     this.vehicles = new VehicleClient(this); // the mopeds, cars and bicycles of the mainland: drawn, ridden, driven
     this.skidT = 0;
@@ -287,6 +289,7 @@ export class Game {
     this.sendCrafts(dt);
     this.advanceClock(dt);
     this.fair.update(dt, time); // (the ride clock of this frame: riders, ourselves included, are placed by it)
+    this.ropes.update(dt);
     this.handcar.update(dt); // (where each handcar is drawn this frame: their riders are placed on them)
 
     // camera

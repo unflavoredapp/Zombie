@@ -326,10 +326,11 @@ export class Environment {
 
     // the cave: a little more to see by than the mine's black, or its great rooms are only a circle of torchlight. No sky
     if (overrides.cave) {
-      c.hemi = 1.25;
+      const deep = overrides.cave - 1; // (0 at the entrance .. 1 at the rivers)
+      c.hemi = 1.25 * (1 - 0.6 * deep);
       c.hemiSky.setRGB(0.34, 0.36, 0.38);
       c.hemiGround.setRGB(0.13, 0.11, 0.09);
-      c.fogD = 0.021;
+      c.fogD = 0.018 + 0.03 * deep;
     }
     this.sky.visible = !overrides.cave;
     // under the cave's water: green-black, and nothing past a few strokes

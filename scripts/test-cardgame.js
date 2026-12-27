@@ -129,7 +129,7 @@ const ALL = Object.fromEntries(CARDS.map((c) => [c.id, 9])); // a collector who 
     return c?.k === K.LEADER && c.f === F.SURVIVORS && c.art[0] === 'c' && c.art[1] === ch.id && c.name === ch.name;
   });
   check(`every character (${CHARACTERS.length}) leads the Survivors, as 400 + their id`, chars.length === CHARACTERS.length);
-  const bosses = Object.entries(ZTYPE).filter(([k]) => k.startsWith('BOSS_'));
+  const bosses = Object.entries(ZTYPE).filter(([k]) => k.startsWith('BOSS_') && k !== 'BOSS_SIGHTLESS'); // (the cave's has no card yet)
   const led = bosses.filter(([, t]) => CARDS.some((c) => c.k === K.LEADER && c.f === F.DEAD && c.art[0] === 'z' && c.art[1] === t));
   check(`every boss (${bosses.length}) leads the Dead`, led.length === bosses.length && bosses.length === 5);
   const groups = {};

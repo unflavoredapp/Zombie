@@ -355,6 +355,8 @@ export const methods = {
         return this.cm.put(p);
       case ACT.RIDE:
         return this.fair.board(p, r.u8());
+      case ACT.ROPE:
+        return this.roping.use(p, r.u8());
       case ACT.HANDCAR:
         return this.handcars.board(p, r.u8());
       case ACT.GEN_SWITCH:

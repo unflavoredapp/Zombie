@@ -143,7 +143,7 @@ export const methods = {
       this.swimTold = true;
       if (this.world.cave) {
         this.ui.notify(`Hold ${bindTag('crouch')} to dive, ${bindTag('jump')} to come up`, 'toast', 9);
-        this.ui.notify('The blue bar is your air: 30 seconds. An Air Tank lasts two minutes', 'toast', 9);
+        this.ui.notify('Watch your O₂: 30 seconds of it. An Air Tank makes it two minutes', 'toast', 9);
       }
       else this.ui.notify('Swimming: your hands are busy, and stamina drains the whole time. Run out of it and you drown.', 'toast', 7);
     }
@@ -213,7 +213,11 @@ export const methods = {
     const smoke = cine ? 0 : smokeCover(cam.position.x, cam.position.y, cam.position.z, this.entities.smokes);
     this.smoke += (smoke - this.smoke) * Math.min(1, dt * (smoke > this.smoke ? 2.5 : 1.2));
     if (this.smoke < 0.002) this.smoke = 0;
-    this._envOver.cave = !!cave;
+    // the deeper it is, the less a torch does: from all of its throw at the entrance to a third at the rivers, and less yet under them
+    const depth = cave ? Math.max(0, Math.min(1, (36 - cam.position.y) / 42)) : 0;
+    this.depth = (this.depth || 0) + (depth - (this.depth || 0)) * Math.min(1, dt * 1.5);
+    this._envOver.cave = cave ? 1 + this.depth : 0;
+    this.lights.reach = cave ? (1 - 0.64 * this.depth) * (cam.position.y < WATER_LEVEL ? Math.max(0.55, 1 - (WATER_LEVEL - cam.position.y) * 0.07) : 1) : 1;
     this._envOver.smoke = this.smoke;
     // the eye under the cave's water
     const wet = cave && cam.position.y < WATER_LEVEL - 0.02 && this.world.heightAt(cam.position.x, cam.position.z) < WATER_LEVEL ? 1 : 0;

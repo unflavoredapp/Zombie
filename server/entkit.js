@@ -47,14 +47,14 @@ export function interactReady(g, p, gap = 0.15) {
 
 // on a ride or a handcar, held by a leaper or a rope, or arms full of the mounted gun: they cannot get on anything else
 export function boardBlocked(s) {
-  return !!(s.ride || s.cart || s.pinned || s.pulled || s.hmg);
+  return !!(s.ride || s.cart || s.rope || s.pinned || s.pulled || s.hmg);
 }
 
 // can survivor p carry something in their arms (the cat, the mounted gun)? Alive, a survivor, on their feet, held by
 // nothing, on no ride or handcar, not swimming
 export function canCarry(p, world) {
   const s = p.state;
-  return p.alive && !p.zombie && !p.downed && !s.pinned && !s.pulled && !s.ride && !s.cart && !swimming(world, s);
+  return p.alive && !p.zombie && !p.downed && !s.pinned && !s.pulled && !s.ride && !s.cart && !s.rope && !swimming(world, s);
 }
 
 // something has just been taken up in the arms of the survivor whose state is s: a reload or a kick under way is over,

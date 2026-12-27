@@ -5,7 +5,7 @@ import { CONT, ZONE } from '../defs.js';
 import { WATER_LEVEL } from '../constants.js';
 import { mulberry32 } from '../rng.js';
 import { makeCyl, makeBox, footprintContains } from '../collision.js';
-import { ROOMS, WAYS, PIT, START, FALL, PART_SPOTS, room } from './layout.js';
+import { ROOMS, WAYS, WELLS, PIT, START, FALL, PART_SPOTS, room } from './layout.js';
 
 // forms: [x, y, z, r, h, kind, seed]. kind 0 a stalagmite, 1 a stalactite, 2 a column floor to roof, 3 a boulder,
 // 4 flowstone against the wall
@@ -16,7 +16,7 @@ export function dressCave({ seed, kit, shape }) {
   const { Builder, staticGrid, partSpots } = kit;
   const { heightAt, roofAt, sdf } = shape;
   const forms = [];
-  const keep = [[FALL.x, FALL.z, 9], [START.x, START.z, 7]];
+  const keep = [[FALL.x, FALL.z, 9], [START.x, START.z, 7], ...WELLS.flatMap((w) => [[w.stand.x, w.stand.z, 3.4], [w.foot.x, w.foot.z, 3.4]])];
   const clear = (x, z, r) => sdf(x, z) < -r - 0.35 && !keep.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr + r) && !staticGrid.query(x, z, r, []).some((c) => footprintContains(c, x, z, r + 0.5));
   const form = (x, z, r, h, kind) => {
     const y = kind === FORM.TITE ? roofAt(x, z) : heightAt(x, z);
@@ -146,7 +146,9 @@ export function dressCave({ seed, kit, shape }) {
   }
   for (const [x, z, ry] of [[28, 291, 1.4], [-52, 282, 1.7], [-398, 268, 0.4], [214, 184, 0.2]]) if (clear(x, z, 1.6)) at(x, z, ry, ZONE.CV_ECHO).prop('boat', 0, 0, 0, { seed: sd() });
   // the divers' dump on the sand of the Great Walk, and one in Cascade Hall: tanks (ITEM.AIR_TANK: defs/loot.js 'dive')
-  for (const [x, z, zone] of [[4, 291, ZONE.CV_ECHO], [-22, 287, ZONE.CV_ECHO], [-418, 262, ZONE.CV_CASCADE], [-172, 74, ZONE.CV_MAELSTROM], [219, 171, ZONE.CV_STYX]]) {
+  for (const [x, z, zone] of [[4, 291, ZONE.CV_ECHO], [-22, 287, ZONE.CV_ECHO], [-418, 262, ZONE.CV_CASCADE], [-172, 74, ZONE.CV_MAELSTROM], [219, 171, ZONE.CV_STYX],
+    // (...and by the shafts: rope to go down them, ITEM.ROPE)
+    [244, -254, ZONE.CV_ROTUNDA], [-46, -142, ZONE.CV_COFFIN], [-386, -120, ZONE.CV_CHIEF], [-88, -338, ZONE.CV_GOTHIC], [356, 356, ZONE.CV_CRYSTAL], [38, 370, ZONE.CV_HADES]]) {
     const b = at(x, z, 0.3, zone);
     b.cont(CONT.DIVE, 0, 0, { prop: 'military_crate', ry: 0.3, seed: sd() });
     b.prop('duffel_bag', 1.2, 0.8, 1, { nocollide: true, seed: sd() });
@@ -196,7 +198,7 @@ export function dressCave({ seed, kit, shape }) {
   // ---- the rooms: columns and stalagmites round their walls, breakdown in the big ones, their lamps
   const TITLES = new Set(['mouth', 'bell1', 'bell2', 'bell3', 'dome']);
   for (const r of ROOMS) {
-    if (r.lit) for (let k = 0; k < Math.max(2, Math.round(r.r / 5)); k++) {
+    if (r.lit || r.name === 'crystal' || r.name === 'hades') for (let k = 0; k < Math.max(2, Math.round(r.r / 5)); k++) {
       const a = (k / Math.max(2, Math.round(r.r / 5))) * 6.283 + 0.4;
       const [x, z] = [r.x + Math.cos(a) * r.r * 0.68, r.z + Math.sin(a) * r.r * 0.68];
       if (sdf(x, z) < -1 && rng.chance(0.8)) lamp(x, z);
@@ -237,7 +239,11 @@ export function dressCave({ seed, kit, shape }) {
       if (n % 3 === 2 && hw > 2.4) perches.push({ x, z });
     }
   });
-  for (const [name, k] of [['deadsea', 2], ['lethe', 4], ['bell1', 1], ['bell2', 1], ['bell3', 1]]) for (let i = 0; i < k; i++) swimmers.push({ x: room(name).x + i * 3 - k, z: room(name).z + (i % 2) * 5 - 2 });
+  for (const w of WELLS) {
+    if (w.floor > 0) for (let i = 0; i < 2; i++) perches.push({ x: w.x - Math.cos(w.dir + i - 0.5) * w.r * 0.5, z: w.z - Math.sin(w.dir + i - 0.5) * w.r * 0.5 });
+    lamp(w.stand.x + Math.sin(w.dir) * 2.4, w.stand.z - Math.cos(w.dir) * 2.4, 1.8);
+  }
+  for (const [name, k] of [['bell4', 1], ['bell5', 1], ['deadsea', 2], ['lethe', 4], ['bell1', 1], ['bell2', 1], ['bell3', 1]]) for (let i = 0; i < k; i++) swimmers.push({ x: room(name).x + i * 3 - k, z: room(name).z + (i % 2) * 5 - 2 });
   swimmers.push({ x: PIT.x + 3, z: PIT.z - 2 });
   for (const r of ROOMS) if (r.y > 0 && r.r > 11 && r.name !== 'maelstrom') for (let k = 0; k < 2; k++) {
     const a = rng.range(0, 6.283);
@@ -245,7 +251,7 @@ export function dressCave({ seed, kit, shape }) {
     if (Math.hypot(x - START.x, z - START.z) > 60) perches.push({ x, z });
   }
   const crowds = [];
-  for (const [name, n, r] of [['chief', 15, 16], ['wright', 11, 13], ['church', 7, 8], ['booth', 7, 9], ['rafinesque', 7, 8], ['river', 9, 11], ['relief', 6, 8], ['star', 6, 8], ['cascade', 9, 10], ['bull', 8, 9], ['croghan', 5, 6], ['maelstrom', 10, 20], ['dome', 6, 9], ['gothic', 5, 7]]) crowds.push({ x: room(name).x, z: room(name).z, n, r, zone: room(name).zone });
+  for (const [name, n, r] of [['crystal', 10, 13], ['roaring', 12, 15], ['hades', 8, 10], ['chief', 15, 16], ['wright', 11, 13], ['church', 7, 8], ['booth', 7, 9], ['rafinesque', 7, 8], ['river', 9, 11], ['relief', 6, 8], ['star', 6, 8], ['cascade', 9, 10], ['bull', 8, 9], ['croghan', 5, 6], ['maelstrom', 10, 20], ['dome', 6, 9], ['gothic', 5, 7]]) crowds.push({ x: room(name).x, z: room(name).z, n, r, zone: room(name).zone });
   void makeBox;
   void fy;
   return { forms, dens, swimmers, perches, crowds, lair: { x: room('maelstrom').x, z: room('maelstrom').z } };

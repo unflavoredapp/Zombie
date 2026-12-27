@@ -605,6 +605,31 @@ class SurvivorInstance {
       arm(p, 0, 0.45, 0.02, 0, 1.15, 0);
       arm(p, 1, 0.45, 0.02, 0, 1.15, 0);
     }
+    // ...or on a rope down a shaft of the cave (s.rope: how high they are on it, which the hands and the boots go by):
+    // sat back in it, one hand high and one braking at the hip, the knees up and the boots walking the rock
+    else if (s.rope != null) {
+      const u = s.rope * 1.85;
+      const a = Math.sin(u), c = Math.cos(u);
+      const going = clamp(Math.abs(s.rope - (this._ropeY ?? s.rope)) * 40, 0, 1);
+      this._ropeY = s.rope;
+      this._ropeK = (this._ropeK || 0) + (going - (this._ropeK || 0)) * 0.12;
+      const k = this._ropeK;
+      const sw = Math.sin(t * 1.4) * 0.05;
+      R(p, HIPS, 0.38 + 0.06 * k * a, sw, sw * 0.6);
+      R(p, SPINE, -0.12, 0, 0);
+      R(p, CHEST, -0.08, 0.08 * a * k, 0);
+      R(p, THIGH_L, 1.15 + 0.32 * a * k, 0, -0.16);
+      R(p, THIGH_L + 1, -0.75 - 0.3 * Math.max(0, c) * k, 0, 0);
+      R(p, THIGH_L + 2, 0.15, 0, 0);
+      R(p, THIGH_R, 1.05 - 0.32 * a * k, 0, 0.16);
+      R(p, THIGH_R + 1, -0.75 - 0.3 * Math.max(0, -c) * k, 0, 0);
+      R(p, THIGH_R + 2, 0.15, 0, 0);
+      p[this.nb * 4 + 1] = 0;
+      arm(p, 0, 2.55 + 0.14 * a * k, -0.12, 0, 0.55 + 0.2 * c * k, 0);
+      arm(p, 1, 0.75 - 0.12 * a * k, -0.05, 0, 0.9, 0.2);
+      R(p, NECK, -0.15, 0, 0);
+      R(p, HEAD, -0.2, 0.2 * Math.sin(t * 0.7), 0);
+    }
     // ...or the stray cat across both forearms (s.cradle, the cat drawn at cradleAt), the right hand stroking it (s.pet)
     else if (s.cradle) {
       arm(p, 0, CRADLE[0], CRADLE[1], CRADLE[2], CRADLE[3], 0);

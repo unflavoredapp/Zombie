@@ -49,7 +49,7 @@ export function* caveSteps(world) {
     stone(to, b, shade);
     stone(to, c, shade);
   };
-  const roofY = (x, z, i, j) => rf[j * M + i] + 0.1 + 1.1 * noise3(x * 0.42, 5.3, z * 0.42) * Math.min(1, Math.max(0.15, (rf[j * M + i] - WATER_LEVEL) / 3));
+  const roofY = (x, z, i, j) => rf[j * M + i] + 0.1 + 1.1 * noise3(x * 0.42, 5.3, z * 0.42) * (cave.low[j * M + i] ? 0.06 : Math.min(1, Math.max(0.15, (rf[j * M + i] - WATER_LEVEL) / 3)));
 
   // ---- the floor, in the cells of the heightfield (two triangles, split as heightSampler splits them)
   const H = world.heights;

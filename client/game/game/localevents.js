@@ -84,6 +84,9 @@ export const methods = {
           this.effects.splash(s.x - Math.sin(s.yaw) * 0.9, WATER_LEVEL, s.z - Math.cos(s.yaw) * 0.9, 0.3 + 0.5 * k);
           break;
         }
+        case 'rope_off':
+          this.ropes.off(ev.v); // at the bottom of a rope, or over the lip at its top
+          break;
         case 'cart_bump':
           this.handcar.bump(); // our handcar run into the end of the line
           break;

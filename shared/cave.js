@@ -10,7 +10,7 @@ import { createKit } from './worldkit.js';
 import { WORLD } from './acts.js';
 import { POS_SCALE_WIDE } from './protocol.js';
 import { groundQueries } from './worldquery.js';
-import { SIZE, HALF, N, ROOMS, WAYS, PIT, START, FALL } from './cave/layout.js';
+import { SIZE, HALF, N, ROOMS, WAYS, WELLS, PIT, START, FALL } from './cave/layout.js';
 import { shapeCave } from './cave/shape.js';
 import { dressCave } from './cave/dress.js';
 
@@ -37,7 +37,7 @@ export function createCave(seed) {
   const zoneAt = (x, z) => {
     let id = ZONE.CV_ROTUNDA;
     let bd = Infinity;
-    for (const r of ROOMS) {
+    for (const r of [...ROOMS, ...WELLS]) {
       const d = Math.hypot(x - r.x, z - r.z) - r.r;
       if (d < bd) [bd, id] = [d, r.zone];
     }
@@ -58,7 +58,7 @@ export function createCave(seed) {
       const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 6));
       for (let k = s ? 1 : 0; k <= n; k++) pts.push(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n);
     }
-    return { name: w.name, zone: w.zone, pts: new Float32Array(pts), hw: w.pts[0][3] };
+    return { name: w.name, zone: w.zone, pts: new Float32Array(pts), hw: w.pts[0][3], crawl: w.crawl };
   });
   for (const name of ['broadway', 'maincave', 'audubon']) {
     const l = lines.find((q) => q.name === name);
@@ -67,7 +67,8 @@ export function createCave(seed) {
   }
 
   const cave = {
-    ...shape, forms, dens, swimmers, perches, lair, lines, rooms: ROOMS, pit: PIT,
+    ...shape, forms, dens, swimmers, perches, lair, lines, rooms: ROOMS, pit: PIT, wells: WELLS,
+    drops: WELLS.map((w, k) => ({ k, name: ZONE_NAMES[w.zone], stand: w.stand, hang: w.hang, foot: w.foot, top: heightAt(w.stand.x, w.stand.z), bottom: heightAt(w.hang.x, w.hang.z), dir: w.dir })),
     route: router(lines),
     // open ground that can be walked to dry: everything but what is under water
     dryAt: (x, z) => shape.sdf(x, z) < -0.6 && heightAt(x, z) > WATER_LEVEL - 0.9 && !shape.sheer(x, z),
@@ -147,7 +148,7 @@ function router(lines) {
     tie(e, b);
   }
   // (across a room from every way into it to every other)
-  for (const r of ROOMS) {
+  for (const r of [...ROOMS, ...WELLS]) {
     const doors = ends.filter((e) => !ring.includes(e) && Math.hypot(X[e] - r.x, Z[e] - r.z) < r.r + 2);
     for (let i = 0; i < doors.length; i++) for (let j = 0; j < i; j++) tie(doors[i], doors[j]);
   }

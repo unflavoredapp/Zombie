@@ -77,6 +77,7 @@ export const methods = {
       parts++;
     }
     w.patch8(pat, parts);
+    w.u8(this.ropes); // the cave's shafts with a rope down them, a bit each (server/ropes.js)
     w.u8(this.scouted); // the hiding places a Scout has been near (server/roles.js)
   },
 
@@ -177,6 +178,7 @@ export const methods = {
       c.f32(s.dfuel);
       c.u16(s.pass);
       c.u8(s.passN);
+      c.u8(s.rope);
       if (put(12)) mask |= SELF.RIDE;
     }
     // status: 7 field groups behind their own mask

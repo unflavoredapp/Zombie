@@ -5,11 +5,13 @@
 import { WATER_LEVEL, GRID_STEP } from '../constants.js';
 import { createNoise2D, fbm, clamp, lerp, smoothstep } from '../rng.js';
 import { heightSampler } from '../heightfield.js';
-import { ROOMS, WAYS, PIT, SIZE, HALF, N } from './layout.js';
+import { ROOMS, WAYS, WELLS, LEDGE, PIT, SIZE, HALF, N } from './layout.js';
 
 const M = SIZE + 1; // the baked fields' points a side, a metre apart
 const FAR = 6; // how far into the rock sd is kept
 const PAD = 0.1;
+const STAND = 1.85;
+const CRAWL_ROOF = 1.36; // over the floor of a crawl: nobody stands up in one (lowAt)
 const ROCK_UP = 26; // the heightfield in the rock stands this far over the floor beside it: nothing is stood on there
 
 export function shapeCave({ seed }) {
@@ -98,10 +100,30 @@ export function shapeCave({ seed }) {
       }
     }
   }
+  // the shafts, cut the same way: sheer from the ledge to the bottom
+  const inWell = new Uint8Array(M * M);
+  for (const w of WELLS) {
+    const R = w.r + 7;
+    for (let j = Math.floor(w.z - R + HALF); j <= w.z + R + HALF; j++) for (let i = Math.floor(w.x - R + HALF); i <= w.x + R + HALF; i++) {
+      const x = i - HALF - w.x;
+      const z = j - HALF - w.z;
+      const k = j * M + i;
+      const r = Math.hypot(x, z);
+      const a = Math.abs(((Math.atan2(z, x) - w.dir + Math.PI * 5) % (Math.PI * 2)) - Math.PI);
+      const ledge = a < w.half && r > w.r - LEDGE;
+      if (r < w.r + 1.5) {
+        sd[k] = Math.min(sd[k], r - w.r + n1((x + 60) / 6, z / 6) * 0.6);
+        // (over the mouth of a way in or out the roof is the way's own from the wall on)
+        if (r < w.r) rf[k] = w.top + w.h * (1 - 0.45 * (r / w.r) ** 2);
+        fl[k] = ledge ? w.top : r < w.r || !fl[k] ? w.floor : fl[k];
+        if (r < w.r) inWell[k] = 1;
+      }
+    }
+  }
   // a floor is not swept: breakdown, silt, the ledges of old water
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const k = j * M + i;
-    if (!open(k)) continue;
+    if (!open(k) || inWell[k]) continue;
     const x = i - HALF;
     const z = j - HALF;
     const wide = clamp((-sd[k] - 1.5) / 6, 0, 1);
@@ -111,6 +133,27 @@ export function shapeCave({ seed }) {
     if (fl[k] < WATER_LEVEL - 0.4 && rf[k] > WATER_LEVEL) rf[k] = Math.max(WATER_LEVEL + 1.3, rf[k] - (1 - smoothstep(0, 4, -sd[k])) * (rf[k] - WATER_LEVEL) * 0.45); // (over a river: air to the walls)
     else if (rf[k] > WATER_LEVEL) rf[k] = fl[k] + Math.max(Math.min(h, 2.6), h * (0.5 + 0.5 * smoothstep(0, Math.max(2, h * 0.45), -sd[k])) + fbm(n1, x / 6, z / 6, 2) * Math.min(1.2, h * 0.1));
     else rf[k] += n1(x / 5, z / 5) * 0.25;
+  }
+
+  // the crawls: once a passage is down to a body's width and a half, its roof is down to a body's back
+  const low = new Uint8Array(M * M);
+  for (const w of WAYS) if (w.crawl) for (let s = 0; s + 1 < w.pts.length; s++) {
+    const [ax, az, , aw] = w.pts[s];
+    const [bx, bz, , bw] = w.pts[s + 1];
+    if (Math.min(aw, bw) > 1.6) continue;
+    const ex = bx - ax;
+    const ez = bz - az;
+    const el2 = ex * ex + ez * ez;
+    for (let j = Math.floor(Math.min(az, bz) - 5 + HALF); j <= Math.max(az, bz) + 5 + HALF; j++) for (let i = Math.floor(Math.min(ax, bx) - 5 + HALF); i <= Math.max(ax, bx) + 5 + HALF; i++) {
+      const x = i - HALF;
+      const z = j - HALF;
+      const k = j * M + i;
+      const t = clamp(((x - ax) * ex + (z - az) * ez) / el2, 0, 1);
+      const hw = lerp(aw, bw, t);
+      if (hw > 1.75 || inWell[k] || Math.hypot(x - ax - ex * t, z - az - ez * t) > hw + 2.4) continue;
+      rf[k] = fl[k] + CRAWL_ROOF + (hw > 1.5 ? (hw - 1.5) * 3 : 0);
+      low[k] = 1;
+    }
   }
 
   const heights = new Float32Array(N * N);
@@ -154,7 +197,8 @@ export function shapeCave({ seed }) {
   // sheer: a step nobody takes on foot (the edge of the pit)
   const sheer = (x, z) => Math.max(Math.abs(heightAt(x + 0.7, z) - heightAt(x - 0.7, z)), Math.abs(heightAt(x, z + 0.7) - heightAt(x, z - 0.7))) > 1.9;
   return {
-    n: M, sd, fl, rf, heights, heightAt, sdf, roofAt, confine, sheer,
+    lowAt: (x, z) => sdf(x, z) < 0 && roofAt(x, z) - heightAt(x, z) < STAND,
+    n: M, sd, fl, rf, low, heights, heightAt, sdf, roofAt, confine, sheer,
     solidAt: (x, y, z) => sdf(x, z) >= 0 || y > roofAt(x, z),
     // where the water reaches the roof, or near enough that nobody gets a breath
     sumpAt: (x, z) => sdf(x, z) < 0.5 && heightAt(x, z) < WATER_LEVEL - 1 && roofAt(x, z) < WATER_LEVEL + 0.35,

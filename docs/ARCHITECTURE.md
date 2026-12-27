@@ -759,6 +759,20 @@ card, `/map3` for an admin).
   the zombie caps (`Game.zombieLoad`).
 - `scripts/test-airport.js` holds that all of it can be walked to; `scripts/airport-shots.js` takes pictures of it.
 
+## Map 4: the cave
+
+`shared/cave.js` (act 4, `WORLD.CAVE`) is Mammoth Cave by its real passages: `shared/cave/layout.js` holds every room, passage,
+crawl and shaft. Its floor is the world's heightfield; its walls, roof and water are `world.cave` (`cave/shape.js`), so no
+two passages cross in plan. `isLateAct(act)` gives it the late start; it ends at the rockfall (`world.car.fall`), and climbing out wins.
+
+- Diving (`shared/swim.js`): only here. The stamina bar is the breath, an Air Tank (`s.tank`) makes it four times as long.
+- Ropes (`shared/ropes.js`, `server/ropes.js`, `client/game/ropes.js`): `cave.drops`, one bit each in `Game.ropes`; `s.rope` is
+  simulated on both ends. Bots go by them from one part of the cave (`Nav.partOf`) to another (`Ropes.hop`).
+- Crawls: `cave.lowAt`. The simulation keeps a survivor crouched there; the dead follow.
+- What lives there: `server/specials/deep.js` (`born`, `lurk`: none joins a night's horde).
+- Drawn by `client/render/cave.js`; the torch's throw shrinks with depth (`Lights.reach`, `updateSurroundings`).
+- `scripts/test-cave.js` plays it; `scripts/cave-shots.js` takes pictures. `/map4`, and `/rope <1-5>` for an admin.
+
 ## Bots
 
 A game can be made with 4-6 of them (`bots` in POST /api/games). `server/bots.js` plays them: real players in

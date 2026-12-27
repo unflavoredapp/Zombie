@@ -36,7 +36,6 @@ export const vitalsMethods = {
     const stb = el('div', 'v-bar', st);
     this.stFill = el('i', 'v-fill', stb);
     svgEl('i', 'v-ico', st, glyph('bolt'));
-    this.airTag = el('span', 'v-air', st, 'AIR'); // (diving: hud.js h.air)
     // what the quick keys have left, each beside the bar it fills: healing items (what the heal key would use) by the
     // health bar, red once there are none; energy drinks (the drink key's) under it, by the stamina line, dimmed once
     // there are none. (Their tooltips name the keys: _keys)
@@ -65,6 +64,14 @@ export const vitalsMethods = {
     this.flLvl = el('i', 'batt-lvl', batt);
     el('i', 'batt-nub', batt);
     this.flTxt = el('span', 'fl-txt', fl, '100%');
+    // the breath of a diver, as the torch's battery is: by the hundredth (hud.js h.o2; hidden out of the water)
+    const ox = (this.o2Row = el('div', 'v-flash v-o2', vit));
+    ox.hidden = true;
+    this.o2Name = el('span', 'o2-name', ox, 'O₂');
+    const obatt = el('span', 'batt', ox);
+    this.o2Lvl = el('i', 'batt-lvl', obatt);
+    el('i', 'batt-nub', obatt);
+    this.o2Txt = el('span', 'fl-txt', ox, '100%');
     // in a vehicle (game/vehicles.js): what it is, how fast it goes, its tank and how sound it is
     const vr = (this.vehRow = el('div', 'v-veh', vit));
     vr.hidden = true;
@@ -204,7 +211,7 @@ export const vitalsMethods = {
     if (c.air !== h.air) {
       c.air = h.air;
       this.stRow.classList.toggle('air', !!h.air);
-      this.airTag.textContent = h.air === 2 ? 'AIR TANK' : 'AIR';
+      this.o2Name.textContent = h.air === 2 ? 'O₂ TANK' : 'O₂';
     }
     const ex = !!h.exhausted;
     if (c.ex !== ex) {
@@ -231,6 +238,16 @@ export const vitalsMethods = {
       this.flLvl.style.transform = `scaleX(${fl / 100})`;
       this.flTxt.textContent = fl + '%';
       this.flRow.classList.toggle('low', fl <= 15);
+    }
+    const o2 = h.o2 >= 0 ? Math.round(clamp(h.o2, 0, 100)) : -1;
+    if (c.o2 !== o2) {
+      c.o2 = o2;
+      this.o2Row.hidden = o2 < 0;
+      if (o2 >= 0) {
+        this.o2Lvl.style.transform = `scaleX(${o2 / 100})`;
+        this.o2Txt.textContent = o2 + '%';
+        this.o2Row.classList.toggle('low', o2 <= 30);
+      }
     }
     const on = !!h.flashlightOn;
     if (c.flOn !== on) {

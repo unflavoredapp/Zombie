@@ -174,6 +174,7 @@ export const methods = {
   // supplies, and the dead that stand about by day. The world is cleared (clearWorld) and the day set before it.
   populate() {
     this.supplies = [0, 0, 0, 0, 0];
+    this.ropes = 0;
     this.deepSlain = false; // (the cave: what lives at the bottom is dead - specials/deep.js)
     this.warned = false;
     this.nightStats = { kills: 0, structLost: 0, downs: 0, deaths: 0, revives: 0 };

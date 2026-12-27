@@ -246,6 +246,10 @@ export class Bots {
       // (a barricade in the way is vaulted)
       if (g.tick % 6 === 0 && s.onGround && g.world.structGrid.query(s.x + (mx / ml) * 0.9, s.z + (mz / ml) * 0.9, 0.3, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4)) btn |= BTN.JUMP | BTN.FWD;
     } else b.still = g.time;
+    if (s.rope) {
+      btn = b.ropeUp ? BTN.FWD : BTN.BACK; // (down or up a shaft: way)
+      b.ropeT = b.still = g.time;
+    }
     if (s.pinned) btn |= g.tick % 2 ? BTN.JUMP : 0; // (shaking off what has it pinned)
 
     // ---- its hands
@@ -401,7 +405,8 @@ export class Bots {
       b.tz = L.z;
     }
     // left behind (a vehicle, a way it cannot find): it catches up, where nobody is looking
-    if (d > LOST || level > 6) {
+    if (g.time - (b.ropeT || -9) < 2) b.lostT = 0; // (on its way by a rope)
+    else if (d > LOST || level > 6) {
       const hid = d > LOST * 2.5 || ![...g.players.values()].some((q) => !q.bot && q.alive && Math.hypot(q.x - s.x, q.z - s.z) < 60 && this.clear(q.x, q.state.y + 1.6, q.z, s.x, eye, s.z));
       b.lostT = hid || L.drive || L.pass ? b.lostT + THINK / SERVER_TICK_RATE : 0;
       if (b.lostT > LOST_FOR && !L.drive && !L.pass && !L.noclip && lead.alive && !lead.downed) this.catchUp(p, lead);
@@ -447,7 +452,18 @@ export class Bots {
       const here = g.nav.partOf(s.x, s.z);
       if (d < 34 && here === g.nav.partOf(tx, tz)) return this.field(p, tx, tz);
       const r = cave.route(s.x, s.z, tx, tz);
-      if (!r || g.nav.partOf(r.x, r.z) !== here) return null;
+      if (!r || g.nav.partOf(r.x, r.z) !== here) {
+        // a drop between: by a rope that is rigged, if there is one that way
+        const there = g.nav.partOf(tx, tz);
+        const hop = here && there && here !== there ? g.roping.hop(here, there) : null;
+        if (!hop) return null;
+        const drop = cave.drops[hop.k];
+        const at = hop.top ? drop.stand : drop.foot;
+        b.ropeT = g.time;
+        b.ropeUp = !hop.top;
+        if (Math.hypot(at.x - s.x, at.z - s.z) < 2 && g.roping.board(p, hop.k, hop.top)) return null;
+        return Math.hypot(at.x - s.x, at.z - s.z) > 34 && cave.route(s.x, s.z, at.x, at.z) ? this.way(p, at.x, at.z) : this.field(p, at.x, at.z);
+      }
       return this.field(p, r.x, r.z);
     }
     const down = g.mineNav;

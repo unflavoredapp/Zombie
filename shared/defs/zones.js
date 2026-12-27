@@ -119,10 +119,17 @@ export const ZONE = uniqueIds('ZONE', {
   CV_CASCADE: 107,
   CV_BULL: 108,
   CV_MAELSTROM: 109,
+  CV_GORIN: 110,
+  CV_NIAGARA: 111,
+  CV_SNOWBALL: 112,
+  CV_GROTTO: 113,
+  CV_CRYSTAL: 114,
+  CV_ROARING: 115,
+  CV_HADES: 116,
 });
 export const MAINLAND_ZONES = [27, 69]; // the first and the last of the mainland's places
 export const AIRPORT_ZONES = [70, 90]; // ...and of the airport's
-export const CAVE_ZONES = [91, 109]; // ...and of the cave's
+export const CAVE_ZONES = [91, 116]; // ...and of the cave's
 
 export const ZONE_NAMES = [
   'The Breakdown',
@@ -235,4 +242,11 @@ export const ZONE_NAMES = [
   'Cascade Hall',
   "Ole Bull's Concert Hall",
   'The Maelstrom',
+  "Gorin's Dome",
+  'Frozen Niagara',
+  'Snowball Room',
+  'The Grotto',
+  'Crystal Cave',
+  'Roaring River',
+  'Violet City',
 ];

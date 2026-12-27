@@ -29,9 +29,12 @@ const V = {
   listener: beast(ZTYPE.LISTENER, R.star.x + 6, R.star.z, 2.6, 1.7, 1.25),
   hanger: beast(ZTYPE.HANGER, pr.x + 6, pr.z, 3.4, -0.6, 0.7),
   drowned: beast(ZTYPE.DROWNED, sw.x + 4, sw.z, 2.6, 0.5, 0.45),
+  crystal: see(R.crystal.x + 8, R.crystal.z + 14, R.crystal.x - 6, R.crystal.z - 8, 2, 4),
+  roaring: see(R.roaring.x + 16, R.roaring.z + 6, R.roaring.x - 14, R.roaring.z - 4, 2, 4),
+  shaft: (() => { const d = w.cave.drops[1]; return [d.stand.x + (d.stand.x - d.hang.x) * 0.2, d.top + 2.4, d.stand.z + (d.stand.z - d.hang.z) * 0.2, d.hang.x + (d.hang.x - d.stand.x) * 1.4, d.top - 12, d.hang.z + (d.hang.z - d.stand.z) * 1.4]; })(),
   sightless: beast(ZTYPE.BOSS_SIGHTLESS, w.cave.lair.x + 14, w.cave.lair.z, 7.5, 2.2, 2.5),
 };
-const names = args.only ? String(args.only).split(',') : [...Object.keys(V), 'dive', 'map'];
+const names = args.only ? String(args.only).split(',') : [...Object.keys(V), 'ledge', 'rappel', 'botrope', 'crawl', 'dive', 'map'];
 mkdirSync(String(args.out), { recursive: true });
 let game = null;
 let chrome = null;
@@ -43,14 +46,20 @@ try {
   p.on('console', (m) => m.type() === 'error' && console.log('[console]', m.text().slice(0, 300)));
   await p.goto(game.url, { waitUntil: 'load', timeout: 60000 });
   await sleep(3500);
-  await p.evaluate(() => [...document.querySelectorAll('button')].find((x) => /^\s*(quick )?join/i.test(x.textContent))?.click());
+  // (a game made in the menu, as anybody makes one: map 4, six bots)
+  const press = (t) => p.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((q) => q.offsetParent && q.textContent.trim().toLowerCase() === x).pop(); b?.click(); return !!b; }, t);
+  for (const t of ['create game', 'map 4: cave', '6', 'create & join']) {
+    if (!(await press(t))) throw new Error(`no button "${t}"`);
+    await sleep(700);
+  }
   for (let i = 0; i < 160 && !(await p.evaluate(() => !!(window.__game && window.__game.myId && window.__game.vm))); i++) await sleep(250);
   await sleep(1500);
   const chat = (t) => p.evaluate((x) => window.__game.conn.chat(x), t);
-  await chat('/map4');
+  if (!(await p.evaluate(() => window.__game.world?.kind === 4))) await chat('/map4');
   for (let i = 0; i < 160 && !(await p.evaluate(() => window.__game.world?.kind === 4 && !!window.__game.staticWorld)); i++) await sleep(500);
   await sleep(6000);
   await chat('/god');
+  await p.keyboard.press('KeyF'); // (the torch on)
   await p.addStyleTag({ content: '.shot #ui { visibility: hidden !important; }' });
   await p.evaluate(() => {
     const g = window.__game;
@@ -66,7 +75,15 @@ try {
     const draw = R.render.bind(R);
     R.render = (post, vm) => {
       const s = window.__shot;
-      if (s && s.type !== undefined) {
+      if (s && s.rope) {
+        const e = [...g.entities.ents.values()].find((o) => o.kind === 1 && o.id !== g.myId && Math.hypot(o.rx - s.rope.x, o.rz - s.rope.z) < 0.3 && o.ry > 4);
+        if (e) {
+          const a = e.ryaw + 2.2;
+          R.camera.position.set(e.rx - Math.sin(a) * 3, e.ry + 1.2, e.rz - Math.cos(a) * 3);
+          R.camera.lookAt(e.rx, e.ry + 1.0, e.rz);
+          R.camera.updateMatrixWorld();
+        }
+      } else if (s && s.type !== undefined) {
         let e = null;
         let bd = 1e9;
         for (const o of g.entities.ents.values()) {
@@ -93,6 +110,45 @@ try {
     };
   });
   for (const n of names) {
+    if (n === 'rappel' || n === 'ledge' || n === 'botrope' || n === 'crawl') {
+      const d = w.cave.drops[1];
+      await p.evaluate(() => { window.__shot = null; document.body.classList.remove('shot'); });
+      const [cx, cz] = [w.cave.lines.find((l) => l.name === 'corkscrew').pts[12], w.cave.lines.find((l) => l.name === 'corkscrew').pts[13]];
+      if (n === 'crawl') await chat(`/tp ${cx} ${cz}`);
+      else await chat('/rope 2');
+      await sleep(2500);
+      await p.evaluate((a) => { window.__game.input.yaw = a[0]; window.__game.input.pitch = a[1]; }, n === 'crawl' ? [2.7, -0.05] : [Math.atan2(-(d.hang.x - d.stand.x), -(d.hang.z - d.stand.z)), -0.45]);
+      if (n === 'rappel' || n === 'botrope') {
+        await p.evaluate(() => window.__game.conn.action(40, 1));
+        await sleep(700);
+        await p.keyboard.down('KeyS');
+        await sleep(1700);
+        if (n === 'rappel') await p.screenshot({ path: join(String(args.out), `${n}.png`) });
+        await sleep(4500);
+        await p.keyboard.up('KeyS');
+        if (n === 'botrope') {
+          // (from below, till one of the bots is on its way down)
+          await p.evaluate(() => document.body.classList.add('shot'));
+          for (let i = 0; i < 120; i++) {
+            const at = await p.evaluate((q) => {
+              const g = window.__game;
+              for (const e of g.entities.ents.values()) if (e.kind === 1 && e.id !== g.myId && Math.hypot(e.rx - q.x, e.rz - q.z) < 0.3 && e.ry > 6 && e.ry < 24) return [e.rx, e.ry, e.rz];
+              return null;
+            }, d.hang);
+            if (at) {
+              await p.evaluate((q) => { window.__shot = { rope: q, type: undefined }; }, { ...d.hang });
+              await sleep(250);
+              break;
+            }
+            await sleep(250);
+          }
+        }
+      } else await sleep(2000);
+      if (n !== 'rappel') await p.screenshot({ path: join(String(args.out), `${n}.png`) });
+      await p.evaluate(() => { window.__shot = null; document.body.classList.add('shot'); });
+      process.stdout.write(`${n} `);
+      continue;
+    }
     if (n === 'dive' || n === 'map') {
       // (as it is played: under Lake Lethe with the HUD up; then the map)
       await p.evaluate(() => { window.__shot = null; document.body.classList.remove('shot'); });

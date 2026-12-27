@@ -35,6 +35,7 @@ export const methods = {
     if (!this.self.alive || s.zombie || s.downed) return;
     if (s.ride) return this.fair.rideLook(s);
     if (s.cart) return this.handcar.rideLook(s);
+    if (s.rope) return this.ropes.rideLook(s);
     if (s.drive || s.pass) return this.vehicles.rideLook(s);
     if (this.gun.look(true)) return; // hands on the mounted gun (at its grips, or carrying it): [E] is the gun's
     // ...or the cat in our arms: [E] puts it down. Except at the car, which is still started and driven with it in our
@@ -122,6 +123,7 @@ export const methods = {
     if (this.fixtures.look(ox, oy, oz, _v.x, _v.y, _v.z, this.renderPos.y + EYE_HEIGHT, counts)) return;
     if (this.fair.look(ox, oy, oz, _v.x, _v.y, _v.z, counts)) return;
     if (this.handcar.look(ox, oy, oz, _v.x, _v.y, _v.z)) return;
+    if (this.ropes.look(s)) return;
     if (this.vehicles.look(ox, oy, oz, _v.x, _v.y, _v.z, counts)) return;
     this.lookAtCar(counts);
     // a teammate on their feet, when nothing else is in the crosshair: Dead Hand (a match or a trade)

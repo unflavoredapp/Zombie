@@ -46,6 +46,7 @@ import { ITEM, WEAPONS, CLAWS } from './defs.js';
 import { groundAt, resolveBody, deepWaterAt } from './collision.js';
 import { mulberry32 } from './rng.js';
 import { rideStep, rideCarry } from './fair.js';
+import { ropeStep, ROPE_HANDS } from './ropes.js';
 import { cartStep, cartCarry, CART_PUMP, LEVER_HANDS } from './handcar.js';
 import { driveStep, DRIVE_HANDS } from './vehicles.js';
 import { diving, submerged, diveTop, DIVE_BREATH, DIVE_TANK, DIVE_REST, DIVE_RISE, swimming, waterFloor, wadeDepth, riverCurrent, SWIM_HANDS, SWIM_SPEED, SWIM_FAST, SWIM_DOWNED, SWIM_ACCEL, SWIM_DRAG, SWIM_TREAD, SWIM_DRAIN, WADE_FROM, WADE_SLOW, CROUCH_WADE, SWIM_DEPTH } from './swim.js';
@@ -180,6 +181,12 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
     b &= ~LEVER_HANDS;
     pressed &= ~LEVER_HANDS;
   }
+  // ...and on a rope down one of the cave's shafts up or down it (ropes.js): moving, both hands are on it
+  const roped = s.rope !== 0 ? ropeStep(s, b, world, events, dt) : 0;
+  if (roped === 2) {
+    b &= ~ROPE_HANDS;
+    pressed &= ~ROPE_HANDS;
+  }
   // at the wheel of a vehicle (vehicles.js): the command drives it, and the body is where it is
   if (s.drive !== 0 && driveStep(s, b, world, events, dt)) return handsOnWheel(s, cmd, events, dt);
   // carried in one: the seat has them (the server puts them in it, wherever it goes). Their hands are their own
@@ -189,7 +196,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const sy0 = s.y;
   const sz0 = s.z;
   // afloat in the lake or a pond (swim.js): both hands are swimming, and nothing in them works
-  const swim = !riding && !carted && !seated && swimming(world, s);
+  const swim = !riding && !carted && !seated && !roped && swimming(world, s);
   if (swim) {
     // (in the cave's still water one hand is free for a blade: what lives in it comes for a swimmer)
     const hands = world.cave && WEAPONS[currentWeapon(s)]?.melee ? BTN.RELOAD : SWIM_HANDS;
@@ -199,7 +206,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const wade = swim || s.zombie ? 0 : wadeDepth(world, s.x, s.y, s.z);
   // (a crawler on the face blinds them but leaves them their feet: they stumble on, slowed)
   const face = s.pinned === PIN_FACE && !s.zombie;
-  const disabled = (s.pinned && !face) || s.stunT > 0 || riding || carted || seated;
+  const disabled = (s.pinned && !face) || s.stunT > 0 || riding || carted || seated || !!roped;
   // the way the keys ask to go, on the ground (wx, wz: a unit vector, or none)
   let fwd = 0;
   let right = 0;
@@ -218,7 +225,9 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
     wx /= wl;
     wz /= wl;
   }
-  s.crouch = !s.zombie && (s.downed || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
+  // (in one of the cave's crawls there is no standing up: cave/shape.js lowAt)
+  const crawl = !!world.cave && !swim && !roped && world.cave.lowAt(s.x, s.z) && s.y - world.heightAt(s.x, s.z) < 1;
+  s.crouch = !s.zombie && (s.downed || crawl || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
   const weapon = currentWeapon(s);
   const wdef = WEAPONS[weapon];
   const aiming = aimingWith(s, b);
@@ -249,7 +258,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   }
   if (riding) rideCarry(s, world);
   else if (carted) cartCarry(s, world);
-  else if (seated) {
+  else if (seated || roped) {
     s.x = sx0;
     s.y = sy0;
     s.z = sz0;

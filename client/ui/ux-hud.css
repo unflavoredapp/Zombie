@@ -628,8 +628,13 @@ html:not(.touch) .stn-ui.hud-b .vitals.steady > .v-hp {
   opacity: 1;
 }
 
-/* diving in the cave (map 4): the stamina line is the breath, and says so */
-.stn-ui .v-air { display: none; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #7fe0ee; white-space: nowrap; }
-.stn-ui .v-st.air .v-air { display: inline; margin-left: 6px; }
+/* diving in the cave (map 4): the stamina line is the breath, in blue, and its gauge stands by the torch's */
 .stn-ui .v-st.air .v-bar .v-fill { background: #4cc6dc !important; }
-.stn-ui .v-st.air .v-bar { min-height: 8px; }
+.stn-ui .v-o2[hidden] { display: none !important; }
+.stn-ui .v-o2 { opacity: 1 !important; }
+.stn-ui .v-o2 .o2-name { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #7fe0ee; margin-right: 6px; white-space: nowrap; }
+.stn-ui .v-o2 .batt-lvl { background: #4cc6dc; }
+.stn-ui .v-o2 .fl-txt { color: #bfeef5; }
+.stn-ui .v-o2.low .batt-lvl { background: #e0402a; }
+.stn-ui .v-o2.low .fl-txt, .stn-ui .v-o2.low .o2-name { color: #ff6a50; animation: o2-low 0.7s steps(2) infinite; }
+@keyframes o2-low { 50% { opacity: 0.35; } }

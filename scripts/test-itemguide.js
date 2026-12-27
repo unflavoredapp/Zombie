@@ -33,6 +33,7 @@ const expectFrom = (name, table, visits) => {
 };
 const contName = { 'Ammo Crate': 'ammo crates', 'Car Trunk': 'car trunks', 'Duffel Bag': 'duffel bags', Locker: 'lockers', Cabinet: 'cabinets', Toolbox: 'toolboxes', Dumpster: 'dumpsters', 'Log Pile': 'log piles', Fridge: 'fridges', Strongbox: "the mine's strongbox", Casket: 'the casket in the crypt', 'Freight Crate': 'freight crates' };
 Object.assign(contName, { 'Medicine Cabinet': 'medicine cabinets', 'Drug Locker': "the clinic's drug locker" }); // (Mercy Clinic's)
+Object.assign(contName, { 'Caving Crate': "the caving crates by the cave's shafts and rivers" }); // (map 4's)
 for (const d of Object.values(CONT_DEFS)) {
   if (!d.table) continue;
   const name = contName[d.name] || d.name;

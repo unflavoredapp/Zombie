@@ -430,6 +430,24 @@ export const methods = {
         }
         break;
       }
+      case 'rope': {
+        // /rope <1-5>: to the ledge of that shaft of the cave, with a rope down it, and the bots with us
+        const k = Math.max(1, +args[1] || 1) - 1;
+        const d = this.world.cave?.drops[k];
+        if (!d) {
+          this.systemChat('no such shaft here');
+          break;
+        }
+        this.roping.rig(k);
+        s.rope = 0;
+        Object.assign(s, { x: d.stand.x, y: d.top, z: d.stand.z });
+        // (and the bots with us)
+        for (const q of this.players.values()) if (q.bot && q.alive) {
+          Object.assign(q.state, { x: d.stand.x + (d.stand.x - d.hang.x) * 0.4, y: d.top, z: d.stand.z + (d.stand.z - d.hang.z) * 0.4, rope: 0 });
+          q.bot.job = null;
+        }
+        break;
+      }
       case 'mine': {
         // /mine: to the adit of Blackrock Mine. /mine far: to the far portal. /mine in: down to the junction
         const mine = this.world.mine;
@@ -580,6 +598,7 @@ export const methods = {
     // a command that took the player somewhere takes them out of a fair ride's seat, or the ride carries them back
     // (and off a handcar, which would too)
     if (s.ride && args[0] !== 'fair' && (s.x !== x0 || s.z !== z0)) s.ride = 0;
+    if (s.rope && args[0] !== 'rope' && (s.x !== x0 || s.z !== z0)) s.rope = 0;
     if (s.cart && args[0] !== 'handcar' && (s.x !== x0 || s.z !== z0)) s.cart = 0;
     this.systemChat(`[debug] ${args.join(' ')}`);
   },

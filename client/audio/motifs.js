@@ -30,6 +30,9 @@ export const MOTIFS = {
   [ZTYPE.CRAWLER]: [[10, 0.5], [8, 0.5], [10, 0.5], [3, 2]], // skittering, then a drop from above
   [ZTYPE.FLAMMER]: [[0, 1], [7, 1], [14, 2]], // catching: fifths stacking up
   [ZTYPE.MOTHER]: [[8, 1.5], [7, 0.5], [3, 1], [2, 2]], // a lullaby gone wrong
+  [ZTYPE.LISTENER]: [[1, 0.5], [14, 0.5], [1, 1.5]], // a click, its echo off the far wall, and quiet
+  [ZTYPE.HANGER]: [[15, 1], [3, 0.5], [-9, 2]], // something letting go, two octaves down
+  [ZTYPE.DROWNED]: [[-10, 1.5], [-7, 1], [-14, 2.5]], // up a little for air, and under
 };
 
 // Which kinds the motifs track, and how each is heard. ents: the entity records (entities.js) with { id, kind,

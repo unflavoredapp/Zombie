@@ -56,6 +56,7 @@ export function createPlayerState() {
     cart: 0,
     cartS: 0,
     cartV: 0,
+    rope: 0, // on the rope down a shaft of the cave: the shaft + 1 (ropes.js)
     // carrying the mounted gun (mountedgun.js): both arms full, half pace, and a weapon switch drops it
     hmg: 0,
     // the stray cat in their arms (server/cats.js): no weapon in the hands, the fire button strokes it, nobody swims
@@ -89,7 +90,7 @@ const SIM_FIELDS = [
   'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'onGround', 'crouch', 'stamina', 'exhausted', 'staminaDelay', 'sprinting',
   'slot', 'throwCount', 'switchT', 'cooldown', 'reloadT', 'recoil',
   'zombie', 'leapCd', 'pulled', 'pullX', 'pullY', 'pullZ', 'pinned', 'shove', 'burning', 'stunT', 'ears', 'downed', 'using',
-  'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'hmg', 'pet', 'drag',
+  'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'rope', 'hmg', 'pet', 'drag',
   'drive', 'driveK', 'dyaw', 'dsteer', 'dfuel', 'ddead', 'dhold', 'pass', 'passN', 'perks', 'god', 'noclip',
 ];
 const WEAPON_SLOTS = 5; // the length of s.weapons
@@ -164,6 +165,7 @@ export function hashPlayerState(s) {
     mix(s.ride | (s.rideGo << 8));
     mix(s.rideT | 0);
   }
+  if (s.rope) mix(s.rope + 977);
   if (s.cart) {
     mix(s.cart);
     mix(Math.round(s.cartS * 512));

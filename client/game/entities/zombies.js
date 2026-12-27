@@ -98,6 +98,16 @@ export const methods = {
     const distC = (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2;
     v.object.position.set(e.rx, e.ry, e.rz);
     v.object.rotation.y = e.ryaw;
+    // (in one of the cave's crawls it comes on bent double: render/models has no pose for it, so the whole of it leans)
+    const low = !!this.g.world.cave && !e.dead && !kind.prePose && this.g.world.cave.lowAt(e.rx, e.rz);
+    if (low || e.stoop > 0.01) {
+      e.stoop = (e.stoop || 0) + ((low ? 1 : 0) - (e.stoop || 0)) * Math.min(1, dt * 6);
+      v.object.rotation.order = 'YXZ';
+      v.object.rotation.x = -0.95 * e.stoop;
+      const back = 0.55 * e.stoop;
+      v.object.position.x += Math.sin(e.ryaw) * back;
+      v.object.position.z += Math.cos(e.ryaw) * back;
+    }
     kind.prePose?.(this, e, v);
     // How often it is posed. Past 60 m: every other frame. Nearer, but past POSE_NEAR (where its far copy is
     // drawn): no more than POSE_HZ times a second - at 80 frames a second or fewer that is every frame, as it

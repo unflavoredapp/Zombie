@@ -117,7 +117,10 @@ export class Lights {
   // sources: [{x,y,z, intensity, color?, big?}] fire-ish point sources (campfires, torches, fires, flares)
   // remoteFlash: [{pos: Vector3, dir: Vector3}] remote players with flashlight on (sorted by distance)
   update(dt, time, camPos, localFlashOn, sources, remoteFlash, night) {
-    this.flashlight.intensity = localFlashOn ? 16 + night * 8 : 0;
+    // (reach: how much of the torch's throw is left - all of it, but down in the cave: Game.updateSurroundings)
+    const reach = this.reach ?? 1;
+    this.flashlight.intensity = localFlashOn ? (16 + night * 8) * (0.25 + 0.75 * reach) : 0;
+    this.flashlight.distance = 58 * reach;
     // a dark flashlight lights nothing, so its shadow map (high / ultra) is not rendered either. This runs
     // before the frame is drawn, so the frame it comes on has a fresh map; castShadow stays as it is
     // (toggling that would recompile every program). The map has to exist though: with none, three binds

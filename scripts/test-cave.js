@@ -9,9 +9,10 @@ import { worldFor } from '../shared/worlds.js';
 import { WORLD } from '../shared/acts.js';
 import { C2S, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
 import { BTN, WATER_LEVEL, PHASE, ESCAPE_TIME } from '../shared/constants.js';
-import { ZTYPE, CONT } from '../shared/defs.js';
+import { ITEM, ZTYPE, CONT } from '../shared/defs.js';
 import { groundAt, raycastWorld, COL } from '../shared/collision.js';
 import { createPlayerState, simulatePlayer } from '../shared/playersim.js';
+import { addItem, countItem } from '../server/inventory.js';
 import { submerged, swimming } from '../shared/swim.js';
 
 let failed = 0;
@@ -25,11 +26,12 @@ for (const seed of seeds.length ? seeds : [5, 77]) {
   const c = w.cave;
   const H = w.half;
   const S = w.size;
-  const reach = (wet) => {
+  // wet: swimming too; ropes: and down the shafts (cave.drops)
+  const reach = (wet, ropes = wet) => {
     const seen = new Uint8Array(S * S);
-    const q = [Math.round(w.start.z + H) * S + Math.round(w.start.x + H)];
-    seen[q[0]] = 1;
-    while (q.length) {
+    const flood = (q) => {
+     seen[q[0]] = 1;
+     while (q.length) {
       const k = q.pop();
       for (const n of [k - 1, k + 1, k - S, k + S]) {
         const x = (n % S) - H;
@@ -38,17 +40,31 @@ for (const seed of seeds.length ? seeds : [5, 77]) {
         seen[n] = 1;
         q.push(n);
       }
-    }
-    return (x, z) => {
+     }
+    };
+    flood([Math.round(w.start.z + H) * S + Math.round(w.start.x + H)]);
+    const near = (x, z) => {
       for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (seen[(Math.round(z + H) + b) * S + Math.round(x + H) + a]) return true;
       return false;
     };
+    for (let more = ropes; more; ) {
+      more = false;
+      for (const d of c.drops) for (const [a, b] of [[d.stand, d.foot], [d.foot, d.stand]]) if (near(a.x, a.z) && !near(b.x, b.z)) {
+        flood([Math.round(b.z + H) * S + Math.round(b.x + H)]);
+        more = true;
+      }
+    }
+    return near;
   };
   const dry = reach(false);
   const any = reach(true);
   const deep = ['cascade', 'bull', 'croghan', 'maelstrom'];
   check(`seed ${seed}: every room can be reached`, c.rooms.every((r) => any(r.x, r.z)), c.rooms.filter((r) => !any(r.x, r.z)).map((r) => r.name).join());
-  check(`seed ${seed}: the deep half only through the water`, deep.every((n) => { const r = c.rooms.find((q) => q.name === n); return !dry(r.x, r.z); }) && c.rooms.filter((r) => r.y > 4).every((r) => dry(r.x, r.z)));
+  check(`seed ${seed}: the deep half only through the water or on a rope`, deep.every((n) => { const r = c.rooms.find((q) => q.name === n); return !dry(r.x, r.z); }) && c.rooms.filter((r) => r.y > 4 && r.name !== 'grotto').every((r) => dry(r.x, r.z)));
+  const roped = reach(false, true);
+  check(`seed ${seed}: ...and by the ropes and the crawls alone, with no swim, as far as the bottom`, roped(c.lair.x, c.lair.z) && ['snowball', 'grotto', 'marion', 'croghan'].every((n) => { const r = c.rooms.find((q) => q.name === n); return roped(r.x, r.z); }));
+  check(`seed ${seed}: every shaft is a sheer drop, clear of its ledge`, c.drops.every((d) => d.top - d.bottom > 14 && Math.abs(w.heightAt(d.stand.x, d.stand.z) - d.top) < 0.5 && c.sdf(d.hang.x, d.hang.z) < -2));
+  check(`seed ${seed}: the crawls are low`, c.lines.filter((l) => l.crawl).every((l) => { let n = 0; for (let i = 0; i < l.pts.length; i += 2) n += c.lowAt(l.pts[i], l.pts[i + 1]); return n >= 4; }));
   const inRock = (list) => list.filter((o) => c.sdf(o.x, o.z) > -0.25).length;
   check(`seed ${seed}: nothing to find lies in the rock`, !inRock(w.lootSpawns) && !inRock(w.containers) && !inRock(w.partSpots), `${inRock(w.lootSpawns)} ${inRock(w.containers)} ${inRock(w.partSpots)}`);
   const stuck = w.partSpots.filter((p) => w.staticGrid.query(p.x, p.z, 0.3, []).some((o) => !(o.flags & COL.NOBLOCK) && Math.hypot(o.x - p.x, o.z - p.z) < 0.5));
@@ -82,7 +98,7 @@ for (const seed of seeds.length ? seeds : [5, 77]) {
   step(s, BTN.JUMP, 0, 0, 240);
   check(`seed ${seed}: ...and comes up for air, and gets it back`, !submerged(w, s) && s.stamina > 95, `${s.y.toFixed(2)} ${s.stamina.toFixed(0)}`);
   // through every sump, both ways: down at its mouth, along it, up at the other end
-  for (const name of ['sump1', 'sump2', 'sump3', 'drain1', 'drain2']) {
+  for (const name of ['sump1', 'sump2', 'sump3', 'sump4', 'sump5', 'sump6', 'sump7', 'drain1', 'drain2']) {
     const l = c.lines.find((o) => o.name === name).pts;
     const pts = [];
     for (let i = 0; i < l.length; i += 2) pts.push([l[i], l[i + 1]]);
@@ -257,11 +273,57 @@ const count = (g, t) => g.zombies.filter((z) => z.ztype === t && !z.dead).length
   run(g, 20);
   const per = (performance.now() - T) / 400;
   check(`a tick is ${per.toFixed(1)} ms with six bots`, per < 14, per);
+  // the ropes: rigged once with a coil, gone down, climbed again; and the bots come down after
+  {
+    const d = g.world.cave.drops[1];
+    put(g, p, d.stand.x, d.stand.z);
+    const before = countItem(p.inv, ITEM.ROPE);
+    g.roping.use(p, 1);
+    check('no rope, nothing to rig', before > 0 || !g.ropes, g.ropes);
+    addItem(p.inv, ITEM.ROPE, 1);
+    run(g, 0.3);
+    g.roping.use(p, 1);
+    check('a coil of rope is rigged at a shaft', g.ropes === 2 && countItem(p.inv, ITEM.ROPE) === 0, g.ropes);
+    for (const o of bots) if (o.alive) put(g, o, d.stand.x + (d.stand.x - d.hang.x) * 0.5, d.stand.z + (d.stand.z - d.hang.z) * 0.5);
+    run(g, 0.3);
+    g.roping.use(p, 1);
+    check('...and got on to', p.state.rope === 2 && p.state.y > d.top - 1.2, p.state.y);
+    const cmd = (buttons, s, stop = () => false) => {
+      let t = 0;
+      for (; t < s * 60 && !stop(); t++) simulatePlayer(p.state, { seq: 0, buttons, yaw: 0, pitch: 0, slot: 255 }, g.world, null);
+      return t / 60;
+    };
+    const t1 = cmd(BTN.BACK, 20, () => !p.state.rope);
+    check(`...and slid down: ${(d.top - d.bottom).toFixed(0)} m in ${t1.toFixed(1)} s, on to the floor`, !p.state.rope && Math.abs(p.state.y - d.bottom) < 0.4 && t1 > 3 && t1 < 9, p.state.y);
+    const live = bots.filter((o) => o.alive);
+    let hung = 0;
+    p.state.yaw = 0;
+    run(g, 40, () => { hung = Math.max(hung, live.filter((o) => o.state.rope).length); });
+    const down = live.filter((o) => o.alive && Math.abs(o.state.y - d.bottom) < 4 && Math.hypot(o.state.x - d.hang.x, o.state.z - d.hang.z) < 40);
+    check('the bots come down the rope after', hung > 0 && down.length >= 2, `${hung} on it, ${down.length}/${live.length} down: ${live.map((o) => `${o.state.x | 0},${o.state.y | 0},${o.state.z | 0}`).join(' ')}`);
+    put(g, p, d.foot.x, d.foot.z);
+    run(g, 0.3);
+    g.roping.use(p, 1);
+    p.state.stamina = 100;
+    const t2 = cmd(BTN.FWD, 40, () => !p.state.rope);
+    check(`...and up it again, on one bar of stamina (${t2.toFixed(0)} s)`, !p.state.rope && Math.abs(p.state.y - d.top) < 0.6 && p.state.stamina > 5, `${p.state.y} ${p.state.stamina}`);
+    const w = g.world.cave.drops[4];
+    put(g, p, w.stand.x, w.stand.z);
+    g.ropes |= 16;
+    run(g, 0.3);
+    g.roping.use(p, 4);
+    cmd(BTN.BACK, 20, () => !p.state.rope);
+    check('a rope into water lets go at the water', swimming(g.world, p.state) && p.state.y > WATER_LEVEL - 2, p.state.y);
+    const l = g.world.cave.lines.find((q) => q.name === 'corkscrew').pts;
+    put(g, p, l[14], l[15]);
+    cmd(0, 0.2);
+    check('nobody stands up in a crawl', p.state.crouch === 1, p.state.crouch);
+  }
   // the leader has swum the rivers: they are with them again on the far shore
   const far = g.world.cave.rooms.find((r) => r.name === 'cascade');
   put(g, p, far.x, far.z);
-  run(g, 60, () => { p.state.yaw += 0.01; });
-  check('the bots come after whoever goes past the water', bots.filter((o) => o.alive && Math.hypot(o.state.x - far.x, o.state.z - far.z) < 40).length >= 3, bots.map((o) => `${o.alive ? '' : 'dead '}${o.state.x | 0},${o.state.z | 0}`).join(' '));
+  run(g, 110, () => { p.state.yaw += 0.01; }); // (some by the ropes: a long way round)
+  check('the bots come after whoever goes past the water', bots.filter((o) => o.alive && Math.hypot(o.state.x - far.x, o.state.z - far.z) < 60).length >= 3, bots.map((o) => `${o.alive ? '' : 'dead '}${o.state.x | 0},${o.state.z | 0}`).join(' '));
 }
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);

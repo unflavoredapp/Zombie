@@ -186,6 +186,7 @@ export const methods = {
     if (this.clinic) this.scene.add(this.clinic);
     this.fair.setWorld(this.world);
     this.handcar.setWorld(this.world);
+    this.ropes.setWorld(this.world);
     this.vehicles.setWorld(this.world);
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
@@ -290,6 +291,7 @@ export const methods = {
     this.water = null;
     this.fair.setWorld(null);
     this.handcar.setWorld(null);
+    this.ropes.setWorld(null);
     this.vehicles.setWorld(null);
     for (const em of this.staticEmitters) this.effects.removeEmitter(em);
     this.flyover?.clear();

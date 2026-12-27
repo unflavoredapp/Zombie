@@ -338,10 +338,10 @@ export const methods = {
           break;
         }
         if (this.act === WORLD.CAVE) {
-          this.discovered = new Set([ZONE.CV_MOUTH]);
+          this.discovered = new Set([ZONE.CV_ENTRANCE]);
           ui.notify('MAMMOTH CAVE', 'big', 6);
-          ui.notify('The roof came down behind you. Somewhere below are the drill, the cable and the dynamite to blast a way out. Find them, bring them back up here.', 'sub', 10);
-          ui.notify('Not everything down here can see you. Some of it can hear. Look up, too.', 'toast', 9);
+          ui.notify('The roof fell in behind you. Find the blasting gear below and bring it back up.', 'sub', 10);
+          ui.notify('Rope gets you down the shafts. Some things here hunt by sound. Look up, too.', 'toast', 9);
           break;
         }
         if (this.act === WORLD.MAINLAND) {

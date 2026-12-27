@@ -51,6 +51,7 @@ import { Cemetery } from './cemetery.js';
 import { MountedGun } from './mountedgun.js';
 import { Fair } from './fair.js';
 import { Handcars } from './handcar.js';
+import { Ropes } from './ropes.js';
 import { Vehicles } from './vehicles.js';
 import { Power } from './power.js';
 import { Roles } from './roles.js';
@@ -222,6 +223,8 @@ export class Game {
     this.cemetery = new Cemetery(this); // the dead that come up out of the graves at St. Agnes (cemetery.js)
     this.gun = new MountedGun(this); // the mounted gun at the Army Checkpoint, on the maps that have one
     this.fair = new Fair(this); // the Tri-County Fair: its generator and who is on its rides
+    this.ropes = 0; // the cave's shafts with a rope down them, a bit each
+    this.roping = new Ropes(this);
     this.handcars = new Handcars(this); // the handcars on the railway: where they are on the line, who rides them
     this.vehicles = new Vehicles(this); // the mopeds, cars and bicycles of the mainland (vehicles.js)
     this.power = new Power(this); // the buildable generator and its floodlights

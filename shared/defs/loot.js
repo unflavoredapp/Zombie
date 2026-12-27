@@ -84,9 +84,9 @@ for (const [like, ids] of [
   [ZONE.FUEL_DEPOT, [ZONE.AP_FUEL]],
   [ZONE.CRASH, [ZONE.AP_CRASH]],
   // the cave's (map 4): what its camps and its crews left
-  [ZONE.MINE, [ZONE.CV_ENTRANCE, ZONE.CV_ROTUNDA, ZONE.CV_CHURCH, ZONE.CV_BOOTH, ZONE.CV_COFFIN, ZONE.CV_PIT, ZONE.CV_RIVERHALL, ZONE.CV_STYX, ZONE.CV_ECHO, ZONE.CV_AUDUBON]],
-  [ZONE.CAMPGROUND, [ZONE.CV_GOTHIC, ZONE.CV_STAR, ZONE.CV_RELIEF, ZONE.CV_DOME]],
-  [ZONE.CHECKPOINT, [ZONE.CV_WRIGHT, ZONE.CV_CHIEF, ZONE.CV_CASCADE, ZONE.CV_BULL, ZONE.CV_MAELSTROM]],
+  [ZONE.MINE, [ZONE.CV_ENTRANCE, ZONE.CV_ROTUNDA, ZONE.CV_CHURCH, ZONE.CV_BOOTH, ZONE.CV_COFFIN, ZONE.CV_PIT, ZONE.CV_RIVERHALL, ZONE.CV_STYX, ZONE.CV_ECHO, ZONE.CV_AUDUBON, ZONE.CV_GORIN, ZONE.CV_ROARING]],
+  [ZONE.CAMPGROUND, [ZONE.CV_GOTHIC, ZONE.CV_STAR, ZONE.CV_RELIEF, ZONE.CV_DOME, ZONE.CV_SNOWBALL, ZONE.CV_NIAGARA]],
+  [ZONE.CHECKPOINT, [ZONE.CV_WRIGHT, ZONE.CV_CHIEF, ZONE.CV_CASCADE, ZONE.CV_BULL, ZONE.CV_MAELSTROM, ZONE.CV_GROTTO, ZONE.CV_CRYSTAL, ZONE.CV_HADES]],
 ]) for (const id of ids) LOOT_TABLES[id] = LOOT_TABLES[like];
 LOOT_TABLES[ZONE.NURSERY] = LOOT_TABLES[ZONE.BARN];
 LOOT_TABLES[ZONE.MOTORPOOL] = LOOT_TABLES[ZONE.HELIPAD] = LOOT_TABLES[ZONE.ROADBLOCK];
@@ -171,7 +171,7 @@ export const CONT_DEFS = {
   // the walk into the dark worth it
   [CONT.MEDICINE]: { name: 'Medicine Cabinet', table: 'medical', rolls: [2, 3] },
   // the cave's (map 4): always an air tank in it
-  [CONT.DIVE]: { name: 'Dive Crate', table: 'duffel', rolls: [1, 2], also: [[ITEM.AIR_TANK, 2], [ITEM.BATTERY, 1]], once: true, guide: "the divers' crates by the cave's rivers" },
+  [CONT.DIVE]: { name: 'Caving Crate', table: 'duffel', rolls: [1, 2], also: [[ITEM.AIR_TANK, 2], [ITEM.ROPE, 2], [ITEM.BATTERY, 1]], once: true, guide: "the caving crates by the cave's shafts and rivers" },
   [CONT.DRUG_LOCKER]: { name: 'Drug Locker', table: 'medical', rolls: [1, 1], also: [[ITEM.MEDKIT, 2], [ITEM.PAINKILLERS, 3], [ITEM.BANDAGE, 4]], once: true, guide: "the clinic's drug locker" },
 };
 // the ammunition that comes with weapon `item` out of a container whose weapons are loaded: [ammo item, count], or
