@@ -462,6 +462,7 @@ export const conquestBots = {
     out.pitch = 0;
     if (!e || this.over || !this.flags.length || b.flag < 0 || b.flag === undefined) return out;
     const f = this.drops[b.flag];
+    if (VEHICLES[e.vk].jet) return this.flyJet(p, e, f, out);
     // (a moment for whoever else is coming)
     if (g.time - b.boardT < 3.5 && g.vehicles.freeSeat(e) > 0) return VEHICLES[e.vk].fly && e.y > g.world.arena.level + 3 ? this.fly(p, e, f, out) : out;
     return VEHICLES[e.vk].fly ? this.fly(p, e, f, out) : this.driveTo(p, e, f, out);
@@ -523,9 +524,57 @@ export const conquestBots = {
     }
     if (turn > 0.06) out.btn |= BTN.LEFT;
     else if (turn < -0.06) out.btn |= BTN.RIGHT;
-    const most = Math.abs(turn) > 0.9 ? 4 : Math.abs(turn) > 0.35 ? 8 : d < 35 ? 9 : 16;
+    // (a corner further on: slow for it, over open country)
+    if (g.world.turbines && g.time > (b.farT || 0)) {
+      b.farT = g.time + 0.3;
+      const q = this.routes.next(b.flag, s.x, s.z, 34, true, (b.farWp ||= {}));
+      b.bend = q ? Math.abs(wrapAngle(Math.atan2(-(q.x - s.x), -(q.z - s.z)) - Math.atan2(-(b.wp.x - s.x), -(b.wp.z - s.z)))) : 0;
+    }
+    const most = Math.abs(turn) > 0.9 ? 4 : Math.abs(turn) > 0.35 ? 8 : d < 35 ? 9 : b.bend > 0.45 ? 8 : 16;
     if (vf < most) out.btn |= BTN.FWD;
     else if (vf > most + 2.5) out.btn |= BTN.BACK;
+    return out;
+  },
+  // a jet: off the strip, then runs at whatever of theirs is in the air, else at who holds the flag, and away and round again
+  flyJet(p, e, f, out) {
+    const g = this.g, b = p.bot, s = p.state;
+    const over = s.y - g.world.heightAt(s.x, s.z), sp = Math.hypot(s.vx, s.vy, s.vz);
+    out.btn = BTN.FWD;
+    if (over < 14) {
+      out.pitch = 0.32;
+      return out;
+    }
+    let to = null, bd = 900;
+    for (const q of g.vehicles.list) {
+      if (q === e || q.removed || q.state !== VSTATE.OK || !VEHICLES[q.vk].fly || g.vehicles.empty(q) || this.sideOf(q) === p.team) continue;
+      const d = Math.hypot(q.x - s.x, q.y - s.y, q.z - s.z);
+      if (d < bd && q.y > g.world.arena.level + 5) [bd, to] = [d, { x: q.x + (q.vx * d) / 900, y: q.y, z: q.z + (q.vz * d) / 900, sky: true }];
+    }
+    if (!to) {
+      const foe = b.foe ? g.ents[b.foe] : null;
+      to = foe?.alive ? { x: foe.state.x, y: foe.state.y, z: foe.state.z } : { x: f.x, y: g.world.heightAt(f.x, f.z), z: f.z };
+    }
+    const dx = to.x - s.x, dy = to.y - s.y - 1.5, dz = to.z - s.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy);
+    if (g.time < (b.outT || 0) || over < 48 || (!to.sky && flat < 170)) {
+      // away from it, and up
+      if (g.time > (b.outT || 0)) {
+        b.outT = g.time + 5 + g.rng() * 4;
+        b.outYaw = s.dyaw + (g.rng() - 0.5) * 1.2;
+      }
+      out.yaw = b.outYaw;
+      out.pitch = over < 90 ? 0.55 : 0.1;
+      return out;
+    }
+    out.yaw = Math.atan2(-dx, -dz);
+    out.pitch = Math.atan2(dy, flat);
+    const off = Math.abs(wrapAngle(out.yaw - s.dyaw)), climb = Math.asin(Math.max(-1, Math.min(1, s.vy / Math.max(1, sp))));
+    if (d < 520 && off < 0.14 && Math.abs(out.pitch - climb) < 0.16) {
+      out.btn |= BTN.HORN;
+      if (!to.sky && d < 380 && g.rng() < 0.2) out.btn |= BTN.ALT;
+    }
+    // (with a hand's shake)
+    out.yaw += Math.sin(g.time * 2.3 + p.id) * 0.02;
+    out.pitch += Math.sin(g.time * 1.7 + p.id) * 0.015;
     return out;
   },
   // up, over to the flag above every roof, and round it low enough for who is with it to shoot. Its rockets go at who it sees

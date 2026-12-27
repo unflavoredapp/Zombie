@@ -421,6 +421,7 @@ export const LOOPS = {
   burning: { bank: 'loop_torch', ref: 1.5, max: 24, roll: 1.3, vol: 0.6, wet: 0.1, cap: 4, rec: [{ key: 'fire_roar', vol: 2.4, lp: 5000, rate: 1.2 }] }, // a body on fire
   // an RPG grenade's motor in flight: heard rushing past well before it lands, duller with distance
   rocket: { bank: 'loop_rocket', ref: 4, max: 120, roll: 1.0, vol: 0.75, wet: 0.14, cap: 4, air: true, jit: 0.03 },
+  jet: { bank: 'loop_rocket', ref: 16, max: 700, roll: 0.9, vol: 1, wet: 0.2, cap: 3, air: true, jit: 0.02 },
   acid: { bank: 'loop_acid', ref: 1.5, max: 18, roll: 1.4, vol: 0.5, wet: 0.08 },
   // every zombie carries one; only the nearest few are ever heard
   zombie_idle: { bank: 'loop_zombie_idle', ref: 1.5, max: 18, roll: 1.3, vol: 0.34, wet: 0.12, cap: 8, jit: 0.14, rec: [{ key: 'zv_idle', vol: 0.9, rate: 0.9, lp: 7000 }] },

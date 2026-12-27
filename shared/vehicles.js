@@ -24,7 +24,7 @@ import { ROAD } from './layout.js';
 import { mulberry32, wrapAngle } from './rng.js';
 import { spendStamina, recoverStamina } from './stamina.js';
 
-export const VEH = { MOPED: 1, CAR: 2, BIKE: 3, HELI: 4 };
+export const VEH = { MOPED: 1, CAR: 2, BIKE: 3, HELI: 4, DIRT: 5, ATV: 6, JET: 7 }; // (the last three: a battlefield's only)
 // what state one is in (two bits on the wire)
 export const VSTATE = {
   BROKEN: 0, // as found: it wants its parts (FIX)
@@ -74,8 +74,26 @@ export const VEHICLES = {
     step: 0.3, h: 2.5, wade: 0.3, circles: [[-1.3, 1.05], [0.3, 1.15], [2.6, 0.5], [4.6, 0.5]], rotor: [0.1, 4.3, 2.75], half: 2.6, halfW: 1.15, tall: 2.3,
     tank: 100, burn: 0, hp: 1100, seats: [[-0.42, 0.72, -0.75], [0.42, 0.72, -0.75], [-0.62, 0.72, 0.45], [0.62, 0.72, 0.45]], eye: 0.78, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
   },
+  // The dirt bike and the quad: quick off the road, and off the ground (air: they leave it over a crest - stepVehicle)
+  [VEH.DIRT]: {
+    name: 'Dirt bike', air: true, top: 26, accel: 9.5, brake: 10.5, rev: 1.8, wb: 1.44, lock: 0.62, lockTop: 0.07, steerRate: 3, grip: 10.5, hb: 0.36, roll: 0.3, coast: 1.4, drag: 0.0026, off: 0.45, offTop: 0.2,
+    step: 0.42, h: 1.7, wade: 0.6, circles: [[-0.62, 0.33], [-0.03, 0.31], [0.6, 0.33]], half: 1.05, halfW: 0.32, tall: 1.2,
+    tank: 90, burn: 0, hp: 260, seats: [[0, 1.05, 0.26]], eye: 0.6, noise: 0, idle: 0, throwAt: 9.5, shell: false, two: true,
+  },
+  [VEH.ATV]: {
+    name: 'Quad', air: true, top: 20, accel: 7.6, brake: 10, rev: 5, wb: 1.28, lock: 0.6, lockTop: 0.075, steerRate: 2.8, grip: 10.5, hb: 0.38, roll: 0.35, coast: 1.6, drag: 0.004, off: 0.4, offTop: 0.15,
+    step: 0.45, h: 1.6, wade: 0.7, circles: [[-0.6, 0.56], [0.05, 0.5], [0.62, 0.56]], half: 1.08, halfW: 0.6, tall: 1.1,
+    tank: 90, burn: 0, hp: 480, seats: [[0, 1.0, 0.24], [0, 1.03, 0.62]], eye: 0.62, noise: 0, idle: 0, throwAt: 13, shell: false, two: false,
+  },
+  // The fighter (stepJet flies it): it turns to where its pilot looks, at the rate its wings allow. top, cruise, slow, boost: m/s with
+  // the throttle open, let be, shut, and lit; lift: what it needs to leave the ground
+  [VEH.JET]: {
+    name: 'Jet', fly: true, jet: true, top: 82, cruise: 58, slow: 40, boost: 112, lift: 36, accel: 13, brake: 15, rev: 0, turn: 0.95, ceiling: 300, wb: 3.5, lock: 0.5, lockTop: 0.5, steerRate: 2, grip: 6, hb: 1, roll: 0, coast: 0, drag: 0, off: 1, offTop: 1,
+    step: 0.5, h: 2.4, wade: 0.3, circles: [[-4.6, 0.5], [-2.4, 0.75], [0, 1.1], [2, 1.1], [4.2, 0.8]], half: 5.4, halfW: 1.1, tall: 2.3,
+    tank: 100, burn: 0, hp: 800, seats: [[0, 1.95, -2.95]], eye: 0.62, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
+  },
 };
-export const VEH_NAMES = { [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle', [VEH.HELI]: 'helicopter' };
+export const VEH_NAMES = { [VEH.DIRT]: 'dirt bike', [VEH.ATV]: 'quad', [VEH.JET]: 'jet', [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle', [VEH.HELI]: 'helicopter' };
 
 // What a vehicle found broken wants before it runs: [item, count] slots, each put in whole (a bit per slot on the wire).
 export const FIX = {
@@ -83,6 +101,9 @@ export const FIX = {
   [VEH.CAR]: [[ITEM.SCRAP, 8], [ITEM.TAPE, 2], [ITEM.BATTERY, 2], [ITEM.GUNPARTS, 1]],
   [VEH.BIKE]: [[ITEM.SCRAP, 2], [ITEM.TAPE, 1]],
   [VEH.HELI]: [],
+  [VEH.DIRT]: [],
+  [VEH.ATV]: [],
+  [VEH.JET]: [],
 };
 export const fixMask = (kind) => (1 << FIX[kind].length) - 1;
 // patching one up (damaged, or broken down): this for REPAIR_HP of its health back
@@ -238,6 +259,7 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   const P = VEHICLES[v.vk];
   const grid = vehicleGrid(world);
   const yaw0 = v.yaw;
+  const up = !!P.air && v.vy !== undefined && v.y > wheelGround(world, v.x, v.z, v.y, P.step) + 0.04; // off the ground
   let sy = Math.sin(v.yaw);
   let cy = Math.cos(v.yaw);
   let vf = -v.vx * sy - v.vz * cy;
@@ -272,7 +294,7 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   vf = v.vx * fx + v.vz * fz;
   let vl = v.vx * cy - v.vz * sy;
   // ---- the tyres hold it sideways as far as the ground lets them; past that it slides
-  const hold = P.grip * surf[0] * (hb ? P.hb : 1) * dt;
+  const hold = up ? 0 : P.grip * surf[0] * (hb ? P.hb : 1) * dt;
   if (vl > hold) {
     vl -= hold;
     if (events && vl > 2.2) events.push({ type: 'veh_skid' });
@@ -304,6 +326,7 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   }
   // (what the tyres can put down)
   const trac = P.grip * surf[0] * 1.15;
+  if (up) a = 0;
   if (a > trac) a = trac;
   else if (a < -trac) a = -trac;
   // the hill, by the ground under the two axles
@@ -313,8 +336,8 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   let slope = (gF - gB) / P.wb;
   if (slope > 0.7) slope = 0.7;
   else if (slope < -0.7) slope = -0.7;
-  const grade = -G * slope * 0.85;
-  const resist = P.roll * off + P.drag * vf * vf + wade * 9 + (hb ? P.brake * 0.75 : 0) + (thr === 0 ? P.coast : 0);
+  const grade = up ? 0 : -G * slope * 0.85;
+  const resist = up ? 0 : P.roll * off + P.drag * vf * vf + wade * 9 + (hb ? P.brake * 0.75 : 0) + (thr === 0 ? P.coast : 0);
   if (vf === 0 && thr === 0 && Math.abs(grade) < resist + 1.2) {
     // standing, and it stays standing
   } else {
@@ -433,7 +456,19 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
     v.vx = v.vz = 0;
     y = wheelGround(world, v.x, v.z, v.y, P.step);
   }
-  v.y = y;
+  if (P.air && v.vy !== undefined) {
+    // over a crest it goes on up as it was going, and comes down again
+    const was = v.vy - G * 1.5 * dt, at = v.y + was * dt;
+    if (at > y + 0.03 && (up || was > 1.2)) {
+      v.y = at;
+      v.vy = was;
+    } else {
+      if (up && was < -13) impact = Math.max(impact, -was * 0.6);
+      const rise = (y - v.y) / dt;
+      v.vy = up ? 0 : rise > 9 ? 9 : rise < -9 ? -9 : rise;
+      v.y = y;
+    }
+  } else v.y = y;
   if (impact > 2.2 && events) events.push({ type: 'veh_crash', id: v.id, v: impact, col: struck });
   return impact;
 }
@@ -543,6 +578,75 @@ export function stepHeli(v, thr, turn, lift, world, dt, events) {
   return impact;
 }
 
+// ---------------------------------------------------------------- the jet
+// thr: -1 / 0 / 1. turn: the keys' own turn on top of where the pilot looks (yaw, pitch). boost: the burner lit. v.steer: how hard it
+// banks, -1..1. On its wheels it runs straight till it is fast enough; in the air it always has way on. Anything it touches is the
+// end of it, but for the ground met gently. Returns how hard it struck something, as stepVehicle does.
+export function stepJet(v, thr, turn, yaw, pitch, boost, world, dt, events) {
+  const P = VEHICLES[v.vk];
+  const live = v.run && v.fuel > 0;
+  const floor = Math.max(WATER_LEVEL, wheelGround(world, v.x, v.z, v.y, P.step));
+  const down = v.y <= floor + 0.05;
+  let sp = Math.sqrt(v.vx * v.vx + v.vy * v.vy + v.vz * v.vz);
+  let at = down || sp < 1 ? 0 : Math.asin(Math.max(-1, Math.min(1, v.vy / sp))); // which way it goes, up and down
+  // (near the edge of the world it comes round of itself)
+  const lim = world.half - 60, out = Math.abs(v.x) > lim || Math.abs(v.z) > lim;
+  if (out) yaw = Math.atan2(v.x, v.z);
+  let to = yaw - v.yaw;
+  while (to > Math.PI) to -= Math.PI * 2;
+  while (to < -Math.PI) to += Math.PI * 2;
+  if (!out) to -= turn * 0.6;
+  const target = !live ? (down ? 0 : 34) : down ? (thr > 0 ? P.top : 0) : boost && thr >= 0 ? P.boost : thr > 0 ? P.top : thr < 0 ? P.slow : P.cruise;
+  const most = (target > sp ? (down ? P.accel * 1.25 : boost ? P.accel * 1.5 : P.accel) : down && thr < 0 ? P.brake * 1.4 : P.brake * (down ? 0.5 : 0.6)) * dt;
+  sp += Math.max(-most, Math.min(most, target - sp));
+  const rate = down ? 0.6 * Math.min(1, sp / 12) : P.turn * (sp > P.top ? 0.8 : 1);
+  const want = Math.max(-1, Math.min(1, (to * 2.4) / P.turn));
+  v.steer += ((live ? -want : 0) - v.steer) * Math.min(1, 4.5 * dt);
+  v.yaw = turnedYaw(v.yaw - v.steer * rate * dt);
+  const top = (world.arena ? world.arena.level : 0) + P.ceiling;
+  let nose = live ? Math.max(-1.15, Math.min(1.1, pitch)) : -0.35;
+  if (v.y > top - 25) nose = Math.min(nose, (top - v.y) * 0.02);
+  if (down) at = live && sp > P.lift && nose > 0.02 ? 0.05 : 0;
+  else {
+    if (sp < P.lift * 0.8) nose = Math.min(nose, -0.3); // (too slow to stay up)
+    const d = Math.max(-0.95, Math.min(0.95, (nose - at) * 2.6)) * dt;
+    at += d;
+  }
+  const c = Math.cos(at) * sp;
+  v.vx = -Math.sin(v.yaw) * c;
+  v.vz = -Math.cos(v.yaw) * c;
+  v.vy = Math.sin(at) * sp;
+  v.x += v.vx * dt;
+  v.z += v.vz * dt;
+  v.y += v.vy * dt;
+  let impact = 0, struck = null;
+  const grid = vehicleGrid(world), fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rise = Math.sin(at);
+  if (sp > 3) for (let ci = 0; ci < P.circles.length && !impact; ci++) {
+    const [o, r] = P.circles[ci], px = v.x - fx * o, pz = v.z - fz * o, py = v.y - rise * o + 0.55;
+    for (let gi = 0; gi < 3 && !impact; gi++) for (const q of (gi === 0 ? world.staticGrid : gi === 1 ? world.structGrid : grid.parked).query(px, pz, r + 0.1, _q)) {
+      if (q.flags & COL.NOBLOCK || (gi === 2 && q.id === v.id) || q.y1 <= py || q.y0 >= py + 1.6) continue;
+      if (!pushCircle(q, px, pz, r, _push)) continue;
+      impact = sp;
+      struck = q;
+      break;
+    }
+  }
+  const hard = world.half - 15;
+  v.x = Math.max(-hard, Math.min(hard, v.x));
+  v.z = Math.max(-hard, Math.min(hard, v.z));
+  const g = wheelGround(world, v.x, v.z, Math.max(v.y, floor), P.step);
+  const wet = g < WATER_LEVEL - 0.3;
+  if (v.y <= (wet ? WATER_LEVEL : g)) {
+    // (on its wheels, if it comes down flat and gently; or into it)
+    if (wet || (!down && (v.vy < -7 || !live))) impact = Math.max(impact, sp);
+    v.y = wet ? WATER_LEVEL : g;
+    v.vy = 0;
+  } else if (down && at === 0 && v.y - g < 0.6) v.y = g; // (over the runs of the ground)
+  if (impact > 0) v.vx = v.vy = v.vz = 0;
+  if (impact > 2.2 && events) events.push({ type: 'veh_crash', id: v.id, v: Math.max(impact, impact > 9 ? 45 : 0), col: struck });
+  return impact;
+}
+
 // ---------------------------------------------------------------- in the player simulation
 // The start of a command for a survivor at the wheel (s.drive). Returns true while the vehicle still has them,
 // having moved it on with them; false once they are off it as of this command (thrown by a crash, pulled off, down).
@@ -571,7 +675,8 @@ export function driveStep(s, b, world, events, dt) {
   if (P.fly) {
     recoverStamina(s, dt);
     _v.vy = s.vy;
-    stepHeli(_v, thr, turn, (b & BTN.JUMP ? 1 : 0) - (b & BTN.CROUCH ? 1 : 0), world, dt, events);
+    if (P.jet) stepJet(_v, thr, turn, s.yaw, s.pitch, !!(b & BTN.SPRINT), world, dt, events);
+    else stepHeli(_v, thr, turn, (b & BTN.JUMP ? 1 : 0) - (b & BTN.CROUCH ? 1 : 0), world, dt, events);
     s.x = _v.x;
     s.y = _v.y;
     s.z = _v.z;
@@ -593,6 +698,7 @@ export function driveStep(s, b, world, events, dt) {
     }
   }
   if (!hard) recoverStamina(s, dt);
+  _v.vy = P.air ? s.vy : undefined;
   const impact = stepVehicle(_v, thr, turn, !!(b & BTN.JUMP), hard, world, dt, events);
   // a crowd of the dead against its nose holds it (s.dhold: how many, by the server's count - Vehicles.strike): going
   // slowly it loses this share of its speed each command, in the driver's own prediction as on the server
@@ -606,7 +712,7 @@ export function driveStep(s, b, world, events, dt) {
   s.z = _v.z;
   s.vx = _v.vx;
   s.vz = _v.vz;
-  s.vy = 0;
+  s.vy = P.air ? _v.vy : 0;
   s.dyaw = _v.yaw;
   s.dsteer = _v.steer;
   s.dfuel = _v.fuel;

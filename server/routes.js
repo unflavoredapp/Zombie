@@ -1,8 +1,11 @@
 // The ways to a few fixed places over a whole battlefield (Conquest: its flags and bases), worked out once for the match's world
 // and shared by every bot: following one is a look at the cells round its feet. Two of each: on foot, and with room for a car.
 // (nav.js makes a field for every goal that moves, over the 144 m round it: the dead's, and what a bot fights beside.)
+import { WATER_LEVEL } from '../shared/constants.js';
+
 const CELLS = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
 const FAR = 65535;
+const shutOr = (v) => v !== 0;
 
 export class Routes {
   // goals: [{ x, z }]; the field: from (x0, z0) to (x1, z1), in metres
@@ -21,6 +24,16 @@ export class Routes {
         const q = (j + b) * this.w + i + a;
         if (i + a >= 0 && i + a < this.w && j + b >= 0 && j + b < this.h && a * a + b * b < 6 && !this.shut[q]) this.shut[q] = 2;
       }
+    }
+    // (over open country: no car goes along the water's edge or up a bank; a bridge's deck is as good as a road)
+    const W = nav.world;
+    if (W.turbines) for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
+      const q = j * this.w + i;
+      if (shutOr(this.shut[q])) continue;
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5;
+      if (nav.deck.has((Math.floor(z) + nav.half) * nav.size + Math.floor(x) + nav.half)) continue;
+      const y = W.heightAt(x, z);
+      if (y < WATER_LEVEL + 0.4 || Math.hypot(W.heightAt(x + 1, z) - W.heightAt(x - 1, z), W.heightAt(x, z + 1) - W.heightAt(x, z - 1)) > 1.15) this.shut[q] = 2;
     }
     this.goals = goals;
     this.foot = goals.map((g) => this.solve(g, false));

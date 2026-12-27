@@ -18,6 +18,7 @@ import { conquestBots } from './conquestbots.js';
 
 const LOOK = 4; // ticks between two counts of who stands on a flag
 const POD = { n: 14, every: 0.22, back: 1.1, radius: 4.2, damage: 150, speed: 62 }; // a helicopter's rockets: how many, s between two, s to load one
+const CANNON = { damage: 55, pellets: 1, range: 620, pierce: 1, headMul: 1.5, ammo: 3, auto: true, wind: false };
 const _sky = { t: -1, col: null, terrain: false };
 const WRECK_LIES = 14; // s
 
@@ -420,6 +421,18 @@ export class Conquest extends Deathmatch {
     const r = g.combat.spawnProjectile(PROJ.ROCKET, p, x, y, z, (ex / l) * v, (ey / l) * v, (ez / l) * v, { grav: 0, range: 220 });
     if (r) r.charge = POD;
     g.sound(SOUND.RPG, x, y, z, 160);
+  }
+
+  // a jet's cannon: ten rounds a second straight ahead of it, a little drawn onto what the pilot looks at
+  cannon(p, e) {
+    const g = this.g;
+    if (this.over || g.time < (e.gunT || 0) || e.state !== VSTATE.OK) return;
+    e.gunT = g.time + 0.1;
+    const s = p.state, sp = Math.hypot(e.vx, e.vy, e.vz);
+    if (sp < 20) return;
+    const bend = (want, is) => is + Math.max(-0.14, Math.min(0.14, Math.atan2(Math.sin(want - is), Math.cos(want - is))));
+    const yaw = bend(s.yaw, e.yaw), pitch = bend(s.pitch, Math.asin(e.vy / sp)), c = Math.cos(pitch);
+    g.combat.fire(p, { weapon: ITEM.AT_RIFLE, def: CANNON, x: e.x - Math.sin(yaw) * c * 7, y: e.y + 1.5 + Math.sin(pitch) * 7, z: e.z - Math.cos(yaw) * c * 7, yaw, pitch, recoilPitch: 0, spread: 0.006, seed: (g.rng() * 65536) | 0 });
   }
 
   // ---------------------------------------------------------------- the wire

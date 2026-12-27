@@ -31,8 +31,8 @@ const PLACES = [
   [ZONE.VL_WORKS, -390, 90, 95, LEVEL - 1.5],
   [ZONE.VL_FIELD, 420, 130, 150, LEVEL + 1],
   [ZONE.VL_WIND, 330, -400, 34, LEVEL + 34],
-  [ZONE.VL_NORTH, -360, -430, 60, LEVEL + 3],
-  [ZONE.VL_SOUTH, 330, 470, 60, LEVEL + 2],
+  [ZONE.VL_NORTH, -360, -430, 92, LEVEL + 3],
+  [ZONE.VL_SOUTH, 330, 470, 92, LEVEL + 2],
 ];
 const RIVER = [[-60, -1100], [-120, -800], [-230, -560], [-215, -330], [-250, -140], [-235, 40], [-205, 220], [-120, 420], [-60, 640], [-90, 860], [-40, 1100]];
 const RIVER_HW = 20;
@@ -423,7 +423,11 @@ export function createValley(seed) {
       h.room(0, 0, 12, 7, 3, 'olive', { n: [{ at: 6, w: 3, y0: 0, y1: 2.4 }], s: [], e: [], w: [] }, { roof: 'gable', roofH: 1.4, roofMat: 'olive' });
     }
     b.clear(0, 0, 40);
-    const cars = [[VEH.CAR, -17, -8], [VEH.CAR, -9, -8], [VEH.HELI, 11, -6], [VEH.HELI, -2, 8]].map(([vk, lx, lz]) => ({ vk, x: b.wx(lx, lz), z: b.wz(lx, lz), yaw }));
+    // a strip for the jets, off to its right, toward the fight
+    b.box(46, -0.3, -10, 15, 0.36, 176, 'concrete');
+    for (let k = -4; k <= 4; k++) b.box(46, 0.06, -10 + k * 18, 0.5, 0.012, 7, 'plaster', { collide: false });
+    for (let k = -11; k <= 8; k++) b.clear(46, k * 10, 16);
+    const cars = [[VEH.CAR, -18, -9], [VEH.CAR, -12, -9], [VEH.ATV, -7, -10], [VEH.ATV, -4, -10], [VEH.DIRT, -1.5, -10], [VEH.DIRT, 0.5, -10], [VEH.DIRT, 2.5, -10], [VEH.HELI, 14, -6], [VEH.HELI, -14, 6], [VEH.JET, 46, 50], [VEH.JET, 46, 66]].map(([vk, lx, lz]) => ({ vk, x: b.wx(lx, lz), z: b.wz(lx, lz), yaw }));
     const spawns = [];
     for (let k = 0; k < CQ.SIDE; k++) spawns.push({ x: b.wx(((k % 8) - 3.5) * 2.2, 13 + (k >> 3) * 1.6), z: b.wz(((k % 8) - 3.5) * 2.2, 13 + (k >> 3) * 1.6), yaw });
     return { x, z, yaw, cars, spawns, team };

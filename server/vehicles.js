@@ -11,7 +11,7 @@ import { SERVER_DT, CMD_DT, INTERACT_REACH, INTERACT_SLACK, PLAYER_RADIUS, PLAYE
 import { SOUND, NOTIFY, HEARD, ITEM, KILLER, VEH_NO, VEH_OFFS, SCHEM_BIT } from '../shared/defs.js';
 import { ENT, VACT, VFLAG, qpos, dqpos, qangle16, dqangle16 } from '../shared/protocol.js';
 import { WORLD, isPlaneAct } from '../shared/acts.js';
-import { VEH, VSTATE, VEHICLES, fixMask, QUEST_FUEL, QUEST_HP, HORN, stepVehicle, stepHeli, seatAt, seatFeet, vehicleSpots, starterSpots, questCar, vehicleGrid, parkedCollider } from '../shared/vehicles.js';
+import { VEH, VSTATE, VEHICLES, fixMask, QUEST_FUEL, QUEST_HP, HORN, stepVehicle, stepHeli, stepJet, seatAt, seatFeet, vehicleSpots, starterSpots, questCar, vehicleGrid, parkedCollider } from '../shared/vehicles.js';
 import { COL, resolveBody, groundAt, pushCircle } from '../shared/collision.js';
 import { mulberry32 } from '../shared/rng.js';
 import { withRng, addMethods, interactReady, boardBlocked } from './entkit.js';
@@ -319,7 +319,10 @@ export class Vehicles {
     e.brake = b & (BTN.BACK | BTN.JUMP) ? 1 : 0;
     if (P.fly) {
       e.running = e.state === VSTATE.OK;
-      if (b & HORN) this.g.match?.shootPod?.(p, e);
+      if (P.jet) {
+        if (b & HORN) this.g.match?.cannon?.(p, e);
+        if (b & BTN.ALT) this.g.match?.shootPod?.(p, e);
+      } else if (b & HORN) this.g.match?.shootPod?.(p, e);
       return;
     }
     const horn = b & HORN ? 1 : 0;
@@ -357,7 +360,7 @@ export class Vehicles {
   fall(e) {
     e.run = false;
     _ev.length = 0;
-    for (let k = 0; k < 3; k++) stepHeli(e, 0, 0, 0, this.g.world, CMD_DT, _ev);
+    for (let k = 0; k < 3; k++) VEHICLES[e.vk].jet ? stepJet(e, 0, 0, e.yaw, -0.4, false, this.g.world, CMD_DT, _ev) : stepHeli(e, 0, 0, 0, this.g.world, CMD_DT, _ev);
     if (e.vy === 0 && Math.hypot(e.vx, e.vz) < 0.4) {
       e.air = false;
       this.rest(e);
@@ -441,7 +444,7 @@ export class Vehicles {
     e.z = s.z;
     e.vx = s.vx;
     e.vz = s.vz;
-    e.vy = VEHICLES[e.vk].fly ? s.vy : 0;
+    e.vy = VEHICLES[e.vk].fly || VEHICLES[e.vk].air ? s.vy : 0;
     e.yaw = s.dyaw;
     e.steer = s.dsteer;
     e.fuel = s.dfuel;
