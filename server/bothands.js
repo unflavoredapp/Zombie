@@ -170,7 +170,7 @@ export function playMatch(bots, p) {
       b.wpT = 0;
       btn |= BTN.JUMP;
     }
-    if (g.tick % 6 === 0 && s.onGround && g.world.structGrid.query(s.x + (mx / ml) * 0.9, s.z + (mz / ml) * 0.9, 0.3, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4)) btn |= BTN.JUMP | BTN.FWD;
+    if (g.tick % 6 === 0 && s.onGround && [g.world.structGrid, g.world.staticGrid].some((grid) => grid.query(s.x + (mx / ml) * 0.65, s.z + (mz / ml) * 0.65, 0.15, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y0 < s.y + 0.6 && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4))) btn |= BTN.JUMP | BTN.FWD;
     // (caught at a run by somebody near: into a slide. And now and then on the way, because it can)
     if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 24 && g.rng() < 0.12 * (1 + style.close)) || (!foe && g.rng() < 0.0009 * (1 + style.close * 2)))) {
       b.slid = true;

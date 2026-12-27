@@ -3,7 +3,7 @@
 // server/bots.js play.
 import { BTN } from '../shared/constants.js';
 import { VACT } from '../shared/protocol.js';
-import { CQ, LEVEL_GAP } from '../shared/conquest.js';
+import { CQ, LEVEL_GAP, NOBODY } from '../shared/conquest.js';
 import { VSTATE, VEHICLES } from '../shared/vehicles.js';
 import { raycastWorld } from '../shared/collision.js';
 import { wrapAngle } from '../shared/rng.js';
@@ -20,6 +20,8 @@ const _ray = { t: -1, col: null, terrain: false };
 const CAST = { assault: 5, rusher: 4, support: 3, sniper: 3, camper: 3, flanker: 3, driver: 2, pilot: 1 };
 const PERCH = [17, 62]; // m from a flag: where a sniper looks onto it from
 const NOOK = [4, 15]; // ...and where somebody lies in wait by it
+
+const HOT = 17; // of a side of twenty-four at the flag the battle is about
 
 const unit = (x, z) => {
   const l = Math.hypot(x, z) || 1;
@@ -91,8 +93,33 @@ export const conquestBots = {
     }
     this.casts(p, best);
   },
+  // The flag the battle is about, the same for both sides: where they already are at each other, or else the one nearest half way
+  // between what each holds. It stays that one for a while, so that both have time to come to it in numbers
+  front() {
+    const g = this.g;
+    if (this.hot !== undefined && g.time < this.hotT) return this.hot;
+    const near = this.flags.map(() => [0, 0]);
+    for (const q of g.players.values()) {
+      if (!q.alive || q.team > 1) continue;
+      this.flags.forEach((f, k) => {
+        if (Math.hypot(q.state.x - f.x, q.state.z - f.z) < 40 && this.sameFloor(q, f)) near[k][q.team]++;
+      });
+    }
+    const { bases } = g.world.front;
+    let best = 0, bv = -Infinity;
+    this.flags.forEach((f, k) => {
+      const [a, b] = near[k];
+      const mid = Math.abs(Math.hypot(f.x - bases[0].x, f.z - bases[0].z) - Math.hypot(f.x - bases[1].x, f.z - bases[1].z));
+      const v = Math.min(a, b, 6) * 1.2 + (f.owner === NOBODY ? 1.5 : 0) + g.rng() * 2.5 - mid / 130 - (k === this.hot ? 1.5 : 0);
+      if (v > bv) [bv, best] = [v, k];
+    });
+    this.hot = best;
+    this.hotT = g.time + 90 + g.rng() * 40;
+    return best;
+  },
   // the flag bot p goes for. Everybody has their own idea of it: the nearest that is not theirs, one that is being lost, the one
-  // furthest behind the others' lines (a flanker), one of their own to sit on (a camper, a supporter)
+  // furthest behind the others' lines (a flanker), one of their own to sit on (a camper, a supporter); but most of them to where the
+  // battle is (front), up to HOT of a side
   aim(p) {
     const g = this.g;
     const b = p.bot;
@@ -101,6 +128,7 @@ export const conquestBots = {
     for (const q of g.players.values()) if (q !== p && q.bot && q.alive && q.team === p.team && q.bot.flag >= 0) going[q.bot.flag]++;
     const stay = b.role === 'camper' ? 1 : b.role === 'support' ? 0.5 : b.role === 'sniper' ? 0.45 : 0;
     const them = g.world.front.bases[1 - p.team]; // (the others' base)
+    const hot = this.front();
     let best = 0;
     let bv = Infinity;
     this.flags.forEach((f, k) => {
@@ -110,6 +138,7 @@ export const conquestBots = {
       let v = d * (b.role === 'driver' || b.role === 'pilot' ? 0.3 : 1) + going[k] * 26 + g.rng() * 150;
       if (ours) v += lost ? -110 : 340 * (1 - stay) - 60 * stay;
       else if (b.role === 'flanker') v += Math.hypot(them.x - f.x, them.z - f.z) * 0.8 - d;
+      if (k === hot && going[k] < HOT && b.role !== 'camper') v -= (b.role === 'flanker' ? 120 : 660) + (ours ? 340 * (1 - stay) : 0) + going[k] * 26;
       if (v < bv) [bv, best] = [v, k];
     });
     b.flag = best;

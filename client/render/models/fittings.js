@@ -225,7 +225,7 @@ export function fitView(v, fit, skin) {
   if (!v || !isFirearm(v.itemId)) return null;
   const f = (v.fittings ||= { dot: null, laser: null, can: null, base: Object.values(v.parts)[0].material, plain: {}, cut: null, at: null });
   const mat = paintOf(f.base, skin);
-  for (const n in v.parts) if (n !== 'shell' && n !== 'round') v.parts[n].material = mat;
+  for (const n in v.parts) if (!['shell', 'round', 'rounds', 'tips'].includes(n)) v.parts[n].material = mat;
   const { muzzle } = v.meta;
   const o = OPTIC[v.itemId];
   const dot = !!(fit & FIT.DOT && o);
@@ -234,7 +234,7 @@ export function fitView(v, fit, skin) {
     let on = null;
     let top = -1;
     for (const n in v.parts) {
-      if (['shell', 'round', 'arrow', 'case', 'loader', 'stringL', 'stringR'].includes(n)) continue;
+      if (['shell', 'round', 'rounds', 'tips', 'arrow', 'case', 'loader', 'stringL', 'stringR'].includes(n)) continue;
       const m = v.parts[n];
       f.plain[n] = m.geometry;
       f.cut[n] = without(m.geometry, o.cut, m.userData.base);

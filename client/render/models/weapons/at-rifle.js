@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, bandZ, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { PI, profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, bandZ, SPRINT } from './parts.js';
 
 const ATR = { BY: 0.085, RR: 0.0245, PORT0: -0.028, PORT1: -0.168, SEAT: -0.04 };
 // where the left hand holds a round (pinched over its middle) relative to its base, for the round turned by (tilt,
@@ -138,12 +138,12 @@ export default {
     // single: one round at a time, fed by hand into the open port (_animReloadSingle); the bolt is only worked on the
     // reload (boltTravel: how far it comes back). Heavy: it sags off the shoulder and kicks hard
     kind: 'rifle', bolt: true, single: true, boltTravel: 0.06, hip: [0.21, -0.225, -0.37, 0.035, 0.1, 0.0], ads: 0.22, adsZ: -0.3,
-    rPose: 'atGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.32) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'atSupport' },
+    rPose: 'atGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.32) }, lGrip: { q: new THREE.Quaternion(0.1600, 0.2571, 0.4944, 0.8147), pose: 'atSupport' },
     flash: 'cannon', recoil: { z: 0.09, rx: 0.17, ry: 0.03 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand on the handguard
-    atSupport: { curl: [[0.37, 0.43, 0.3], [0.5, 0.57, 0.4], [0.58, 0.67, 0.56], [0.6, 0.68, 0.48]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0389, -0.088, 0] }, // anti-tank rifle
+    atSupport: { curl: [[0.7, 0.1, 0.19], [0.7, 0.73, 0.48], [0.85, 0.78, 0.5], [1, 0.67, 0.44]], spreads: [-0.155, -0.02, 0.01, 0.02], thumb: [[-0.653, -0.454, -0.606], [-0.847, -0.531, -0.037]], tmcp: [-0.0368, -0.049, -0.0218], center: [-0.0389, -0.08, -0.0093] },
     // the right hand round the rifle's grip
     atGrip: { curl: [[0.25, 0.29, 0.2], [0.37, 0.43, 0.81], [0.62, 0.95, 0.66], [0.54, 0.62, 0.69]], spread: 0, thumb: [[-0.08, -0.79, -0.6], [-0.16, -0.97, -0.21]], center: [-0.0426, -0.083, 0] }, // anti-tank rifle
   },

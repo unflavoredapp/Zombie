@@ -1,7 +1,8 @@
 // MP5 (fixed polymer stock)
 import * as THREE from 'three';
+import { WR } from '../charTextures.js';
 import { ITEM } from '../../../../shared/defs.js';
-import { PI, profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, magOutline, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { PI, profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, trigger, triggerGuard, magOutline, SPRINT } from './parts.js';
 
 function buildMP5(P) {
   const hi = P.hi;
@@ -14,6 +15,27 @@ function buildMP5(P) {
     boxR(B, 0.0185, 0.0194, 0.058, 0.078, -0.05, -0.1, M.black); // ejection port
     boxR(B, 0.015, 0.01965, 0.0605, 0.0755, -0.0515, -0.0965, { ...M.steel, color: [0.72, 0.72, 0.76] }); // the bolt in it
     for (const z of [0.02, -0.15]) B.seg(0, [-0.02, 0.04, z], [0.02, 0.04, z], 0.0026, 0.0026, { ...M.gunDark, rs: 6, hs: 1 }); // pins
+  }
+  if (hi) {
+    // the stamping: long swages pressed along the flanks, the weld down the roof with the lugs a sight clamps on, the grip's pin
+    for (const s of [-1, 1]) {
+      profile(B, [[-0.03, 0.0365], [0.075, 0.0365], [0.079, 0.0415], [0.075, 0.0465], [-0.03, 0.0465], [-0.034, 0.0415]], 0.0011, { ...M.matte, color: [0.9, 0.9, 0.93], bevel: 0.0003, x: s * 0.0189 });
+      profile(B, [[0.112, 0.036], [0.186, 0.036], [0.19, 0.041], [0.186, 0.046], [0.112, 0.046]], 0.0011, { ...M.matte, color: [0.9, 0.9, 0.93], bevel: 0.0003, x: s * 0.0189 });
+      B.seg(0, [s * 0.0168, 0.0225, -0.052], [s * 0.0181, 0.0225, -0.052], 0.003, 0.0027, { ...M.steel, color: [0.5, 0.5, 0.52], rs: 10, hs: 1 });
+      // the selector's marks: white safe, red fire
+      boxR(B, s * 0.0171, s * 0.0176, 0.0265, 0.0282, 0.014, 0.0122, { region: WR.PLAIN, color: 0xd8d8d0 });
+      boxR(B, s * 0.0171, s * 0.0176, 0.0175, 0.0192, 0.004, 0.0022, M.red);
+      // the hand guard's grain: rows of low studs
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 18; c++) boxR(B, s * 0.0221, s * 0.0227, 0.0355 + r * 0.0055, 0.0383 + r * 0.0055, -0.2225 - c * 0.0058, -0.2253 - c * 0.0058, { ...M.polyDark, color: [1.25, 1.25, 1.25] });
+      // and the pistol grip's
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 5; c++) boxR(B, s * 0.0144, s * 0.0151, -0.022 - r * 0.005, -0.0245 - r * 0.005, 0.014 + r * 0.001 - c * 0.0048, 0.0116 + r * 0.001 - c * 0.0048, { ...M.polyDark, color: [1.25, 1.25, 1.25] });
+    }
+    for (const z of [-0.012, -0.05, -0.118, -0.156]) boxR(B, -0.0085, 0.0085, 0.0862, 0.0893, z, z - 0.013, M.matte);
+    // the push pins of the hand guard and the stock, the ring for a sling at the front sight
+    B.seg(0, [-0.0235, 0.048, -0.33], [0.0235, 0.048, -0.33], 0.0034, 0.0034, { ...M.steel, color: [0.5, 0.5, 0.52], rs: 10, hs: 1 });
+    B.seg(0, [-0.0205, 0.05, 0.061], [0.0205, 0.05, 0.061], 0.0032, 0.0032, { ...M.steel, color: [0.5, 0.5, 0.52], rs: 10, hs: 1 });
+    B.tube(0, [[-0.0128, 0.086, -0.338], [-0.021, 0.084, -0.338], [-0.0215, 0.07, -0.338], [-0.013, 0.069, -0.338]], 0.0014, 0.0014, { ...M.gunDark, rs: 6, ts: 12 });
+    latheZ(B, [[0, 0.343], [0.0136, 0.343], [0.0136, 0.351], [0.0105, 0.354], [0, 0.354]], 0, 0.078, { ...M.gunDark, rs: 16, sharp: true }); // the cocking tube's cap
   }
   // cocking tube over the barrel
   cylZ(B, 0, 0.078, -0.19, -0.345, 0.0125, { ...M.matte, rs: R(hi, 12, 7) });
@@ -78,16 +100,16 @@ export default {
   build: buildMP5,
   vm: {
     kind: 'rifle', hip: [0.17, -0.18, -0.3, 0.03, 0.15, 0.0], ads: 0.2, adsZ: -0.2, chargeFire: false, chargeQ: [1.6, -0.3, 0.4],
-    rPose: 'mp5Grip', rGrip: { p: [0, 0, 0], q: gunGrip(0.2) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'mp5Support' },
+    rPose: 'mp5Grip', rGrip: { p: [0, 0, 0], q: new THREE.Quaternion(0.6311, -0.0599, -0.0490, 0.7718) }, lGrip: { q: new THREE.Quaternion(0.1349, 0.2355, 0.5122, 0.8148), pose: 'mp5Support' },
     magPose: 'mp5Mag', flash: 'smg', casing: 'pistol', recoil: { z: 0.016, rx: 0.026, ry: 0.008 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the handguard
-    mp5Support: { curl: [[0.42, 0.48, 0.33], [0.56, 0.64, 0.79], [0.65, 0.75, 0.78], [0.69, 0.79, 0.55]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0573, -0.088, 0] }, // MP5
+    mp5Support: { curl: [[0.7, 0.33, 0.22], [0.74, 0.91, 0.59], [0.85, 1, 0.47], [1, 0.82, 0.45]], spreads: [-0.091, -0.01, 0.01, 0.03], thumb: [[-0.614, 0.02, -0.789], [-0.811, -0.271, -0.518]], tmcp: [-0.0348, -0.0517, -0.0167], center: [-0.0573, -0.0855, -0.0148] },
     // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
     // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
-    mp5Grip: { curl: [[0.1, 0.1, 0.08], [0.8, 1.2, 0.84], [0.96, 1, 0.7], [0.92, 0.64, 0.45]], spread: 0, thumb: [[0.07, -0.87, -0.5], [-0.12, -0.99, -0.05]], center: [-0.0415, -0.068, -0.025] }, // MP5
+    mp5Grip: { curl: [[0.22, 1.6, 0.62], [0.84, 1.53, 0.74], [0.75, 1.53, 0.4], [0.73, 1.33, 0.28]], spreads: [-0.1, 0.07, -0.054, 0.035], thumb: [[-0.379, -0.79, -0.482], [0.121, -0.908, -0.401]], tmcp: [-0.0031, -0.0539, -0.0492], center: [-0.0402, -0.068, -0.0383] },
     // the left hand on the magazine as it comes out (reload)
-    mp5Mag: { curl: [[0.4, 1.31, 0.91], [0.51, 1.46, 1.02], [0.58, 1.28, 0.89], [0.58, 0.66, 0.98]], spread: 0.02, thumb: [[-0.61, -0.71, -0.35], [-0.96, -0.26, 0.13]], center: [-0.0119, -0.088, 0] },
+    mp5Mag: { curl: [[0.48, 1.6, 0.7], [0.65, 1.75, 0.79], [0.73, 1.56, 0.87], [0.85, 0.88, 0.57]], spreads: [-0.228, -0.07, 0.022, 0.07], thumb: [[-0.539, -0.716, -0.444], [-0.855, -0.51, -0.099]], tmcp: [-0.0196, -0.0313, -0.0369], center: [-0.0119, -0.0804, 0.0111] },
   },
 };

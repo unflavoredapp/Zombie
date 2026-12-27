@@ -1,7 +1,8 @@
 // Pump shotgun
+import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { profile, sectionZ, symX, latheZ, cylZ, barrelZ, boxR, M, R, trigger, triggerGuard, SPRINT } from './parts.js';
 
 // The parts the double-barrel shares with it (the same maker's furniture):
 // the bead front sight, on the rib at height y
@@ -37,6 +38,21 @@ function buildShotgun(P) {
     boxR(B, 0.0188, 0.0196, 0.028, 0.036, -0.15, -0.158, M.gunDark);
     // receiver top groove (sight)
     boxR(B, -0.003, 0.003, 0.084, 0.0852, -0.02, -0.19, M.black);
+  }
+  if (hi) {
+    // the shell carrier up in the loading port, the pins that hold the trigger plate, the cross-bolt safety, the maker's border
+    // rolled round the flanks; and the ring the barrel's lug goes over
+    boxR(B, -0.0105, 0.0105, 0.0195, 0.022, -0.05, -0.15, { ...M.steel, color: [0.5, 0.5, 0.53] });
+    for (const s of [-1, 1]) {
+      for (const z of [-0.022, -0.17]) B.seg(0, [s * 0.0186, 0.03, z], [s * 0.0197, 0.03, z], 0.0032, 0.0029, { ...M.steel, color: [0.5, 0.5, 0.53], rs: 10, hs: 1 });
+      for (const [y0, y1, z0, z1] of [[0.0245, 0.0252, -0.028, -0.18], [0.0452, 0.0459, -0.028, -0.18]]) boxR(B, s * 0.0187, s * 0.0191, y0, y1, z0, z1, { ...M.blued, color: [1.5, 1.5, 1.6] });
+    }
+    B.seg(0, [-0.0125, 0.0125, 0.004], [0.0125, 0.0125, 0.004], 0.0032, 0.0032, { ...M.gunDark, rs: 10, hs: 1 });
+    boxR(B, 0.0118, 0.0126, 0.0108, 0.0142, 0.0022, 0.0058, M.red);
+    latheZ(B, [[0.0118, 0.196], [0.0146, 0.198], [0.0146, 0.206], [0.0118, 0.21]], 0, 0.062, { ...M.blued, rs: 18 });
+    // the white line between the wood and the pad, and the studs for a sling
+    profile(B, [[-0.379, 0.0312], [-0.3818, 0.0312], [-0.3818, -0.1095], [-0.379, -0.1095]], 0.0396, { region: WR.PLAIN, color: 0xcfc8b4, bevel: 0.001 });
+    for (const [y, z] of [[-0.089, 0.31], [0.0225, -0.643]]) B.tube(0, [[-0.006, y, z], [-0.0085, y - 0.012, z], [0.0085, y - 0.012, z], [0.006, y, z]], 0.0015, 0.0015, { ...M.gunDark, rs: 6, ts: 12 });
   }
   // trigger group
   profile(B, [[-0.022, 0.02], [-0.02, 0.009], [-0.01, 0.0045], [0.066, 0.0045], [0.078, 0.02]], 0.0195, { ...M.gunDark, bevel: 0.0015 });
@@ -89,13 +105,13 @@ export default {
   build: buildShotgun,
   vm: {
     kind: 'shotgun', hip: [0.2, -0.19, -0.2, 0.03, 0.17, 0.0], ads: 0.22, adsZ: -0.79, adsPitch: 0.1,
-    rPose: 'wristGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.75) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'pumpSupport' },
+    rPose: 'wristGrip', rGrip: { p: [0, 0, 0], q: new THREE.Quaternion(0.4082, -0.0919, -0.0413, 0.9073) }, lGrip: { q: new THREE.Quaternion(0.1500, 0.2401, 0.5246, 0.8029), pose: 'pumpSupport' },
     flash: 'shotgun', casing: 'shell', recoil: { z: 0.06, rx: 0.12, ry: 0.02 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the pump
-    pumpSupport: { curl: [[0.45, 0.52, 0.36], [0.62, 0.71, 0.78], [0.74, 0.85, 0.65], [0.75, 0.86, 0.6]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0443, -0.088, 0] }, // pump shotgun
+    pumpSupport: { curl: [[0.72, 0.43, 0.28], [0.85, 0.85, 0.9], [1, 1.05, 0.77], [1.16, 0.81, 0.53]], spreads: [-0.103, -0.045, 0.02, -0.018], thumb: [[-0.688, -0.176, -0.704], [-0.699, -0.653, -0.291]], tmcp: [-0.0223, -0.0538, -0.0216], center: [-0.0443, -0.0824, -0.0111] },
     // the right hand round the stock's wrist
-    wristGrip: { curl: [[0.14, 0.16, 0.4], [0.18, 0.2, 0.14], [0.31, 1.08, 0.75], [0.37, 0.72, 0.8]], spread: 0, thumb: [[-0.13, -0.87, -0.48], [0.37, -0.79, -0.48]], center: [-0.0378, -0.083, 0] }, // pump shotgun
+    wristGrip: { curl: [[0.15, 1.79, 1.31], [0.4, 0.69, 0.45], [0.4, 1, 0.45], [0.42, 0.78, 0.63]], spreads: [-0.261, -0.029, -0.041, 0.058], thumb: [[-0.139, -0.697, -0.703], [0.116, -0.813, -0.571]], tmcp: [-0.0208, -0.0512, -0.0314], center: [-0.0458, -0.0898, -0.0124] },
   },
 };

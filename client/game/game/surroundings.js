@@ -15,6 +15,9 @@ import { MOTIFS } from '../../audio/motifs.js';
 
 const _qv = new THREE.Quaternion();
 const _jetCol = new THREE.Color(0xff9440); // a flamethrower stream's light
+const _lampCol = new THREE.Color(0xfff0d8); // the lamps of a lit place underground, and what comes back off its floor
+const _lampLow = new THREE.Color(0x6a645c);
+const _v3a = new THREE.Vector3();
 const _sunRay = { t: -1, col: null, terrain: false };
 const _near = [];
 // what is said when the weather turns (not more than once in 45 s)
@@ -90,6 +93,13 @@ export const methods = {
     vmh.color.copy(c.hemiSky);
     vmh.groundColor.copy(c.hemiGround);
     vmh.intensity = (c.hemi * (0.75 + 0.15 * this.vmSun) + nearFire * 0.8) * 1.2;
+    // down in a lit place (the front's station, its tunnels) the lamps light what is in the hands as they do the walls
+    const lamps = this.world.front ? this.under : 0;
+    if (lamps > 0) {
+      vmh.color.lerp(_lampCol, lamps);
+      vmh.groundColor.lerp(_lampLow, lamps);
+      vmh.intensity += (0.8 - vmh.intensity) * lamps;
+    }
     // the world's fire lights never reach the view model's own scene: our stream washes the hands and the gun orange
     if (jet > 0) {
       const w = Math.min(1, jet * 0.6);
@@ -102,6 +112,11 @@ export const methods = {
     d.position.copy(this.env.lightDir).applyQuaternion(_qv.copy(cam.quaternion).invert());
     d.color.copy(c.dir);
     d.intensity = c.dirI * 0.75 * this.vmSun * (this.env.sun.intensity / Math.max(1e-3, c.dirI * Math.PI));
+    if (lamps > 0) {
+      d.position.lerp(_v3a.set(0.35, 1, 0.45), lamps);
+      d.color.lerp(_lampCol, lamps);
+      d.intensity += (0.95 - d.intensity) * lamps;
+    }
   },
 
   // local flashlight scattering in the haze (post pass); denser at night and in the valley mist

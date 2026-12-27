@@ -25,7 +25,7 @@ const KINDS = {
   shotgun: { len: 0.464, wide: 0.275, ball: 0.348, petals: 0, time: 0.075, smoke: 4, sparks: 10 },
   cannon: { len: 0.5, wide: 0.24, ball: 0.34, petals: 1.3, time: 0.085, smoke: 5, sparks: 10 },
 };
-const SMOKES = 8, SPARKS = 10, CASES = 8;
+const SMOKES = 8, SPARKS = 10, CASES = 12;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -33,10 +33,11 @@ let caseGeo = null; // the spent cases, by kind
 function caseGeometries() {
   if (caseGeo) return caseGeo;
   const P = new PartSet(true, true);
-  cylZ(P.get('pistol'), 0, 0, 0.0095, -0.0095, 0.0049, { ...M.brass, rs: 8 });
-  cylZ(P.get('magnum'), 0, 0, 0.0165, -0.0165, 0.0068, { ...M.brass, rs: 8 });
-  cylZ(P.get('rifle'), 0, 0, 0.0195, -0.012, 0.0055, { ...M.brass, rs: 8 });
-  cylZ(P.get('rifle'), 0, 0, -0.012, -0.0195, 0.0055, { ...M.brass, r1: 0.0036, rs: 8 });
+  const BRASS = { ...M.brass, color: [1.9, 1.35, 0.55] }; // (new brass, bright: it is in the air for half a second)
+  cylZ(P.get('pistol'), 0, 0, 0.0095, -0.0095, 0.0049, { ...BRASS, rs: 8 });
+  cylZ(P.get('magnum'), 0, 0, 0.0165, -0.0165, 0.0068, { ...BRASS, rs: 8 });
+  cylZ(P.get('rifle'), 0, 0, 0.0195, -0.012, 0.0055, { ...BRASS, rs: 8 });
+  cylZ(P.get('rifle'), 0, 0, -0.012, -0.0195, 0.0055, { ...BRASS, r1: 0.0036, rs: 8 });
   shotgunShell(P.get('shell'), 0, 0.0095, 0.0105);
   const parts = finishParts(P);
   caseGeo = {};
@@ -175,8 +176,9 @@ export class MuzzleFlash {
     c.m.geometry = geo;
     c.m.position.copy(port).applyQuaternion(quat).add(pos);
     c.m.quaternion.copy(quat);
-    c.v.set(rnd(1.0, 1.6), rnd(0.9, 1.5), rnd(0.05, 0.4)).applyQuaternion(quat);
-    c.w.set(rnd(-14, 14), rnd(8, 24), rnd(-14, 14));
+    // up, a little out to the right and well forward, so that it turns over in front of the eye before it falls
+    c.v.set(rnd(0.22, 0.5), rnd(0.95, 1.35), rnd(-0.95, -0.45)).applyQuaternion(quat);
+    c.w.set(rnd(-16, 16), rnd(10, 22), rnd(-16, 16));
     c.t = 0;
     c.m.visible = true;
   }
@@ -242,11 +244,11 @@ export class MuzzleFlash {
     for (const c of this.cases) {
       if (!c.m.visible) continue;
       c.t += dt;
-      if (c.t > 0.7) {
+      if (c.t > 0.85) {
         c.m.visible = false;
         continue;
       }
-      c.v.y -= dt * 7;
+      c.v.y -= dt * 5.5;
       c.m.position.addScaledVector(c.v, dt);
       c.m.quaternion.multiply(_q.setFromAxisAngle(_v.copy(c.w).normalize(), c.w.length() * dt));
     }

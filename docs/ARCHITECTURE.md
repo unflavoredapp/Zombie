@@ -816,6 +816,14 @@ tunnels under them. Every death costs a ticket, and so does holding fewer flags.
 
 ## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps
 
+  In a match, jump at a ledge or a low wall goes up onto it (`vault`, same file: 0.5 to 1.4 m over the feet, room on top): it is only a
+  speed given to the body, so there is no state to keep or send; the bots use it (`server/bothands.js`).
+- **Bodies and guns in motion.** `survivor.js` stepMotion works out which way a body goes against the way it looks from where it was put:
+  the hips and legs turn to it (or walk it backwards), the trunk leans into a change of speed, the shoulder is shoved by each round.
+  In first person (`weapons.js`) the arms trail the body's own speed (`dragF`/`dragR`), a burst rides up (`ride`), a weapon is put away
+  before the next comes up (`_away`), and a blow turns the shoulders (`TURNS`) and stops on what it hits (`meleeHit`).
+- **The match minimap** (`client/ui/matchmap.js`) is a plan of the floor you are on, baked from the colliders round you, not the field map.
+- **Hand poses** are fitted to the modelled hand with `scripts/clip/fit-hand.js` (`fit-grip.js` measures the built one).
 - **Tiers** (`shared/defs/tiers.js`): `TIER_OF` puts gear in six, by colour wherever it is named; `PACK_TOTAL` is every backpack's
   slots, 34 to 400. An inventory is `INVENTORY_MAX` (400) long and only `invCap(p)` of it open; the wire and the grid carry only what is in use.
 - **Made out of each other** (`defs/crafting.js`): each pack from the one below, the carrier from riot gear, the juggernaut from the carrier.

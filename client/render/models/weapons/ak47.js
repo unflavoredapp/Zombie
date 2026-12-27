@@ -1,7 +1,7 @@
 // AK-47
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
-import { profile, latheZ, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, magOutline, rivets, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { profile, latheZ, cylZ, barrelZ, boxR, M, R, GRIPS, trigger, triggerGuard, magOutline, rivets, SPRINT, magRounds } from './parts.js';
 
 // its sights: the line of sight's height over the grip, how far ahead of the grip the rear notch stands, the notch
 // (width, depth) and the hood's inner radius. The post is at f = 0.538: a sight radius of 38 cm, as the real one's
@@ -83,6 +83,22 @@ function buildAK(P) {
   // stock
   profile(B, [[-0.068, 0.079], [-0.09, 0.073], [-0.315, 0.051], [-0.319, 0.046], [-0.329, -0.056], [-0.324, -0.061], [-0.26, -0.04], [-0.17, -0.009], [-0.11, 0.013], [-0.068, 0.03]], 0.036, { ...M.wood, bevel: 0.005, widthFn: (f) => 1 + Math.min(0, f + 0.1) * 0.35 });
   profile(B, [[-0.318, 0.05], [-0.323, 0.049], [-0.334, -0.06], [-0.329, -0.061]], 0.037, { ...M.blued, bevel: 0.001 });
+  if (hi) {
+    // the milled receiver's pins, their heads bright: the hammer's, the trigger's, the guard's and the stock's; both sides
+    for (const [z, y, r] of [[-0.032, 0.049, 0.0036], [-0.05, 0.038, 0.0032], [-0.0, 0.04, 0.0036], [0.046, 0.05, 0.0028]])
+      for (const s of [-1, 1]) B.seg(0, [s * 0.0205, y, z], [s * 0.0222, y, z], r, r * 0.86, { ...M.steel, color: [0.62, 0.62, 0.64], rs: 10, hs: 1 });
+    // the stock's tang: a steel strap let into the wood behind the receiver, two screws through it; and the sling's loop on the left
+    profile(B, [[-0.066, 0.0805], [-0.112, 0.0755], [-0.112, 0.0735], [-0.066, 0.077]], 0.018, { ...M.blued, color: [1.0, 1.0, 1.05], bevel: 0.0006 });
+    for (const z of [0.08, 0.102]) B.seg(0, [0, 0.0795 - (z - 0.066) * 0.11, z], [0, 0.0806 - (z - 0.066) * 0.11, z], 0.0034, 0.003, { ...M.steel, color: [0.6, 0.6, 0.62], rs: 10, hs: 1 });
+    profile(B, [[-0.066, 0.07], [-0.1, 0.06], [-0.1, 0.034], [-0.066, 0.036]], 0.0014, { ...M.blued, bevel: 0.0004, x: -0.0186 });
+    B.tube(0, [[-0.0195, 0.052, 0.098], [-0.026, 0.054, 0.102], [-0.027, 0.044, 0.116], [-0.026, 0.032, 0.11], [-0.0195, 0.034, 0.1]], 0.0016, 0.0016, { ...M.steel, color: [0.5, 0.5, 0.52], rs: 6, ts: 16 });
+    // the magazine's catch, hanging in front of the guard, and the rib it hooks
+    profile(B, [[0.079, 0.028], [0.0875, 0.028], [0.0865, 0.006], [0.0815, -0.006], [0.0795, -0.004], [0.0815, 0.008]], 0.012, { ...M.blued, bevel: 0.001 });
+    // the button of the recoil spring at the back of the dust cover; the seam the cover sits in
+    boxR(B, -0.0055, 0.0055, 0.077, 0.0865, 0.0715, 0.0745, M.steel);
+    // the hand guard's lower half: two long finger swells cut in its side; a row of vents in the metal round the gas tube
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) boxR(B, s * 0.0269, s * 0.0276, 0.046 + i * 0.013, 0.049 + i * 0.013, -0.246, -0.398, { ...M.wood, color: [0.36, 0.36, 0.34] });
+  }
   // bolt carrier slot (right)
   boxR(B, 0.0206, 0.0214, 0.056, 0.066, -0.03, -0.155, M.black);
   // magazine
@@ -95,10 +111,7 @@ function buildAK(P) {
   for (const s of [-1, 1]) { rib(-0.012, 0, 0.003, s * 0.0141); rib(0.0, 0, 0.003, s * 0.0141); rib(0.012, 0, 0.003, s * 0.0141); }
   const mb = magMid(1);
   profile(MG, [[mb[0] - 0.034, mb[1] + 0.0045], [mb[0] + 0.034, mb[1] - 0.004], [mb[0] + 0.033, mb[1] - 0.0085], [mb[0] - 0.035, mb[1] + 0.0]], 0.0295, { ...M.blued, bevel: 0.001 });
-  if (P.split) {
-    cylZ(MG, 0.004, 0.0355, -0.092, -0.118, 0.0056, { ...M.brass, rs: 8 });
-    latheZ(MG, [[0, 0.118], [0.0042, 0.118], [0.0036, 0.128], [0, 0.136]], 0.004, 0.0355, { ...M.steel, color: [0.8, 0.45, 0.3], rs: 8 });
-  }
+  magRounds(P, 0.0385, -0.0865, 0.0056, 0.031, 0.0165, new THREE.Vector3(0, 0.03, -0.135));
   P.pivot('mag', new THREE.Vector3(0, 0.03, -0.135));
   // charging handle / carrier
   const CH = P.get('charge');
@@ -107,28 +120,30 @@ function buildAK(P) {
   boxR(CH, 0.0195, 0.0215, 0.057, 0.065, -0.1, -0.15, M.gunDark);
 
   P.meta.muzzle = new THREE.Vector3(0, 0.078, -0.613);
-  P.meta.leftHand = new THREE.Vector3(0, 0.064, -0.315);
+  P.meta.leftHand = new THREE.Vector3(0, 0.064, -0.268); // well back, just ahead of the magazine
   P.meta.sight = new THREE.Vector3(0, AK_SIGHT_Y, -AK_REAR_F); // the rear notch (the post's tip is at the same height: the bore is level when aimed)
   P.meta.chargeKnob = new THREE.Vector3(0.042, 0.063, -0.148);
   P.meta.eject = new THREE.Vector3(0.024, 0.066, -0.09);
   P.meta.magGrab = new THREE.Vector3(0, -0.06, -0.15);
 }
 
+// how each hand is turned on it (weapon space), fitted with the poses below to the modelled hand (scripts/clip/fit-hand.js)
+const AK_R = new THREE.Quaternion(0.6076, 0.0018, 0.0099, 0.7942);
+const AK_L = new THREE.Quaternion(0.0516, 0.1516, 0.6228, 0.7658);
 export default {
   id: ITEM.AK47,
   build: buildAK,
   vm: {
     kind: 'rifle', hip: [0.19, -0.19, -0.28, 0.03, 0.17, 0.0], ads: 0.2, adsZ: -0.17, adsFov: 50,
-    rPose: 'akGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.15) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'akSupport' },
+    rPose: 'akGrip', rGrip: { p: [0, 0, 0], q: AK_R }, lGrip: { q: AK_L, pose: 'akSupport' },
     magPose: 'akMag', flash: 'ak', casing: 'rifle', recoil: { z: 0.028, rx: 0.045, ry: 0.01 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the handguard
-    akSupport: { curl: [[0.37, 0.42, 0.29], [0.46, 0.53, 0.37], [0.56, 0.64, 0.45], [0.56, 0.64, 0.45]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0708, -0.088, 0] }, // AK-47
-    // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
-    // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
-    akGrip: { curl: [[0.1, 0.1, 0.08], [0.64, 1.2, 0.84], [0.64, 1.08, 0.76], [0.68, 0.72, 0.5]], spread: 0, thumb: [[0.03, -0.99, -0.13], [-0.09, -0.99, -0.09]], center: [-0.0394, -0.083, -0.025] }, // AK-47
+    akSupport: { curl: [[0.55, 1, 0.5], [0.55, 1.23, 0.47], [0.7, 1.08, 0.45], [1, 0.58, 0.38]], spreads: [-0.06, -0.07, -0.07, -0.07], thumb: [[-0.47, -0.043, -0.882], [-0.302, -0.598, -0.742]], tmcp: [-0.0128, -0.0556, -0.039], center: [-0.0628, -0.0824, -0.0318] },
+    // the right hand round the pistol grip, the index finger's pad on the trigger
+    akGrip: { curl: [[0.04, 1.44, 0.69], [0.44, 1.78, 0.24], [0.44, 1.63, 0.26], [0.55, 1.08, 0.58]], spreads: [-0.3, 0.022, -0.002, 0.07], thumb: [[0.127, -0.77, -0.625], [0.048, -0.998, -0.049]], tmcp: [-0.004, -0.0415, -0.0373], center: [-0.0314, -0.0786, -0.0277] },
     // the left hand on the magazine as it comes out (reload)
-    akMag: { curl: [[0.89, 1.09, 0.76], [1, 1.2, 0.83], [0.91, 1.04, 0.72], [0.74, 0.85, 0.59]], spread: 0.02, thumb: [[-0.84, 0.26, -0.48], [-0.56, -0.71, -0.43]], center: [-0.022, -0.088, 0] },
+    akMag: { curl: [[0.48, 1.5, 0.58], [0.62, 1.66, 0.33], [0.62, 1.46, 0.51], [0.73, 0.85, 0.55]], spreads: [-0.154, -0.06, 0.022, 0.059], thumb: [[-0.784, -0.31, -0.538], [-0.835, -0.509, -0.208]], tmcp: [-0.0124, -0.035, -0.044], center: [-0.0176, -0.096, 0.0198] },
   },
 };

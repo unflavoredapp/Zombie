@@ -10,10 +10,9 @@ import { SUPPLIES, SUPPLY_NEED, W } from '../game/act.js'; // (this act's)
 import { el, svgEl, replay } from './dom.js';
 import { badge, setBadge, initial } from './mapmarks.js';
 import { itemIcon, glyph } from './icons.js';
+import { MatchMap } from './matchmap.js';
 import { MAP_PPM, mapX, mapY } from './mapcanvas.js';
 
-const YARD_RANGE = 36; // ...in the deathmatch's yard, which is all of 54 m long
-const FRONT_RANGE = 110; // ...and over the battlefield, with cars and flags to find
 const RANGE = 70; // m from you to the rim
 const RIM = 9; // px: a pinned marker sits this far inside the rim
 const LABEL_IN = 0.82; // a place's name shows while it is inside this much of the radius
@@ -110,14 +109,34 @@ export class Minimap {
     eg.globalAlpha = 1;
   }
 
+  // in a match: the plan of the floor you are on (matchmap.js), and under it the name of the place
+  _match(world, d) {
+    if (!this.match) {
+      this.match = new MatchMap();
+      this.place = el('span', 'mmap-place', this.root);
+      this.root.classList.add('plan');
+    }
+    const now = performance.now() / 1000;
+    this.match.draw(world, this.g, this.eg, this.cv.width, this.size, d, Math.min(0.1, now - (this.matchT || now)));
+    this.matchT = now;
+    const t = d.place || '';
+    if (this.placeT !== t) {
+      this.place.textContent = this.placeT = t;
+      this.place.hidden = !t;
+    }
+    this.enN = 1;
+    this.drawn = '';
+  }
+
   // screen: the field map (MapScreen: its world and baked map). d: what it shows (Game.mapData())
   update(screen, d) {
     if (this.root.hidden || !this.size) return;
-    const map = screen.baked();
     const world = screen.world;
+    if (world?.arena) return this._match(world, d);
+    const map = screen.baked();
     if (!map) return;
     const { x, z, yaw } = d.self;
-    const range = world.front ? FRONT_RANGE : world.arena ? YARD_RANGE : RANGE;
+    const range = RANGE;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const n = this.cv.width;

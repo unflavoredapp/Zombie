@@ -1,7 +1,7 @@
 // Side-by-side double-barrel shotgun
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
-import { profile, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { profile, barrelZ, boxR, M, R, gunGrip, trigger, triggerGuard, SPRINT } from './parts.js';
 import { bead, wristCheckering, shotgunShell } from './shotgun.js';
 
 function buildDoubleBarrel(P) {
@@ -53,12 +53,12 @@ export default {
   build: buildDoubleBarrel,
   vm: {
     kind: 'shotgun', breakAction: true, hip: [0.2, -0.19, -0.2, 0.03, 0.17, 0.0], ads: 0.22, adsZ: -0.68, adsPitch: 0.1,
-    rPose: 'dbGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.75) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'dbSupport' },
+    rPose: 'dbGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.75) }, lGrip: { q: new THREE.Quaternion(0.1585, 0.2494, 0.5125, 0.8062), pose: 'dbSupport' },
     flash: 'shotgun', recoil: { z: 0.07, rx: 0.14, ry: 0.025 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the fore-end
-    dbSupport: { curl: [[0.42, 0.48, 0.33], [0.56, 0.64, 0.44], [0.65, 0.75, 0.72], [0.68, 0.78, 0.54]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0531, -0.088, 0] }, // double-barrel
+    dbSupport: { curl: [[0.7, 0.15, 0.09], [0.7, 0.63, 0.81], [0.7, 1, 0.53], [0.89, 0.8, 0.52]], spreads: [-0.054, -0.01, 0.02, 0.061], thumb: [[-0.941, 0.171, -0.292], [-0.979, 0.028, 0.204]], tmcp: [-0.0233, -0.0694, -0.0328], center: [-0.0531, -0.088, -0.008] },
     // the right hand round the stock's wrist
     dbGrip: { curl: [[0.06, 0.07, 0.85], [0.11, 0.29, 0.2], [0.3, 0.34, 0.24], [0.37, 0.72, 0.8]], spread: 0, thumb: [[-0.56, -0.79, -0.23], [-0.3, -0.61, -0.73]], center: [-0.0378, -0.083, 0] }, // double-barrel
   },

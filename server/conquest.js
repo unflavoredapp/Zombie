@@ -98,7 +98,12 @@ export class Conquest extends Deathmatch {
     const base = bases[p.team];
     let from = base;
     let ask = p.at ?? AT.AUTO;
-    if (p.bot) ask = mine.length && g.rng() < 0.62 ? mine[Math.floor(g.rng() * mine.length)] : AT.BASE;
+    if (p.bot) {
+      // (most of them where it is nearest to the battle, conquestbots.js front; the rest anywhere, for the vehicles and the other flags)
+      const h = flags[this.front()];
+      const far = (k) => Math.hypot(flags[k].x - h.x, flags[k].z - h.z);
+      ask = !mine.length || g.rng() < 0.14 ? AT.BASE : g.rng() < 0.8 ? mine.reduce((a, k) => (far(k) < far(a) ? k : a), mine[0]) : mine[Math.floor(g.rng() * mine.length)];
+    }
     if (mine.includes(ask)) from = flags[ask];
     else if (ask !== AT.BASE && mine.length) {
       // the one nearest to a flag that is not theirs yet

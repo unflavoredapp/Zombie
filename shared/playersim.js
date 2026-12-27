@@ -5,6 +5,7 @@ import {
   BTN,
   CMD_DT,
   PLAYER_RADIUS,
+  STEP_HEIGHT,
   PLAYER_HEIGHT,
   PLAYER_CROUCH_HEIGHT,
   EYE_HEIGHT,
@@ -259,7 +260,9 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
     moveNoclip(s, b, world, dt);
   } else {
     // jumping / zombie leap (not afloat: there is nothing to push off)
-    if (!disabled && !face && s.onGround && !s.pulled && !s.downed && !swim) jumpOrLeap(s, b, pressed, sy, cy, events);
+    if (!disabled && !face && !s.pulled && !s.downed && !swim) {
+      if (!(world.arena && !s.zombie && !s.burning && b & BTN.JUMP && fwd > 0 && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
+    }
     if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
     else moveBody(s, world, swim, riding, carted, events, dt);
   }
@@ -506,6 +509,39 @@ function jumpOrLeap(s, b, pressed, sy, cy, events) {
     s.onGround = 0;
     if (events) events.push({ type: 'jump' });
   }
+}
+
+// Up onto a ledge or over a low wall (in a match): jump at it going forward, or hold jump on the way past its edge. The hands
+// do it: they go up just far enough to clear its top and on over it. Between VAULT.low (lower is a step) and VAULT.high over
+// their feet, with room to be on it. All of it is in the speed they are given: there is nothing more to keep or to send
+export const VAULT = { low: 0.5, high: 1.4, reach: 0.4, over: 0.14, speed: 3.6, cost: 5 };
+const _vault = { x: 0, y: 0, z: 0 };
+function vault(s, world, wx, wz, events) {
+  const at = PLAYER_RADIUS + VAULT.reach;
+  const x = s.x + wx * at;
+  const z = s.z + wz * at;
+  const top = groundAt(world, x, z, s.y + VAULT.high - STEP_HEIGHT, 0.05);
+  const up = top - s.y;
+  if (up < VAULT.low || up > VAULT.high) return false;
+  const vy = Math.sqrt(2 * GRAVITY * (up + VAULT.over));
+  if (s.vy >= vy - 0.4) return false; // (on the way up already, and far enough)
+  // room for them on top, crouched at least; and nothing over their head on the way
+  _vault.x = x;
+  _vault.y = top + 0.02;
+  _vault.z = z;
+  resolveBody(world, _vault, PLAYER_RADIUS * 0.6, PLAYER_CROUCH_HEIGHT);
+  if (Math.hypot(_vault.x - x, _vault.z - z) > 0.12) return false;
+  if (s.stamina < VAULT.cost) return false;
+  s.stamina -= VAULT.cost;
+  s.staminaDelay = STAMINA_REGEN_DELAY;
+  s.vy = vy;
+  const v = Math.max(VAULT.speed, Math.min(SPRINT_SPEED, Math.hypot(s.vx, s.vz)));
+  s.vx = wx * v;
+  s.vz = wz * v;
+  s.onGround = 0;
+  s.slideT = Math.min(s.slideT, 0);
+  if (events) events.push({ type: 'vault' });
+  return true;
 }
 
 // Noclip: WASD on the flat, jump rises, crouch drops, sprint is faster. The map edge still holds them.

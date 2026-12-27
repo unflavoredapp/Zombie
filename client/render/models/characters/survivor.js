@@ -200,6 +200,11 @@ class SurvivorInstance {
     this.fadeT = 1;
     this.fadeDur = 0.2;
     this.pulseFire = 9;
+    this.fireK = 0; // the shoulder shoved back by the rounds just fired (0..1)
+    this.mDir = 0; // the legs' turn from the way they face (rad), and whether they go forward or back
+    this.mBack = 1;
+    this.leanF = this.leanR = 0;
+    this.slideW = 0;
     this.pulseMelee = 9;
     this.pulseThrow = 9;
     this.meleeSide = 0;
@@ -302,6 +307,7 @@ class SurvivorInstance {
 
   fire() {
     this.pulseFire = 0;
+    this.fireK = Math.min(1, this.fireK + 0.45);
   }
   melee() {
     this.pulseMelee = 0;
@@ -369,6 +375,7 @@ class SurvivorInstance {
     const time = s.time ?? this.time + dt;
     this.time = time;
     this.pulseFire += dt;
+    this.fireK *= Math.exp(-dt * 9);
     this.pulseMelee += dt;
     this.pulseThrow += dt;
     if (this.hit > 0) this.hit = Math.max(0, this.hit - dt * 5);
@@ -406,7 +413,9 @@ class SurvivorInstance {
       z.st = STYLES[ZTYPE.RUNNER];
       cyc = gaitLen(z, speed > 3, speed); // the runner gait plants its feet against this stride
     }
-    this.phase += (dt * speed * TAU) / cyc;
+    this.stepMotion(dt, s, speed);
+    // (backing off, the same stride is walked backwards)
+    this.phase += (dt * speed * TAU * (this.zombie ? 1 : this.mBack)) / cyc;
     // zombie-mode / death state machine (advances even when culled)
     if (this.zombie || s.dead) {
       const anim = s.dead ? ZANIM.DEAD : s.onGround === false ? ZANIM.AIRBORNE : this.pulseMelee < 0.5 ? ZANIM.ATTACK : speed > 3 ? ZANIM.RUN : speed > 0.3 ? ZANIM.WALK : ZANIM.IDLE;
@@ -538,6 +547,42 @@ class SurvivorInstance {
     b[1].position.set(p[nb * 4], p[nb * 4 + 1], p[nb * 4 + 2]);
   }
 
+  /**
+   * Which way they are going against the way they face, and how hard they are speeding up, stopping or turning: from where
+   * the body was put this frame and the last. The legs are turned to the way it goes and the trunk leans into the change.
+   */
+  stepMotion(dt, s, speed) {
+    const o = this.object;
+    const m = (this._m ||= { x: o.position.x, z: o.position.z, f: 0, r: 0, vf: 0, vr: 0 });
+    let vx = 0, vz = 0;
+    if (dt > 1e-4) [vx, vz] = [(o.position.x - m.x) / dt, (o.position.z - m.z) / dt];
+    m.x = o.position.x;
+    m.z = o.position.z;
+    const off = s.sit || s.rope != null || s.swim || s.dead || this.zombie || Math.hypot(vx, vz) > 14; // (carried, or set down elsewhere)
+    const k = 1 - Math.exp(-dt * 14);
+    const sy = Math.sin(o.rotation.y), cy = Math.cos(o.rotation.y);
+    const f = off ? 0 : -vx * sy - vz * cy, r = off ? 0 : vx * cy - vz * sy; // ahead, and to the right
+    m.f += (f - m.f) * k;
+    m.r += (r - m.r) * k;
+    // the lean: toward where the speed is changing to, a slower follower of the speed itself measuring it
+    const kl = 1 - Math.exp(-dt * 5);
+    m.vf += (m.f - m.vf) * kl;
+    m.vr += (m.r - m.vr) * kl;
+    const ks = 1 - Math.exp(-dt * 9);
+    this.leanF += (clamp((m.f - m.vf) * 0.05, -0.22, 0.2) - this.leanF) * ks;
+    this.leanR += (clamp((m.r - m.vr) * 0.05 + m.r * 0.012, -0.2, 0.2) - this.leanR) * ks;
+    if (speed < 0.4 || off) {
+      this.mDir += (0 - this.mDir) * ks;
+      if (off) this.mBack = 1;
+      return;
+    }
+    // more behind them than not: backwards (a little past square before it changes over, either way)
+    if (m.f < -0.35 * Math.abs(m.r) - 0.3) this.mBack = -1;
+    else if (m.f > -0.15 * Math.abs(m.r)) this.mBack = 1;
+    const d = clamp(-Math.atan2(m.r * this.mBack, Math.abs(m.f) + 0.25), -1.15, 1.15);
+    this.mDir += (d - this.mDir) * ks;
+  }
+
   /** Human locomotion + torso aim (arms solved by IK afterwards). */
   poseHuman(p, s, speed, time) {
     clearPose(p, this.nb);
@@ -580,6 +625,33 @@ class SurvivorInstance {
     R(p, HIPS, 0, -0.1 * Math.sin(ph) * mv, 0);
     R(p, SPINE, lean * 0.6 + pitch * 0.25, 0.1 * Math.sin(ph) * mv * (1 - (this.hold ? 0.7 : 0)), 0);
     R(p, CHEST, lean * 0.4 + pitch * 0.3 + (1 - mv) * 0.012 * Math.sin(t * 1.6), 0.06 * Math.sin(ph) * mv * (this.hold ? 0.2 : 1), 0);
+    // a slide (crouched, and faster than anybody can creep): down on one hip, a leg out ahead, leaning back off it
+    this.slideW += ((s.crouch && speed > 5 && !s.sit ? 1 : 0) - this.slideW) * (1 - Math.exp(-(this._dt || 0) * 13));
+    const sl = this.slideW * (1 - sit);
+    if (sl > 0.01) {
+      const to = (b, x, y, z) => {
+        p[b * 4] = lerp(p[b * 4], x, sl);
+        p[b * 4 + 1] = lerp(p[b * 4 + 1], y, sl);
+        p[b * 4 + 2] = lerp(p[b * 4 + 2], z, sl);
+      };
+      to(THIGH_L, 1.35, 0, -0.08);
+      to(THIGH_L + 1, -0.15, 0, 0);
+      to(THIGH_L + 2, 0.1, 0, 0);
+      to(THIGH_R, 1.2, 0, 0.35);
+      to(THIGH_R + 1, -2.0, 0, 0);
+      to(THIGH_R + 2, -0.3, 0, 0);
+      to(HIPS, 0.32, 0, 0);
+      to(SPINE, 0.05 + pitch * 0.25, 0, 0);
+      to(CHEST, -0.2 + pitch * 0.3, 0, 0);
+      p[this.nb * 4 + 1] = lerp(p[this.nb * 4 + 1], -0.68, sl);
+    }
+    // the hips and the legs go the way they run, the chest and the gun stay on what they look at
+    const dir = this.mDir * mv * (1 - sit) * (1 - air * 0.5);
+    A(p, HIPS, 0, dir, -this.leanR * 0.6);
+    A(p, SPINE, -this.leanF * 0.7, -dir * 0.5, -this.leanR * 0.3);
+    A(p, CHEST, -this.leanF * 0.3 + this.fireK * 0.07, -dir * 0.5 - this.fireK * 0.05, -this.leanR * 0.1);
+    // a run comes down on each foot and springs off it
+    p[this.nb * 4 + 1] -= run * mv * 0.028 * (0.5 + 0.5 * Math.cos(ph * 2 + 0.6));
     if (nb) {
       // (a left-handed driver's move is the mirror: the twist, the bend and the step turn round)
       const sd = this.nk.core.side, tw = nb[1] * sd, ln = nb[2], bd = nb[3] * sd, st = nb[5] * sd * (1 - mv * 0.8) * (1 - sit);

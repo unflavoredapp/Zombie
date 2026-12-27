@@ -66,6 +66,12 @@ export const methods = {
         case 'jump':
           a.playLocal('jump', { volume: 0.5 });
           break;
+        case 'vault':
+          this.vm.vault?.();
+          a.playLocal('jump', { volume: 0.55, rate: 0.85 });
+          a.playLocal('land', { volume: 0.35, rate: 1.25 });
+          this.shakeView(0.03);
+          break;
         case 'shove':
           // a shove at the leaper on us: the hands thrust (the viewmodel), the palms thump into it, the HUD's key jolts
           this.vm.shove(ev.v);

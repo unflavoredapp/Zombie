@@ -16,13 +16,13 @@ export const HAND_POSES = {
   // across the palm, the middle, ring and little fingers close on the front strap, the index pad rests on the
   // trigger face, and the thumb (its base swung round behind the beavertail, tmcp) lies along the frame
   trigger: {
-    curl: [[0.8, 0.35, 0.355], [0.95, 1.0, 0.675], [0.955, 0.9, 0.63], [0.85, 0.455, 0.96]],
-    spreads: [-0.25, 0, 0, 0],
-    thumb: [[-0.352, -0.843, -0.407], [-0.388, -0.848, -0.361]],
-    tmcp: [-0.0474, -0.0267, -0.0328],
+    curl: [[0.6, 0.7, 0.47], [0.9, 1.03, 0.67], [0.88, 0.96, 0.62], [0.73, 0.85, 0.55]],
+    spreads: [-0.3, 0.017, 0.017, 0.063],
+    thumb: [[-0.442, -0.733, -0.517], [-0.327, -0.823, -0.464]],
+    tmcp: [-0.0521, -0.0373, -0.0265],
     tback: [-0.808, 0.511, -0.28],
     thumbL: [0.031, 0.026],
-    center: [-0.041, -0.0755, -0.0123],
+    center: [-0.0446, -0.0791, -0.0227],
   },
   // pistol support hand (VM[PISTOL].lGrip), fitted the same way: the palm on the left of the grip, the fingers
   // closed over the gun hand's, the thumb forward along the frame under the gun hand's thumb
@@ -548,8 +548,11 @@ const modelCache = new Map();
 function getModelGeo(poseName, side) {
   const key = `${poseName}:${side}`;
   let g = modelCache.get(key);
-  if (g) return g;
-  const pose = HAND_POSES[poseName];
+  if (!g) modelCache.set(key, (g = poseHand(poseDigits(HAND_POSES[poseName]), side)));
+  return g;
+}
+/** A pose's digits, joint by joint, as poseHand takes them */
+export function poseDigits(pose) {
   const digits = [];
   {
     const tm = pose.tmcp || THUMB_MCP;
@@ -575,8 +578,7 @@ function getModelGeo(poseName, side) {
     }
     digits.push({ J, back });
   });
-  modelCache.set(key, (g = poseHand(digits, side)));
-  return g;
+  return digits;
 }
 
 export const ARM_L1 = 0.34, ARM_L2 = 0.3;

@@ -135,7 +135,7 @@ export const methods = {
     } else if (self.alive) {
       if (inVeh) cam.position.set(this.vehicles.eye.x, this.vehicles.eye.y - this.quake * 0.03 * shakeK, this.vehicles.eye.z); // (carried: the seat's eye)
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY + this.ropes.bob, rp.z);
-      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
+      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + this.strafeRoll(dt, s) * bobK + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
       cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
       // nunchucks: the view goes with the strikes - a sprung nod, turn and roll from the moves and from what they hit
       // (ViewModel's rig, as of last frame). "Weapon look sway" off leaves the view still
@@ -144,6 +144,13 @@ export const methods = {
         cam.rotation.x += nk.kick.x;
         cam.rotation.y += nk.kick.y;
         cam.rotation.z += nk.kick.z;
+      }
+      // any other blow: the shoulders' turn (weapons.js TURNS), a third of it
+      else if (this.settings.weaponSway !== false) {
+        const tn = this.vm.turn;
+        cam.rotation.x += tn[0] * 0.3;
+        cam.rotation.y += tn[1] * 0.22;
+        cam.rotation.z += tn[2] * 0.3;
       }
     } else if (this.match) this.matchDeathCam(dt);
     else {
@@ -229,6 +236,13 @@ export const methods = {
     return aiming;
   },
 
+  // The view tips a little into a step to the side (rad)
+  strafeRoll(dt, s) {
+    const r = s.drive || s.downed ? 0 : s.vx * Math.cos(this.input.yaw) - s.vz * Math.sin(this.input.yaw);
+    this.tilt = (this.tilt || 0) + (Math.max(-1, Math.min(1, r / 6)) * -0.013 * (1 - (this.aimT || 0) * 0.6) - (this.tilt || 0)) * Math.min(1, dt * 8);
+    return this.tilt;
+  },
+
   // The hands and what they hold (render/models/weapons.js): the item, what the view model is told of the body and the
   // look this frame, the nunchucks' chain, a crawler over our eyes, the muzzle's light going out
   updateViewModel(dt, time, s, buttons, cine, hspeed, swim, aiming, lookDX, lookDY) {
@@ -246,6 +260,13 @@ export const methods = {
     this.vm.setVisible(self.alive && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim);
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: hspeed, sprint: !!s.sprinting, onGround: !!s.onGround, crouch: !!s.crouch, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
+    // which way the body goes against the way it looks: what the arms trail and lean with
+    if (!s.drive) {
+      const sy = Math.sin(this.input.yaw), cy = Math.cos(this.input.yaw);
+      vmState.moveF = -s.vx * sy - s.vz * cy;
+      vmState.moveR = s.vx * cy - s.vz * sy;
+      vmState.moveY = s.vy;
+    }
     const vmCam = this.renderer.vmCamera;
     if (Math.abs(vmCam.fov - this.vm.fov) > 0.01) {
       vmCam.fov = this.vm.fov; // (as of last frame: the aimed view of iron sights is narrowed onto them, cfg.adsFov)

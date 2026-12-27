@@ -72,7 +72,8 @@ that misses any of them.
    shared pose, then:
 
    ```sh
-   npm run clip:fit -- <item>                               # right hand
+   node scripts/clip/fit-hand.js <item> --turn 0.3 --trigger x,y,z --under y  # the modelled hand the player sees: use this first
+   npm run clip:fit -- <item>                               # right hand (the hand built in code)
    npm run clip:fit -- <item> --side L                      # support hand
    npm run clip:fit -- <item> --side L --act reload --t 0.69 # a reload hold
    ```

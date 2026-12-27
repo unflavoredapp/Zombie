@@ -43,13 +43,16 @@ function parse(buf) {
   return { P, N: read(at.NORMAL), joints, W: read(at.WEIGHTS_0), index: read(j.meshes[0].primitives[0].indices), J };
 }
 
-if (typeof window !== 'undefined' && typeof fetch === 'function') {
+/** The file's bytes, once they are here (the grip fitter, scripts/clip/fit-hand.js, reads them from disk itself) */
+export function useHand(buf) {
+  hand = parse(buf);
+  for (const f of waiting.splice(0)) f();
+  return hand;
+}
+if (typeof window !== 'undefined' && typeof fetch === 'function' && URL_HAND.protocol !== 'file:') {
   fetch(URL_HAND)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-    .then((b) => {
-      hand = parse(b);
-      for (const f of waiting.splice(0)) f();
-    })
+    .then(useHand)
     .catch((err) => console.warn(`the hand model did not load (${err.message}): the built one stays`));
 }
 
@@ -73,15 +76,12 @@ function carry(a, d0, b0, to, d1, b1, long, wide = 1) {
 }
 
 /**
- * The hand's geometry in a pose. digits: [thumb, index, middle, ring, little], each { J: its joints from the knuckle (the
- * thumb: from the heel of the hand) to its end, back: the back of each segment }, in the hand's own frame (hands.js).
+ * What takes each of the file's joints to where a pose has it, and each digit's bones in the file (backs). digits as poseHand's.
  */
-export function poseHand(digits, side) {
-  const { P, N, joints, W, index, J } = hand;
+export function handBones(digits) {
+  const { J } = hand;
   const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   const M = Array.from({ length: 25 }, () => new THREE.Matrix4());
-  // along each digit: 0 at its knuckle, 1, 2 at the joints after, 3 at the end (the glove's edge and the nail are drawn by it)
-  const along = new Float32Array(P.length / 3).fill(-1);
   const backs = [];
   digits.forEach((D, f) => {
     const T = D.J.map(V);
@@ -105,6 +105,18 @@ export function poseHand(digits, side) {
       M[FINGER[f - 1]].makeTranslation(move.x, move.y, move.z);
     }
   });
+  return { M, backs };
+}
+
+/**
+ * The hand's geometry in a pose. digits: [thumb, index, middle, ring, little], each { J: its joints from the knuckle (the
+ * thumb: from the heel of the hand) to its end, back: the back of each segment }, in the hand's own frame (hands.js).
+ */
+export function poseHand(digits, side) {
+  const { P, N, joints, W, index } = hand;
+  const { M, backs } = handBones(digits);
+  // along each digit: 0 at its knuckle, 1, 2 at the joints after, 3 at the end (the glove's edge and the nail are drawn by it)
+  const along = new Float32Array(P.length / 3).fill(-1);
   const n = P.length / 3;
   const pos = new Float32Array(n * 3);
   const nor = new Float32Array(n * 3);

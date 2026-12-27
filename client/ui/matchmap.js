@@ -1,0 +1,248 @@
+// The minimap of a match (the yard, the airport, Conquest's front): not the paper field map but a plan of the floor you are on - its walls, its
+// cover and its doors, drawn from the colliders themselves, so a tunnel shows as a tunnel and the hall over it does not show
+// through. Turned with you, facing up. On it: the flags as diamonds in the colour of who has them, your side as arrows that point
+// the way they look, the wounded, the cars and helicopters; what is out of range and matters waits on the edge.
+// Minimap (minimap.js) hands its canvases over to this in a match and draws nothing else on them.
+import { COL } from '../../shared/collision.js';
+import { TEAMS } from '../../shared/deathmatch.js';
+
+const SPAN = 260; // m: a side of the plan baked round you
+const PPM = 4; // its px a metre
+const KEEP = 0.24; // of the span: go further than this from its middle, or to another floor, and it is drawn again
+const FLOOR = 2.4; // m up or down that is another floor
+const WALK = 58, YARD = 34, RIDE = 125; // m from you to the edge: on foot, in the small yard, in something with an engine
+const _near = [];
+
+export class MatchMap {
+  constructor() {
+    this.cv = document.createElement('canvas');
+    this.cv.width = this.cv.height = SPAN * PPM;
+    this.g = this.cv.getContext('2d');
+    this.at = null; // { world, x, z, y } the plan was drawn round
+    this.range = 0;
+  }
+
+  // the plan of the floor at height y, round (x, z)
+  bake(world, x, z, y) {
+    const g = this.g, n = this.cv.width, h = SPAN / 2;
+    this.at = { world, x, z, y };
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#10161b';
+    g.fillRect(0, 0, n, n);
+    // a faint survey grid, ten metres a square
+    g.strokeStyle = 'rgba(160, 190, 210, 0.07)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let m = Math.ceil((x - h) / 10) * 10; m < x + h; m += 10) {
+      const p = Math.round((m - x + h) * PPM) + 0.5;
+      g.moveTo(p, 0);
+      g.lineTo(p, n);
+    }
+    for (let m = Math.ceil((z - h) / 10) * 10; m < z + h; m += 10) {
+      const p = Math.round((m - z + h) * PPM) + 0.5;
+      g.moveTo(0, p);
+      g.lineTo(n, p);
+    }
+    g.stroke();
+    const walls = [], cover = [], floors = [];
+    const seen = new Set();
+    for (const grid of world.colliderGrids) {
+      for (const c of grid.query(x, z, h * 1.42, _near)) {
+        if (seen.has(c) || c.flags & (COL.NOBLOCK | COL.TREE)) continue;
+        seen.add(c);
+        if (c.y1 > y - 0.9 && c.y1 < y + 0.35 && c.hx * c.hz > 6) floors.push(c); // what is stood on
+        else if (c.y0 < y + 1.5 && c.y1 > y + 1.55) walls.push(c);
+        else if (c.y0 < y + 0.8 && c.y1 > y + 0.5) cover.push(c);
+      }
+    }
+    const draw = (list, fill, line, least) => {
+      g.fillStyle = fill;
+      g.strokeStyle = line;
+      g.lineWidth = 1.4;
+      for (const c of list) {
+        const px = (c.x - x + h) * PPM, pz = (c.z - z + h) * PPM;
+        g.beginPath();
+        if (c.hx === undefined) g.arc(px, pz, Math.max(least, c.r * PPM), 0, Math.PI * 2);
+        else {
+          const a = Math.max(least, c.hx * PPM), b = Math.max(least, c.hz * PPM);
+          // (the collider's own axes: x along (c, -s), z along (s, c))
+          const P = (i, k) => [px + i * a * c.c + k * b * c.s, pz - i * a * c.s + k * b * c.c];
+          g.moveTo(...P(-1, -1));
+          g.lineTo(...P(1, -1));
+          g.lineTo(...P(1, 1));
+          g.lineTo(...P(-1, 1));
+          g.closePath();
+        }
+        g.fill();
+        if (line) g.stroke();
+      }
+    };
+    draw(floors, '#1d272e', null, 0);
+    draw(cover, '#3d4a52', 'rgba(150, 172, 186, 0.35)', 1.2);
+    draw(walls, '#a9bac4', '#d3dee5', 1.3);
+  }
+
+  /** g: the disc's canvas, eg: the one over it, n: their side in px, size: in css px. d: Game.mapData() */
+  draw(world, g, eg, n, size, d, dt) {
+    const { x, z, yaw, y = 0 } = d.self;
+    const w = this.at;
+    if (!w || w.world !== world || Math.abs(w.y - y) > FLOOR || Math.hypot(w.x - x, w.z - z) > SPAN * KEEP) this.bake(world, x, z, y);
+    const want = d.self.riding ? RIDE : world.front ? WALK : YARD;
+    this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
+    const range = Math.min(this.range, SPAN * 0.7), a = this.at;
+    const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;
+    const k = n / (2 * range) / PPM;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#0b0f13';
+    g.fillRect(0, 0, n, n);
+    g.setTransform(k * c, k * s, -k * s, k * c, half, half);
+    g.drawImage(this.cv, -(x - a.x + SPAN / 2) * PPM, -(z - a.z + SPAN / 2) * PPM);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+
+    const u = n / size; // px a css px
+    const ppm = n / (2 * range);
+    const on = (wx, wz) => {
+      const dx = wx - x, dz = wz - z;
+      return [half + (dx * c - dz * s) * ppm, half + (dx * s + dz * c) * ppm];
+    };
+    eg.setTransform(1, 0, 0, 1, 0, 0);
+    eg.clearRect(0, 0, n, n);
+    // what you see: a wedge
+    const cone = eg.createRadialGradient(half, half, 0, half, half, n * 0.42);
+    cone.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    cone.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    eg.fillStyle = cone;
+    eg.beginPath();
+    eg.moveTo(half, half);
+    eg.arc(half, half, n * 0.42, -Math.PI / 2 - 0.66, -Math.PI / 2 + 0.66);
+    eg.fill();
+
+    const inset = 11 * u;
+    // onto the edge of the square, in its direction, when it is past it
+    const clampEdge = (p) => {
+      const dx = p[0] - half, dy = p[1] - half, m = Math.max(Math.abs(dx), Math.abs(dy)), lim = half - inset;
+      if (m <= lim) return false;
+      p[0] = half + (dx / m) * lim;
+      p[1] = half + (dy / m) * lim;
+      return true;
+    };
+    const mine = TEAMS[d.side]?.color || '#62b4ff';
+    // cars and helicopters
+    for (const v of d.vehicles || []) {
+      if (v.mine) continue;
+      const p = on(v.x, v.z);
+      if (Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - inset) continue;
+      eg.fillStyle = '#e9e4d2';
+      eg.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      eg.lineWidth = 1.5 * u;
+      eg.beginPath();
+      if (v.kind === 4) {
+        // a rotor
+        eg.lineWidth = 2.4 * u;
+        eg.strokeStyle = '#e9e4d2';
+        for (const q of [0.785, 2.356]) {
+          eg.moveTo(p[0] - Math.cos(q) * 6 * u, p[1] - Math.sin(q) * 6 * u);
+          eg.lineTo(p[0] + Math.cos(q) * 6 * u, p[1] + Math.sin(q) * 6 * u);
+        }
+        eg.stroke();
+      } else {
+        eg.roundRect(p[0] - 3 * u, p[1] - 4.5 * u, 6 * u, 9 * u, 2 * u);
+        eg.stroke();
+        eg.fill();
+      }
+    }
+    // your side
+    for (const m of d.mates) {
+      const p = on(m.x, m.z);
+      const out = Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - 4 * u;
+      if (out) continue;
+      const off = m.y !== undefined && Math.abs(m.y - y) > FLOOR; // on another floor: hollow
+      eg.save();
+      eg.translate(p[0], p[1]);
+      eg.lineWidth = 1.6 * u;
+      if (m.status === 'downed') {
+        eg.strokeStyle = '#ff4d3d';
+        eg.lineWidth = 2.6 * u;
+        eg.beginPath();
+        eg.moveTo(-4 * u, 0);
+        eg.lineTo(4 * u, 0);
+        eg.moveTo(0, -4 * u);
+        eg.lineTo(0, 4 * u);
+        eg.stroke();
+      } else {
+        eg.rotate(yaw - (m.yaw || 0));
+        eg.beginPath();
+        eg.moveTo(0, -5.4 * u);
+        eg.lineTo(4 * u, 4.2 * u);
+        eg.lineTo(0, 2 * u);
+        eg.lineTo(-4 * u, 4.2 * u);
+        eg.closePath();
+        eg.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        eg.stroke();
+        eg.globalAlpha = off ? 0.4 : 1;
+        eg.fillStyle = mine;
+        eg.fill();
+      }
+      eg.restore();
+    }
+    // the flags: the nearest that is not yours says how far it is
+    let next = null, best = Infinity;
+    for (const f of d.flags || []) {
+      const m = Math.hypot(f.x - x, f.z - z);
+      if (f.owner !== d.side && m < best) [best, next] = [m, f];
+    }
+    eg.textAlign = 'center';
+    eg.textBaseline = 'middle';
+    for (const f of d.flags || []) {
+      const p = on(f.x, f.z);
+      const edge = clampEdge(p);
+      const R = (edge ? 7.5 : 9) * u;
+      eg.beginPath();
+      eg.moveTo(p[0], p[1] - R);
+      eg.lineTo(p[0] + R, p[1]);
+      eg.lineTo(p[0], p[1] + R);
+      eg.lineTo(p[0] - R, p[1]);
+      eg.closePath();
+      eg.fillStyle = TEAMS[f.owner]?.color || '#c9ced2';
+      eg.strokeStyle = 'rgba(6, 8, 10, 0.95)';
+      eg.lineWidth = 3 * u;
+      eg.stroke();
+      eg.fill();
+      eg.fillStyle = '#0b0f13';
+      eg.font = `700 ${(edge ? 9 : 10.5) * u}px Oswald, "Arial Narrow", Arial, sans-serif`;
+      eg.fillText(f.letter, p[0], p[1] + 0.6 * u);
+      if (f === next && best > 14) {
+        const t = `${Math.round(best)} m`;
+        const left = p[0] < half, below = p[1] < half;
+        eg.font = `600 ${10 * u}px Oswald, "Arial Narrow", Arial, sans-serif`;
+        const tx = edge && Math.abs(p[0] - half) > Math.abs(p[1] - half) ? p[0] + (left ? 1 : -1) * 21 * u : p[0], ty = tx === p[0] ? p[1] + (below ? 1 : -1) * 14.5 * u : p[1];
+        eg.lineWidth = 3 * u;
+        eg.strokeStyle = 'rgba(6, 8, 10, 0.9)';
+        eg.strokeText(t, tx, ty);
+        eg.fillStyle = '#ffffff';
+        eg.fillText(t, tx, ty);
+      }
+    }
+    // you
+    eg.beginPath();
+    eg.moveTo(half, half - 7.5 * u);
+    eg.lineTo(half + 5.4 * u, half + 5.6 * u);
+    eg.lineTo(half, half + 2.8 * u);
+    eg.lineTo(half - 5.4 * u, half + 5.6 * u);
+    eg.closePath();
+    eg.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+    eg.lineWidth = 2.4 * u;
+    eg.stroke();
+    eg.fillStyle = '#ffffff';
+    eg.fill();
+    // north, on the edge
+    const np = [half + s * n, half - c * n];
+    clampEdge(np);
+    eg.font = `700 ${9.5 * u}px Oswald, "Arial Narrow", Arial, sans-serif`;
+    eg.lineWidth = 3 * u;
+    eg.strokeStyle = 'rgba(6, 8, 10, 0.9)';
+    eg.strokeText('N', np[0], np[1]);
+    eg.fillStyle = '#ffcb2e';
+    eg.fillText('N', np[0], np[1]);
+  }
+}

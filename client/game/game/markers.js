@@ -257,6 +257,20 @@ export const methods = {
   },
 
   // what the field map [M] and the minimap show
+  // on the front: the flag's name whose ground you are on, or which side of it the nearest one is
+  placeName() {
+    const p = this.renderPos;
+    let best = null, bd = Infinity;
+    for (const f of this.world.front.flags) {
+      const d = Math.hypot(f.x - p.x, f.z - p.z) + (Math.abs(f.y - p.y) > 3 ? 25 : 0);
+      if (d < bd) [bd, best] = [d, f];
+    }
+    if (!best) return '';
+    if (bd < 32) return best.name;
+    const roof = p.y > 2.5 ? 'Upper level' : p.y < 0.9 && this.under > 0.5 ? 'Tunnels' : 'Outside';
+    return `${roof} · ${best.name}`;
+  },
+
   mapData(counts = this.invCounts()) {
     const g = this.global;
     const mates = [];
@@ -274,7 +288,7 @@ export const methods = {
         if (e.q[5] & PFLAG.DEAD) continue;
         if (e.q[5] & PFLAG.ZOMBIE) near(e) && enemies.push({ id: e.id, x: e.rx, z: e.rz, big: false });
         else if (this.isEnemy(e.id)) continue; // (the deathmatch: the other team is not on our map)
-        else mates.push({ x: e.rx, z: e.rz, name: this.name(e.id), status: e.downed ? 'downed' : 'alive' });
+        else mates.push({ x: e.rx, y: e.ry, z: e.rz, yaw: e.ryaw, name: this.name(e.id), status: e.downed ? 'downed' : 'alive' });
       } else if (e.kind === ENT.ZOMBIE) {
         if (!e.dead && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: e.ztype === ZTYPE.TANK || !!ZOMBIE_DEFS[e.ztype]?.boss });
       } else if (e.kind === ENT.DEER) {
@@ -285,7 +299,9 @@ export const methods = {
     SUPPLIES.forEach((it) => counts[it] && (carried[it] = counts[it]));
     return {
       parts: this.looseParts(),
-      self: { x: this.renderPos.x, z: this.renderPos.z, yaw: this.input.yaw },
+      self: { x: this.renderPos.x, y: this.renderPos.y, z: this.renderPos.z, yaw: this.input.yaw, riding: !!(this.prediction?.state?.drive || this.prediction?.state?.pass) },
+      side: this.world.arena ? this.sideOf(this.myId) : undefined,
+      place: this.world.front ? this.placeName() : '',
       mates,
       enemies: this.world.arena ? [] : enemies,
       car: this.world.car,

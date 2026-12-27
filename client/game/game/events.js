@@ -39,6 +39,7 @@ export const methods = {
       },
       hitmark(flags) {
         g.ui.hitmarker(!!(flags & 1), !!(flags & 2));
+        g.vm.meleeHit();
         // a quiet meaty thwack confirms a gun hit (melee hits already sound MELEE_HIT); kills are heard as the death cry
         const s = g.prediction.state;
         if (!s.zombie && (g.gun.manning || !WEAPONS[currentWeapon(s)]?.melee)) g.audio.playLocal(flags & 1 ? 'headshot' : 'hitmarker', { volume: 0.7 });

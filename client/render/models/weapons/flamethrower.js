@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { profile, latheZ, latheY, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, bandZ, rivets, LONG_GUN_SUPPORT, SPRINT, SUPPORT_THUMB } from './parts.js';
+import { profile, latheZ, latheY, cylZ, barrelZ, boxR, M, R, gunGrip, GRIPS, trigger, triggerGuard, bandZ, rivets, SPRINT } from './parts.js';
 
 function buildFlamethrower(P) {
   const hi = P.hi;
@@ -72,12 +72,12 @@ export default {
   vm: {
     // reloads like a rifle: the fuel bottle is the magazine, the gas valve the charging handle (the hand just opens it)
     kind: 'rifle', hip: [0.19, -0.19, -0.27, 0.03, 0.17, 0.0], ads: 0.2, adsZ: -0.2, chargeFire: false, chargeTravel: 0, chargeQ: [1.3, 0.1, 0],
-    rPose: 'flamerGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.15) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'flamerSupport' },
+    rPose: 'flamerGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.15) }, lGrip: { q: new THREE.Quaternion(0.2256, 0.2872, 0.5068, 0.7809), pose: 'flamerSupport' },
     magPose: 'fuelBottle', recoil: { z: 0.004, rx: 0.004, ry: 0.006 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the handguard
-    flamerSupport: { curl: [[0.49, 0.56, 0.39], [0.63, 0.72, 0.5], [0.71, 0.81, 0.56], [0.72, 0.83, 0.58]], spread: 0.02, thumb: SUPPORT_THUMB, center: [-0.0548, -0.088, 0] }, // flamethrower
+    flamerSupport: { curl: [[0.7, 0.2, 0.23], [0.7, 0.78, 0.49], [0.98, 0.71, 0.46], [1.3, 0.42, 0.27]], spreads: [-0.065, 0.019, 0.01, 0.03], thumb: [[-0.671, -0.425, -0.608], [-0.878, -0.311, -0.364]], tmcp: [-0.0304, -0.0551, -0.0142], center: [-0.0548, -0.088, -0.008] },
     // the right hand on the pistol grip: lower on it than the old fist (its middle finger clears the trigger guard and
     // the magazine to wrap the front of the grip), the index laid straight along the side of the guard
     flamerGrip: { curl: [[0.1, 0.1, 0.08], [0.72, 1.08, 0.76], [0.72, 0.96, 0.67], [0.64, 0.68, 0.48]], spread: 0, thumb: [[0.18, -0.71, -0.68], [-0.25, -0.97, -0.07]], center: [-0.0432, -0.083, -0.025] }, // flamethrower

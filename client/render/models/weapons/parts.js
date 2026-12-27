@@ -190,7 +190,7 @@ export const M = {
   blade: { region: WR.STEEL, color: [0.86, 0.86, 0.9], mottle: 0.05 },
   poly: { region: WR.POLYMER, color: [1.5, 1.5, 1.5], mottle: 0.04 },
   polyDark: { region: WR.POLYMER, color: [1.0, 1.0, 1.0], mottle: 0.03 },
-  wood: { region: WR.WOOD, color: [0.68, 0.72, 0.68], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
+  wood: { region: WR.WOOD, color: [0.56, 0.44, 0.36], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
   walnut: { region: WR.WALNUT, color: [0.92, 0.95, 0.9], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
   ash: { region: WR.ASH, color: [0.92, 0.88, 0.8], mottle: 0.06, swapUV: true },
   tape: { region: WR.TAPE, color: [0.45, 0.45, 0.47], mottle: 0.05 },
@@ -243,6 +243,24 @@ export const R = (hi, a, b) => (hi ? a : b);
 /** A band round an axis along Z at (x, y): from radius r0 out to r1, 2 * half long, centred on z. */
 export function bandZ(mb, z, half, r0, r1, x, y, o = {}) {
   return latheZ(mb, [[r0, -z - half], [r1, -z - half], [r1, -z + half], [r0, -z + half]], x, y, o);
+}
+
+/**
+ * The rounds seen at a magazine's lips: two columns, the top one proud. y: the lips; z: the case head of the top round (its
+ * nose is toward -Z); r, len: the case; nose: how far the bullet stands out of it. The cases are the part 'rounds' and the
+ * bullets 'tips' (ViewModel moves both with 'mag'), so that a kind of ammunition can color its tips (setTips).
+ */
+export function magRounds(P, y, z, r, len, nose, pivot, n = 3) {
+  if (!P.split) return;
+  const C = P.get('rounds'), T = P.get('tips');
+  for (let i = 0; i < n; i++) {
+    const x = (i % 2 ? -1 : 1) * r * 0.62, ry = y - i * r * 1.3;
+    latheZ(C, [[0, -z], [r * 0.95, -z], [r * 0.95, -z + 0.0012], [r * 0.8, -z + 0.0018], [r, -z + 0.003], [r, -z + len]], x, ry, { ...M.brass, color: [1.5, 1.1, 0.48], rs: 12 });
+    const f = -z + len;
+    latheZ(T, [[r * 0.97, f - 0.0006], [r * 0.82, f + 0.0008], [r * 0.8, f + nose * 0.35], [r * 0.5, f + nose * 0.78], [r * 0.18, f + nose], [0, f + nose]], x, ry, { ...M.steel, color: [1.35, 0.72, 0.42], rs: 12 });
+  }
+  P.pivot('rounds', pivot);
+  P.pivot('tips', pivot.clone());
 }
 
 /** Rivet heads on both sides of a receiver x either side of the middle, at height y, at each z of zs. */

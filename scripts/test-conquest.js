@@ -12,7 +12,7 @@ import { BTN, CMD_DT, SLOT_PRIMARY } from '../shared/constants.js';
 import { C2S, PROTOCOL_VERSION, S2C, VACT, Writer } from '../shared/protocol.js';
 import { breach, breachOf, mend, pierce } from '../shared/breach.js';
 import { VEH } from '../shared/vehicles.js';
-import { COL, raycastWorld } from '../shared/collision.js';
+import { COL, makeBox, raycastWorld } from '../shared/collision.js';
 import { simulatePlayer, createPlayerState } from '../shared/playersim.js';
 import { STYLES } from '../server/bothands.js';
 
@@ -188,6 +188,20 @@ check('...and undone it is as it was built', print(twin) === print(whole) && twi
   check('crouch at a run is a slide, faster than the run and low', slid > ranAt + 1 && s.slideT > 0 && s.crouch === 1, `${ranAt.toFixed(1)} -> ${slid.toFixed(1)} m/s`);
   go(70, BTN.FWD | BTN.SPRINT | BTN.CROUCH);
   check('...that runs out into a crouch', s.slideT <= 0 && Math.hypot(s.vx, s.vz) < 3);
+  // over a wall as high as the chest with jump held, and not over one twice their height
+  const over = (h) => {
+    const at = { x: s.x, y: s.y, z: s.z };
+    const wall = makeBox(s.x - Math.sin(yaw) * 2, s.z - Math.cos(yaw) * 2, s.y, s.y + h, 3, 0.3, yaw);
+    w.structGrid.add(wall);
+    s.stamina = 100;
+    for (let i = 0; i < 70; i++) simulatePlayer(s, { buttons: BTN.FWD | (i > 6 ? BTN.JUMP : 0), yaw, pitch: 0, slot: 255 }, w, null, CMD_DT);
+    w.structGrid.remove(wall);
+    const went = Math.hypot(s.x - at.x, s.z - at.z);
+    Object.assign(s, at, { vx: 0, vy: 0, vz: 0, onGround: 1 });
+    return went;
+  };
+  const low = over(1.1), high = over(3.4);
+  check('jump at a low wall goes over it, at a high one does not', low > 3 && high < 2, `${low.toFixed(1)} m, ${high.toFixed(1)} m`);
 }
 
 // ---- the end of it

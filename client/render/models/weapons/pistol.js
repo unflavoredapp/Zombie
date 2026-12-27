@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { profile, sectionZ, symX, cylZ, latheZ, barrelZ, boxR, M, handQ, GRIPS, trigger, guardStrap } from './parts.js';
+import { profile, sectionZ, symX, cylZ, latheZ, barrelZ, boxR, M, GRIPS, trigger, guardStrap, magRounds } from './parts.js';
 
 const SIGHT_DOT = { region: WR.PLAIN, color: 0xe8e8d0, glow: 0.3 }; // the white dots on the sights
 
@@ -23,16 +23,16 @@ export function pistolMag(P, baseMat) {
   const magStart = MG.parts.length; // in world mode MG === body builder: only transform the mag's own parts
   MG.box(0, [0, -magLen / 2, 0], [0.021, magLen, 0.03], { ...M.polyDark });
   if (P.split) {
-    // the round at its lips, and the witness holes down its back
-    cylZ(MG, 0, 0.0025, 0.011, -0.006, 0.0047, { ...M.brass, rs: 8 });
-    latheZ(MG, [[0, 0.006], [0.0045, 0.006], [0.0036, 0.012], [0.0016, 0.0155], [0, 0.016]], 0, 0.0025, { ...M.steel, color: [0.85, 0.5, 0.32], rs: 8 });
+    // the witness holes down its back
     for (let i = 0; i < 4; i++) boxR(MG, -0.0012, 0.0012, -0.03 - i * 0.014, -0.0325 - i * 0.014, 0.0148, 0.0153, M.brass);
   }
-  MG.box(0, [0, -magLen - 0.004, 0.001], [0.027, 0.009, 0.042], { ...baseMat, round: 0.35, seg: 2 });
+  magRounds(P, 0.0045, 0.0125, 0.0049, 0.019, 0.0095, new THREE.Vector3(0, 0.025, -0.013));
+  MG.box(0, [0, -magLen - 0.0045, -0.001], [0.0275, 0.0095, 0.047], { ...baseMat, round: 0.35, seg: 2 });
   // orient mag along grip axis; pivot at mag top
   const magGeoRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -ga);
-  for (let i = magStart; i < MG.parts.length; i++) {
-    const part = MG.parts[i];
+  const own = MG.parts.slice(magStart);
+  if (P.split) own.push(...P.get('rounds').parts, ...P.get('tips').parts);
+  for (const part of own) {
     part.geo.applyQuaternion(magGeoRot);
     part.geo.translate(0, 0.025, -0.013);
     part.geo.computeVertexNormals();
@@ -61,6 +61,19 @@ function buildPistol(P) {
       boxR(B, s * 0.0131, s * 0.0141, 0.0425, 0.0468, -0.086, -0.0955, M.steel); // the take-down lever
       for (const z of [-0.012, -0.071]) B.seg(0, [s * 0.0125, 0.0375, z], [s * 0.0137, 0.0375, z], 0.0021, 0.0021, { ...M.black, rs: 8, hs: 1 }); // pins
     }
+    // the grip's studs, row on row in its panels, and the ridges across its front and back straps
+    const dir = [-0.0355 / 0.0945, -1], stud = { ...M.polyDark, color: [1.35, 1.35, 1.35] };
+    for (let r = 0; r < 15; r++) for (let c = 0; c < 7; c++) {
+      const y = 0.006 - r * 0.0043, f = -0.0055 + dir[0] * (0.0265 - y) + 0.0225 + (c - 3) * 0.0041;
+      for (const s of [-1, 1]) boxR(B, s * 0.0149, s * 0.0159, y, y - 0.0021, -f - 0.001, -f + 0.001, stud);
+    }
+    for (let r = 0; r < 14; r++) {
+      const y = 0.014 - r * 0.0052, f = -0.006 + dir[0] * (0.027 - y);
+      boxR(B, -0.0095, 0.0095, y, y - 0.0022, -f + 0.0002, -f + 0.0016, stud); // the back strap
+    }
+    for (const s of [-1, 1]) boxR(B, s * 0.0131, s * 0.0142, 0.0315, 0.0338, -0.108, -0.15, M.polyDark); // the rail's lip under its groove
+    for (let i = 0; i < 4; i++) boxR(B, -0.0158, -0.0151, 0.0213 + i * 0.0018, 0.0221 + i * 0.0018, -0.033, -0.039, M.frame); // the catch's ridges
+    for (let i = 0; i < 4; i++) boxR(B, -0.0156, -0.0148, 0.0456, 0.0486, -0.034 - i * 0.0026, -0.0352 - i * 0.0026, M.steel); // and the slide stop's
     boxR(B, -0.0136, 0.0136, 0.0325, 0.0365, -0.128, -0.1325, M.black); // the rail's cross slot
     boxR(B, -0.0055, 0.0055, 0.0305, 0.0312, -0.107, -0.121, M.steel); // the serial plate
     profile(B, [[0.02, 0.0448], [0.052, 0.0448], [0.05, 0.0488], [0.03, 0.0488], [0.02, 0.0474]], 0.0014, { ...M.steel, color: [0.42, 0.42, 0.44], bevel: 0, x: -0.0139 }); // slide stop
@@ -72,6 +85,8 @@ function buildPistol(P) {
   const S = P.get('slide');
   sectionZ(S, symX([[0.01275, GL_Y0], [0.01275, 0.0742], [0.0088, GL_Y1]]), 0.018, -0.168, { ...M.matte, bevel: 0.0009, inset: true });
   if (hi) {
+    // the chamfers at the nose, where it goes into a holster, and the seam of the back plate
+    for (const s of [-1, 1]) profile(S, [[0.146, 0.0735], [0.1682, 0.0655], [0.1682, 0.0742], [0.146, 0.0742]], 0.0007, { ...M.matte, color: [0.85, 0.85, 0.9], bevel: 0, x: s * 0.0129 });
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) boxR(S, s * 0.0122, s * 0.01302, 0.0515, 0.0735, 0.0125 - i * 0.0046, 0.0104 - i * 0.0046, M.black);
     // the ejection port, over the top and down the right side, and the bright hood filling it
     boxR(S, -0.0085, 0.01295, 0.0715, GL_Y1 + 0.0002, -0.0475, -0.0815, M.black);
@@ -101,18 +116,20 @@ function buildPistol(P) {
 // where the pistol's does. CS-style: low on the right, angled in toward the crosshair. Thumbs-forward two-hand grip:
 // the right palm turned ~26 deg toward the muzzle so its wrist sits behind the backstrap, index pad on the trigger;
 // the left palm on the left of the grip, its fingers over the right hand's, both thumbs along the frame. rGrip / lGrip
-// and the 'trigger' / 'cup' poses were fitted together against this grip's outline (fingers resting on it, nothing
+// and the 'trigger' / 'pistolCup' poses were fitted together against this grip's outline (fingers resting on it, nothing
 // inside)
 export const PISTOL_HOLD = {
   kind: 'pistol', hip: [0.11, -0.158, -0.29, 0.09, 0.18, -0.06], ads: 0.2, adsZ: -0.42,
-  rPose: 'trigger', rGrip: { p: [0, 0, -0.007], q: handQ(1, [0.435, -0.325, -0.84], [-0.9, -0.157, -0.406]) },
-  lGrip: { p: [0, -0.02, -0.007], q: handQ(-1, [-0.199, -0.354, -0.914], [0.98, -0.072, -0.185]), pose: 'cup' },
+  rPose: 'trigger', rGrip: { p: [0, 0, -0.007], q: new THREE.Quaternion(0.6074, -0.1737, 0.1272, 0.7647) },
+  lGrip: { p: [0, -0.02, -0.007], q: new THREE.Quaternion(0.5734, 0.0845, -0.0356, 0.8141), pose: 'pistolCup' },
   poleR: new THREE.Vector3(0.5, -1, 0.2), poleL: new THREE.Vector3(-0.6, -0.9, 0.2), // elbows down
   sprint: [0.0, -0.015, 0.03, -0.3, 0.22, 0.28],
 };
+const PISTOL_CUP = { curl: [[1.6, 0.07, 0.56], [1.6, 0.28, 0.19], [1.6, 0.3, 0.2], [1.6, 0.27, 0.17]], spreads: [0.039, -0.017, 0.017, 0.052], thumb: [[-0.271, -0.743, -0.612], [-0.139, -0.952, -0.274]], tmcp: [-0.0153, -0.0182, -0.013], tback: [0.9107, -0.0373, -0.373], thumbL: [0.031, 0.026], center: [-0.0475, -0.0435, -0.0123] };
 
 export default {
   id: ITEM.PISTOL,
   build: buildPistol,
   vm: { ...PISTOL_HOLD, slideLock: true, flash: 'pistol', casing: 'pistol', recoil: { z: 0.03, rx: 0.1, ry: 0.01 } },
+  poses: { pistolCup: PISTOL_CUP }, // the support hand over the gun hand's fingers (scripts/clip/fit-hand.js --with R)
 };

@@ -532,7 +532,7 @@ function patchShader(shader) {
 // polymer and glass get a real highlight, so wood, tape and cloth stay as they were. World weapons share the
 // atlas but not this material: they keep the paint as authored.
 const VM_SURFACE = {
-  [WR.GUNMETAL]: [2.1, 1], [WR.POLYMER]: [2.0, 0.45], [WR.STEEL]: [0.95, 1], [WR.GLASS]: [1, 1], [WR.BLOOD]: [1, 0.5],
+  [WR.GUNMETAL]: [1.6, 1], [WR.POLYMER]: [1.45, 0.45], [WR.STEEL]: [0.95, 1], [WR.GLASS]: [1, 1], [WR.BLOOD]: [1, 0.5],
   [WR.WOOD]: [1, 0.3], [WR.WALNUT]: [1, 0.3], [WR.RUST]: [1, 0.2], [WR.ASH]: [1, 0.15], [WR.LEATHER]: [1, 0.15],
   [WR.TAPE]: [1, 0.12], [WR.PLAIN]: [1, 0.1],
 };
@@ -554,8 +554,16 @@ function patchViewWeaponShader(shader) {
     '#include <opaque_fragment>',
     `vec3 vmEye = normalize( vViewPosition );
       float vmRim = pow( 1.0 - clamp( dot( normal, vmEye ), 0.0, 1.0 ), 3.0 );
-      float vmSky = smoothstep( -0.25, 0.9, reflect( -vmEye, normal ).y );
-      outgoingLight += irradiance * specularStrength * vmSky * ( 0.035 + 0.3 * vmRim );
+      vec3 vmR = reflect( -vmEye, normal );
+      float vmSky = smoothstep( -0.25, 0.9, vmR.y );
+      // a strip of light overhead and a fainter one low to the side, given back as a line that runs along a slide or a barrel
+      // and slides over it as the gun turns
+      float vmStrip = pow( clamp( 1.0 - abs( vmR.y - 0.55 - 0.18 * vmR.x ) * 4.0, 0.0, 1.0 ), 2.0 ) + 0.45 * pow( clamp( 1.0 - abs( vmR.y + 0.12 - 0.3 * vmR.x ) * 6.0, 0.0, 1.0 ), 2.0 );
+      outgoingLight += irradiance * specularStrength * ( vmSky * ( 0.035 + 0.3 * vmRim ) + 0.24 * vmStrip );
+      // the finish worn through to bright metal along the edges a hand, a holster or a sling rubs
+      float vmEdge = length( fwidth( normal ) ) / ( length( fwidth( vViewPosition ) ) + 1e-5 );
+      float vmWear = smoothstep( 260.0, 1100.0, vmEdge ) * smoothstep( 0.3, 0.62, specularStrength );
+      outgoingLight += irradiance * vec3( 0.2, 0.198, 0.19 ) * vmWear * 0.55;
       #include <opaque_fragment>`
   );
 }
@@ -615,7 +623,7 @@ export function getViewWeaponMaterial() {
   if (!_vmWeaponMat) {
     _vmWeaponMat = new THREE.MeshPhongMaterial({ map: getWeaponAtlas(), vertexColors: true, fog: false, specular: 0x2e2e32, shininess: 30 });
     _vmWeaponMat.onBeforeCompile = patchViewWeaponShader;
-    _vmWeaponMat.customProgramCacheKey = () => 'stn-vm-weapon-v2';
+    _vmWeaponMat.customProgramCacheKey = () => 'stn-vm-weapon-v3';
   }
   return _vmWeaponMat;
 }
