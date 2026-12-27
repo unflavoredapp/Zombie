@@ -64,7 +64,8 @@ export class Bots {
   constructor(game, want, none = false) {
     this.g = game;
     this.want = botsOf(want);
-    this.none = !!none; // (tests: a match with nobody made up)
+    this.none = !!none;
+    this.still = false; // (an admin's /bots off: they stand where they are) // (tests: a match with nobody made up)
     this.saidAt = -99;
     this.phase = -1;
     this.jobs = new BotJobs(game, this);
@@ -113,7 +114,8 @@ export class Bots {
           if (w) p.state.ammo[w.ammo] = Math.max(p.state.ammo[w.ammo], w.mag * 2);
         }
       }
-      this.play(p, k++);
+      if (this.still) p.state.vx = p.state.vz = 0;
+      else this.play(p, k++);
     }
   }
 

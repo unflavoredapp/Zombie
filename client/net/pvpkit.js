@@ -1,4 +1,4 @@
-// What this browser takes into a match: { gun, side, camo }, an index into each list of shared/pvp.js. The server has the last word
+// What this browser takes into a match: { gun, side, camo, perk, card, round }, an index into each list of shared/pvp.js. The server has the last word
 // on what the level opens; what is not open yet is not sent.
 import { lsGet, lsSet } from '../ui/dom.js';
 import { allowed, pvpInfo } from '../../shared/pvp.js';

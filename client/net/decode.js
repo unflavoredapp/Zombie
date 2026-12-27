@@ -133,7 +133,7 @@ export function readSelf(r, out, flags) {
   if (out.ride === undefined) out.ride = out.rideGo = out.rideT = 0;
   if (out.rope === undefined) out.rope = out.fit = 0;
   if (out.cart === undefined) out.cart = out.cartS = out.cartV = 0;
-  if (out.hmg === undefined) out.hmg = out.pet = out.drag = out.god = out.noclip = 0;
+  if (out.hmg === undefined) out.hmg = out.pet = out.drag = out.god = out.noclip = out.wallhack = out.aimbot = out.endless = 0;
   if (out.drive === undefined) out.drive = out.driveK = out.dyaw = out.dsteer = out.dfuel = out.ddead = out.dhold = out.pass = out.passN = 0;
   if (out.perks === undefined) out.perks = 0n;
   if (out.shove === undefined) out.shove = 0;
@@ -204,6 +204,9 @@ export function readSelf(r, out, flags) {
     out.drag = (arms >> 2) & 1;
     out.god = (arms >> 3) & 1;
     out.noclip = (arms >> 4) & 1;
+    out.wallhack = (arms >> 5) & 1;
+    out.aimbot = (arms >> 6) & 1;
+    out.endless = (arms >> 7) & 1;
     out.perks = perkFromParts(r.u32(), r.u32(), r.u32(), r.u32());
     // (at the wheel of a vehicle, or carried in one: shared/vehicles.js)
     out.drive = r.u16();
@@ -234,6 +237,7 @@ export function readSelf(r, out, flags) {
       out.alive = f & 1 ? 1 : 0;
       out.flashlight = f & 2 ? 1 : 0;
       out.beingRevived = f & 4 ? 1 : 0;
+      out.lit = f & 16 ? 1 : 0; // partly on fire: a red tip (shared/rounds.js)
       out.burning = f & 8 ? 1 : 0; // set alight by a flammer (PLAYER_FIRE)
       out.battery = r.u8();
       out.douse = r.u8() / 255; // ...how far it is put out, or the teammate's they are beating out

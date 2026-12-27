@@ -34,7 +34,7 @@ function fireMeter(g, s, h) {
     h.shove = self.douse || 0;
     h.shoveText = burning ? 'Mash to put the fire out' : `Mash to beat out the fire on ${g.name(mate.id)}`;
   }
-  h.onFire = burning;
+  h.onFire = burning || (!!self.lit && !!self.alive);
   g.inputBuffer.passJump = burning || !!mate;
   if (burning !== !!g.burnLoop) {
     if (burning) g.burnLoop = g.audio.createLoop?.('burning', s.x, s.y + 1, s.z) || null;

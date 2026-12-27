@@ -19,7 +19,8 @@ const LEAST = 0.18; // less than this left of it, and it stays in there
 export const drive = (def) => (def.pellets > 1 ? 0.45 : def.damage >= 100 ? 1.7 : def.headMul >= 2.6 && def.auto ? 1 : 0.6);
 // A pellet that has gone t m from o along d and met col: { t (where it comes out), keep (of its damage) }, or null
 const _out = { t: 0, keep: 0 };
-export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def) {
+// (push: how well this kind of round gets through, of a ball round's: shared/rounds.js)
+export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def, push = 1) {
   if (!world.arena || !col || def.flame || def.rocket || col.flags & (COL.TREE | COL.STRUCT) || col.id) return null;
   const f = t + MOST;
   // (from beyond it, back)
@@ -28,7 +29,7 @@ export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def) {
   const thick = MOST - back;
   const prop = col.tag && typeof col.tag === 'object' ? col.tag : null;
   const surf = prop ? surfaceOfProp(prop.type) : surfaceOf(col, false, '');
-  const keep = 1 - (thick * LOSS[surf] * (prop ? HOLLOW : 1)) / drive(def);
+  const keep = 1 - (thick * LOSS[surf] * (prop ? HOLLOW : 1)) / (drive(def) * push);
   if (!(keep >= LEAST)) return null;
   _out.t = t + thick + 0.01;
   _out.keep = keep;

@@ -38,6 +38,7 @@ import { PowerViews } from './power.js';
 import { Onboarding } from './onboarding.js';
 import { KeyHints } from '../ui/keyhints.js';
 import { KeyGuard } from './keyguard.js';
+import { AdminPowers } from './adminpowers.js';
 import { NO_PANEL } from '../ui/nopanel.js';
 import { installParts } from './game/index.js';
 import { CRAFT_BURST } from './game/inventory.js';
@@ -210,7 +211,8 @@ export class Game {
       close: (code, reason) => this.onDisconnect(code, code === ENDED_CODE ? reason || 'This game was ended by an admin.' : ''),
     });
     this.voice = new Voice(this.conn, audio);
-    this.cards = NO_PANEL; // Dead Hand, the card game: the collection, decks, asks, a match or a trade
+    this.cards = NO_PANEL;
+    this.admins = new AdminPowers(this); // an admin's wallhack and aimbot // Dead Hand, the card game: the collection, decks, asks, a match or a trade
     this.voice.onState = (s) => this.ui.setVoiceState({ ...s, speakers: this.speakers() });
     this.env = new Environment(this.scene);
     this.weather = new Weather();
@@ -284,6 +286,7 @@ export class Game {
       for (const ev of evs) if (ev.type === 'fire' || ev.type === 'melee') attacked = true;
       this.onLocalEvents(evs, st);
     };
+    this.admins.aim(dt, buttons);
     const ran = this.prediction.step(dt, buttons, inp.yaw, inp.pitch, onEvents, this.inputBuffer);
     if (ran > 0) inp.clearLatch();
     if (this.gun.commands(ran)) attacked = true; // the mounted gun is fired by the same commands, outside the simulation

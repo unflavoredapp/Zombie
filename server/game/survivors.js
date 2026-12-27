@@ -2,6 +2,7 @@
 // with, or what a death gives back at dawn), beside the team when the run is under way (pickJoinSpawn), turned into
 // one of the dead (spawnPlayerZombie) and back again at sunrise (returnFallen), and what each tick does to them
 // (updatePlayers: rising after a death, drowning, burning, bleeding out, healing, the flashlight, an item in use).
+import { POWERS } from './commands.js';
 import { HISTORY_TICKS, PHASE, PLAYER_MAX_HP, ZOMBIE_PLAYER_MAX_HP, HEAL_DELAY, HEAL_RATE, HEAL_RATE_CAMPFIRE, FLASHLIGHT_MAX, FLASHLIGHT_DRAIN, FLASHLIGHT_RECHARGE, PLAYER_RADIUS, PLAYER_HEIGHT, WATER_LEVEL, TALK_CLEAR, TALK_RANGE } from '../../shared/constants.js';
 import { ITEM, WEAPONS, AMMO, AMMO_MAX, AMMO_ITEMS, SOUND, NOTIFY, KILLER } from '../../shared/defs.js';
 import { createPlayerState } from '../../shared/playersim.js';
@@ -120,8 +121,7 @@ export const methods = {
     p.silenced = 0;
     Object.assign(s, fresh);
     // a respawn rebuilds the simulated state: the admin switches live on the player and go back on
-    s.god = p.god ? 1 : 0;
-    s.noclip = p.noclip ? 1 : 0;
+    for (const k of POWERS) s[k] = p[k] ? 1 : 0;
     s.weapons = kit.tools ? STARTER_TOOLS.map((t, slot) => (kit.tools.includes(slot) ? t : 0)) : STARTER_TOOLS.slice(); // (tools: parkKit)
     s.mags = [0, kit.mag];
     this.putAtStart(s);

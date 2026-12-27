@@ -2,6 +2,7 @@
 // record held), the perks in force, and the leaderboard's tallies (stats.js: credit, sendBoard). What they had is
 // loaded as they join (loadProgress; a game in a room's worker hears it from the network thread: onProgress) and
 // what this run earns goes to the client as it changes (sendProgress).
+import { POWERS } from './commands.js';
 import { pvpInfo, dashesOf } from '../../shared/pvp.js';
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
 import { S2C, CHATF, PROGF, Writer, writeBoard } from '../../shared/protocol.js';
@@ -107,7 +108,7 @@ export const methods = {
   },
   // the XP of a match (shared/pvp.js), on the level that is its own
   creditPvp(p, n) {
-    if (!p || p.bot || n <= 0) return;
+    if (!p || p.bot || n <= 0 || POWERS.some((k) => p[k])) return; // (an admin with a power on earns nothing by it)
     const at = () => pvpInfo(p.pvp).level * 10 + dashesOf(p.pvp);
     const was = at();
     p.pvp += n;

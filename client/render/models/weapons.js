@@ -805,10 +805,10 @@ export class ViewModel {
     const wantSprint = !!s.sprint && speed > 1 && !wantAds;
     const k = 1 - Math.exp(-dt * 12);
     // what is fitted to it (fittings.js): asked for each frame, changed only when it does
-    const fk = cur ? `${cur.itemId}|${s.fit | 0}|${s.skin | 0}` : '';
+    const fk = cur ? `${cur.itemId}|${s.fit | 0}|${s.skin | 0}|${s.round | 0}` : '';
     if (fk !== this.fitKey) {
       this.fitKey = fk;
-      this.optic = fitView(cur, s.fit | 0, s.skin | 0);
+      this.optic = fitView(cur, s.fit | 0, s.skin | 0, s.round | 0);
     }
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 14));
     const lit = cur?.fittings?.dot?.userData.lit;

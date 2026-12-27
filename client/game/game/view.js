@@ -300,6 +300,7 @@ export const methods = {
     vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0);
     camoTime.value = time;
     vmState.skin = s.slot < 2 ? this.conn.styles.get(this.myId)?.paint[s.slot] | 0 : 0;
+    vmState.round = this.match ? this.match.teams.get(this.myId)?.round | 0 : 0;
     this.vm.update(dt, vmState);
     // (not while looking down a sight: the red dot is the only mark there)
     if (vmState.fit & FIT.LASER && this.vm.adsT < 0.35 && this.vm.group.visible && isFirearm(weaponNow) && !(this.vm.act && this.vm.act.type === 'reload')) {

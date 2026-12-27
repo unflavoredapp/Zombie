@@ -1,5 +1,6 @@
 // Combat: lag-compensated hitscan, melee, thrown/lobbed projectiles, explosions, damage areas.
 import { pierce, POWER } from '../shared/breach.js';
+import { roundOf } from '../shared/rounds.js';
 import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, PLAYER_PRONE_HEIGHT, PRONE, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
 import { LEG_ZONE, LEG_BODY_DAMAGE, STUMBLE_TIME, INTERP_DELAY } from '../shared/constants.js';
 import {
@@ -191,6 +192,7 @@ export class Combat {
     if (def.skyflare) return this.skyflare(p, ev);
     const le = loadoutCombatEffect(p, ev.weapon, def.ammo);
     const t = this.rewindTime(p);
+    const rd = roundOf(g.match ? p.round : 0); // (what it is loaded with: shared/rounds.js)
     const deadeye = playerMods(p).headshot; // (on the dead only: a turned player is not what the perk is for)
     let hitFlags = 0;
     const tmp = { x: 0, y: 0, z: 0 };
@@ -207,7 +209,7 @@ export class Combat {
       // same line, so as if from here: only as far as the next thing in the way)
       let through = 1;
       if (g.match && wallHit && !wallTerrain && _hits.length === 0) {
-        const o = pierce(g.world, ox, oy, oz, dx, dy, dz, wallT, wallCol, def);
+        const o = pierce(g.world, ox, oy, oz, dx, dy, dz, wallT, wallCol, def, rd.wall);
         if (o) {
           this.pelletStrikesWorld(p, def, i, ox, oy, oz, dx, dy, dz, wallT, wallCol, wallTerrain);
           const from = o.t;
@@ -222,7 +224,7 @@ export class Combat {
       }
       const maxPierce = Math.max(1, (def.pierce || 1) + (le.pierce || 0));
       let pierced = 0;
-      let dmg = def.damage * le.damage * through;
+      let dmg = def.damage * le.damage * through * rd.dmg;
       for (const h of _hits) {
         if (pierced >= maxPierce) break;
         let d = dmg;
@@ -240,8 +242,9 @@ export class Combat {
         g.impact(h.e.lit ? IMPACT.DIRT : green ? IMPACT.GREEN_BLOOD : IMPACT.BLOOD, hx, hy, hz, -dx, -dy, -dz);
         let killed;
         if (h.isPlayer) {
-          g.damagePlayer(h.e, d, { kind: KILLER.PLAYER, id: p.id, weapon: ev.weapon, headshot: h.head, x: ox, z: oz });
+          g.damagePlayer(h.e, d, { kind: KILLER.PLAYER, id: p.id, weapon: ev.weapon, round: g.match ? p.round : 0, headshot: h.head, x: ox, z: oz });
           killed = !h.e.alive;
+          if (!killed) g.match?.struck(h.e, p, ev.weapon);
           g.wound(h.e, hx, hy, hz, dx, dy, dz, ev.weapon, (h.head ? 1 : 0) | (h.e.soaked > 0 ? 2 : 0) | (killed ? 4 : 0));
         } else {
           // a shot in the leg wears the leg down (hitLeg), and only a share of it is the body's

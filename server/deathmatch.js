@@ -10,7 +10,8 @@ import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf } from '../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
+import { roundOf, biteOf } from '../shared/rounds.js';
 import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
 import { eyeHeight } from '../shared/playersim.js';
@@ -22,6 +23,8 @@ const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PIN
 // which vest a bot of each kind wears (none: 0), and how much each stops before it is in rags
 const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
 const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
+
+const BURN_STEP = 0.5; // s between two bites of a red tip's fire
 
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
@@ -78,7 +81,7 @@ export class Deathmatch {
   casts(p, role) {
     const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
     p.bot.role = role;
-    p.wish = { gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
+    p.wish = { round: pick([0, 0, 0, 1, 2]), gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
   }
   enemies(p, q) {
     return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
@@ -105,6 +108,7 @@ export class Deathmatch {
     if (p.bot) p.bot.nades = 2;
     p.tdm.fellT = undefined;
     p.shock = null;
+    p.lit = null;
     const at = p.tdm.at || this.place(p); // (at: shocked back up, where they lay)
     const loose = p.tdm.at ? 0 : 0.8;
     s.x = at.x + (g.rng() - 0.5) * loose;
@@ -122,6 +126,8 @@ export class Deathmatch {
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
+    if (p.round !== kit.round) this.dirty = true;
+    p.round = kit.round;
     const more = PERKS[kit.perk].ammo || 1;
     s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
     s.mags = [WEAPONS[c.gun].mag, WEAPONS[side].mag];
@@ -164,6 +170,41 @@ export class Deathmatch {
       if (v > bs) [bs, best] = [v, at];
     }
     return best;
+  }
+
+  // a round of p's has struck q, who is still up: what else it does (shared/rounds.js)
+  struck(q, p, weapon) {
+    const r = roundOf(p.round), b = biteOf(weapon);
+    if (r.burn) q.lit = { by: p.id, weapon, till: this.g.time + b.s, next: Math.min(q.lit?.next ?? 1e9, this.g.time + BURN_STEP), dps: b.dps };
+    if (r.wind) {
+      const s = q.state;
+      s.stamina = Math.max(0, s.stamina - b.wind);
+      s.sprinting = 0;
+      if (!s.stamina) s.exhausted = 1;
+      q.selfSync = true;
+    }
+  }
+  // an admin who never runs dry: topped up well before the magazine is out, so that nothing they see of it jumps
+  refill(p) {
+    const s = p.state;
+    for (const slot of [SLOT_PRIMARY, SLOT_PISTOL]) {
+      const w = WEAPONS[s.weapons[slot]];
+      if (!w) continue;
+      s.ammo[w.ammo] = Math.max(s.ammo[w.ammo], w.mag * 5);
+      if (s.mags[slot] <= Math.max(w.mag > 2 ? 1 : 0, w.mag * 0.3)) {
+        s.mags[slot] = w.mag;
+        p.selfSync = true;
+      }
+    }
+  }
+  // whoever is partly on fire: it takes from them until it is out, whatever they wear
+  burn(p) {
+    const f = p.lit, t = this.g.time;
+    if (!f) return;
+    if (!p.alive || t >= f.till + 0.01) return void (p.lit = null);
+    if (t < f.next) return;
+    f.next += BURN_STEP;
+    this.g.damagePlayer(p, f.dps * BURN_STEP, { kind: KILLER.PLAYER, id: f.by, weapon: f.weapon, fire: true, x: p.state.x, z: p.state.z });
   }
 
   // p is dead. by: whoever did it, if anybody
@@ -225,6 +266,8 @@ export class Deathmatch {
     }
     for (const p of g.players.values()) {
       if (p.team === undefined) this.enlist(p);
+      this.burn(p);
+      if (p.endless && p.alive) this.refill(p);
       if (p.alive && p.hp < p.maxHp && g.time - p.lastDamageT > TDM.REGEN_AFTER) p.hp = Math.min(p.maxHp, p.hp + TDM.REGEN * dt);
     }
     this.medics(dt);
@@ -279,10 +322,11 @@ export class Deathmatch {
     for (const p of list) {
       w.u16(p.id);
       w.u8(p.team | (p.klass << 1) | (isMedic(p) ? 128 : 0));
-      w.u8(p.bot ? 0 : pvpInfo(p.pvp).level);
-      w.u8(p.bot ? 0 : dashesOf(p.pvp));
+      const at = p.bot ? botRank(p.id) : { level: pvpInfo(p.pvp).level, dashes: dashesOf(p.pvp) };
+      w.u8(at.level);
+      w.u8(at.dashes);
       w.u16(Math.min(65535, p.tdm.deaths));
-      w.u8(p.bot ? (p.id * 7) % CARDS.length : allowed(p.wish, pvpInfo(p.pvp).level).card);
+      w.u8((p.bot ? (p.id * 7) % CARDS.length : allowed(p.wish, at.level).card) | ((p.round | 0) << 4));
     }
     if (to) {
       to.session.conn.send(w.bytes());

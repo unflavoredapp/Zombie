@@ -2,6 +2,7 @@
 // server will judge them so that what they strike shows at once.
 import { caliberOf } from '../../../shared/ballistics.js';
 import { pierce as passThrough } from '../../../shared/breach.js';
+import { roundOf } from '../../../shared/rounds.js';
 import { surfaceOf, BLOW } from '../../../shared/surfaces.js';
 import * as THREE from 'three';
 import { comfort } from '../../render/comfort.js';
@@ -86,6 +87,7 @@ export const methods = {
       this.effects.backblast(mx - fx, my - fy, mz - fz, -fx, -fy, -fz);
       return;
     }
+    const hue = roundOf(this.match?.teams.get(ev.id)?.round).trace;
     if (def.skyflare) return; // (no bullet: the flare is a projectile of its own, game/skyflares.js)
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
     for (let i = 0; i < n; i++) {
@@ -97,7 +99,7 @@ export const methods = {
       this.predictPellet(ev, def, i, dx, dy, dz, false); // (the hole each pellet leaves, if no body stopped it)
       if (def.pellets > 1 && i % 2) continue;
       if (def.quiet) this.effects.boltTrail(mx, my, mz, dx, dy, dz, dist);
-      else this.effects.tracer(mx, my, mz, dx, dy, dz, dist, 0.8);
+      else this.effects.tracer(mx, my, mz, dx, dy, dz, dist, 0.8, hue);
     }
   },
 
@@ -179,6 +181,7 @@ export const methods = {
       this.shakeView(kick ? kick[1] : 0.06);
       return;
     }
+    const hue = roundOf(this.match?.teams.get(this.myId)?.round).trace;
     // Tracers from the gun, and what every pellet strikes (predictPellet): the blood or the puff off the wall is
     // shown now, not a round trip later. The damage and the hit marker are still the server's alone
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
@@ -192,7 +195,7 @@ export const methods = {
       if (def.pellets > 1 && i % 2) continue;
       const dist = end >= 0 ? end : Math.min(def.range, 90);
       if (def.quiet) this.effects.boltTrail(sx, sy, sz, dx, dy, dz, dist);
-      else if (Math.random() < (def.pellets > 1 ? 1 : 0.6)) this.effects.tracer(sx, sy, sz, dx, dy, dz, dist, 1);
+      else if (Math.random() < (def.pellets > 1 ? 1 : 0.6)) this.effects.tracer(sx, sy, sz, dx, dy, dz, dist, 1, hue);
     }
     this.punchView(def, ev.aiming);
     this.shakeView(kick ? kick[1] : 0.06);
@@ -245,7 +248,7 @@ export const methods = {
     this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range); // (a round with no weapon named is the mounted gun's)
     if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
     // (in a match, on through a thin or a soft wall, as the server has it: out of its other side in a puff, and on to what is behind)
-    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def) : null;
+    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(this.match.teams.get(own ? this.myId : ev.id)?.round).wall) : null;
     if (o) {
       const from = o.t;
       const x = ev.x + dx * from, y = ev.y + dy * from, z = ev.z + dz * from;

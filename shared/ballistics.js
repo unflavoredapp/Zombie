@@ -24,7 +24,8 @@ export const vestFor = (absorb, weapon, gun, melee) => (gun ? 0 : melee ? absorb
 export const caliberOf = (weapon) => CALIBER[weapon] || NINE;
 
 /** How much of a blow a vest that takes `absorb` of one stops of a round's: all of that from what it was made for, less the better it goes through; a head has none */
-export const vestStops = (absorb, weapon, head) => (head ? 0 : Math.min(0.85, absorb * (1.22 - caliberOf(weapon).pen)));
+// (more: what the round itself adds to that, or takes away: shared/rounds.js)
+export const vestStops = (absorb, weapon, head, more = 0) => (head ? 0 : Math.max(0, Math.min(0.85, absorb * (1.22 - Math.min(1.22, caliberOf(weapon).pen + more)))));
 
 /** How many rounds of a gun put somebody down: hp, and a vest { armor, absorb } or null */
 export function roundsToKill(def, weapon, hp = 100, vest = null, head = false) {

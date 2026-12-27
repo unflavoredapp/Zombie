@@ -135,9 +135,9 @@ export class Pause {
     });
     this.fr = row(g, 'star', 'Friends', () => this.ui.friends.show());
     g = group('Progress');
-    this.spawnRow = row(g, 'hammer', 'Spawn', () => this.ui.cb.onSpawn?.());
+    this.spawnRow = row(g, 'hammer', 'Admin menu', () => this.ui.cb.onSpawn?.());
     this.spawnRow.b.hidden = true;
-    this.spawnRow.hint.textContent = 'Admin';
+    this.spawnRow.hint.textContent = 'Wallhack · aimbot · guns';
     g = group('Options');
     row(g, 'gear', 'Settings', () => this.ui.settingsPanel.show()).hint.textContent = 'Mouse · sound · video';
     row(g, 'keyboard', 'Keys & controls', () => this.ui.settingsPanel.show('keys')).hint.textContent = 'Every control';

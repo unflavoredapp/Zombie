@@ -169,7 +169,7 @@ export const methods = {
       c.u8(s.cart);
       c.f32(s.cartS);
       c.f32(s.cartV);
-      c.u8(s.hmg | (s.pet << 1) | (s.drag << 2) | (s.god << 3) | (s.noclip << 4));
+      c.u8(s.hmg | (s.pet << 1) | (s.drag << 2) | (s.god << 3) | (s.noclip << 4) | (s.wallhack << 5) | (s.aimbot << 6) | (s.endless << 7));
       {
         for (const part of perkParts(s.perks)) c.u32(part);
       }
@@ -199,7 +199,7 @@ export const methods = {
           c.u8(p.armorMax);
           break;
         case 2:
-          c.u8((p.alive ? 1 : 0) | (p.flashlight ? 2 : 0) | (p.revivedBy ? 4 : 0) | (p.burning ? 8 : 0));
+          c.u8((p.alive ? 1 : 0) | (p.flashlight ? 2 : 0) | (p.revivedBy ? 4 : 0) | (p.burning ? 8 : 0) | (p.lit ? 16 : 0));
           c.u8(Math.round(p.battery));
           {
             // on fire: how far it is put out; beating it out on a teammate: how far theirs is (PLAYER_FIRE)

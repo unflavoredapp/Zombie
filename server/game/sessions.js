@@ -458,6 +458,9 @@ export const methods = {
       admin: false, // may run admin chat commands: set from the signed-in account in handleJoin/resume
       god: false, // an admin survivor takes no damage (harm.js). On from their first join; /god off turns it off
       noclip: false, // ...and walks through the world (playersim.js). On from their first join; /noclip off turns it off
+      wallhack: false, // ...sees through walls, has their aim found for them, never runs dry (/wallhack, /aimbot, /endless): off until asked for
+      aimbot: false,
+      endless: false,
       paint: [0, 0], // the paint on the primary and on the pistol (defs/mods.js), their flashlight's lens, their pack's dye
       lens: 0,
       dye: 0,

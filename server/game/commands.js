@@ -7,6 +7,9 @@ import { ENT, CHATF } from '../../shared/protocol.js';
 import { perkMask, perkIds } from '../../shared/progress.js';
 import { WORLD, isPlaneAct } from '../../shared/acts.js';
 import { WRECK_SALVAGE, WRECK_ALARM, ALARM, ALARM_SAY, wreckOf, wreckUnit } from '../../shared/wrecks.js';
+import { WEAPONS } from '../../shared/defs.js';
+import { ROUNDS } from '../../shared/rounds.js';
+import { pvpNeed, PVP_CAP } from '../../shared/pvp.js';
 import { groundAt } from '../../shared/collision.js';
 import { SUPPLY_HELP_AT } from '../../shared/supplyhelp.js';
 
@@ -39,6 +42,9 @@ function land(game, p, fromY = 200) {
   s.vx = s.vy = s.vz = 0;
   game.fillHistory(p);
 }
+
+// what an admin can turn on for themselves (the menu's switches: client/ui/spawnmenu.js)
+export const POWERS = ['god', 'noclip', 'wallhack', 'aimbot', 'endless'];
 
 export const methods = {
   stopSpectate(p) {
@@ -78,15 +84,11 @@ export const methods = {
   // and a respawn or a resume puts the same choice back on the body.
   armAdminPowers(p) {
     if (!p.admin) {
-      if (p.god || p.noclip) {
-        this.setAdminPower(p, 'god', false);
-        this.setAdminPower(p, 'noclip', false);
-      }
+      for (const k of POWERS) if (p[k]) this.setAdminPower(p, k, false);
       return;
     }
     if (p.powersArmed) {
-      p.state.god = p.god ? 1 : 0;
-      p.state.noclip = p.noclip ? 1 : 0;
+      for (const k of POWERS) p.state[k] = p[k] ? 1 : 0;
       return;
     }
     if (this.match) return; // (a deathmatch: an admin can be shot like anybody else, unless they ask for it)
@@ -96,7 +98,7 @@ export const methods = {
   },
 
   setAdminPower(p, key, on) {
-    if (key !== 'god' && key !== 'noclip') return;
+    if (!POWERS.includes(key) || (on && !p.admin)) return;
     const was = !!p.noclip;
     p[key] = !!on;
     p.state[key] = on ? 1 : 0;
@@ -114,6 +116,9 @@ export const methods = {
         if (p.alive) this.killPlayer(p, { kind: KILLER.WORLD, force: true });
         break;
       case 'god':
+      case 'wallhack':
+      case 'aimbot':
+      case 'endless':
       case 'noclip': {
         // /god [on|off], /noclip [on|off]: an admin's own switches. No word toggles. Both start on the first time
         // that admin joins; the spawn menu sends these to turn them off.
@@ -122,6 +127,77 @@ export const methods = {
         this.setAdminPower(p, key, want);
         break;
       }
+      case 'heal':
+        // /heal: all their health, and a whole vest
+        if (!p.alive) break;
+        p.hp = p.maxHp;
+        p.lit = null;
+        p.armorItem = ITEM.KEVLAR;
+        p.armor = p.armorMax = 50;
+        break;
+      case 'gun': {
+        // /gun <item>: into its own slot, loaded, with rounds for it
+        const found = findNamed(ITEM_NAMES, args.slice(1).join(' ')).filter((it) => WEAPONS[it.id]);
+        if (found.length !== 1) return this.sendChat(p, 0, CHATF.SYSTEM, found.length ? `which one: ${found.map((it) => it.name).join(', ')}?` : 'no weapon called that');
+        const w = WEAPONS[found[0].id];
+        s.weapons[w.slot] = found[0].id;
+        if (w.slot < 2 && w.mag) {
+          s.mags[w.slot] = w.mag;
+          s.ammo[w.ammo] = Math.max(s.ammo[w.ammo], w.mag * 6);
+          if (w.slot === 0) s.fit = 0;
+        }
+        s.slot = w.slot;
+        s.reloadT = 0;
+        p.selfSync = p.invDirty = p.styleDirty = true;
+        break;
+      }
+      case 'round': {
+        // /round <0-4>: what their guns are loaded with until they die, whatever their level (shared/rounds.js)
+        const k = +args[1];
+        if (!ROUNDS[k] || !this.match) return this.sendChat(p, 0, CHATF.SYSTEM, `Usage: /round 0-${ROUNDS.length - 1} (${ROUNDS.map((r) => r.name).join(', ')})`);
+        p.round = k;
+        this.match.dirty = true;
+        break;
+      }
+      case 'level': {
+        // /level <1-50>: their PvP level, on their record
+        const to = Math.max(1, Math.min(PVP_CAP, Math.floor(+args[1] || 0)));
+        let xp = 0;
+        for (let l = 1; l < to; l++) xp += pvpNeed(l);
+        this.records.bump(p.rec, 'pvp', xp - p.pvp);
+        p.pvp = xp;
+        p.progDirty = true;
+        if (this.match) this.match.dirty = true;
+        break;
+      }
+      case 'team':
+        // /team: over to the other side, from their next life
+        if (!this.match || this.match.ffa) break;
+        p.team = 1 - p.team;
+        this.match.dirty = true;
+        this.killPlayer(p, { kind: KILLER.WORLD, force: true });
+        break;
+      case 'flag': {
+        // /flag <a-e>: beside that flag of Conquest
+        const f = this.match?.flags?.['abcde'.indexOf(String(args[1]).toLowerCase())];
+        if (!f) return this.sendChat(p, 0, CHATF.SYSTEM, 'Usage: /flag a-e (in Conquest)');
+        s.x = f.x + 1.5;
+        s.z = f.z + 1.5;
+        land(this, p, f.y + 1);
+        break;
+      }
+      case 'bots':
+        // /bots [on|off]: whether the bots move and shoot
+        this.bots.still = args[1] === 'on' ? false : args[1] === 'off' ? true : !this.bots.still;
+        break;
+      case 'wipeout':
+        // /wipeout: everybody on the other side falls
+        if (this.match) for (const q of [...this.players.values()]) if (q.alive && this.match.enemies(p, q)) this.killPlayer(q, { kind: KILLER.WORLD, force: true });
+        break;
+      case 'endmatch':
+        // /endmatch: this match is over now, to whoever is ahead
+        if (this.match && !this.match.over) this.match.end(this.match.leader());
+        break;
       case 'down':
         if (p.alive && !p.zombie && !p.downed) this.goDown(p);
         break;

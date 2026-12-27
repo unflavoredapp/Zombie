@@ -413,9 +413,10 @@ export class Effects {
   }
 
   // tracer from (x,y,z) along (dx,dy,dz) for dist meters
-  tracer(x, y, z, dx, dy, dz, dist, bright = 1) {
+  // (hue: of a round that leaves a streak of its own, shared/rounds.js)
+  tracer(x, y, z, dx, dy, dz, dist, bright = 1, hue = 0) {
     if (this.tracers.length >= this.tracerMax) this.tracers.shift();
-    this.tracers.push({ x, y, z, dx, dy, dz, dist, t: 0, bright });
+    this.tracers.push({ x, y, z, dx, dy, dz, dist, t: 0, bright, hue });
   }
 
   // crossbow bolt: a short, slow, pale streak instead of a hot tracer
@@ -708,6 +709,11 @@ export class Effects {
       this.tCol[o + 3] = 1 * k;
       this.tCol[o + 4] = (t.bolt ? 0.97 : 0.85) * k;
       this.tCol[o + 5] = (t.bolt ? 0.9 : 0.55) * k;
+      if (t.hue) for (const [at, q] of [[0, 0.3], [3, 1.25]]) {
+        this.tCol[o + at] = ((t.hue >> 16) / 255) * q;
+        this.tCol[o + at + 1] = (((t.hue >> 8) & 255) / 255) * q;
+        this.tCol[o + at + 2] = ((t.hue & 255) / 255) * q;
+      }
       n++;
     }
     this.tracerGeo.setDrawRange(0, n * 2);

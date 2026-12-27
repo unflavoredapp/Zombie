@@ -105,7 +105,7 @@ export const methods = {
       this.stripped.clear(); // (the first snapshot says which are)
       this.regrowTrees(); // (and which trees are down: on a rejoin the valley is the one we left)
       if (!resume) this.waypoint = null;
-      if (this.admin && !resume && !this.world?.arena) this.ui.addChat('', touchMode() ? 'Admin: MORE, then SPAWN, opens the spawn menu. God mode and noclip start on; turn them off there.' : 'Admin: the key under Esc ( ` ~ ) opens the spawn menu. God mode and noclip start on; turn them off there.', { system: true });
+      if (this.admin && !resume) this.ui.addChat('', 'Admin: the ` key (over Tab) opens the admin menu: wallhack, aimbot, god mode and the rest. Everything starts off.');
       joinedGame(!!accountState().user); // (a guest's achievements count the days played on here; an account's, the server)
     } finally {
       this.conn.release();

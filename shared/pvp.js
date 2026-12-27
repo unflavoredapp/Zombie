@@ -4,6 +4,8 @@
 // sooner somewhere and is worse everywhere else, so that a new player is never outgunned for being new (docs/design.md).
 import { ITEM } from './defs/itemdefs.js';
 import { FIT } from './defs/mods.js';
+import { ROUNDS } from './rounds.js';
+export { ROUNDS };
 
 export const PVP_XP = { KILL: 100, BOT: 50, HEAD: 25, WIN: 400, MATCH: 150, MULTI: 25, REVIVE: 60 };
 export const MULTI_S = 4; // s between two kills that still make a double, and so on up
@@ -67,16 +69,18 @@ export const CARDS = [
 // the medic's paddles: s after a fall that somebody can still be brought back, m to them, s they take, s till they are ready again, the
 // health one gets up with, s nothing hurts them then; m a bot goes for it
 export const MEDIC = { WINDOW: 10, REACH: 2.4, CHARGE: 1, AGAIN: 1.5, HP: 60, GUARD: 1.2, SEEK: 26 };
-// kit: { gun, side, camo, perk, card }, an index into each list. What of it this level may carry: the rest is the first of its list
+// kit: { gun, side, camo, perk, card, round }, an index into each list. What of it this level may carry: the rest is the first of its list
 export function allowed(kit, level) {
   const ok = (list, k) => (Number.isInteger(k) && list[k] && list[k].level <= level ? k : 0);
-  return { gun: ok(GUNS, kit?.gun), side: ok(SIDEARMS, kit?.side), camo: ok(CAMOS, kit?.camo), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card) };
+  return { gun: ok(GUNS, kit?.gun), side: ok(SIDEARMS, kit?.side), camo: ok(CAMOS, kit?.camo), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round) };
 }
 // what reaching this level opens, by name
-export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);
+export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` })), ...ROUNDS.map((c) => ({ ...c, name: `${c.name} rounds` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);
 // the next level that opens something, or 0
-export const nextOpen = (level) => Math.min(...[...GUNS, ...SIDEARMS, ...CAMOS].map((o) => o.level).filter((l) => l > level), 999) % 999;
+export const nextOpen = (level) => Math.min(...[...GUNS, ...SIDEARMS, ...CAMOS, ...ROUNDS].map((o) => o.level).filter((l) => l > level), 999) % 999;
 // ---------------------------------------------------------------- ranks: ten of them, five steps in each (their badges: client/ui/ranks.js)
+// what a bot goes by: nobody's record, only a rank to be known by, the same one for as long as it is in the match
+export const botRank = (id) => ({ level: 1 + ((id * 37 + 11) % 28), dashes: (id * 5 + 2) % 6 });
 export const RANKS = ['Recruit', 'Rifleman', 'Sergeant', 'Master Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'General', 'Warlord'];
 // under a badge: six dashes, a sixth of the way to the next each. (The way gets longer with every level: pvpNeed)
 export const DASHES = 6;

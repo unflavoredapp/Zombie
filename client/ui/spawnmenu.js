@@ -1,13 +1,15 @@
-// The admin spawn menu [`]: every item, zombie and world event the admin commands can make, found by typing a few
-// letters or by browsing a category and clicking. Only a player the server said may run admin commands
-// (WELCOMEF.ADMIN) is offered it, and what it does goes out as those chat commands (/give, /spawn, /supply, ...): the
-// server checks each one itself. God mode and noclip start on for an admin; the two buttons at the top send /god
-// and /noclip so either can be turned off.
+// The admin menu [`]: the switches at the top (wallhack, aimbot, god mode, noclip, endless ammunition), and under them every gun, round,
+// throwable and thing that can be done to a match, found by typing a few letters or by clicking. Only a player the server said is an
+// admin (WELCOMEF.ADMIN) is offered it, and what it does goes out as admin chat commands (/aimbot, /gun, /endmatch, ...): the server checks
+// each one itself (server/game/commands.js), so there is nothing here for anybody else to turn on. Everything starts off, and nothing
+// is earned while a switch is on.
 //
 // Search: each word typed has to fit the name somewhere - its start, the start of one of its words, its initials
-// ("hq": The Hive Queen), its ITEM / ZTYPE key, its category ("ammo", "boss") or, failing those, its letters in order.
-// A trailing number is how many ("walker 5", "9mm x60"). The best fit is picked: Enter spawns it.
-import { ITEM, ITEM_DEFS, AMMO_MAX, ZTYPE, ZOMBIE_DEFS } from '../../shared/defs.js';
+// ("hr": Hunting Rifle), its ITEM / ZTYPE key, its category ("ammo", "match") or, failing those, its letters in order.
+// A trailing number is how many ("frag 5"). The best fit is picked: Enter spawns it.
+import { ITEM, ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
+import { ROUNDS } from '../../shared/rounds.js';
+import { roundIcon } from './roundicon.js';
 import { el, svgEl, lsGet, lsSet, replay, iconButton, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { keyHint } from './keycap.js';
@@ -18,37 +20,35 @@ export const SPAWN_KEY = 'Backquote';
 const RECENT_KEY = 'stn.spawn.recent';
 const QTY_KEY = 'stn.spawn.qty';
 const RECENT_MAX = 10;
-const ZOMBIE_MAX = 20; // what one /spawn makes at most
 
-// the sidebar, in this order. Items go under their ITEM_DEFS category (ITEM_CAT), zombies under zombie or boss
 const SPAWN_CATS = [
   { id: 'all', label: 'Everything' },
   { id: 'recent', label: 'Recent' },
   { id: 'weapon', label: 'Weapons', words: ['weapons', 'guns', 'melee'] },
-  { id: 'ammo', label: 'Ammo', words: ['ammunition', 'rounds', 'bullets'] },
-  { id: 'throw', label: 'Throwables', words: ['throwables', 'explosives'] },
-  { id: 'cons', label: 'Healing & food', words: ['healing', 'heal', 'food', 'consumables'] },
-  { id: 'gear', label: 'Armor & gear', words: ['armor', 'gear', 'backpack'] },
-  { id: 'res', label: 'Materials', words: ['materials', 'resources', 'crafting'] },
-  { id: 'part', label: 'Car parts', words: ['car', 'parts', 'supplies'] },
-  { id: 'schem', label: 'Schematics', words: ['schematics', 'blueprints', 'unlock'] },
-  { id: 'card', label: 'Card packs', words: ['cards', 'packs', 'dead', 'hand'] },
-  { id: 'zombie', label: 'Zombies', words: ['zombies', 'enemies', 'undead', 'infected'] },
-  { id: 'boss', label: 'Bosses', words: ['bosses', 'enemies'] },
-  { id: 'world', label: 'World', words: ['world', 'events'] },
+  { id: 'round', label: 'Rounds', words: ['ammo', 'rounds', 'bullets', 'tips'] },
+  { id: 'throw', label: 'Throwables', words: ['throwables', 'explosives', 'grenades'] },
+  { id: 'me', label: 'Me', words: ['me', 'self', 'player'] },
+  { id: 'match', label: 'Match', words: ['match', 'bots', 'game'] },
+  { id: 'go', label: 'Go to a flag', words: ['teleport', 'flags', 'conquest'] },
 ];
 const CAT = Object.fromEntries(SPAWN_CATS.map((c) => [c.id, c]));
-const ITEM_CAT = { weapon: 'weapon', ammo: 'ammo', throw: 'throw', cons: 'cons', armor: 'gear', pack: 'gear', gear: 'gear', res: 'res', part: 'part', schem: 'schem', card: 'card' };
+// (what a match has no hands for: build tools, the campaign's noisemakers and flares)
+const THROWN = ['GRENADE', 'MOLOTOV'];
+const NOT_HERE = new Set(['HAMMER', 'WALKIE', 'FLARE_GUN', 'FLAREGUN']);
 
-// the admin commands that put something into the world that is not an item or a zombie
-const WORLD = [
-  { id: 'supply', name: 'Supply Crate', glyph: 'container', cmd: '/supply', sub: 'Drops 5 m ahead', alias: ['loot', 'box'] },
-  { id: 'airdrop', name: 'Airdrop', glyph: 'flag', cmd: '/airdrop', sub: 'A supply plane drops a crate', alias: ['plane', 'drop'] },
-  { id: 'deer', name: 'Deer', glyph: 'eye', cmd: '/deer spawn', sub: 'A group 20 m ahead', alias: ['animals', 'hunt', 'venison'] },
-  { id: 'cat', name: 'Stray Cat', glyph: 'heart', cmd: '/cat', sub: 'Brings it over', alias: ['pet', 'kitty'] },
-  { id: 'map1', name: 'Back to Map 1', glyph: 'map', cmd: '/map1', sub: 'A new run on the island, from day 1', alias: ['island', 'act1', 'restart'] },
-  { id: 'map2', name: 'Skip to Map 2', glyph: 'map', cmd: '/map2', sub: 'Day 1 on the mainland, no cutscene', alias: ['mainland', 'act2', 'bridge'] },
-  { id: 'cross', name: 'Map 2 Cutscene', glyph: 'car', cmd: '/cutscene', sub: 'The car drives off, as if the final stand was won', alias: ['cross', 'crossing', 'cinematic', 'escape', 'mainland', 'bridge'] },
+const DO = [
+  { id: 'heal', cat: 'me', name: 'Full health and vest', glyph: 'heart', cmd: '/heal', sub: 'Both back to the top', alias: ['armor', 'vest', 'hp'] },
+  { id: 'lv10', cat: 'me', name: 'Level 10', glyph: 'arrowUp', cmd: '/level 10', sub: 'Your rank, kept on your record', alias: ['rank', 'xp'] },
+  { id: 'lv25', cat: 'me', name: 'Level 25', glyph: 'arrowUp', cmd: '/level 25', sub: 'Every unlock open', alias: ['rank', 'xp', 'unlock'] },
+  { id: 'lv50', cat: 'me', name: 'Level 50', glyph: 'arrowUp', cmd: '/level 50', sub: 'The top rank', alias: ['rank', 'xp', 'warlord'] },
+  { id: 'lv1', cat: 'me', name: 'Level 1', glyph: 'arrowUp', cmd: '/level 1', sub: 'Back to a recruit', alias: ['rank', 'xp', 'reset'] },
+  { id: 'team', cat: 'me', name: 'Switch teams', glyph: 'flag', cmd: '/team', sub: 'You come back on the other side', alias: ['side', 'swap'] },
+  { id: 'kill', cat: 'me', name: 'Respawn', glyph: 'skull', cmd: '/kill', sub: 'Falls where you stand', alias: ['kill', 'suicide', 'die'] },
+  { id: 'wipeout', cat: 'match', name: 'Drop the enemy team', glyph: 'skull', cmd: '/wipeout', sub: 'All of them at once', alias: ['kill', 'nuke'] },
+  { id: 'boff', cat: 'match', name: 'Freeze the bots', glyph: 'person', cmd: '/bots off', sub: 'They stand still and hold fire', alias: ['stop', 'pause'] },
+  { id: 'bon', cat: 'match', name: 'Wake the bots', glyph: 'person', cmd: '/bots on', sub: 'They fight again', alias: ['start', 'resume'] },
+  { id: 'end', cat: 'match', name: 'End the match', glyph: 'flag', cmd: '/endmatch', sub: 'Whoever is ahead has it', alias: ['finish', 'next', 'map'] },
+  ...'ABCDE'.split('').map((l) => ({ id: `f${l}`, cat: 'go', name: `Flag ${l}`, glyph: 'flag', cmd: `/flag ${l.toLowerCase()}`, sub: 'In Conquest', alias: ['teleport', 'tp'] })),
 ];
 
 const compact = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -72,27 +72,16 @@ export function spawnCatalog() {
   const items = [];
   for (const [key, id] of Object.entries(ITEM)) {
     const def = ITEM_DEFS[id];
-    if (!def) continue;
-    const cat = ITEM_CAT[def.cat] || 'res';
-    // a weapon is one whatever the count (Game.giveItem), a schematic unlocks once, ammo fills its reserve at most
-    const one = def.cat === 'weapon' || def.cat === 'schem';
-    const max = one ? 1 : def.cat === 'ammo' ? AMMO_MAX[def.ammo] : 999;
-    // (by ITEM key, not id: everybody in the game reads the command back as a [debug] line)
-    items.push(entry({ key: `i${id}`, kind: 'item', name: def.name, cat, sub: CAT[cat].label, icon: itemIcon(id), alias: [key], auto: one ? 1 : def.stack || 1, max, cmd: (n) => `/give ${key.toLowerCase()} ${n}` }));
+    if (!def || NOT_HERE.has(key)) continue;
+    if (WEAPONS[id] && def.cat === 'weapon') items.push(entry({ key: `i${id}`, name: def.name, cat: 'weapon', sub: WEAPONS[id].melee ? 'Melee' : 'Loaded, in your hands', icon: itemIcon(id), alias: [key], auto: 1, max: 0, cmd: () => `/gun ${key.toLowerCase()}` }));
+    else if (THROWN.includes(key)) items.push(entry({ key: `i${id}`, name: def.name, cat: 'throw', sub: 'Throwable', icon: itemIcon(id), alias: [key], auto: 2, max: 20, cmd: (n) => `/give ${key.toLowerCase()} ${n}` }));
   }
+  const rounds = ROUNDS.map((r, k) => entry({ key: `r${k}`, name: r.name, cat: 'round', sub: r.blurb, icon: roundIcon(k), alias: ['load'], auto: 1, max: 0, cmd: () => `/round ${k}` }));
   const order = SPAWN_CATS.map((c) => c.id);
-  items.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
-  const zombies = Object.entries(ZTYPE).map(([key, id]) => {
-    const def = ZOMBIE_DEFS[id];
-    const cat = def.boss ? 'boss' : 'zombie';
-    return entry({ key: `z${id}`, kind: 'zombie', name: def.name, cat, sub: `${def.boss ? 'Boss' : 'Zombie'} · 12 m ahead`, icon: glyph(def.boss ? 'bossSkull' : 'skull'), alias: [key], auto: 1, max: ZOMBIE_MAX, cmd: (n) => `/spawn ${key.toLowerCase()} ${n}` });
-  });
-  zombies.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
-  const world = WORLD.map((w) => entry({ key: `w${w.id}`, kind: 'world', name: w.name, cat: 'world', sub: w.sub, icon: glyph(w.glyph), alias: w.alias, auto: 1, max: 0, cmd: () => w.cmd }));
-  return [...items, ...zombies, ...world];
+  return [...items, ...rounds, ...DO.map((w) => entry({ key: `w${w.id}`, name: w.name, cat: w.cat, sub: w.sub, icon: glyph(w.glyph), alias: w.alias, auto: 1, max: 0, cmd: () => w.cmd }))].sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
 }
 
-/** "walker 5" -> { tokens: ['walker'], qty: 5 }. A number on its own is a search ("308"), not how many. */
+/** "frag 5" -> { tokens: ['frag'], qty: 5 }. A number on its own is a search ("308"), not how many. */
 function parseQuery(text) {
   const raw = String(text || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   let qty = null;
@@ -169,11 +158,19 @@ function loadRecent() {
 }
 
 const QTYS = [
-  ['auto', 'Auto', 'A full stack, a full ammo reserve, or one weapon or zombie'],
+  ['auto', 'Auto', 'As many as one usually has'],
   [1, '1'],
   [5, '5'],
   [10, '10'],
   [20, '20'],
+];
+
+const POWERS = [
+  ['wallhack', 'Wallhack', 'A frame round every enemy, through walls'],
+  ['aimbot', 'Aimbot', 'While you aim or fire, the sights go to the nearest head in view'],
+  ['god', 'God mode', 'Nothing hurts you'],
+  ['noclip', 'Noclip', 'Fly, and go through walls. Jump rises, crouch drops'],
+  ['endless', 'Endless ammo', 'The magazine never runs out'],
 ];
 
 export class SpawnMenu {
@@ -198,35 +195,32 @@ export class SpawnMenu {
     this.root.hidden = true;
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', 'Spawn menu');
+    this.root.setAttribute('aria-label', 'Admin menu');
     const bg = el('div', 'spawn-bg', this.root);
     const frame = el('div', 'spawn-frame paper', this.root);
     const head = el('div', 'map-head', frame);
-    el('span', 'map-title', head, 'Spawn');
-    el('span', 'spawn-tag', head, 'Admin');
+    el('span', 'map-title', head, 'Admin');
+    el('span', 'spawn-tag', head, 'No XP while a switch is on');
     this.count = el('span', 'map-coords', head, '');
     const close = iconButton('set-close btn-icon map-close', head, glyph('xmark'));
     close.title = touchMode() ? 'Close' : 'Close (` or Esc)';
-    close.setAttribute('aria-label', 'Close spawn menu');
+    close.setAttribute('aria-label', 'Close admin menu');
     close.addEventListener('click', () => this.onClose?.());
 
     const powers = el('div', 'spawn-powers', frame);
-    this.godBtn = button('spawn-power', powers, 'God: on');
-    this.godBtn.type = 'button';
-    this.godBtn.title = 'God mode: nothing hurts you';
-    this.clipBtn = button('spawn-power', powers, 'Noclip: on');
-    this.clipBtn.type = 'button';
-    this.clipBtn.title = 'Noclip: walk through walls. Jump rises, crouch drops';
-    this.godOn = true;
-    this.clipOn = true;
-    this.godBtn.addEventListener('click', () => this.togglePower('god'));
-    this.clipBtn.addEventListener('click', () => this.togglePower('noclip'));
+    this.powers = POWERS.map(([key, label, tip]) => {
+      const b = button('spawn-power', powers, label);
+      b.type = 'button';
+      b.title = tip;
+      b.addEventListener('click', () => this.togglePower(key));
+      return { key, label, b, on: false };
+    });
     this.watchBtn = button('spawn-power', powers, 'Spectate');
     this.watchBtn.type = 'button';
-    this.watchBtn.title = 'Watch the next survivor. Click again for the one after. Shift-click to stop';
+    this.watchBtn.title = 'Watch the next player. Click again for the one after. Shift-click to stop';
     this.watchBtn.addEventListener('click', (ev) => {
       this.onSpawn?.(ev.shiftKey ? '/spectate off' : '/spectate next');
-      this.say(ev.shiftKey ? 'Spectating off' : 'Spectating the next survivor');
+      this.say(ev.shiftKey ? 'Spectating off' : 'Spectating the next player');
       this.ui?.sound?.('ui_click');
     });
     this.paintPowers();
@@ -239,7 +233,7 @@ export class SpawnMenu {
     this.input.maxLength = 60;
     this.input.autocomplete = 'off';
     this.input.spellcheck = false;
-    this.input.placeholder = 'Search weapons, items, zombies…   "walker 5" spawns five';
+    this.input.placeholder = 'Search guns, rounds, bots, flags…';
     this.input.setAttribute('aria-label', 'Search what to spawn');
     this.input.setAttribute('aria-controls', 'spawn-list');
     this.input.addEventListener('input', () => {
@@ -277,8 +271,8 @@ export class SpawnMenu {
     const keys = el('div', 'map-keys', foot);
     for (const [k, t] of [
       ['↑↓', 'choose'],
-      ['Enter', 'spawn'],
-      ['Shift+Enter', 'spawn, stay open'],
+      ['Enter', 'do it'],
+      ['Shift+Enter', 'and stay open'],
       ['Tab', 'category'],
       ['` / Esc', 'close'],
     ]) keyHint(keys, 'gh', k, t);
@@ -324,31 +318,27 @@ export class SpawnMenu {
     } else this.input.blur();
   }
 
-  // what the server last said (self.god / self.noclip), so the buttons match the body
-  setPowers(god, noclip) {
-    this.godOn = !!god;
-    this.clipOn = !!noclip;
+  // what the server last said (self.god and the rest), so the switches match
+  setPowers(self) {
+    for (const p of this.powers) p.on = !!self[p.key];
     this.paintPowers();
   }
 
   paintPowers() {
-    if (!this.godBtn) return;
-    this.godBtn.textContent = this.godOn ? 'God: on' : 'God: off';
-    this.godBtn.classList.toggle('on', this.godOn);
-    this.godBtn.setAttribute('aria-pressed', this.godOn ? 'true' : 'false');
-    this.clipBtn.textContent = this.clipOn ? 'Noclip: on' : 'Noclip: off';
-    this.clipBtn.classList.toggle('on', this.clipOn);
-    this.clipBtn.setAttribute('aria-pressed', this.clipOn ? 'true' : 'false');
+    for (const p of this.powers) {
+      p.b.textContent = `${p.label}: ${p.on ? 'on' : 'off'}`;
+      p.b.classList.toggle('on', p.on);
+      p.b.setAttribute('aria-pressed', String(p.on));
+    }
   }
 
-  togglePower(which) {
-    const on = which === 'god' ? !this.godOn : !this.clipOn;
-    if (which === 'god') this.godOn = on;
-    else this.clipOn = on;
+  togglePower(key) {
+    const p = this.powers.find((q) => q.key === key);
+    p.on = !p.on;
     this.paintPowers();
-    this.onSpawn?.(`/${which} ${on ? 'on' : 'off'}`);
+    this.onSpawn?.(`/${key} ${p.on ? 'on' : 'off'}`);
     this.sentT = performance.now();
-    this.say(which === 'god' ? (on ? 'God mode on' : 'God mode off') : on ? 'Noclip on' : 'Noclip off');
+    this.say(`${p.label} ${p.on ? 'on' : 'off'}`);
     this.ui.sound('ui_click');
   }
 
@@ -435,7 +425,7 @@ export class SpawnMenu {
     el('span', 'spawn-sub', txt, e.sub);
     const n = this.amount(e);
     el('span', 'spawn-amt', r, n ? `×${n}` : '');
-    r.title = n ? `${e.name}: spawn ${n}` : e.name;
+    r.title = n ? `${e.name}: ${n}` : e.name;
     this.shown.push(e);
     this.rows.push(r);
   }
@@ -484,7 +474,7 @@ export class SpawnMenu {
     this.sentT = performance.now();
     this.recent = [e.key, ...this.recent.filter((k) => k !== e.key)].slice(0, RECENT_MAX);
     lsSet(RECENT_KEY, JSON.stringify(this.recent));
-    this.say(n ? `Spawning ${n} × ${e.name}…` : `${e.name}…`);
+    this.say(n ? `${n} × ${e.name}` : `${e.name}…`);
     if (this.rows[i]) replay(this.rows[i], 'fired');
     this.ui.sound('ui_click');
     if (close) this.onClose?.();

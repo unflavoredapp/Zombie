@@ -2307,3 +2307,11 @@ half of what is on screen is not animated at all.
 - Lying down, vaulting: `shared/playersim.js`. What a round does against a vest: `shared/ballistics.js`.
 - The medic (`PERKS` in `shared/pvp.js`): `server/medic.js`, `ACT.SHOCK`. Coming back beside a teammate: `Conquest.beside`, `AT.MATE`. Tested by `scripts/test-medic.js`.
 - The kill cam (`client/game/killcam.js`) is made of what the client already has: longer sample rings for people in a match, and the shots and wounds kept as they came. While it runs `Game.renderTick` is a moment of the past. The calling cards are `CARDS` in `shared/pvp.js`, drawn in `client/ui/callcards.js`.
+
+## Rounds, ranks and the admin menu (the shooter)
+
+- `shared/rounds.js`: what a gun is loaded with (`kit.round`). The server applies it in `Combat.fire` (blow, walls), `harm.js` (vests) and `Deathmatch.struck` /
+  `burn` (fire, breath); the client colours the bullets in the magazine (`fittings.js` `tipMaterial`) and the tracers. `scripts/test-rounds.js`.
+- Ranks are in `S2C.MATCH` for everybody, a bot's made up from its id (`botRank`): the kill card (`ui/match.js`) and the tag over whoever is looked at (`markers.js` `lookedAt`).
+- Admin powers (`POWERS` in `server/game/commands.js`): set by chat command from an admin only, told to that client alone in its self state, acted on in
+  `client/game/adminpowers.js`. No XP is earned while one is on.

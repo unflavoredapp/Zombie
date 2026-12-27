@@ -83,6 +83,9 @@ export function createPlayerState() {
     // simulated here so the client prediction walks through walls with the server. Both ride the SELF.RIDE arms byte.
     god: 0,
     noclip: 0,
+    wallhack: 0, // ...and what the client alone acts on (client/game/adminpowers.js): who is behind the walls, an aim that finds them,
+    aimbot: 0,
+    endless: 0, // and a magazine that is never empty (the server's: deathmatch.js)
   };
 }
 

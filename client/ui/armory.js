@@ -4,11 +4,12 @@ import { el, svgEl, button } from './dom.js';
 import { Panel } from './panel.js';
 import { itemIcon, glyph } from './icons.js';
 import { cardArt } from './callcards.js';
+import { roundIcon } from './roundicon.js';
 import { rankIcon } from './ranks.js';
 import { SKINS } from '../../shared/defs/mods.js';
 import { ITEM } from '../../shared/defs.js';
 import { TEAMS } from '../../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, ROUNDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf } from '../../shared/pvp.js';
 import { kitAt, setKit } from '../net/pvpkit.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
 
@@ -28,6 +29,7 @@ export class Armory extends Panel {
     this.rows = [
       ['gun', 'Gun', GUNS],
       ['side', 'Sidearm', SIDEARMS],
+      ['round', 'Rounds', ROUNDS],
       ['camo', 'Camo', CAMOS],
       ['perk', 'Perk', PERKS],
       ['card', 'Calling card', CARDS],
@@ -38,6 +40,7 @@ export class Armory extends Panel {
         const b = button('arm-card', grid);
         const i = el('i', 'arm-ico', b);
         if (key === 'card') i.innerHTML = cardArt(k);
+        else if (key === 'round') i.innerHTML = roundIcon(k);
         else if (key === 'camo') i.style.background = camoSwatch(o);
         else i.innerHTML = key === 'perk' ? itemIcon(o.medic ? ITEM.MEDKIT : ITEM.AMMO_762) : itemIcon(o.gun);
         el('b', '', b, o.name);

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FIT, SKINS, DYES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
 import { camoMaterial } from './camo.js';
+import { ROUNDS } from '../../../shared/rounds.js';
 
 // Where a gun carries its red dot, and which of its own sights come off for it. z: the middle of the optic along the gun, over
 // the receiver; view: how far it is from the eye, aimed; cut: [lowest y, z from, z to], up: a riser under it, to see over what is ahead; the iron sights - whatever separate
@@ -217,15 +218,37 @@ export const CAN_LONG = 0.14; // m the muzzle is further out with one on
 const LASER_BACK = 0.09; // m behind the muzzle, beside the barrel's right
 const laserAt = (o, muzzle) => o.position.set(muzzle.x + 0.021, muzzle.y - 0.004, muzzle.z + LASER_BACK);
 
+// the bullets of each kind of round, in its colour (shared/rounds.js): the gun's own material, so that they are lit as it is, its colour
+// over the copper the tips are drawn in (magRounds)
+const COPPER = [1.35, 0.72, 0.42];
+const _tips = new Map();
+function tipMaterial(base, round) {
+  const r = ROUNDS[round];
+  if (!round || !r) return base;
+  if (!_tips.has(round)) {
+    const m = base.clone();
+    m.onBeforeCompile = base.onBeforeCompile;
+    m.customProgramCacheKey = base.customProgramCacheKey;
+    const c = new THREE.Color(r.tip);
+    m.color.setRGB((c.r * 2.4) / COPPER[0], (c.g * 2.4) / COPPER[1], (c.b * 2.4) / COPPER[2]);
+    _tips.set(round, m);
+  }
+  return _tips.get(round);
+}
+
 /**
  * The gun in our own hands. v: the view model's item (ViewWeapon._getItemView), fit: FIT bits and CAN, skin: a camo or 0.
  * Returns what the eye is brought to while aiming when that is not the gun's own sights: { y, z, view }, or null.
  */
-export function fitView(v, fit, skin) {
+export function fitView(v, fit, skin, round = 0) {
   if (!v || !isFirearm(v.itemId)) return null;
   const f = (v.fittings ||= { dot: null, laser: null, can: null, base: Object.values(v.parts)[0].material, plain: {}, cut: null, at: null });
   const mat = paintOf(f.base, skin);
   for (const n in v.parts) if (!['shell', 'round', 'rounds', 'tips'].includes(n)) v.parts[n].material = mat;
+  if (v.parts.tips && f.round !== round) {
+    f.round = round;
+    v.parts.tips.material = tipMaterial(f.base, round);
+  }
   const { muzzle } = v.meta;
   const o = OPTIC[v.itemId];
   const dot = !!(fit & FIT.DOT && o);

@@ -14,6 +14,8 @@ import { socketUrl } from './api.js';
 // upgraded it, before it ever opened here, so the JOIN never went - and the same click again got straight in.
 const RETRY_MS = [250, 1000];
 
+const cardByte = (b) => ({ card: b & 15, round: b >> 4 });
+
 export class Connection {
   constructor(handlers) {
     this.h = handlers;
@@ -170,7 +172,7 @@ export class Connection {
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
               const t = r.u8();
-              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 63, medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), card: r.u8() });
+              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 63, medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), ...cardByte(r.u8()) });
             }
             this.match = m;
             break;

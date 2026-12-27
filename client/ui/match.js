@@ -4,9 +4,11 @@ import { el } from './dom.js';
 import { itemIcon } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
 import { cardArt } from './callcards.js';
-import { ITEM_DEFS } from '../../shared/defs.js';
+import { roundIcon } from './roundicon.js';
+import { roundSays } from '../../shared/rounds.js';
+import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
 import { rankIcon } from './ranks.js';
 import { camoSwatch } from './armory.js';
 import './ux-match.css';
@@ -76,7 +78,7 @@ export class MatchHud {
       return d;
     });
     const more = el('div', 'match-more', this.dead);
-    [this.sideT, this.camoT, this.perkT] = ['9', 'C', 'V'].map((k) => {
+    [this.sideT, this.camoT, this.roundT, this.perkT] = ['9', 'C', 'X', 'V'].map((k) => {
       const d = el('div', '', more);
       el('span', 'kbd', d, k);
       return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
@@ -115,7 +117,7 @@ export class MatchHud {
     this._away(m.conquest && !m.over && alive ? area : null, here);
     this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
-    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -145,13 +147,23 @@ export class MatchHud {
         el('i', 'match-ico', this.by).innerHTML = itemIcon(killer.gun);
         el('span', '', this.by, `${ITEM_DEFS[killer.gun]?.name || ''}${killer.m > 1 ? ` · ${killer.m} m` : ''}`);
       }
+      if (killer.round && WEAPONS[killer.gun] && !WEAPONS[killer.gun].melee) {
+        const r = el('span', 'match-by-round', this.by);
+        el('i', '', r).innerHTML = roundIcon(killer.round);
+        el('span', '', r, ROUNDS[killer.round].name);
+      }
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
-      this.kcCard.innerHTML = cardArt(killer.card || 0);
+      // their calling card: the rank on a tile of its own, the strip they picked beside it, who they are under that
+      this.kcCard.textContent = '';
       this.kcCard.style.setProperty('--team', killer.color || '#ddd');
+      const bot = / \[BOT\]$/.test(killer.name);
+      el('i', 'match-kc-rank', this.kcCard).innerHTML = rankIcon(killer.level || 1, killer.dashes || 0);
+      el('div', 'match-kc-art', this.kcCard).innerHTML = cardArt(killer.card || 0);
       const who = el('div', 'match-kc-who', this.kcCard);
-      if (killer.level) el('i', 'match-kc-rank', who).innerHTML = rankIcon(killer.level, killer.dashes || 0);
       el('b', '', who, killer.name.replace(/ \[BOT\]$/, ''));
-      el('span', '', who, killer.level ? rankName(killer.level) : 'Bot');
+      if (bot) el('em', '', who, 'Bot');
+      el('span', '', who, rankName(killer.level || 1));
+      el('strong', '', who, String(killer.level || 1));
     }
     this.deadT.textContent = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
     this.cards.forEach((c, k) => {
@@ -160,6 +172,8 @@ export class MatchHud {
     });
     this.sideT.t.textContent = `Sidearm: ${SIDEARMS[has.side].name}`;
     this.camoT.t.textContent = `Camo: ${CAMOS[has.camo].name}`;
+    this.roundT.t.textContent = `Rounds: ${ROUNDS[has.round].name} · ${roundSays(has.round, GUNS[has.gun].gun)}`;
+    this.roundT.sw.innerHTML = roundIcon(has.round);
     this.perkT.t.textContent = `Perk: ${PERKS[has.perk].name}`;
     this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
     this.atT.row.hidden = !m.conquest;

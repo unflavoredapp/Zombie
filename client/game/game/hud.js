@@ -2,7 +2,7 @@
 import { AT, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, MEDIC, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
 import { kit, setKit } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
@@ -32,6 +32,7 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
+    this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt);
   },
@@ -40,7 +41,7 @@ export const methods = {
   sendKit(change) {
     const k = (this.kitNow = change ? setKit(change) : kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card);
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round);
   },
   // the keys of the death card: 1-8 a gun, 9 the next sidearm, C the next camo, V the next perk - of those that are open
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
@@ -141,6 +142,7 @@ export const methods = {
     } else if (n === 9) this.sendKit({ side: next(SIDEARMS, now.side) });
     else if (n === 'C') this.sendKit({ camo: next(CAMOS, now.camo) });
     else if (n === 'V') this.sendKit({ perk: next(PERKS, now.perk) });
+    else if (n === 'X') this.sendKit({ round: next(ROUNDS, now.round) });
     this.audio.playLocal('ui_click', { volume: 0.4 });
   },
 

@@ -6,6 +6,7 @@ import { TDM } from '../../shared/deathmatch.js';
 import { BOT_HURT } from '../botcount.js';
 import { PHASE, SLOT_PISTOL, DOWN_TIME, REVIVE_HP, SLOT_RADIO } from '../../shared/constants.js';
 import { vestStops, vestFor } from '../../shared/ballistics.js';
+import { roundOf } from '../../shared/rounds.js';
 import { ITEM_DEFS, WEAPONS, ZTYPE, SOUND, EVT, NOTIFY, KILLER, PLAYER_FIRE } from '../../shared/defs.js';
 import { CHATF, qpos } from '../../shared/protocol.js';
 import { XP, XPS } from '../../shared/progress.js';
@@ -101,7 +102,7 @@ export const methods = {
       // (in a match a vest stops a round by what kind it is, and nothing meant for the head: shared/ballistics.js)
       if (this.match && src?.kind === KILLER.PLAYER) {
         const w = WEAPONS[src.weapon];
-        absorb = w && !w.melee ? vestStops(absorb, src.weapon, !!src.headshot) : vestFor(absorb, src.weapon, false, !!w);
+        absorb = src.fire ? 0 : w && !w.melee ? vestStops(absorb, src.weapon, !!src.headshot, roundOf(src.round).pen) : vestFor(absorb, src.weapon, false, !!w);
       }
       const soak = Math.min(p.armor, amount * absorb);
       p.armor -= soak;

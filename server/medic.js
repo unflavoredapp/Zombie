@@ -3,6 +3,7 @@
 import { SOUND, IMPACT } from '../shared/defs.js';
 import { PVP_XP, PERKS, MEDIC } from '../shared/pvp.js';
 
+const WAIT = 2.5; // s longer than usual that somebody lies there for a medic who is on the way: a fight is never far off (docs/design.md)
 export const isMedic = (p) => !!PERKS[p.kit?.perk]?.medic;
 
 export const medics = {
@@ -35,7 +36,7 @@ export const medics = {
         }
       }
       // (somebody on their way, or at it: whoever lies there waits for them)
-      if (!p.alive && p.tdm && this.revivable(p) && p.respawnT < 0.6 && this.medicNear(p)) p.respawnT = 0.6;
+      if (!p.alive && p.tdm && this.revivable(p) && p.respawnT < 0.6 && g.time - (p.tdm.fellT ?? 0) < this.rules.RESPAWN + WAIT && this.medicNear(p)) p.respawnT = 0.6;
     }
   },
   medicNear(q) {

@@ -80,14 +80,16 @@ const s0 = g.match.score[ann.team];
 foe.tdm.guard = 0;
 g.damagePlayer(foe, 500, { kind: KILLER.PLAYER, id: ann.id, weapon: ITEM.AK47, x: 0, z: 0 });
 check('a kill is a point: they are dead, not down, and drop nothing', !foe.alive && !foe.downed && g.match.score[ann.team] === s0 + 1 && !g.items.length && ann.kills === 1);
-run(TDM.RESPAWN + 0.2);
-check('...and back in three seconds, a survivor, covered for a moment', foe.alive && !foe.zombie && foe.hp > 0);
+let up = false; // (a medic of theirs may have them up sooner, and they may be down again by now)
+run(TDM.RESPAWN + 3.2, () => (up ||= foe.alive && !foe.zombie && foe.hp > 0));
+check('...and back in three seconds, or a little more where a medic is on the way', up);
 const cls = new Writer(8);
 cls.u8(C2S.ACTION);
 cls.u8(ACT.CLASS);
 cls.u8(3); // the shotgun, and what her level does not open yet
 cls.u8(2);
 cls.u8(6);
+cls.u8(0);
 cls.u8(0);
 cls.u8(0);
 g.onMessage(ann.session, cls.bytes().slice());
