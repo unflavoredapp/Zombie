@@ -286,7 +286,9 @@ try {
   console.log('FAIL  threw', err);
 } finally {
   for (const s of servers) s.proc.kill('SIGTERM');
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); // (the servers are still letting go of it)
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch {} // (the servers are still letting go of it: the system's temporary folder is swept anyway)
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -1,14 +1,22 @@
 // The title screen and the way into a game: a name, then Play PvP (a public match with a place in it, or a new one:
 // lobby.js quickMatch), Zombies (a quick join into the campaign: the busiest public game with a seat, or a new one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
-import { MODES } from '../../shared/deathmatch.js';
-import { pvpInfo, dashesOf } from '../../shared/pvp.js';
+import { CAMO_OF } from '../../shared/deathmatch.js';
+import { getStage } from './stage.js';
+import { CAN } from '../render/models/fittings.js';
+import yardPic from './art/map-yard.jpg';
+import brickPic from './art/map-brickworks.jpg';
+import valleyPic from './splash-still.jpg';
+import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS } from '../../shared/pvp.js';
 import { rankIcon } from './ranks.js';
 import { Armory } from './armory.js';
 import { GAME } from '../../shared/brand.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
-import { glyph } from './icons.js';
+import { glyph, itemIcon } from './icons.js';
+import { RoomList, MapPreview } from './lobbyrooms.js';
+import './ux-lobby.css';
+import { kitAt, onKit } from '../net/pvpkit.js';
 import { loadRecord } from './records.js';
 import { GameBrowser, GameCreator, gameText, seatsText } from './games.js';
 import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../net/lobby.js';
@@ -17,7 +25,7 @@ import { accountState, onAccountChange, refreshAccount } from '../net/account.js
 import { playingFriends, unreadCount, onSocialChange } from '../net/friends.js';
 import { achievementsView, onAchievements, ACH_TOTAL } from '../net/achievements.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
-import { CharacterCard, releaseStage, storedChoice, RANDOM } from './picker.js';
+import { CharacterCard, releaseStage, lobbyRef } from './picker.js';
 
 // the count on a button (unread messages): '' hides it
 function setBadge(b, n) {
@@ -25,13 +33,11 @@ function setBadge(b, n) {
   b.textContent = n > 99 ? '99+' : n ? String(n) : '';
 }
 
-// what the game asks of the player: on every splash, whichever tagline is drawn under it
-const GOAL = 'Pick a fight. Three seconds to respawn. Rank up.';
-const TAGLINES = [
-  'Two maps, by turns. Learn the corners.',
-  'Bots fill every empty place, so there is always a fight.',
-  'Watch the gaps in the hull.',
-  'Tired of people? The dead are still out there.',
+// what the big button goes into: a match of either kind (shared/deathmatch.js MODES), or the campaign
+const TILES = [
+  { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
+  { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
+  { id: 'zom', name: 'Zombies', sub: 'Co-op · scavenge, hold the night, escape', pic: valleyPic },
 ];
 
 export class Splash {
@@ -48,14 +54,24 @@ export class Splash {
     el('div', 'grain', root);
     el('div', 'scratches', root);
 
-    // Issue #337, "One door": everything that can be clicked sits in one page laid out in the flow (ux-splash.css).
-    // A bar across the top (what the game is; Friends and Settings), the menu down the left (the scene is drawn
-    // off-centre into the open part beside it: sceneX) - one big Quick join, Browse and Create under it, then who you
-    // are - and a quiet "More" row for the rest. Nothing is pinned to a corner, so nothing can land on anything else
+    // The lobby, in one page laid out in the flow (ux-lobby.css): a bar across the top
+    // (the name, the tabs, Friends and Settings), and under it two pages - Play and Rooms - with a quiet "More" row for the rest. Nothing is pinned to a corner, so nothing can land on anything else
     // at any zoom; when it all cannot fit, the page scrolls down.
     const page = (this.page = el('div', 'sp-page', root));
     const top = el('div', 'sp-top', page);
-    this.credit = el('div', 'sp-kicker', top, `6v6 shooter · co-op zombies`);
+        const logo = el('h1', 'logo', top);
+    logo.setAttribute('aria-label', GAME.name);
+    const l1 = el('div', 'logo-1', logo);
+    [...GAME.top.toUpperCase()].forEach((ch, i) => {
+      const s = el('span', 'lg-ch' + (i === 3 ? ' flick-a' : i === 5 ? ' flick-b' : ''), l1, ch);
+      s.setAttribute('aria-hidden', 'true');
+    });
+    const l2 = el('div', 'logo-2', logo);
+    el('i', 'logo-rule', l2);
+    const l2t = el('span', 'logo-2t', l2, GAME.bottom.toUpperCase());
+    el('i', 'logo-rule', l2);
+    const nav = (this.nav = el('nav', 'lby-nav', top));
+    nav.setAttribute('aria-label', 'Lobby');
     const tools = el('div', 'sp-tools', top);
     const tile = (parent, icon, text, fn, cls = '') => {
       const b = button('btn btn-ghost sp-tile' + (cls ? ' ' + cls : ''), parent);
@@ -76,59 +92,75 @@ export class Splash {
     gear.title = 'Settings, and Keys & controls';
     gear.setAttribute('aria-label', 'Settings');
     const main = (this.main = el('div', 'sp-main', page));
-    this.sceneX = 0.5;
-    window.addEventListener('resize', () => this._measure());
-    const logo = el('h1', 'logo', main);
-    logo.setAttribute('aria-label', GAME.name);
-    const l1 = el('div', 'logo-1', logo);
-    [...GAME.top.toUpperCase()].forEach((ch, i) => {
-      const s = el('span', 'lg-ch' + (i === 3 ? ' flick-a' : i === 5 ? ' flick-b' : ''), l1, ch);
-      s.setAttribute('aria-hidden', 'true');
-    });
-    const l2 = el('div', 'logo-2', logo);
-    el('i', 'logo-rule', l2);
-    const l2t = el('span', 'logo-2t', l2, GAME.bottom.toUpperCase());
-    el('i', 'logo-rule', l2);
-    el('p', 'sp-goal', main, GOAL);
-    el('p', 'sp-tag', main, TAGLINES[(Math.random() * TAGLINES.length) | 0]);
+    // two pages: Play (what to play, who you are standing in the middle, what you carry) and Rooms (the list, and the map)
+    const pagePlay = el('div', 'lby-page play', main);
+    const colPlay = el('div', 'lby-col lby-play', pagePlay);
+    const hero = (this.hero = el('div', 'lby-hero', pagePlay));
+    this.heroView = el('div', 'lby-hero-v', hero);
+    this.heroView.addEventListener('click', () => this.character.panel.show());
+    const colMe = el('div', 'lby-col lby-me', pagePlay);
+    const strip = el('div', 'lby-strip', pagePlay);
+    const pageRooms = el('div', 'lby-page rooms', main);
+    const colRooms = el('div', 'lby-col lby-mid', pageRooms);
+    const colSide = el('div', 'lby-col lby-side', pageRooms);
+    this.pages = { play: pagePlay, rooms: pageRooms };
 
     // the invitation, on a page opened from a game's link
-    const inv = (this.invite = el('div', 'sp-invite', main));
+    const inv = (this.invite = el('div', 'sp-invite', colPlay));
     inv.hidden = true;
     this.invKicker = el('div', 'sp-inv-k', inv, 'You are invited to');
     this.invName = el('div', 'sp-inv-name', inv, '');
     this.invMeta = el('div', 'sp-inv-meta', inv, '');
 
+    this.preview = new MapPreview(colSide);
+    // what to play: a picture each
+    const tiles = (this.modes = el('div', 'lby-tiles', colPlay));
+    const kept = lsGet('stn.mode', '');
+    this.mode = TILES.some((t) => t.id === kept) ? kept : 'tdm';
+    this.modeBtns = TILES.map((t) => {
+      const b = button('lby-tile', tiles);
+      const img = el('img', '', b);
+      img.src = t.pic;
+      img.alt = '';
+      const x = el('span', 'lby-tile-t', b);
+      el('b', '', x, t.name);
+      el('span', '', x, t.sub);
+      b.addEventListener('click', () => {
+        this.mode = t.id;
+        lsSet('stn.mode', t.id);
+        this._syncBtn();
+      });
+      b.addEventListener('dblclick', () => this._join());
+      return [t.id, b];
+    });
+
     // the way in: the big button, and under it who that will be as
-    const form = (this.form = el('form', 'sp-join', main));
+    const form = (this.form = el('form', 'sp-join', colPlay));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       this._join();
     });
+    form.id = 'sp-form';
     this.joinBtn = el('button', 'btn btn-blood sp-joinbtn', form);
     this.joinBtn.type = 'submit';
     const jt = el('span', 'sp-jb-text', this.joinBtn);
-    this.joinTxt = el('span', 'sp-jb-t', jt, 'Play PvP');
+    this.joinTxt = el('span', 'sp-jb-t', jt, 'Quick join');
     this.joinSub = el('span', 'sp-jb-sub', jt, '');
     svgEl('i', 'btn-ico sp-go', this.joinBtn, glyph('arrowRight'));
-    // which kind of match that is
-    const modes = (this.modes = el('div', 'set-seg sp-modes', form));
-    this.mode = MODES.some((m) => m.id === lsGet('stn.mode', '')) ? lsGet('stn.mode', '') : 'tdm';
-    this.modeBtns = MODES.map((m) => {
-      const b = button('seg-btn', modes, m.name);
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        this.mode = m.id;
-        lsSet('stn.mode', m.id);
-        this._syncBtn();
-      });
-      return [m.id, b];
-    });
     // "as <name> playing <survivor>": the name is typed right there (signed in, it is the account's, and opens it);
     // the survivor opens the picker
-    const as = el('p', 'sp-as', form);
-    el('span', '', as, 'as ');
+    // (over it, in the same card: the PvP rank)
+    const card = el('div', 'lby-card', colMe);
+    this.cardBadge = el('i', 'lby-badge', card);
+    const ct = el('div', 'lby-card-t', card);
+    const as = el('p', 'sp-as', ct);
+    this.cardRank = el('b', 'lby-rank', ct, '');
+    this.cardXp = el('span', 'lby-xp', ct, '');
+    // ...and the way to the next, along the foot of the page
+    this.stripBar = el('div', 'lby-strip-b', strip);
+    this.cardNext = el('span', 'lby-next', strip, '');
     this.name = el('input', 'sp-as-v sp-as-name', as);
+    this.name.setAttribute('form', form.id); // (Enter in it is Play)
     this.name.type = 'text';
     this.name.maxLength = 16;
     this.name.autocomplete = 'off';
@@ -146,29 +178,23 @@ export class Splash {
       if (this.name.readOnly) this.ui.accountPanel.show();
     });
     this.name.addEventListener('blur', () => this._syncAs());
-    el('span', '', as, ' playing ');
-    this.asWho = button('sp-link sp-as-v', as, '');
-    this.asWho.title = 'Choose who to play as';
-    this.asWho.addEventListener('click', () => this.character.panel.show());
-    // the survivor picker (picker.js): its card stays out of sight, the line above opens the panel; its note (a
-    // saved survivor with parts no longer in the game) is said under the line
-    const holder = el('div', 'sp-cp-holder', root);
-    holder.hidden = true;
-    this.character = new CharacterCard(ui, holder, root);
+    // what they go into a match with, and the way to change it
+    const kitCard = (this.kitCard = button('lby-kit', colMe));
+    kitCard.title = 'Armory: your guns and camos';
+    kitCard.addEventListener('click', () => this.armory.show());
+    el('span', 'lby-h', kitCard, 'Loadout');
+    this.kitGun = el('i', 'lby-gun', kitCard);
+    this.kitName = el('b', '', kitCard, '');
+    this.kitSub = el('span', 'lby-kit-sub', kitCard, '');
+    onKit(() => this._syncKit());
+
+    // who that is (picker.js): their picture, with the next and the one before at its sides; it opens the picker
+    this.character = new CharacterCard(ui, hero, root);
     this.character.onChange = () => this._syncAs();
-    form.appendChild(this.character.note);
 
     // the other ways in
-    // (Zombies, the second mode: a row of its own, saying what it is)
-    const zed = (this.zedBtn = button('btn btn-ghost sp-zed', main));
-    svgEl('i', 'btn-ico', zed, glyph('claw'));
-    const zt = el('span', 'sp-zed-text', zed);
-    el('span', 'sp-zed-t', zt, 'Zombies');
-    el('span', 'sp-zed-sub', zt, 'Co-op survival: scavenge, hold the night, escape');
-    svgEl('i', 'btn-ico sp-go', zed, glyph('arrowRight'));
-    zed.addEventListener('click', () => this.join(''));
-    const alt = el('div', 'sp-alt', main);
-    this.quickAlt = tile(alt, 'bolt', 'Play PvP', () => this.playPvp());
+    const alt = el('div', 'sp-alt', colPlay);
+    this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.playPvp());
     this.armBtn = tile(alt, 'star', 'Armory', () => this.armory.show());
     this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
     this.armBadge = el('i', 'sp-rank');
@@ -180,7 +206,7 @@ export class Splash {
 
     // Who you are, in one card (account.js, progress.js): a guest is asked to sign in, once; signed in, the name
     // (the way to the account), the level and the XP to the next, and the runs on the record
-    const who = (this.who = el('div', 'sp-who', main));
+    const who = (this.who = el('div', 'sp-who', colMe));
     this.avatar = el('span', 'sp-av', who, '?');
     this.avatar.setAttribute('aria-hidden', 'true');
     const wt = el('div', 'sp-who-txt', who);
@@ -195,7 +221,7 @@ export class Splash {
     this.signBtn.addEventListener('click', () => this.ui.accountPanel.show());
     // ...and their things under it: the level and the perks to pick (lit while one is waiting), the loadout, the
     // achievements. A guest who has played sees them too, as quiet links: what this browser has kept for them.
-    const mine = (this.mine = el('div', 'sp-mine', main));
+    const mine = (this.mine = el('div', 'sp-mine', colMe));
     this.mineL = el('span', 'sp-mine-l', mine, 'Saved in this browser');
     this.perksBtn = tile(mine, 'arrowUp', 'Perks', () => this.ui.progress.show(), 'sp-perks');
     this.perksTxt = this.perksBtn.txt;
@@ -207,11 +233,24 @@ export class Splash {
     this.achN = el('b', 'sp-count', this.achBtn, '');
     onAchievements(() => this._syncAch());
 
-    this.err = el('div', 'sp-err', main, '');
+    this.err = el('div', 'sp-err', colPlay, '');
     this.err.hidden = true;
-    const st = (this.status = el('div', 'sp-status', main));
+    const st = (this.status = el('div', 'sp-status', page));
     this.dot = el('i', 'dot', st);
     this.statusTxt = el('span', '', st, 'Contacting server…');
+
+    this.rooms = new RoomList(colRooms, this, () => this.creator.show(), (g) => this.preview.look(g));
+    // the bar's tabs
+    const tab = (text, fn) => button('lby-navb', nav, text).addEventListener('click', fn);
+    this.pageTabs = Object.fromEntries([['play', 'Play'], ['rooms', 'Rooms']].map(([id, text]) => {
+      const b = button('lby-navb', nav, text);
+      b.addEventListener('click', () => this.setPage(id));
+      return [id, b];
+    }));
+    tab('Armory', () => this.armory.show());
+    tab('Zombie perks', () => this.ui.progress.show());
+    tab('Ranking', () => this._showLeaderboard());
+    tab('Account', () => this.ui.accountPanel.show());
 
     // More: the rest, as words (Dead Hand and the auction are side games: docs/design.md)
     const more = el('nav', 'sp-more', page);
@@ -224,7 +263,6 @@ export class Splash {
     };
     link('Dead Hand', () => this.ui.cb.onLobbyCards());
     this.auctionBtn = link('Auction', () => this.ui.auction.show());
-    link('Leaderboard', () => this._showLeaderboard());
     // (/stats, client/stats/), in a tab of its own
     const gs = link('Server stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
     gs.title = 'Every game on this server, in a new tab';
@@ -243,6 +281,7 @@ export class Splash {
     this.gone = false; // ...and it is not there (any more)
     this.offline = false;
     this.joining = false;
+    this.setPage('play');
     this.next = ''; // a game to go on into once this is up (a friend's, picked in another game: FriendsPanel.join)
     this.boardRequest = 0;
     this.boardClose = null;
@@ -316,7 +355,7 @@ export class Splash {
     } else {
       this.avatar.textContent = '?';
       this.whoName.textContent = 'Playing as a guest';
-      this.whoSub.textContent = 'Sign in to keep your level, perks, loadout, achievements and friends.';
+      this.whoSub.textContent = 'Sign in to keep your rank, unlocks and friends.';
       this.xp.hidden = true;
     }
     // (a new guest sees only the Sign in; one who has played can still get to what this browser kept)
@@ -334,8 +373,6 @@ export class Splash {
     const w = this.name.value ? this.name.scrollWidth : 0;
     this.name.style.width = w ? `${w + 2}px` : `${Math.max(4, (this.name.placeholder || '').length)}ch`;
     this.name.title = this.name.readOnly ? 'Your account' : 'Change your name';
-    const c = storedChoice();
-    this.asWho.textContent = c === RANDOM ? 'a random survivor' : this.character?.name.textContent || 'a survivor';
   }
 
   // Achievements: how many of them are unlocked (this browser's, or the account's while signed in)
@@ -360,8 +397,42 @@ export class Splash {
     return !!this.code && !this.gone;
   }
 
+  setPage(id) {
+    this.pageOn = id;
+    for (const k in this.pages) {
+      this.pages[k].hidden = k !== id;
+      this.pageTabs[k].classList.toggle('on', k === id);
+      if (k === id) this.pageTabs[k].setAttribute('aria-current', 'page');
+      else this.pageTabs[k].removeAttribute('aria-current');
+    }
+  }
+
+  // who you play as, standing in the middle with the gun you take in (stage.js stand): while the lobby is up and nothing else has the stage
+  async _stand() {
+    const st = await getStage();
+    let last = performance.now();
+    cancelAnimationFrame(this.raf);
+    const frame = (now) => {
+      if (this.root.hidden) return;
+      this.raf = requestAnimationFrame(frame);
+      if (now - last < 30 || this.pageOn !== 'play' || this.character.panel.visible || this.joining) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (st.canvas.parentNode !== this.heroView) this.heroView.appendChild(st.canvas);
+      const w = this.heroView.clientWidth;
+      const h = this.heroView.clientHeight;
+      const ref = lobbyRef();
+      if (w < 10 || h < 10 || ref === null) return;
+      const k = kitAt(lastProgress()?.pvp?.xp || 0);
+      const g = GUNS[k.gun];
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || CAMO_OF[0] });
+    };
+    if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
+  }
+
   _join() {
     if (this.invited) this.join(this.code);
+    else if (this.mode === 'zom') this.join(''); // (a quick join into the campaign: the busiest public game with a seat, or a new one)
     else this.playPvp();
   }
 
@@ -404,9 +475,9 @@ export class Splash {
     this.joinBtn.disabled = this.joining || this.finding || full;
     this.modes.hidden = this.invited;
     for (const [id, b] of this.modeBtns) b.classList.toggle('on', id === this.mode);
-    this.zedBtn.disabled = this.joining || this.finding;
-    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Play PvP' : full ? 'Game full' : 'Join game';
-    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : this.mode === 'ffa' ? 'Free-for-all · first to 25' : 'Team deathmatch · 6v6';
+    for (const [, b] of this.modeBtns) b.disabled = this.joining || this.finding;
+    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
+    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : TILES.find((t) => t.id === this.mode).name;
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
 
@@ -424,13 +495,31 @@ export class Splash {
     this.friendsBtn.setAttribute('aria-label', this.friendsBtn.title);
   }
 
-  // the PvP rank's badge on the armory's button
+  // the loadout's card: the gun, the sidearm and the camo, as far as the level goes
+  _syncKit() {
+    const k = kitAt(lastProgress()?.pvp?.xp || 0);
+    this.kitGun.innerHTML = itemIcon(GUNS[k.gun].gun);
+    this.kitName.textContent = GUNS[k.gun].name;
+    this.kitSub.textContent = `${SIDEARMS[k.side].name} · ${CAMOS[k.camo].name}`;
+  }
+
+  // the PvP rank's badge, on the card and the armory's button
   _syncRank(v) {
     const xp = v?.pvp?.xp || 0;
     if (xp === this.rankOn) return;
     this.rankOn = xp;
     this.armBadge.innerHTML = rankIcon(pvpInfo(xp).level, dashesOf(xp));
     this.armBtn.querySelector('.btn-ico')?.remove();
+    const at = pvpInfo(xp);
+    this.cardBadge.innerHTML = rankIcon(at.level, dashesOf(xp));
+    this.cardRank.textContent = rankName(at.level);
+    this.cardXp.textContent = at.need ? `Level ${at.level} · ${at.into} / ${at.need} XP` : `Level ${at.level}`;
+    const n = nextOpen(at.level);
+    this.cardNext.hidden = !n;
+    this.stripBar.innerHTML = '';
+    for (let i = 0; i < DASHES; i++) el('i', i < dashesOf(xp) ? 'on' : '', this.stripBar);
+    this.cardNext.textContent = n ? `Level ${n} unlocks: ${opensAt(n).join(', ')}` : '';
+    this._syncKit();
   }
 
   _syncPerks(v) {
@@ -498,11 +587,13 @@ export class Splash {
       this.status.className = 'sp-status online' + (this.invited && this.game?.phase === PHASE.NIGHT ? ' night' : '');
       // (the public games, the ones Browse lists)
       const open = Array.isArray(lobby.list) ? lobby.list.length : 0;
+      this.rooms.set(lobby.list);
       this.browseN.textContent = open ? String(open) : '';
       this.browseBtn.title = open ? `${open} public game${open === 1 ? '' : 's'} to pick from` : 'No public games right now';
     } catch {
       if (this.root.hidden) return;
       this.browseN.textContent = '';
+      this.rooms.set([], true);
       this.offline = true;
       this.statusTxt.textContent = 'Server offline';
       this.status.className = 'sp-status offline';
@@ -555,11 +646,13 @@ export class Splash {
     fetchProgress().catch(() => {}); // (what the run just played earned: the button says if a pick is waiting)
     this.syncRecord();
     this.character.show();
+    this._stand().catch((err) => console.warn('lobby: nobody to draw', err)); // (the lobby works without)
     this._measure();
     replay(this.root, 'in');
     clearInterval(this._iv);
     this._poll();
     this._iv = setInterval(() => this._poll(), 3000);
+    this.preview.run(true);
     if (this.next) {
       const code = this.next;
       this.next = '';
@@ -570,6 +663,7 @@ export class Splash {
   hide() {
     if (this.ui.boardOpen && this.ui.board.lobbyMode) this._hideLeaderboard();
     this.root.hidden = true;
+    this.preview.run(false);
     clearInterval(this._iv);
     this._iv = 0;
     this.joining = false;

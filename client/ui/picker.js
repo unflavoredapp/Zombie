@@ -83,6 +83,12 @@ function refOf(c) {
   if (!k) keys.set(cu.values, (k = lookKey(cu.values)));
   return k;
 }
+// who stands in the lobby: the one chosen, the stranger who is next, or for Random the ten by turns
+export function lobbyRef() {
+  const c = storedChoice();
+  if (c === RANDOM) return Math.floor(performance.now() / 7000) % CHARACTER_COUNT;
+  return c === STRANGER ? lookKey(stranger()) : refOf(c);
+}
 // every choice, in the order the card's arrows go through them
 const order = () => [RANDOM, STRANGER, ...CHARACTERS.map((ch) => ch.id), ...customs().map((c) => 'c:' + c.id)];
 
@@ -181,7 +187,7 @@ export class CharacterCard {
 // ---------------------------------------------------------------- the picker
 class CharacterPanel extends Panel {
   constructor(ui, parent, card) {
-    super(ui, parent, 'cp-panel', 'Survivors');
+    super(ui, parent, 'cp-panel', 'Characters');
     this.card = card;
     this.sub.textContent = 'Who you play as. Others see them too; two of you may pick the same one.';
     const wrap = el('div', 'cp-wrap', this.body);

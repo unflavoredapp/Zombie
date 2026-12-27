@@ -38,6 +38,7 @@ class CharacterStage {
     this.people = new Map(); // ref -> survivor (createSurvivor)
     this.portraits = new Map(); // ref -> the picture's URL
     this.preview = null; // the creator's: { key, sv }
+    this.star = null; // the lobby's, standing with their gun: { key, sv, kit }
     this.time = 0;
     this.focus = 0; // 0: the whole figure .. 1: the head (the creator's face and hair)
   }
@@ -75,6 +76,7 @@ class CharacterStage {
   pose(s, yaw) {
     for (const p of this.people.values()) p.object.visible = false;
     if (this.preview) this.preview.sv.object.visible = false;
+    if (this.star) this.star.sv.object.visible = false;
     s.object.visible = true;
     s.object.rotation.y = yaw;
     s.update(1 / 60, { ...IDLE, time: this.time });
@@ -174,6 +176,40 @@ class CharacterStage {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * The lobby's: one survivor head to foot, facing us and swaying a little, with their gun in their hands, into this.canvas at w x h.
+   * kit: { gun, fit, skin } (as setWeapon and setStyle take them)
+   */
+  stand(ref, w, h, dt, kit) {
+    if (this.canvas.width !== Math.round(w * this.renderer.getPixelRatio()) || this.canvas.height !== Math.round(h * this.renderer.getPixelRatio())) this.renderer.setSize(w, h, false);
+    if (this.star?.key !== ref) {
+      this.star?.sv.dispose();
+      const sv = models.createSurvivor(typeof ref === 'number' ? ref : 1, ref, { transient: true });
+      this.scene.add(sv.object);
+      this.star = { key: ref, sv, kit: '' };
+    }
+    const { sv } = this.star;
+    const k = `${kit.gun}|${kit.fit}|${kit.skin}`;
+    if (k !== this.star.kit) {
+      this.star.kit = k;
+      sv.setWeapon(kit.gun);
+      sv.setStyle(kit.fit, kit.skin, 0, 0);
+    }
+    this.time += dt;
+    this.pose(sv, Math.PI - 0.5 + 0.12 * Math.sin(this.time * 0.45));
+    sv.object.updateMatrixWorld(true);
+    const c = this.camera;
+    c.aspect = w / h;
+    c.fov = 22;
+    c.updateProjectionMatrix();
+    // (all of them, whichever way the space is short: 2.1 m of height, 1.5 of width)
+    const t = Math.tan((c.fov * Math.PI) / 360);
+    const d = Math.max(1.05 / t, 0.75 / (t * c.aspect));
+    c.position.set(0, 1.12, d);
+    c.lookAt(0, 0.93, 0);
+    this.renderer.render(this.scene, c);
+  }
+
   /** A saved survivor's portraits and model, when its look changed or it was deleted. */
   forget(ref) {
     const s = this.people.get(ref);
@@ -186,6 +222,7 @@ class CharacterStage {
     for (const s of this.people.values()) s.dispose();
     this.people.clear();
     this.dropPreview();
+    this.star?.sv.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();
   }

@@ -790,6 +790,9 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
   `client/ui/ranks.js`; `client/ui/armory.js` is where it is all looked at.
 - Everybody has their name over them in their side's color; the other side's only while in sight (`inSight`), and never on the minimap.
 
+The lobby (`client/ui/splash.js`, its look `ux-lobby.css`) is for a desktop browser: Play (a tile per mode, who you play as standing with
+their gun: `stage.js` `stand`, the loadout and the way to the next rank) and Rooms (`lobbyrooms.js`).
+
 `scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it (`--seed 4`: the Brickworks; `--mode ffa`).
 
 ## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps

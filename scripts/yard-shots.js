@@ -21,12 +21,12 @@ try {
   const press = (t) => p.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((q) => q.offsetParent && q.textContent.trim().toLowerCase() === x).pop(); b?.click(); return !!b; }, t);
   await sleep(9000); // (the yard behind the menu)
   await shot('menu');
-  await p.evaluate((m) => [...document.querySelectorAll('.sp-modes .seg-btn')][m === 'ffa' ? 1 : 0].click(), args.mode);
-  await press('armory');
+  await p.evaluate((m) => document.querySelectorAll('.lby-tile')[m === 'ffa' ? 1 : 0].click(), args.mode);
+  await p.evaluate(() => document.querySelector('.lby-kit').click());
   await sleep(700);
   await shot('armory');
   await p.evaluate(() => document.querySelector('.arm-panel .set-close').click());
-  await press('create');
+  await p.evaluate(() => document.querySelector('.lby-create').click());
   await sleep(700);
   await shot('create');
   await press('cancel');
