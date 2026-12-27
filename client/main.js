@@ -373,7 +373,7 @@ function applySettings(s) {
   game.input.invertY = !!s.invertY;
   game.input.rawInput = s.rawMouse !== false;
   game.keyGuard.fullscreen = s.fullscreen !== false;
-  game.input.setToggles({ aim: s.aimMode === 'toggle', sprint: s.sprintMode === 'toggle', crouch: s.crouchMode === 'toggle' });
+  game.input.setToggles({ aim: s.aimMode === 'toggle', sprint: s.sprintMode === 'toggle', crouch: s.crouchMode === 'toggle', prone: true });
   comfort.flash = s.reduceFlashes ? REDUCED_FLASH : 1;
   game.foliage?.setQuality(renderer.q, s.grassDistance);
   game.weatherFx?.setQuality(renderer.quality);

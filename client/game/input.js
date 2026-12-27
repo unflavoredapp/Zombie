@@ -15,6 +15,7 @@ const HOLD_BTN = {
   jump: BTN.JUMP,
   sprint: BTN.SPRINT,
   crouch: BTN.CROUCH,
+  prone: BTN.PRONE,
   reload: BTN.RELOAD,
   fire: BTN.ATTACK,
   // held, the same as right mouse held: aim, heavy swing, a zombie's leap. On a trackpad a right click can't be held
@@ -54,7 +55,7 @@ export class Input {
     this.down = new Map(); // code held -> the actions it went down as (what letting it go lets go of, rebound since or not)
     // Settings > Accessibility "Hold or toggle": a held action on toggle is latched on by one press and let go by the
     // next, not held (aim, sprint, crouch). toggled: the buttons latched on that way
-    this.toggle = { aim: false, sprint: false, crouch: false };
+    this.toggle = { aim: false, sprint: false, crouch: false, prone: true }; // (prone is always on toggle)
     this.toggled = 0;
     this.wheel = 0;
     this.handlers = {}; // onKey(code, actions) for discrete actions, onKeyUp(code, actions, cancelled)
@@ -210,6 +211,8 @@ export class Input {
       this.down.set(code, acts);
       // (a toggled action flips on its first press only, never on a key's auto-repeat)
       for (const a of acts) if (this.toggle[a]) this.toggled ^= HOLD_BTN[a];
+      // (a jump, a run or a crouch gets them up off the ground)
+      if (this.toggled & HOLD_BTN.prone && (acts.includes('jump') || acts.includes('sprint') || acts.includes('crouch'))) this.toggled &= ~HOLD_BTN.prone;
       this.recompute();
     }
     for (const a of acts) if (!this.toggle[a]) this.latched |= HOLD_BTN[a] || 0;
@@ -231,7 +234,7 @@ export class Input {
   // aim and sprint stop with them; a toggled crouch stays down
   releaseAll() {
     for (const code of [...this.down.keys()]) this.release(code, true);
-    this.toggled &= HOLD_BTN.crouch;
+    this.toggled &= HOLD_BTN.crouch | HOLD_BTN.prone;
     this.recompute();
   }
 

@@ -18,6 +18,10 @@ import { createInventory } from './inventory.js';
 // what may be done here with the hands: everything else belongs to the campaign
 const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PING, ACT.HOLD_END]);
 
+// which vest a bot of each kind wears (none: 0), and how much each stops before it is in rags
+const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
+const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
+
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
     this.g = game;
@@ -73,7 +77,7 @@ export class Deathmatch {
   casts(p, role) {
     const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
     p.bot.role = role;
-    p.wish = { gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]) };
+    p.wish = { gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]) };
   }
   enemies(p, q) {
     return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
@@ -89,6 +93,9 @@ export class Deathmatch {
     const s = p.state;
     p.maxHp = p.hp = PLAYER_MAX_HP;
     p.armor = p.armorMax = p.armorItem = p.backpackItem = 0;
+    // a vest to start with: a person's is Kevlar; a bot's by how it plays - the ones up front the heaviest, whoever lies in wait none
+    const vest = p.bot ? VEST_OF[p.bot.role] ?? ITEM.KEVLAR : ITEM.KEVLAR;
+    if (vest) [p.armorItem, p.armor, p.armorMax] = [vest, VEST_LASTS[vest], VEST_LASTS[vest]];
     p.inv = createInventory();
     p.inv[0] = { item: ITEM.GRENADE, count: 2 };
     this.equip(p);
@@ -118,8 +125,8 @@ export class Deathmatch {
     s.fit = c.fit;
     s.slot = SLOT_PRIMARY;
     p.silenced = c.quiet ? 1 : 0;
-    const camo = CAMOS[kit.camo].item || CAMO_OF[this.ffa ? 1 : p.team];
-    p.paint = [camo, camo];
+    const own = CAMOS[kit.camo].item, camo = own || CAMO_OF[this.ffa ? 1 : p.team];
+    p.paint = [c.plain ? own || 0 : camo, camo];
     p.selfSync = p.invDirty = p.styleDirty = true;
   }
   // their record has been read: the level it makes may open what they asked for as they came in
@@ -301,7 +308,7 @@ export class Deathmatch {
       if (d > 5 && ahead < 0.35 && !(loud && d < 40) && !known) continue;
       // (far off, or low and still, they are not always noticed: a look at a time)
       if (!known && !loud && d > 14 && g.rng() < (d / style.sight) * (q.state.crouch ? 1.15 : 0.8) * (Math.hypot(q.state.vx, q.state.vz) > 3 ? 0.7 : 1)) continue;
-      if (!bots.clear(s.x, eye, s.z, q.state.x, q.state.y + (q.state.crouch ? 0.8 : 1.3), q.state.z)) continue;
+      if (!bots.clear(s.x, eye, s.z, q.state.x, q.state.y + (q.state.crouch === 2 ? 0.35 : q.state.crouch ? 0.8 : 1.3), q.state.z)) continue;
       foe = q;
       fd = d;
     }

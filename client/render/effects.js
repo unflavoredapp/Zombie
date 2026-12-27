@@ -113,6 +113,39 @@ export class Effects {
     this.alpha.emit(x, y, z, vx, vy, vz, life, size, size1, green ? 0.06 : 0.12, green ? 0.12 : 0.003, green ? 0.015 : 0.004, 0.55, green ? 0.03 : 0.06, green ? 0.06 : 0, 0, 0, 0, 3, TEX.SMOKE + LIT);
   }
 
+  // A round into somebody, over the spit of an impact: mist that bursts from the wound and what goes out behind with the round, both by
+  // its power (shared/ballistics.js: a 9 mm is 1, a .308 3.2). vest: stopped in part - dust and threads of it, and little blood
+  wound(x, y, z, dx, dy, dz, power, head, vest, killed) {
+    const e = this.eye;
+    const d = e ? Math.hypot(x - e.x, y - e.y, z - e.z) : 0;
+    const far = 1 + Math.min(1.2, Math.max(0, (d - 5) / 12));
+    const p = Math.min(5, power) * (vest && !head ? 0.4 : 1) * (head ? 1.35 : 1);
+    const q = Math.sqrt(p);
+    // the burst: a fine cloud, quick to open and slow to thin
+    for (let i = Math.round(1 + p * 1.6); i > 0; i--) {
+      const s = this.rnd(0.5, 2.4) * q;
+      this.mist(x + dx * 0.12, y, z + dz * 0.12, dx * s + this.rnd(-0.7, 0.7) * q, dy * s + this.rnd(-0.1, 0.9) * q, dz * s + this.rnd(-0.7, 0.7) * q, this.rnd(0.3, 0.45) + 0.16 * q, 0.1 * q * far, this.rnd(0.4, 0.62) * q * far, false);
+    }
+    // out behind, along the way it went: a cone of drops, tighter and faster the harder the round
+    for (let i = Math.round(4 + p * 8); i > 0; i--) {
+      const s = this.rnd(1.5, 4.6) * q, w = 1.25 / q;
+      this.drop(x + dx * 0.24, y + dy * 0.24, z + dz * 0.24, dx * s + this.rnd(-w, w) * 1.2, dy * s + this.rnd(-0.5, 1.4) * w + 0.5, dz * s + this.rnd(-w, w) * 1.2, this.rnd(0.35, 0.75), this.rnd(0.05, 0.11) * (0.8 + 0.22 * q) * far, false, 11, 1.2);
+    }
+    // on the floor behind them, further off for a bigger round
+    const spots = (killed ? 2 : 0) + (p > 1.4 ? 1 : 0) + (p > 2.6 ? 2 : 0);
+    for (let i = 0; i < spots; i++) {
+      const r = this.rnd(0.5, 1 + p * 0.7), gx = x + dx * r + this.rnd(-0.35, 0.35), gz = z + dz * r + this.rnd(-0.35, 0.35);
+      const gy = this.world.floorAt(gx, gz, y);
+      if (y - gy < 2.4) this.blood.add(gx, gy + 0.03, gz, this.rnd(0.35, 0.75) * (0.7 + 0.3 * q));
+    }
+    if (head || p > 2.8) for (let i = Math.round(head ? 2 + p : p * 0.8); i > 0; i--) this.gibLumps.add(x, y, z, dx * this.rnd(1, 4) * q + this.rnd(-1, 1), this.rnd(0.6, 2.6), dz * this.rnd(1, 4) * q + this.rnd(-1, 1), this.rnd(0.02, 0.045), this.rnd(0.015, 0.03), this.rnd(0.02, 0.035), 0.3, 0.03, 0.03, false);
+    if (vest && !head) {
+      const A = this.alpha;
+      for (let i = 0; i < 6; i++) A.emit(x, y, z, -dx * this.rnd(0.5, 2) + this.rnd(-0.8, 0.8), this.rnd(0, 1.4), -dz * this.rnd(0.5, 2) + this.rnd(-0.8, 0.8), this.rnd(0.25, 0.5), 0.035 * far, 0.02, 0.3, 0.3, 0.27, 1, 0.2, 0.2, 0.18, 0, 9, 1.5, TEX.BLOOD);
+      A.emit(x, y, z, -dx * 0.7, 0.3, -dz * 0.7, 0.5, 0.12 * far, 0.5 * far, 0.42, 0.41, 0.37, 0.5, 0.35, 0.34, 0.31, 0, 0, 2, TEX.SMOKE);
+    }
+  }
+
   impact(kind, x, y, z, nx, ny, nz) {
     const A = this.alpha;
     const D = this.add;

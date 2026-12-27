@@ -32,6 +32,7 @@ export const ACTIONS = [
   { id: 'jump', label: 'Jump · vault · throw off', group: 'Movement', keys: ['Space', null], hold: true },
   { id: 'sprint', label: 'Sprint', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'], hold: true },
   { id: 'crouch', label: 'Crouch', group: 'Movement', keys: ['ControlLeft', 'KeyC'], hold: true },
+  { id: 'prone', label: 'Go prone · get up', group: 'Movement', keys: ['KeyX', null], hold: true, ctx: CTX_HANDS },
 
   { id: 'fire', label: 'Fire · attack · place', group: 'Combat', keys: ['Mouse0', null], hold: true },
   // (on a trackpad a right click can't be held while you click to fire: the left thumb rests on Alt, the fingers on WASD)

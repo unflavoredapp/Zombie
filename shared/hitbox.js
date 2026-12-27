@@ -5,7 +5,9 @@ import { CRAWL_HEIGHT, CRAWL_HEAD_Y, CRAWL_HEAD_FWD, CRAWL_RADIUS } from './cons
 import { rayCylinder, raySphere } from './collision.js';
 
 // a player, survivor or zombie, standing or crouched
-export function playerHitbox(zombie, crouch) {
+export function playerHitbox(zombie, crouch, yaw = 0) {
+  // (lying: low and long, the head out in front)
+  if (crouch === 2) return { r: 0.5, top: 0.36, headY: 0.36, headR: 0.19, hx: -Math.sin(yaw) * 0.34, hz: -Math.cos(yaw) * 0.34 };
   return { r: zombie ? 0.42 : 0.38, top: crouch ? 1.0 : 1.42, headY: crouch ? 1.12 : 1.6, headR: 0.2, hx: 0, hz: 0 };
 }
 

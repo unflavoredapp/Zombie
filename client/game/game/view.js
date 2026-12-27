@@ -85,7 +85,8 @@ export const methods = {
     const rp = this.renderPos;
     const inVeh = this.vehicles.eye.on;
     const targetEye = eyeHeight(s);
-    this.eyeH += (targetEye - this.eyeH) * Math.min(1, dt * (s.downed ? 5 : 12));
+    this.eyeH += (targetEye - this.eyeH) * Math.min(1, dt * (s.downed ? 5 : s.crouch === 2 || this.lay > 0.02 ? 7 : 12));
+    this.lay = (this.lay || 0) + ((s.crouch === 2 ? 1 : 0) - (this.lay || 0)) * Math.min(1, dt * 7); // (down onto the ground, and up off it)
     this.swimK += ((swim ? 1 : 0) - this.swimK) * Math.min(1, dt * 3);
     if (s.onGround && hspeed > 0.5 && !s.drive) this.camBob += dt * hspeed * (s.downed ? 3.2 : swim ? 1.3 : 1.9);
     // Every landing dips the view, by how hard it was: with the square of the fall speed (so with the height
@@ -111,7 +112,7 @@ export const methods = {
     // Settings > Accessibility: camera shake (x the shake and the quake's drop, 0 holds the view still) and view bob
     const shakeK = this.settings.cameraShake ?? 1;
     const bobK = this.settings.viewBob === false ? 0 : 1;
-    const bobY = (Math.sin(this.camBob * 2) * (s.downed ? 0.06 : 0.035) * Math.min(1, hspeed / 5) + this.swimK * (Math.sin(time * 1.7) * 0.035 + Math.sin(time * 0.63) * 0.02)) * bobK - this.landDip - stepLag - this.quake * 0.03 * shakeK;
+    const bobY = (Math.sin(this.camBob * 2) * (s.downed ? 0.06 : 0.035) * Math.min(1, hspeed / 5) + (this.vm.crawlDip || 0) * this.lay + this.swimK * (Math.sin(time * 1.7) * 0.035 + Math.sin(time * 0.63) * 0.02)) * bobK - this.landDip - stepLag - this.quake * 0.03 * shakeK;
     // the gun's climb and the last round's punch (aimview.js): the view is lifted by both, so the sights or the
     // crosshair are where the next round goes
     const gdef = self.alive && !s.zombie && !this.gun.manning ? WEAPONS[currentWeapon(s)] : null;
@@ -135,7 +136,7 @@ export const methods = {
     } else if (self.alive) {
       if (inVeh) cam.position.set(this.vehicles.eye.x, this.vehicles.eye.y - this.quake * 0.03 * shakeK, this.vehicles.eye.z); // (carried: the seat's eye)
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY + this.ropes.bob, rp.z);
-      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + this.strafeRoll(dt, s) * bobK + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
+      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + this.strafeRoll(dt, s) * bobK + (this.vm.crawlRoll || 0) * this.lay * bobK + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
       cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
       // nunchucks: the view goes with the strikes - a sprung nod, turn and roll from the moves and from what they hit
       // (ViewModel's rig, as of last frame). "Weapon look sway" off leaves the view still
@@ -259,7 +260,7 @@ export const methods = {
     this.cat.update(dt, stroking);
     this.vm.setVisible(self.alive && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim);
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
-    const vmState = { speed: hspeed, sprint: !!s.sprinting, onGround: !!s.onGround, crouch: !!s.crouch, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
+    const vmState = { speed: hspeed, sprint: !!s.sprinting, onGround: !!s.onGround, crouch: !!s.crouch, prone: s.crouch === 2, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
     // which way the body goes against the way it looks: what the arms trail and lean with
     if (!s.drive) {
       const sy = Math.sin(this.input.yaw), cy = Math.cos(this.input.yaw);

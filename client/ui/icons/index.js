@@ -2,6 +2,7 @@
 // (client/render/models/weapons/<name>.js) and, for a weapon, as its shared/weapons/ file. icons.js adds them to
 // the item icons. Guns are drawn in side profile, muzzle to the right; melee weapons blade or head to the right;
 // throwables standing up. To add one: a new file here and its line in each of the two lists below (file-name order).
+import aa12 from './aa12.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -32,6 +33,7 @@ import walkie from './walkie.js';
 // item id -> [viewBox width, viewBox height, inner markup]
 export const HELD_ICONS = {};
 for (const { id, icon } of [
+  aa12,
   ak47,
   atRifle,
   bat,

@@ -5,7 +5,8 @@
 import { TDM } from '../../shared/deathmatch.js';
 import { BOT_HURT } from '../botcount.js';
 import { PHASE, SLOT_PISTOL, DOWN_TIME, REVIVE_HP, SLOT_RADIO } from '../../shared/constants.js';
-import { ITEM_DEFS, ZTYPE, SOUND, EVT, NOTIFY, KILLER, PLAYER_FIRE } from '../../shared/defs.js';
+import { vestStops, vestFor } from '../../shared/ballistics.js';
+import { ITEM_DEFS, WEAPONS, ZTYPE, SOUND, EVT, NOTIFY, KILLER, PLAYER_FIRE } from '../../shared/defs.js';
 import { CHATF, qpos } from '../../shared/protocol.js';
 import { XP, XPS } from '../../shared/progress.js';
 import { swimming } from '../../shared/swim.js';
@@ -72,6 +73,7 @@ export const methods = {
     return best;
   },
   damagePlayer(p, amount, src) {
+    p.soaked = 0; // what a vest takes of this one
     if (!p.alive || amount <= 0 || this.safe(p) || this.match?.safe(p)) return; // (dropped and held, or back and not playing yet: nothing hurts them)
     if ((this.godMode || p.god || p.state.god) && !p.zombie) {
       // (testing: the survivor takes nothing - the car they sit in still takes what was meant for them)
@@ -96,9 +98,15 @@ export const methods = {
     }
     if (!p.zombie && p.armor > 0) {
       const def = ITEM_DEFS[p.armorItem];
-      const absorb = def ? def.absorb : 0.3;
+      let absorb = def ? def.absorb : 0.3;
+      // (in a match a vest stops a round by what kind it is, and nothing meant for the head: shared/ballistics.js)
+      if (this.match && src?.kind === KILLER.PLAYER) {
+        const w = WEAPONS[src.weapon];
+        absorb = w && !w.melee ? vestStops(absorb, src.weapon, !!src.headshot) : vestFor(absorb, src.weapon, false, !!w);
+      }
       const soak = Math.min(p.armor, amount * absorb);
       p.armor -= soak;
+      p.soaked = soak;
       amount -= soak;
       if (p.armor <= 0.5) {
         p.armor = 0;

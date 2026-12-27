@@ -36,9 +36,13 @@ export const PLAYER_HEIGHT = 1.8;
 export const PLAYER_CROUCH_HEIGHT = 1.2;
 export const EYE_HEIGHT = 1.62;
 export const EYE_HEIGHT_CROUCH = 1.05;
+export const EYE_HEIGHT_PRONE = 0.4;
+export const PLAYER_PRONE_HEIGHT = 0.6;
+export const PRONE = 2; // what s.crouch is lying down (1: crouched)
 export const WALK_SPEED = 4.6;
 export const SPRINT_SPEED = 7.5;
 export const CROUCH_SPEED = 2.1;
+export const PRONE_SPEED = 1.15; // on hands and knees, the gun dragged along
 export const GUN_CARRY_SPEED = 0.5; // every pace while carrying the mounted gun (s.hmg: shared/mountedgun.js)
 export const ZOMBIE_PLAYER_SPEED = 6.4;
 export const GRAVITY = 16;
@@ -283,6 +287,7 @@ export const BTN = {
   ALT: 256,
   RELOAD: 512,
   GUN: 1024, // the trigger of the mounted gun, from the survivor who mans it (shared/mountedgun.js). The simulation ignores it
+  PRONE: 4096, // lie down (held, as a crouch is: the key toggles it, client/game/input.js)
   HORN: 2048, // the horn of the vehicle they drive (shared/vehicles.js). The simulation ignores it: the server sounds it
 };
 

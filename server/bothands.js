@@ -83,7 +83,7 @@ export function playMatch(bots, p) {
     const shake = (0.0045 + (1 - b.skill) * 0.011) * (1 + Math.min(1, sp / 4) * 1.3) * (s.crouch ? 0.65 : 1) * (t - p.lastDamageT < 0.6 ? 2.2 : 1);
     const w = t * 2.1 + b.phase;
     yaw = Math.atan2(-dx, -dz) + b.offX + shake * (Math.sin(w * 1.3) + 0.7 * Math.sin(w * 2.9 + 1));
-    const aimY = b.tr.y + (f.crouch ? (b.high ? 1.1 : 0.75) : b.high ? 1.58 : 1.12);
+    const aimY = b.tr.y + (f.crouch === 2 ? (b.high ? 0.36 : 0.24) : f.crouch ? (b.high ? 1.1 : 0.75) : b.high ? 1.58 : 1.12);
     pitch = Math.atan2(aimY - eye, d) + b.offY + shake * 0.8 * (Math.sin(w * 1.7 + 2) + 0.6 * Math.sin(w * 3.3));
     if (gun && !gun.melee) pitch -= shotClimb(s, gun, !!(s.lastBtn & BTN.ALT)) * b.pull;
     fast = 1;

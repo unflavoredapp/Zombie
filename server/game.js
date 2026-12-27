@@ -353,6 +353,24 @@ export class Game {
       { x, z, r: 90 },
     );
   }
+  // a round into somebody (EVT.WOUND): what is seen of it goes by the round (shared/ballistics.js)
+  wound(p, x, y, z, dx, dy, dz, weapon, flags) {
+    this.emit(
+      (w) => {
+        w.u8(EVT.WOUND);
+        w.u16(p.id);
+        w.i16(qpos(x));
+        w.i16(qpos(y));
+        w.i16(qpos(z));
+        w.i8(Math.round(dx * 127));
+        w.i8(Math.round(dy * 127));
+        w.i8(Math.round(dz * 127));
+        w.u8(weapon);
+        w.u8(flags);
+      },
+      { x, z, r: 90 },
+    );
+  }
   notify(msg, arg = 0, to = 0) {
     this.emit(
       (w) => {

@@ -25,6 +25,7 @@
 //   shotSound  the key in SOUND of the shot the others hear (client/game/game/shots.js), or null for none
 //   kick       optional: first-person [unused, camera shake] (client/game/game/shots.js; default 0.06). The burst is `flash` in the model's vm
 
+import aa12 from './aa12.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -48,6 +49,7 @@ import spikedBat from './spiked-bat.js';
 
 // (in item id order, whatever order the lines are in)
 export const WEAPON_LIST = [
+  aa12,
   ak47,
   atRifle,
   bat,

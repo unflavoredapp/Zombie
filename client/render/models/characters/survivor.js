@@ -205,6 +205,11 @@ class SurvivorInstance {
     this.mBack = 1;
     this.leanF = this.leanR = 0;
     this.slideW = 0;
+    // struck by a round (struck): a jerk of the trunk, a give in the legs, a snap of the head, all springs; and how they go down
+    this.jerk = { f: 0, vf: 0, r: 0, vr: 0, t: 0, vt: 0, h: 0, vh: 0, k: 0 };
+    this.fell = null; // the last blow { dx, dz, power, head, side }: the one that kills says which way
+    this.turnDead = 0;
+    this.proneW = 0; // lying on the ground (0..1)
     this.pulseMelee = 9;
     this.pulseThrow = 9;
     this.meleeSide = 0;
@@ -309,6 +314,19 @@ class SurvivorInstance {
     this.pulseFire = 0;
     this.fireK = Math.min(1, this.fireK + 0.45);
   }
+  /** A round into them, going (dx, dz); power: shared/ballistics.js; up: how high over the feet it struck */
+  struck(dx, dz, power, up, head, killed) {
+    const y = this.object.rotation.y, sy = Math.sin(y), cy = Math.cos(y);
+    const f = -dx * sy - dz * cy, r = dx * cy - dz * sy; // the way it went, against the way they face: ahead, and to their right
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const j = this.jerk, k = Math.min(2.4, 0.6 + power * 0.55), high = clamp((up - 0.7) / 0.7, 0, 1);
+    j.vf += f * k * (1.6 + 2.6 * high);
+    j.vr += r * k * 3;
+    j.vt += side * k * 3.2 * high;
+    j.vh += head ? f * k * 9 : f * k * 2.4;
+    j.k = Math.min(1, j.k + (0.16 + 0.12 * power) * (high < 0.35 ? 1.7 : 1)); // (the knees: most of all for one in the leg)
+    this.fell = { f, r, power, head, side, killed };
+  }
   melee() {
     this.pulseMelee = 0;
     this.meleeSide ^= 1;
@@ -376,6 +394,14 @@ class SurvivorInstance {
     this.time = time;
     this.pulseFire += dt;
     this.fireK *= Math.exp(-dt * 9);
+    {
+      const j = this.jerk, c = Math.exp(-13 * dt);
+      for (const [a, v] of [['f', 'vf'], ['r', 'vr'], ['t', 'vt'], ['h', 'vh']]) {
+        j[v] = (j[v] - j[a] * 190 * dt) * c;
+        j[a] = clamp(j[a] + j[v] * dt, -0.75, 0.75);
+      }
+      j.k *= Math.exp(-dt * 5.5);
+    }
     this.pulseMelee += dt;
     this.pulseThrow += dt;
     if (this.hit > 0) this.hit = Math.max(0, this.hit - dt * 5);
@@ -386,6 +412,7 @@ class SurvivorInstance {
     if (key !== this.stateKey) {
       this.captureSnap();
       this.stateKey = key;
+      if (!s.dead) this.fell = null; // (up again: what killed them is over)
       this.stateT = 0;
       this.fadeT = 0;
       this.fadeDur = s.dead ? 0.1 : 0.25;
@@ -393,7 +420,7 @@ class SurvivorInstance {
     this.stateT += dt;
     this.fadeT += dt;
     const k = 1 - Math.exp(-dt * 10);
-    this.crouchW += ((s.crouch && !s.sit ? 1 : 0) - this.crouchW) * k;
+    this.crouchW += ((s.crouch && !s.prone && !s.sit ? 1 : 0) - this.crouchW) * k;
     // (s.sitNow: how far into the seat they are, said outright - a vehicle's seat, where the body is moved in from
     // beside it as it folds: game/vehicles.js)
     if (s.sitNow !== undefined) this.sitW = s.sit ? s.sitNow : 0;
@@ -408,7 +435,7 @@ class SurvivorInstance {
     const voice = this.zombie || s.dead ? 0 : s.voice || 0;
     if (voice > 0 || this.talkT > 0) this.updateMouth(dt, voice);
     const z = this.z;
-    let cyc = lerp(lerp(1.7, 2.5, clamp(speed / 7, 0, 1)), 1.1, this.crouchW);
+    let cyc = lerp(lerp(lerp(1.7, 2.5, clamp(speed / 7, 0, 1)), 1.1, this.crouchW), 0.95, this.proneW);
     if (this.zombie) {
       z.st = STYLES[ZTYPE.RUNNER];
       cyc = gaitLen(z, speed > 3, speed); // the runner gait plants its feet against this stride
@@ -425,6 +452,17 @@ class SurvivorInstance {
           this.captureSnap();
           this.fadeT = 0;
           this.fadeDur = anim === ZANIM.DEAD ? 0.12 : 0.2;
+        }
+        if (anim === ZANIM.DEAD) {
+          // down the way the round pushed them: on their back from one in front, on their face from one behind, and the body comes round
+          // to it if it came from the side. A shot through the head drops them where they stand
+          const w = this.fell;
+          this.deadDir = w ? (w.f >= 0 ? 1 : -1) : this.seed & 1 ? 1 : -1;
+          z.deadPush = w ? Math.min(1.1, 0.12 + 0.2 * w.power) * (w.head ? 0.35 : 1) : 0;
+          z.deadFast = w ? (w.head ? 1.35 : 0.92 + 0.13 * Math.min(4, w.power)) : 1;
+          z.deadDrop = w?.head && w.power < 3 ? 1 : 0;
+          z.deadTwist = w ? w.side * clamp(0.25 + 0.2 * w.power, 0, 0.9) : 0;
+          this.turnDead = w ? clamp(Math.atan2(-w.r * this.deadDir, Math.abs(w.f) + 0.15), -1.1, 1.1) : 0;
         }
         z.state = anim;
         z.stateT = 0;
@@ -626,7 +664,7 @@ class SurvivorInstance {
     R(p, SPINE, lean * 0.6 + pitch * 0.25, 0.1 * Math.sin(ph) * mv * (1 - (this.hold ? 0.7 : 0)), 0);
     R(p, CHEST, lean * 0.4 + pitch * 0.3 + (1 - mv) * 0.012 * Math.sin(t * 1.6), 0.06 * Math.sin(ph) * mv * (this.hold ? 0.2 : 1), 0);
     // a slide (crouched, and faster than anybody can creep): down on one hip, a leg out ahead, leaning back off it
-    this.slideW += ((s.crouch && speed > 5 && !s.sit ? 1 : 0) - this.slideW) * (1 - Math.exp(-(this._dt || 0) * 13));
+    this.slideW += ((s.crouch && !s.prone && speed > 5 && !s.sit ? 1 : 0) - this.slideW) * (1 - Math.exp(-(this._dt || 0) * 13));
     const sl = this.slideW * (1 - sit);
     if (sl > 0.01) {
       const to = (b, x, y, z) => {
@@ -645,8 +683,51 @@ class SurvivorInstance {
       to(CHEST, -0.2 + pitch * 0.3, 0, 0);
       p[this.nb * 4 + 1] = lerp(p[this.nb * 4 + 1], -0.68, sl);
     }
+    // lying: face down, up on the elbows, the legs out behind; going along, a knee is drawn up on the one side as the arm on the
+    // other reaches out (solveArms)
+    this.proneW += ((s.prone && !s.sit ? 1 : 0) - this.proneW) * (1 - Math.exp(-(this._dt || 0) * 7));
+    const pr = this.proneW * (1 - sit);
+    if (pr > 0.01) {
+      const to = (b, x, y, z) => {
+        p[b * 4] = lerp(p[b * 4], x, pr);
+        p[b * 4 + 1] = lerp(p[b * 4 + 1], y, pr);
+        p[b * 4 + 2] = lerp(p[b * 4 + 2], z, pr);
+      };
+      const go = clamp(speed / 0.8, 0, 1), a = Math.sin(ph) * go, l = Math.max(0, a), r = Math.max(0, -a);
+      to(HIPS, -1.47, 0.1 * a, 0);
+      to(SPINE, 0.22, 0.06 * a, 0.08 * a);
+      to(CHEST, 0.42 + pitch * 0.25, -0.12 * a, 0.1 * a);
+      to(THIGH_L, 0.02 + 0.75 * l, -0.5 * l, -0.16 - 0.75 * l);
+      to(THIGH_L + 1, -0.12 - 1.5 * l, 0, 0);
+      to(THIGH_L + 2, -0.95, 0, 0);
+      to(THIGH_R, 0.02 + 0.75 * r, 0.5 * r, 0.16 + 0.75 * r);
+      to(THIGH_R + 1, -0.12 - 1.5 * r, 0, 0);
+      to(THIGH_R + 2, -0.95, 0, 0);
+      p[this.nb * 4 + 1] = lerp(p[this.nb * 4 + 1], 0.17 + 0.02 * Math.abs(a) - this.P.thighY, pr);
+      p[this.nb * 4 + 2] = lerp(p[this.nb * 4 + 2], 0.42, pr);
+    }
+    // a round into them (struck)
+    {
+      const j = this.jerk;
+      if (j.k > 0.004 || Math.abs(j.f) + Math.abs(j.r) + Math.abs(j.t) + Math.abs(j.h) > 0.004) {
+        const u = 1 - sit;
+        A(p, HIPS, -j.f * 0.15, j.t * 0.2, -j.r * 0.2);
+        A(p, SPINE, -j.f * 0.55, j.t * 0.4, -j.r * 0.45);
+        A(p, CHEST, -j.f * 0.6, j.t * 0.55, -j.r * 0.4);
+        A(p, NECK, -j.h * 0.5, -j.t * 0.3, -j.r * 0.3);
+        A(p, HEAD, -j.h * 0.9, -j.t * 0.5, -j.r * 0.4);
+        const b = j.k * u * (1 - this.proneW);
+        A(p, THIGH_L, 0.5 * b, 0, 0);
+        A(p, THIGH_L + 1, -1.0 * b, 0, 0);
+        A(p, THIGH_L + 2, 0.5 * b, 0, 0);
+        A(p, THIGH_R, 0.34 * b, 0, 0);
+        A(p, THIGH_R + 1, -0.8 * b, 0, 0);
+        A(p, THIGH_R + 2, 0.46 * b, 0, 0);
+        p[this.nb * 4 + 1] -= 0.11 * b;
+      }
+    }
     // the hips and the legs go the way they run, the chest and the gun stay on what they look at
-    const dir = this.mDir * mv * (1 - sit) * (1 - air * 0.5);
+    const dir = this.mDir * mv * (1 - sit) * (1 - air * 0.5) * (1 - pr);
     A(p, HIPS, 0, dir, -this.leanR * 0.6);
     A(p, SPINE, -this.leanF * 0.7, -dir * 0.5, -this.leanR * 0.3);
     A(p, CHEST, -this.leanF * 0.3 + this.fireK * 0.07, -dir * 0.5 - this.fireK * 0.05, -this.leanR * 0.1);
@@ -904,6 +985,14 @@ class SurvivorInstance {
       _grip.x -= 0.08 * u;
       wy += 0.5 * u;
     }
+    // lying: the gun up off the ground in front of the face; on the crawl it is swung forward on its side, turn about with the left hand
+    const pr = this.proneW, go = pr * clamp((s.speed || 0) / 0.8, 0, 1) * (fu < 0.4 ? 0 : 1), ca = Math.sin(this.phase);
+    if (pr > 0.01 && hold !== HOLD_NONE) {
+      _grip.y += pr * (0.16 + 0.07 * go * ca);
+      _grip.z -= pr * 0.02;
+      wz -= go * 0.8;
+      wy += go * 0.35;
+    }
     _grip.z += this.holdDZ; // (a deeper chest: everything held comes out in front of it)
     _e.set(wx, wy, wz, 'YXZ');
     _qW.setFromEuler(_e);
@@ -939,6 +1028,8 @@ class SurvivorInstance {
       _T2.x -= 0.03;
       _T2.y -= 0.05;
       _T2.z += 0.05;
+      // the crawl's other hand: out ahead on the ground and back under the chest
+      if (go > 0.01) _T2.lerp(_off.set(-0.24, cy + 0.12 - 0.2 * ca, -0.3 + 0.07 * Math.max(0, Math.cos(this.phase))), go);
     } else if (hold === HOLD_THROW && this.pulseThrow < 0.6) {
       twoHand = true;
       _T2.set(-0.1, cy - 0.15, -0.35);

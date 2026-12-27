@@ -2,7 +2,7 @@
 // only what changed: writeGlobalFor), its own state (writeSelf), the entities in range (server/snapshot.js) and the
 // tick's events; the player list and the inventory when they change; who is signed in and custom survivors' looks
 // as players come (tellFriendCodes, tellLooks). Message layouts are shared/protocol.js's.
-import { PHASE, CMDS_PER_PACKET, NIGHT_WAVES, INVENTORY_MAX, PIN_FACE } from '../../shared/constants.js';
+import { PHASE, CMDS_PER_PACKET, NIGHT_WAVES, INVENTORY_MAX, PIN_FACE, PRONE } from '../../shared/constants.js';
 import { STRUCT, SCHEMATICS, AMMO_ITEMS, EVT } from '../../shared/defs.js';
 import { S2C, SNAP, SELF, PLF, Writer, qpos } from '../../shared/protocol.js';
 import { CROSSING } from '../../shared/acts.js';
@@ -127,6 +127,7 @@ export const methods = {
             c.f32(s.stamina);
             c.f32(s.staminaDelay);
             c.f32(s.slideT);
+            c.u8(s.crouch === PRONE ? 1 : 0);
             break;
           case 2:
             c.u8(s.slot);

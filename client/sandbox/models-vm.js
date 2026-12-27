@@ -1,6 +1,6 @@
 // Viewmodel / world-weapon sandbox (loaded by models-test.js when ?vm= or ?ww= is present).
 //   ?vm=ITEMID | ?vm=claws | ?vm=all (grid of every item)
-//   &act=fire|reload|melee|heavy|throw|use|ads|sprint|walk|crouch|jump
+//   &act=fire|reload|melee|heavy|throw|use|ads|sprint|walk|crouch|prone|crawl|jump
 //   &use=ITEMID  with act=use: the consumable being used (food shows the tin instead of the medkit)
 //   &t=SECONDS   freeze the clock at this time after the action starts (deterministic screenshot)
 //   &orbit=yaw,pitch,dist[,tx,ty,tz]  view the viewmodel from an orbiting camera
@@ -37,6 +37,9 @@ import { ViewModel, createWorldWeapon, worldWeaponTris, viewModelTris, handTris,
 import { createCat } from '../render/models/cat.js';
 import { nkScript } from './nk-script.js';
 import { FaceLatch } from '../game/facelatch.js';
+import { whenHand } from '../render/models/weapons/handmodel.js';
+// (a frozen picture is drawn once: with the modelled hand, not before it is here)
+await Promise.race([new Promise((r) => whenHand(r)), new Promise((r) => setTimeout(r, 4000))]);
 // tuning overrides: &hip=x,y,z,rx,ry,rz (current item hip pose) / &claw=x,y,z,rx,ry,rz / &cq=rx,ry,rz
 const params = new URLSearchParams(location.search);
 if (params.has('ads')) {
@@ -369,6 +372,8 @@ if (params.get('vm') === 'hands') {
     state.shove = +params.get('latch') || 0;
   }
   if (params.has('wall')) state.wallDist = +params.get('wall'); // &wall=m: a wall that far ahead (the tuck)
+  if (act === 'prone' || act === 'crawl') Object.assign(state, { crouch: true, prone: true, speed: act === 'crawl' ? 1.15 : 0, moveF: 1 });
+  if (params.get('dry') === '1') state.loaded = false; // &dry=1: the magazine shot empty
   if (act === 'crouch') {
     state.crouch = true;
     state.speed = 2;

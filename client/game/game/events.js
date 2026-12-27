@@ -1,4 +1,5 @@
 // Game: what the server's events in a snapshot do here (decode.js readEvents calls these).
+import { caliberOf } from '../../../shared/ballistics.js';
 import { WEAPONS, ZOMBIE_DEFS, SOUND, KILLER } from '../../../shared/defs.js';
 import { currentWeapon } from '../../../shared/playersim.js';
 import { heardShow, loadHeardSeen, saveHeardSeen } from '../../ui/heard.js';
@@ -36,6 +37,15 @@ export const methods = {
         if (dc < 1.2) return;
         g.effects.impact(kind, x, y, z, nx, ny, nz);
         if (kind === 1 || kind === 6) g.audio.play(SOUND.FLESH_HIT, { x, y, z, volume: 0.6 });
+      },
+      // a round into somebody: the body jerks with it, or goes down by it; and what comes out behind, by the round
+      wound(id, x, y, z, dx, dy, dz, weapon, flags) {
+        const { power } = caliberOf(weapon);
+        const e = id === g.myId ? null : g.entities.ents.get(id);
+        e?.view?.struck?.(dx, dz, power, y - e.ry, !!(flags & 1), !!(flags & 4));
+        if (id === g.myId) return g.vm.jolt?.(power);
+        g.effects.wound(x, y, z, dx, dy, dz, power, !!(flags & 1), !!(flags & 2), !!(flags & 4));
+        if (flags & 2 && !(flags & 1)) g.audio.play(SOUND.METAL_HIT ?? SOUND.FLESH_HIT, { x, y, z, volume: 0.35 });
       },
       hitmark(flags) {
         g.ui.hitmarker(!!(flags & 1), !!(flags & 2));

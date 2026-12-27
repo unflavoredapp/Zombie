@@ -3,7 +3,7 @@
 // creates carry full state, updates carry only the changed fields behind a one-byte head (ids as steps from the
 // previous update, positions as 1-3 byte deltas when small; layout in shared/protocol.js), far entities update at
 // half rate, and irrelevant/destroyed entities get a remove. Sections with nothing in them are not written at all.
-import { SERVER_TICK_RATE, MAX_ENTITIES, LOD_NEAR, AOI_RADIUS, AOI_ITEM_RADIUS, AOI_STRUCTURE_RADIUS, AOI_CACHE_RADIUS } from '../shared/constants.js';
+import { SERVER_TICK_RATE, PRONE, MAX_ENTITIES, LOD_NEAR, AOI_RADIUS, AOI_ITEM_RADIUS, AOI_STRUCTURE_RADIUS, AOI_CACHE_RADIUS } from '../shared/constants.js';
 import { ENT, SNAP, UPOS, UEXT, UEXT_ABS, qpos, qangle8, qangle16, qlookYaw, qlookPitch, packLook, PFLAG, PSTAT, PRIDE_SHIFT, ZSTATUS, HCAR_AT } from '../shared/protocol.js';
 import { ZOMBIE_DEFS, PROJ, STRUCT } from '../shared/defs.js';
 import { GUN_CARRIED } from '../shared/mountedgun.js';
@@ -92,7 +92,7 @@ function quant(e) {
       q[6] = e.zombie ? 0 : currentWeapon(s); // (the walkie-talkie slot: ITEM.WALKIE)
       q[7] = Math.max(0, Math.min(255, Math.ceil((e.hp / e.maxHp) * 255)));
       q[8] = s.fireCount & 255;
-      q[9] = (s.ears > 0 && !e.zombie ? PSTAT.EARS : 0) | (e.burning ? PSTAT.BURNING : 0);
+      q[9] = (s.ears > 0 && !e.zombie ? PSTAT.EARS : 0) | (e.burning ? PSTAT.BURNING : 0) | (s.crouch === PRONE && !e.zombie ? PSTAT.PRONE : 0);
       break;
     }
     case ENT.ZOMBIE:

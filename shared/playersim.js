@@ -6,6 +6,10 @@ import {
   CMD_DT,
   PLAYER_RADIUS,
   STEP_HEIGHT,
+  EYE_HEIGHT_PRONE,
+  PLAYER_PRONE_HEIGHT,
+  PRONE,
+  PRONE_SPEED,
   PLAYER_HEIGHT,
   PLAYER_CROUCH_HEIGHT,
   EYE_HEIGHT,
@@ -60,7 +64,7 @@ import { spendStamina, recoverStamina } from './stamina.js';
 export { createPlayerState, copyPlayerState, samePlayerState, snapPlayerState, hashPlayerState } from './playerstate.js';
 
 export function eyeHeight(s) {
-  return s.downed ? EYE_HEIGHT_DOWNED : s.crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
+  return s.downed ? EYE_HEIGHT_DOWNED : s.crouch === PRONE ? EYE_HEIGHT_PRONE : s.crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
 }
 
 // the item in hand (ITEM.WALKIE for the walkie-talkie slot, which holds nothing of its own)
@@ -105,6 +109,7 @@ export const CLIMB_FULL = 8;
 export const AIM_SPREAD = 0.35; // the sights: x the cone
 export const AIM_CLIMB = 0.5; // ...and x the climb
 export const CROUCH_SPREAD = 0.7;
+export const PRONE_SPREAD = 0.5;
 export const AIR_SPREAD = 0.05;
 
 // is the survivor behind the sights with these buttons held (as simulatePlayer judges it)
@@ -119,7 +124,7 @@ export function shotSpread(s, def, aiming) {
   const heat = Math.min(s.recoil, HEAT_MAX) / HEAT_MAX;
   let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1, sp / WALK_SPEED);
   if (!s.onGround) spread += AIR_SPREAD;
-  if (s.crouch) spread *= CROUCH_SPREAD;
+  if (s.crouch) spread *= s.crouch === PRONE ? PRONE_SPREAD : CROUCH_SPREAD;
   if (aiming) spread *= AIM_SPREAD;
   // (a red dot, a laser: defs/mods.js)
   const fit = s.fit ? fitBits(s) : 0;
@@ -233,6 +238,8 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   // (in one of the cave's crawls there is no standing up: cave/shape.js lowAt)
   const crawl = !!world.cave && !swim && !roped && world.cave.lowAt(s.x, s.z) && s.y - world.heightAt(s.x, s.z) < 1;
   s.crouch = !s.zombie && (s.downed || crawl || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
+  // flat on the ground: on their feet and free to, and not out of a slide
+  if (!s.zombie && !s.downed && !crawl && b & BTN.PRONE && !disabled && !swim && !face && wade < CROUCH_WADE * 0.5 && s.onGround && s.slideT <= 0 && !s.hmg && !s.pet && !s.drag) s.crouch = PRONE;
   const weapon = currentWeapon(s);
   const wdef = WEAPONS[weapon];
   const aiming = aimingWith(s, b);
@@ -260,7 +267,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
     moveNoclip(s, b, world, dt);
   } else {
     // jumping / zombie leap (not afloat: there is nothing to push off)
-    if (!disabled && !face && !s.pulled && !s.downed && !swim) {
+    if (!disabled && !face && !s.pulled && !s.downed && !swim && s.crouch !== PRONE) {
       if (!(world.arena && !s.zombie && !s.burning && b & BTN.JUMP && fwd > 0 && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
     }
     if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
@@ -386,7 +393,7 @@ function stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, d
 
 // the speed (m/s) they are trying to go at: their gait, then everything that slows it
 function paceOf(s, sprint, swim, wade, aiming, face, moving, pm) {
-  let wishSpeed = s.zombie ? ZOMBIE_PLAYER_SPEED : s.downed ? DOWN_CRAWL_SPEED : sprint ? SPRINT_SPEED * pm.sprint : s.crouch ? CROUCH_SPEED : WALK_SPEED;
+  let wishSpeed = s.zombie ? ZOMBIE_PLAYER_SPEED : s.downed ? DOWN_CRAWL_SPEED : sprint ? SPRINT_SPEED * pm.sprint : s.crouch === PRONE ? PRONE_SPEED : s.crouch ? CROUCH_SPEED : WALK_SPEED;
   if (swim) wishSpeed = s.downed ? SWIM_DOWNED : (sprint ? SWIM_FAST : SWIM_SPEED) * pm.swim;
   else if (wade > WADE_FROM) wishSpeed *= 1 - WADE_SLOW * Math.min(1, (wade - WADE_FROM) / (SWIM_DEPTH - WADE_FROM)); // wading in deeper
   if (aiming) wishSpeed *= 0.62;
@@ -629,7 +636,7 @@ function moveBody(s, world, swim, riding, carted, events, dt) {
   if (world.front && s.vy < -9.5) s.vy += (-7 - s.vy) * Math.min(1, dt * 7);
   const ox = s.x;
   const oz = s.z;
-  const height = s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT;
+  const height = s.crouch === PRONE ? PLAYER_PRONE_HEIGHT : s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT;
   _pos.x = s.x + s.vx * dt;
   _pos.y = s.y;
   _pos.z = s.z + s.vz * dt;

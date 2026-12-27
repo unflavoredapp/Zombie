@@ -381,7 +381,7 @@ function poseStagger(z, p) {
 }
 
 function poseDead(z, p) {
-  const t = z.stateT;
+  const t = z.stateT * (z.deadFast || 1);
   const dir = z.deadDir; // 1 = fall forward (face down), -1 = backward (face up)
   const P = z.P;
   const buckle = smooth(t / 0.28);
@@ -408,8 +408,11 @@ function poseDead(z, p) {
   }
   // straighten the spine as the body lands
   const sp = (z.st.idleLean || 0) * up;
-  R(p, SPINE, sp * 0.5, 0.12 * fall * dir, 0.05 * fall);
-  R(p, CHEST, sp * 0.5, 0.1 * fall * dir, 0);
+  // (z.deadTwist: a survivor thrown round by the round that killed them; z.deadPush: and back by it, before the legs go)
+  const tw = (z.deadTwist || 0) * (Math.sin(Math.min(1, t / 0.5) * Math.PI) * 0.8 + 0.35 * fall);
+  const arch = (z.deadPush || 0) * Math.sin(Math.min(1, t / 0.45) * Math.PI) * -dir * 0.7;
+  R(p, SPINE, sp * 0.5 + arch * 0.5, 0.12 * fall * dir + tw * 0.4, 0.05 * fall);
+  R(p, CHEST, sp * 0.5 + arch * 0.6, 0.1 * fall * dir + tw * 0.6, 0);
   R(p, NECK, 0, 0, 0);
   R(p, HEAD, 0, (z.seed & 4 ? 1 : -1) * 1.2 * fall, 0);
   R(p, JAW, -0.35, 0, 0);
@@ -425,8 +428,10 @@ function poseDead(z, p) {
   R(p, ROOT, -dir * (HALF * fall + settle), 0, 0);
   const n = z.nb * 4;
   const drop = (P.thighLen + P.shinLen) * (1 - Math.cos(0.55)) * buckle * up * 0.6;
-  p[n + 1] = -drop + (P.depth || 0.12) * 1.15 * fall;
-  p[n + 2] = dir * 0.45 * fall * (P.hipY / 0.93);
+  // (z.deadDrop: straight down, the legs gone from under them, and only then over)
+  const sink = (z.deadDrop || 0) * Math.sin(Math.min(1, t / 0.6) * Math.PI) * 0.38 * up;
+  p[n + 1] = -drop - sink + (P.depth || 0.12) * 1.15 * fall;
+  p[n + 2] = dir * 0.45 * fall * (P.hipY / 0.93) - dir * (z.deadPush || 0) * (1 - Math.exp(-t * 5));
 }
 
 function poseEat(z, p) {

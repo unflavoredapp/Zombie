@@ -38,6 +38,10 @@ export const HAND_POSES = {
   support: { curl: [[0.95, 1.1, 0.7], [1.0, 1.15, 0.7], [1.05, 1.15, 0.7], [1.1, 1.1, 0.7]], spread: 0.02, thumb: [[-0.7, -0.45, -0.55], [-0.4, -0.9, 0.1]], center: [-0.042, -0.088, 0] },
   pinch: { curl: [[0.9, 1.2, 0.8], [1.1, 1.4, 0.9], [1.25, 1.45, 0.9], [1.35, 1.4, 0.9]], spread: 0.0, thumb: [[-0.55, -0.6, -0.55], [-0.2, -0.85, 0.45]], center: [-0.03, -0.1, -0.02] },
   open: { curl: [[0.25, 0.3, 0.2], [0.2, 0.3, 0.2], [0.25, 0.3, 0.2], [0.3, 0.35, 0.25]], spread: 0.08, thumb: [[-0.4, -0.55, -0.73], [-0.1, -0.8, -0.6]], center: [-0.035, -0.095, 0] },
+  // flat and firm, the heel of the hand to the base of a magazine
+  magPalm: { curl: [[0.12, 0.22, 0.16], [0.1, 0.2, 0.15], [0.13, 0.22, 0.16], [0.18, 0.26, 0.2]], spread: 0.05, thumb: [[-0.05, -0.55, -0.83], [0.05, -0.8, -0.6]], center: [-0.0225, -0.05, 0.004] },
+  // on the ground, taking the weight of a crawl: spread, the fingertips dug in
+  crawlHand: { curl: [[0.1, 0.32, 0.3], [0.08, 0.34, 0.3], [0.1, 0.34, 0.3], [0.14, 0.36, 0.3]], spread: 0.13, thumb: [[-0.3, -0.5, -0.8], [-0.2, -0.75, -0.6]], center: [-0.02, -0.075, 0] },
   // flat against a leaper that has them pinned, shoving it off (ViewModel._push): fingers splayed and nearly straight
   shove: { curl: [[0.14, 0.22, 0.16], [0.1, 0.2, 0.14], [0.12, 0.22, 0.16], [0.18, 0.26, 0.18]], spread: 0.1, thumb: [[-0.45, -0.5, -0.74], [-0.15, -0.8, -0.58]], center: [-0.035, -0.095, 0] },
   claw: { curl: [[0.45, 0.55, 0.45], [0.4, 0.55, 0.45], [0.45, 0.6, 0.45], [0.55, 0.65, 0.5]], spread: 0.2, thumb: [[-0.55, -0.5, -0.67], [-0.35, -0.85, -0.3]], center: [-0.035, -0.11, 0] },
@@ -49,7 +53,7 @@ export const HAND_POSES = {
   meatL: { curl: [[0.6, 1.31, 0.91], [0.62, 0.71, 0.5], [0.66, 0.76, 0.53], [0.66, 0.76, 0.53]], spread: 0.02, thumb: [[-0.48, -0.87, -0.13], [-0.56, -0.79, -0.23]], center: [-0.0577, -0.088, 0] },
   // reloads: the pistol's slide and its new magazine, the crossbow's string, the RPG's grenade (a magazine coming out
   // of a rifle is its own file's magPose)
-  pistolMag: { curl: [[0.91, 1.04, 0.72], [0.3, 1.48, 1.03], [0.21, 1.34, 0.93], [0.73, 0.84, 1.2]], spread: 0.02, thumb: [[-0.77, -0.61, -0.21], [0.03, -0.97, -0.26]], center: [-0.0135, -0.088, 0] }, // the pistol's new magazine
+  pistolMag: { curl: [[0.2, 1.13, 0.74], [0.34, 1.79, 0.77], [1.15, 1.38, 0.9], [0.88, 1.77, 1.15]], spreads: [-0.03, -0.07, -0.07, -0.006], thumb: [[-0.672, -0.74, 0.01], [-0.086, -0.988, -0.131]], tmcp: [-0.0285, -0.0416, -0.0227], center: [-0.0122, -0.0738, 0] }, // the pistol's new magazine
   xbowString: { curl: [[0.6, 0.56, 0.39], [0.56, 0.6, 0.42], [0.48, 0.6, 0.42], [1.08, 0.88, 0.62]], spread: 0, thumb: [[0.1, -0.97, -0.24], [-0.1, -0.92, 0.37]], center: [-0.0268, -0.1, -0.02] }, // the crossbow's string, hauled back to the latch
   rpgWarhead: { curl: [[0.42, 0.48, 0.34], [0.51, 0.59, 0.41], [0.56, 0.64, 0.45], [0.54, 0.62, 0.43]], spread: 0.02, thumb: [[-0.61, -0.71, -0.35], [0, -0.61, -0.79]], center: [-0.0418, -0.088, 0] },
   // the stray cat in both arms (ViewModel.holdCat): the right palm laid on its back, the fingers eased along the fur,
@@ -598,23 +602,43 @@ function getArmGeos(style, side) {
   // forearm (elbow local)
   const fo = new MeshBuilder({ skinned: false, atlas: claw ? 'char' : 'weapon' });
   if (!claw) {
-    // jacket sleeve tapering to a turned-back hem; the glove's gauntlet runs from under it to the wrist
+    // One sleeve from the elbow to the wrist: full over the muscle, narrowing to an elastic cuff, the cloth gathered in folds
+    // that crowd together toward the wrist and run a little aslant; then the glove's short cuff, its strap, and into the hand.
+    // (y: along the forearm, 0 the elbow, W the wrist. The cross-section is oval, wider across the wrist than through it)
     const W = -ARM_L2;
-    fo.seg(0, [0, 0.03, 0], [0, W + 0.1, 0], 0.047, 0.041, { ...sleeve, rs: 14, hs: 4, caps: 2, capScale: 0.3, noise: 0.0015, nf: 30 });
-    limb(fo, [0, W + 0.112, 0], [0, W + 0.094, 0], 0.0425, 0.0418, [1, 0, 0], { ...hem, rs: 14, hs: 1, cap0: 1, cap1: 2, capScale: 0.45 });
     const shade = handShade([1, 0, 0]);
-    // gauntlet (X = back of the hand, see VMArm.orient); its rounded end tucks around the hand's wrist. Its cross-
-    // section is set up from Z (n = [0, 0, 1], so sx is across the wrist and sz back to palm), which puts the glove
-    // texture's seams on the back and palm sides rather than along the top the camera looks down at
-    limb(fo, [0, W + 0.1, 0], [0, W - 0.002, 0], 0.031, 0.027, [0, 0, 1], { ...HAND_MAT.glove, rs: 14, hs: 3, sx: 1.06, sz: 0.84, cap0: 0, cap1: 3, capScale: 0.25, ao: false, tint: shade, prof: (t) => 1 + 0.03 * Math.sin(PI * t) });
-    // velcro strap and tab around the cuff
-    limb(fo, [0, W + 0.047, 0], [0, W + 0.027, 0], 0.0299, 0.0291, [0, 0, 1], { ...HAND_MAT.trim, rs: 14, hs: 1, sx: 1.07, sz: 0.85, cap0: 1, cap1: 1, capScale: 0.25, ao: false, tint: shade });
-    fo.box(0, [0.0262, W + 0.037, 0.004], [0.0045, 0.02, 0.03], {
+    const Y0 = 0.035, Y1 = W + 0.052;
+    loft(
+      fo,
+      46,
+      26,
+      (v, u, out) => {
+        const y = Y0 + (Y1 - Y0) * v;
+        const th = u * 2 * PI, c = Math.cos(th), n = Math.sin(th);
+        // the arm in it
+        const r = v < 0.03 ? 0.03 + v * 0.5 : 0.0445 - 0.0135 * sstep(0.12, 1, v) + 0.0035 * Math.sin(PI * Math.min(1, v * 1.7));
+        // folds: further apart up the arm, close at the cuff, deeper on the inside of the bend
+        const q = v ** 1.7 * 44 + 0.9 * Math.sin(th + v * 5) + 0.5 * Math.sin(th * 2 - v * 9);
+        const deep = (0.0007 + 0.0021 * sstep(0.35, 0.95, v)) * (1 - 0.55 * sstep(0.95, 1, v)) * (0.75 + 0.35 * Math.sin(th * 1 + 2.2));
+        const f = Math.sin(q);
+        const R = r + deep * (f > 0 ? f : f * 0.6) + 0.0009 * Math.sin(v * 21 + th * 3);
+        const end = v > 0.985 ? 1 - (v - 0.985) * 9 : 1;
+        out.set(c * R * 0.92 * end, y, n * R * 1.07 * end);
+      },
+      { ...sleeve, uv: undefined, tint: shade }
+    );
+    // the cuff: a knitted band
+    limb(fo, [0, W + 0.066, 0], [0, W + 0.043, 0], 0.0308, 0.0292, [0, 0, 1], { ...hem, rs: 26, hs: 2, sx: 1.06, sz: 0.9, cap0: 1, cap1: 1, capScale: 0.35, prof: (t) => 1 + 0.02 * Math.sin(t * 40) });
+    // the glove: over the wrist and into the back of the hand, no wider than it
+    limb(fo, [0, W + 0.052, 0], [0, W - 0.006, 0], 0.0268, 0.0222, [0, 0, 1], { ...HAND_MAT.glove, color: [0.5, 0.52, 0.44], rs: 22, hs: 4, sx: 1.12, sz: 0.86, cap0: 0, cap1: 4, capScale: 0.7, ao: false, tint: shade });
+    limb(fo, [0, W + 0.034, 0], [0, W + 0.019, 0], 0.0268, 0.0258, [0, 0, 1], { ...HAND_MAT.trim, rs: 22, hs: 1, sx: 1.12, sz: 0.88, cap0: 1, cap1: 1, capScale: 0.25, ao: false, tint: shade });
+    fo.box(0, [0.0232, W + 0.0265, 0.004], [0.0035, 0.0145, 0.024], {
       ...HAND_MAT.trim,
+      color: [0.34, 0.31, 0.28],
       round: 0.5,
       seg: 2,
       shape: (p) => {
-        p.x -= (p.z / 0.015) ** 2 * 0.0028;
+        p.x -= (p.z / 0.015) ** 2 * 0.0024;
       },
       ao: false,
       tint: shade,

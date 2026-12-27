@@ -17,6 +17,7 @@
 // off walls); hip: the weapon pose at the hip [px, py, pz, rx, ry, rz]; rPose / rGrip: the right hand's pose and
 // where it holds (p, q in weapon space); lGrip: the left hand's (p defaults to the model's meta.leftHand), or none;
 // sprint (and talk): added to the hip pose; recoil: the kick.
+// rackRight: the bolt is worked by the right hand, off the grip, and only on a dry magazine; the left stays on the fore-end
 // chargeFire: false = the charging handle stays put while firing; chargeQ: left-hand Euler on the charging handle;
 // chargeTravel: how far the handle is pulled on reload (0 = the hand just slaps meta.chargeKnob, e.g. a bolt catch);
 // breakAction: break-open shotgun (barrels part hinges down to reload)
@@ -34,6 +35,7 @@
 // icon in client/ui/icons/ (the same file name). scripts/test-weapons.js checks that every weapon has a model, a
 // viewmodel and an icon.
 import { HAND_POSES } from './hands.js';
+import aa12 from './aa12.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -62,6 +64,7 @@ import spikedBat from './spiked-bat.js';
 import walkie from './walkie.js';
 
 const HELD_ITEMS = [
+  aa12,
   ak47,
   atRifle,
   bat,

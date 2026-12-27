@@ -44,7 +44,8 @@
 //   63: NOTIFY.RUN_PLAN, NOTIFY.SHOT_HORDE and NOTIFY.DAY_SURPRISE
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
 //   69: walls that break (EVT.BREACH, S2C.BREACHES), the slide (s.slideT in SELF.SIM's second chunk), u16 match scores; Conquest (map 6): S2C.FRONT, ACT.SPAWN_AT, the helicopter (VEH.HELI), S2C.MATCH's first byte is the mode
-export const PROTOCOL_VERSION = 69;
+//   70: lying down: BTN.PRONE, a byte after s.slideT in SELF.SIM's second chunk, PSTAT.PRONE; EVT.WOUND
+export const PROTOCOL_VERSION = 70;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -748,7 +749,7 @@ export const PFLAG = uniqueIds('PFLAG', {
 });
 // PLAYER field 9: what else shows of them. EARS: both hands clapped over the ears (s.ears: a screecher's scream).
 // BURNING: set alight by a flammer (PLAYER_FIRE in defs/fire.js), until it is put out
-export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2 });
+export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2, PRONE: 4 });
 // ...and in the five bits above them, the seat of a ride the player sits in + 1 (fair.js; 0: on foot)
 export const PRIDE_SHIFT = 11;
 export const playerRide = (flags) => flags >> PRIDE_SHIFT;

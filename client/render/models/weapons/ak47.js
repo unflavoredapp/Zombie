@@ -136,7 +136,7 @@ export default {
   vm: {
     kind: 'rifle', hip: [0.19, -0.19, -0.28, 0.03, 0.17, 0.0], ads: 0.2, adsZ: -0.17, adsFov: 50,
     rPose: 'akGrip', rGrip: { p: [0, 0, 0], q: AK_R }, lGrip: { q: AK_L, pose: 'akSupport' },
-    magPose: 'akMag', flash: 'ak', casing: 'rifle', recoil: { z: 0.028, rx: 0.045, ry: 0.01 }, sprint: SPRINT.longGun,
+    magPose: 'akMag', rackRight: true, flash: 'ak', casing: 'rifle', recoil: { z: 0.028, rx: 0.045, ry: 0.01 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the handguard

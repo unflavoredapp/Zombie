@@ -27,6 +27,7 @@ export const GUNS = [
   { name: 'Double barrel', gun: ITEM.DB_SHOTGUN, fit: 0, level: 3, blurb: 'Two shots, then pray' },
   { name: 'Hunting rifle', gun: ITEM.HUNTING_RIFLE, fit: 0, level: 6, blurb: 'One shot, one second' },
   { name: 'Crossbow', gun: ITEM.CROSSBOW, fit: FIT.DOT, level: 10, blurb: 'One quiet bolt' },
+  { name: 'AA-12', gun: ITEM.AA12, fit: 0, level: 1, blurb: 'Full-auto buckshot', plain: true }, // (last: a kit is kept by its number here. plain: its own grey, unless a camo is picked)
 ];
 export const STARTERS = 4; // the first of them, which bots carry
 export const SIDEARMS = [

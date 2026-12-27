@@ -153,7 +153,9 @@ export const methods = {
     e.downK = (e.downK || 0) + ((downed ? 1 : 0) - (e.downK || 0)) * Math.min(1, dt * 6);
     v.object.position.set(e.rx, e.ry + e.downK * 0.18, e.rz);
     v.object.rotation.order = 'YXZ';
-    v.object.rotation.y = e.ryaw;
+    // (dead: the body comes round to fall the way the round pushed it)
+    e.fallK = dead ? Math.min(1, (e.fallK || 0) + dt * 3.2) : 0;
+    v.object.rotation.y = e.ryaw + (dead ? (v.turnDead || 0) * (1 - (1 - e.fallK) ** 2) : 0);
     v.object.rotation.x = -1.3 * e.downK;
     // a vehicle's seat: the body goes over from where it stood beside it, folding as it goes (and back out)
     const vride = seat ? g.vehicles.place(seat, v) : null;
@@ -176,7 +178,7 @@ export const methods = {
       }
       v.object.quaternion.copy(_vq).slerp(e.vQuat, vU);
     }
-    v.update(dt, { rope: roped ? e.ry : null, speed: roped ? 0 : downed ? e.speed * 0.4 : e.speed, sprint: !!(flags & PFLAG.SPRINT), crouch: !!(flags & PFLAG.CROUCH) || downed, pitch: downed ? 0.9 : e.rpitch, onGround: Math.abs(e.vy) < 1.5, reloading: !!(flags & PFLAG.RELOADING), dead, time, grips, carry, cradle: cat.cradle, pet: cat.pet, sit: e.seatK > 0.5 || !!seat || e.vK > 0, reach: vride?.reach, sitT: vride?.sitT, sitK: vride?.sitK, sitSplay: vride?.sitSplay, sitLean: vride?.sitLean, sitTwist: vride?.sitTwist, feet: vride?.feet, sitNow: seat || e.vK > 0 ? vU : undefined, swim: afloat && !downed, ears, talk: !!g.players.get(e.id)?.onAir, voice: g.voice?.mouthLevel(e.id) || 0 }); // (talk: on the walkie-talkie; voice: how loud they are talking, for the mouth)
+    v.update(dt, { rope: roped ? e.ry : null, speed: roped ? 0 : downed ? e.speed * 0.4 : e.speed, sprint: !!(flags & PFLAG.SPRINT), crouch: !!(flags & PFLAG.CROUCH) || downed, prone: !!(e.q[9] & PSTAT.PRONE) && !downed && !dead, pitch: downed ? 0.9 : e.rpitch, onGround: Math.abs(e.vy) < 1.5, reloading: !!(flags & PFLAG.RELOADING), dead, time, grips, carry, cradle: cat.cradle, pet: cat.pet, sit: e.seatK > 0.5 || !!seat || e.vK > 0, reach: vride?.reach, sitT: vride?.sitT, sitK: vride?.sitK, sitSplay: vride?.sitSplay, sitLean: vride?.sitLean, sitTwist: vride?.sitTwist, feet: vride?.feet, sitNow: seat || e.vK > 0 ? vU : undefined, swim: afloat && !downed, ears, talk: !!g.players.get(e.id)?.onAir, voice: g.voice?.mouthLevel(e.id) || 0 }); // (talk: on the walkie-talkie; voice: how loud they are talking, for the mouth)
     v.object.visible = !(dead && zombie) && !(flags & PFLAG.SPECTATE);
     this.updateFireOn(e, !dead && !zombie && !!(e.q[9] & PSTAT.BURNING) && e.id !== g.myId, dt, camPos, 1.7, 0.3); // (set alight by a flammer: ours is the HUD's)
     // nunchucks: what their chain is doing is heard from where they stand (nothing of it is on the wire)

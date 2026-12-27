@@ -1,6 +1,6 @@
 // Combat: lag-compensated hitscan, melee, thrown/lobbed projectiles, explosions, damage areas.
 import { pierce, POWER } from '../shared/breach.js';
-import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
+import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, PLAYER_PRONE_HEIGHT, PRONE, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
 import { LEG_ZONE, LEG_BODY_DAMAGE, STUMBLE_TIME, INTERP_DELAY } from '../shared/constants.js';
 import {
   HEARD,
@@ -144,7 +144,7 @@ export class Combat {
   // hitbox params for a target: a body cylinder plus a head sphere (hx/hz ahead of it on quadrupeds). The shapes
   // are in shared/hitbox.js: the client judges its own shots against them too, to show what they strike at once
   hitbox(e, isPlayer) {
-    if (isPlayer) return playerHitbox(e.zombie, e.state.crouch);
+    if (isPlayer) return playerHitbox(e.zombie, e.state.crouch, e.state.yaw);
     if (e.kind === ENT.DEER) return deerHitbox(e.yaw, e.anim);
     return zombieHitbox(e.def, e.yaw, e.legs, e.anim === ZANIM.AIRBORNE || e.state === 3, this.g.diff.aim, e.perched);
   }
@@ -243,6 +243,7 @@ export class Combat {
         if (h.isPlayer) {
           g.damagePlayer(h.e, d, { kind: KILLER.PLAYER, id: p.id, weapon: ev.weapon, headshot: h.head, x: ox, z: oz });
           killed = !h.e.alive;
+          g.wound(h.e, hx, hy, hz, dx, dy, dz, ev.weapon, (h.head ? 1 : 0) | (h.e.soaked > 0 ? 2 : 0) | (killed ? 4 : 0));
         } else {
           // a shot in the leg wears the leg down (hitLeg), and only a share of it is the body's
           if (h.leg) {
@@ -607,7 +608,7 @@ export class Combat {
     // (the line stops at the body's near side, but never more than 0.6 m short of its centre: the big ones are held
     // 0.65 m off a wall and are wider than that, so a tank or a boss leaning on the far side would be in reach)
     if (!p.zombie) return canReach(g.world, ox, oy, oz, c.x, c.y, c.z, Math.min(s.y, c.feet) + EYE_HEIGHT, Math.min(c.r, 0.6));
-    const cy = s.y + (s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT) * 0.55;
+    const cy = s.y + (s.crouch === PRONE ? PLAYER_PRONE_HEIGHT : s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT) * 0.55;
     return strikeOpen(g.world, ox, cy, oz, c.x, c.feet + strikeHeight(c.e.state), c.z);
   }
 

@@ -143,7 +143,7 @@ export function hashPlayerState(s) {
   mix(Math.round(s.vx * 128));
   mix(Math.round(s.vy * 128));
   mix(Math.round(s.vz * 128));
-  mix((s.onGround ? 1 : 0) | (s.crouch ? 2 : 0) | (s.exhausted ? 4 : 0) | (s.sprinting ? 8 : 0) | (s.zombie ? 16 : 0) | (s.pulled ? 32 : 0) | (s.pinned ? 64 : 0) | (s.downed ? 128 : 0) | (s.using ? 256 : 0) | (s.burning ? 512 : 0));
+  mix((s.onGround ? 1 : 0) | (s.crouch ? 2 : 0) | (s.exhausted ? 4 : 0) | (s.sprinting ? 8 : 0) | (s.zombie ? 16 : 0) | (s.pulled ? 32 : 0) | (s.pinned ? 64 : 0) | (s.downed ? 128 : 0) | (s.using ? 256 : 0) | (s.burning ? 512 : 0) | (s.crouch === 2 ? 1024 : 0));
   mix(Math.round(s.stamina * 64));
   mix(Math.round(s.staminaDelay * 512));
   if (s.slideT) mix(Math.round(s.slideT * 512));

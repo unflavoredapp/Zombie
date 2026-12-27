@@ -1,7 +1,7 @@
 // Snapshot / message decoding. Pure JS (no DOM, no three.js) so it also runs in Node test bots.
 import { PROP } from '../../shared/breach.js';
 import { ENT, SNAP, SELF, PFLAG, UPOS, UEXT, UEXT_ABS, dqpos, dqangle16, dqangle8, dqpitch, unpackLookYaw, unpackLookPitch } from '../../shared/protocol.js';
-import { CMDS_PER_PACKET, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_DOWNED, SERVER_DT, PIN_FACE } from '../../shared/constants.js';
+import { CMDS_PER_PACKET, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_DOWNED, SERVER_DT, PIN_FACE, PRONE } from '../../shared/constants.js';
 import { EVT, AMMO_ITEMS, PROJ } from '../../shared/defs.js';
 import { ACH_STATS } from '../../shared/achievements.js';
 import { perkFromParts } from '../../shared/progress.js';
@@ -160,6 +160,7 @@ export function readSelf(r, out, flags) {
     out.stamina = r.f32();
     out.staminaDelay = r.f32();
     out.slideT = r.f32();
+    if (r.u8()) out.crouch = PRONE;
   }
   if (mask & 4) {
     out.slot = r.u8();
@@ -379,6 +380,9 @@ export function readEvents(r, handler, flags, ents) {
       }
       case EVT.IMPACT:
         handler.impact(r.u8(), dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16()), r.i8() / 127, r.i8() / 127, r.i8() / 127);
+        break;
+      case EVT.WOUND:
+        handler.wound(r.u16(), dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16()), r.i8() / 127, r.i8() / 127, r.i8() / 127, r.u8(), r.u8());
         break;
       case EVT.HITMARK:
         handler.hitmark(r.u8());
