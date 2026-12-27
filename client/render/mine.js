@@ -153,6 +153,10 @@ export function buildMine(world) {
   // (the airport's: poured and tiled - straight walls, a level ceiling, none of the rock's roughness)
   const tiled = mine.style === 'station';
   const ceiling = tiled ? soup() : rock;
+  // (...and where a tiled level turns to cave)
+  const caveAt = tiled ? mine.caveAt : null;
+  const rough = caveAt ? soup() : null, dirt = caveAt ? soup() : null;
+  const poured = (x, z) => tiled && !(caveAt && caveAt(x, z));
   // how much daylight reaches (x,z): all of it in a mouth, none a dozen metres down the drift (or as far below a
   // mouth, where the drift doubles back under its own yard)
   const skyAt = (x, z) => {
@@ -168,7 +172,7 @@ export function buildMine(world) {
   };
   // blotchy rock: darker seams, a little rust in it
   const stone = (to, p, shade) => {
-    if (tiled) {
+    if (poured(p[0], p[2])) {
       const q = shade * (0.86 + 0.2 * noise3(p[0] * 0.3, p[1] * 0.6, p[2] * 0.3));
       vert(to, p, q, q * 0.99, q * 0.95);
       return;
@@ -207,7 +211,7 @@ export function buildMine(world) {
     for (const p of near(pts[0][0], pts[0][2])) pts = clip(pts, p);
     if (pts.length >= 3) poly(to, pts, shade);
   };
-  const roofAt = (x, z, f) => tiled ? f + MINE_H + 0.02 : f + MINE_H + 0.42 * noise3(x * 0.55, 3.7, z * 0.55);
+  const roofAt = (x, z, f) => mine.lowAt && mine.lowAt(x, z) ? f + 1.5 + 0.22 * noise3(x * 0.8, 3.7, z * 0.8) : poured(x, z) ? f + MINE_H + 0.02 : f + MINE_H + 0.42 * noise3(x * 0.55, 3.7, z * 0.55);
 
   // a strip of wall over the contour from a to b, three rows high
   const wall = (a, b) => {
@@ -234,7 +238,7 @@ export function buildMine(world) {
       const deep = Math.min(1, mine.depth(q[0], q[1]) / (PORTAL.LEN + 2));
       return [-0.15, 1.5, MINE_H + 0.5].map((h) => {
         const y = f + h;
-        const out = tiled ? 0.03 : 0.04 + (0.08 + 0.2 * deep) * noise3(q[0] * 0.8, y * 0.8, q[1] * 0.8);
+        const out = poured(q[0], q[1]) ? 0.03 : 0.04 + (0.08 + 0.2 * deep) * noise3(q[0] * 0.8, y * 0.8, q[1] * 0.8);
         return [q[0] + gx * out, y, q[1] + gz * out];
       });
     };
@@ -246,7 +250,7 @@ export function buildMine(world) {
     const ex = b[0] - a[0];
     const ez = b[1] - a[1];
     const inward = mine.sdf(mx - ez * 0.5, mz + ex * 0.5) < mine.sdf(mx + ez * 0.5, mz - ex * 0.5);
-    for (let r = 0; r < 2; r++) poly(rock, inward ? [ca[r], cb[r], cb[r + 1], ca[r + 1]] : [cb[r], ca[r], ca[r + 1], cb[r + 1]], 0.9);
+    for (let r = 0; r < 2; r++) poly(rough && !poured(mx, mz) ? rough : rock, inward ? [ca[r], cb[r], cb[r + 1], ca[r + 1]] : [cb[r], ca[r], ca[r + 1], cb[r + 1]], 0.9);
   };
 
   for (let j = 0; j < nz - 1; j++) {
@@ -266,8 +270,9 @@ export function buildMine(world) {
       const f10 = fl[k + 1];
       const f01 = fl[k + nx];
       const f11 = fl[k + nx + 1];
-      emit(floor, [[x0, f00, z0], [x0, f01, z1], [x1, f11, z1], [x1, f10, z0]], 0.85);
-      emit(ceiling, [[x0, roofAt(x0, z0, f00), z0], [x1, roofAt(x1, z0, f10), z0], [x1, roofAt(x1, z1, f11), z1], [x0, roofAt(x0, z1, f01), z1]], 0.62);
+      const wild = rough && !poured(x0 + cell / 2, z0 + cell / 2);
+      emit(wild ? dirt : floor, [[x0, f00, z0], [x0, f01, z1], [x1, f11, z1], [x1, f10, z0]], 0.85);
+      emit(wild ? rough : ceiling, [[x0, roofAt(x0, z0, f00), z0], [x1, roofAt(x1, z0, f10), z0], [x1, roofAt(x1, z1, f11), z1], [x0, roofAt(x0, z1, f01), z1]], 0.62);
       // ---- walls: the zero contour through this cell
       const code = (s00 < 0 ? 1 : 0) | (s10 < 0 ? 2 : 0) | (s11 < 0 ? 4 : 0) | (s01 < 0 ? 8 : 0);
       if (code === 0 || code === 15) continue;
@@ -326,6 +331,7 @@ export function buildMine(world) {
   group.name = 'mine';
   group.add(mesh('rock', rock, tiled ? 'lino' : 'rock', lamps), mesh('floor', floor, tiled ? 'concrete' : 'ground_dirt', lamps), mesh('timber', wood, tiled ? 'paint' : 'wood', lamps));
   if (tiled) group.add(mesh('ceiling', ceiling, 'concrete', lamps));
+  if (rough) group.add(mesh('cave', rough, 'rock', lamps), mesh('cavefloor', dirt, 'ground_dirt', lamps));
   group.matrixAutoUpdate = false;
   return group;
 }

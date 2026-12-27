@@ -92,7 +92,7 @@ function quant(e) {
       q[6] = e.zombie ? 0 : currentWeapon(s); // (the walkie-talkie slot: ITEM.WALKIE)
       q[7] = Math.max(0, Math.min(255, Math.ceil((e.hp / e.maxHp) * 255)));
       q[8] = s.fireCount & 255;
-      q[9] = (s.ears > 0 && !e.zombie ? PSTAT.EARS : 0) | (e.burning || e.lit ? PSTAT.BURNING : 0) | (s.crouch === PRONE && !e.zombie ? PSTAT.PRONE : 0);
+      q[9] = (e.torch ? PSTAT.GUNLIGHT : 0) | (s.ears > 0 && !e.zombie ? PSTAT.EARS : 0) | (e.burning || e.lit ? PSTAT.BURNING : 0) | (s.crouch === PRONE && !e.zombie ? PSTAT.PRONE : 0);
       break;
     }
     case ENT.ZOMBIE:

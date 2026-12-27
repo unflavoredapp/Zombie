@@ -1,4 +1,5 @@
 // Combat: lag-compensated hitscan, melee, thrown/lobbed projectiles, explosions, damage areas.
+import { legOf, reachOf } from '../shared/ballistics.js';
 import { pierce, POWER } from '../shared/breach.js';
 import { roundOf } from '../shared/rounds.js';
 import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, PLAYER_PRONE_HEIGHT, PRONE, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
@@ -44,6 +45,7 @@ import { strikeHeight, strikeOpen } from './bodies.js';
 const THROW_PROJ = Object.fromEntries(Object.entries(PROJ_ITEM).map(([ptype, item]) => [item, +ptype]));
 
 const _ray = { t: -1, col: null, terrain: false };
+const _leg = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, len: 0, at: 0 };
 const _dirs = new Float32Array(3 * 16);
 const _hits = [];
 const _bp = { x: 0, y: 0, z: 0 };
@@ -199,10 +201,22 @@ export class Combat {
     let hitFlags = 0;
     const tmp = { x: 0, y: 0, z: 0 };
     for (let i = 0; i < n; i++) {
-      const dx = _dirs[i * 3];
-      const dy = _dirs[i * 3 + 1];
-      const dz = _dirs[i * 3 + 2];
-      let wallT = this.pelletWall(p, def, ox, oy, oz, dx, dy, dz);
+      let dx = _dirs[i * 3];
+      let dy = _dirs[i * 3 + 1];
+      let dz = _dirs[i * 3 + 2];
+      let ox = ev.x, oy = ev.y, oz = ev.z;
+      let wallT;
+      if (g.world.wind && n === 1) {
+        // (it drops, and the wind has it: leg by leg - shared/ballistics.js)
+        const range = reachOf(g.world, ev.weapon, def);
+        for (let k = 0; legOf(g.world, ev.weapon, ev.x, ev.y, ev.z, _dirs[0], _dirs[1], _dirs[2], k, range, _leg); k++) {
+          ({ x: ox, y: oy, z: oz, dx, dy, dz } = _leg);
+          wallT = this.pelletWall(p, def, ox, oy, oz, dx, dy, dz, _leg.len);
+          if (_ray.t >= 0) break;
+          this.pelletHits(p, t, ox, oy, oz, dx, dy, dz, wallT, tmp);
+          if (_hits.length) break;
+        }
+      } else wallT = this.pelletWall(p, def, ox, oy, oz, dx, dy, dz);
       let wallHit = _ray.t >= 0;
       let wallCol = _ray.col;
       let wallTerrain = _ray.terrain;
@@ -244,7 +258,7 @@ export class Combat {
         g.impact(h.e.lit ? IMPACT.DIRT : green ? IMPACT.GREEN_BLOOD : IMPACT.BLOOD, hx, hy, hz, -dx, -dy, -dz);
         let killed;
         if (h.isPlayer) {
-          g.damagePlayer(h.e, d, { kind: KILLER.PLAYER, id: p.id, weapon: ev.weapon, round: g.match ? p.round : 0, headshot: h.head, x: ox, z: oz });
+          g.damagePlayer(h.e, d, { kind: KILLER.PLAYER, id: p.id, weapon: ev.weapon, round: g.match ? p.round : 0, headshot: h.head, x: ev.x, z: ev.z });
           killed = !h.e.alive;
           if (!killed) g.match?.struck(h.e, p, ev.weapon);
           g.wound(h.e, hx, hy, hz, dx, dy, dz, ev.weapon, (h.head ? 1 : 0) | (h.e.soaked > 0 ? 2 : 0) | (killed ? 4 : 0));
@@ -278,18 +292,18 @@ export class Combat {
   // How far a pellet from (ox, oy, oz) along (dx, dy, dz) flies before the world stops it (the weapon's range when
   // nothing does). A vehicle with somebody in it is in the way as one standing empty is (which is a box in the world),
   // unless the shooter is in it. _ray is left holding what stopped it.
-  pelletWall(p, def, ox, oy, oz, dx, dy, dz) {
+  pelletWall(p, def, ox, oy, oz, dx, dy, dz, range = def.range) {
     const g = this.g;
-    raycastWorld(g.world, ox, oy, oz, dx, dy, dz, def.range, _ray);
+    raycastWorld(g.world, ox, oy, oz, dx, dy, dz, range, _ray);
     if (g.vehicles.list.length) {
-      const vh = g.vehicles.rayHit(ox, oy, oz, dx, dy, dz, _ray.t >= 0 ? _ray.t : def.range, g.vehicles.of(p));
+      const vh = g.vehicles.rayHit(ox, oy, oz, dx, dy, dz, _ray.t >= 0 ? _ray.t : range, g.vehicles.of(p));
       if (vh) {
         _ray.t = vh.t;
         _ray.col = vh.col;
         _ray.terrain = false;
       }
     }
-    return _ray.t >= 0 ? _ray.t : def.range;
+    return _ray.t >= 0 ? _ray.t : range;
   }
 
   // Into _hits, nearest first: everything p can hurt that a pellet from (ox, oy, oz) along (dx, dy, dz) strikes short of

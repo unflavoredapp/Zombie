@@ -112,6 +112,7 @@ export function tinted(base, color, bright = 1) {
   return m;
 }
 const paintOf = (base, skin) => (SKINS[skin] ? camoMaterial(base, skin) : base);
+export const TORCH = 8; // a torch, beside them too (its holder's own choice: controls.js [J])
 export const CAN = 4; // a silencer, beside the FIT bits (told with them: tellStyles)
 
 let geo = null;
@@ -203,6 +204,19 @@ function laser() {
   g.add(l);
   return g;
 }
+// the torch: a finned tube in a ring clamp on the left of the barrel, its glass lit while it is on
+function torch() {
+  const s = shared();
+  const tube = (r0, r1, l, z) => new THREE.CylinderGeometry(r0, r1, l, 18).rotateX(Math.PI / 2).translate(0, 0, z);
+  const g = new THREE.Group();
+  meshes(g, [tube(0.0105, 0.0105, 0.07, 0.02), tube(0.0145, 0.0115, 0.022, -0.024), tube(0.0145, 0.0145, 0.008, -0.038), ...[0, 1, 2].map((k) => tube(0.012, 0.012, 0.003, 0.004 + k * 0.007)), new THREE.BoxGeometry(0.02, 0.012, 0.018).translate(0.013, 0, 0.024)], s.dark);
+  meshes(g, [tube(0.0068, 0.0068, 0.006, 0.058)], s.metal);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.0125, 18).rotateY(Math.PI).translate(0, 0, -0.0424), new THREE.MeshBasicMaterial({ color: 0xfff6dc }));
+  g.add(glass);
+  g.userData.glass = glass;
+  return g;
+}
+const torchAt = (o, muzzle) => o.position.set(muzzle.x - 0.024, muzzle.y - 0.006, muzzle.z + 0.12);
 function silencer(small) {
   const s = shared();
   const g = new THREE.Group();
@@ -275,6 +289,8 @@ export function fitView(v, fit, skin, round = 0) {
   if (f.dot) for (const n in f.cut) v.parts[n].geometry = dot ? f.cut[n] : f.plain[n];
   if (fit & FIT.LASER && !f.laser && muzzle) laserAt((f.laser = laser()), muzzle), v.root.add(f.laser);
   if (fit & CAN && !f.can && muzzle) (f.can = silencer(v.cfg.kind === 'pistol')).position.copy(muzzle), v.root.add(f.can);
+  if (fit & TORCH && !f.torch && muzzle) torchAt((f.torch = torch()), muzzle), v.root.add(f.torch);
+  if (f.torch) f.torch.visible = !!(fit & TORCH);
   if (f.can) f.can.visible = !!(fit & CAN);
   if (f.dot) f.dot.visible = dot;
   if (f.laser) f.laser.visible = !!(fit & FIT.LASER);
@@ -307,6 +323,8 @@ export function fitWorld(w, fit, skin) {
   }
   if (fit & FIT.LASER && !u.laser && muzzle) laserAt((u.laser = laser()), muzzle.position), w.add(u.laser);
   if (fit & CAN && !u.can && muzzle) (u.can = silencer(WEAPONS[u.itemId].slot === 1)).position.copy(muzzle.position), w.add(u.can);
+  if (fit & TORCH && !u.torch && muzzle) torchAt((u.torch = torch()), muzzle.position), w.add(u.torch);
+  if (u.torch) u.torch.visible = !!(fit & TORCH);
   if (u.can) u.can.visible = !!(fit & CAN);
   if (u.dot) u.dot.visible = dot;
   if (u.laser) u.laser.visible = !!(fit & FIT.LASER);

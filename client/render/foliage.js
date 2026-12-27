@@ -372,6 +372,8 @@ class GrassField {
     if (rd < 2.5) return 0;
     const f = this.fields.sample(x, z, this._f);
     if (f.road > 0.7) return 0; // (a paved yard)
+    const mouths = w.turbines && w.mine?.portals;
+    if (mouths && mouths.some((p) => (x - p.x + p.dx * -4) ** 2 + (z - p.z + p.dz * -4) ** 2 < 62)) return 0; // (the mouth of a cave)
     let d = f.grass * 0.95 + f.forest * 0.1 + f.mud * 0.25;
     // road verges: a band of rank grass along every road
     d = Math.max(d, 0.9 * (1 - Math.abs(rd - 4) / 2.2));

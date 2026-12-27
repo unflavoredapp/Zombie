@@ -26,7 +26,7 @@ const foot = (m, more = 0) => [m.x + m.d[0] * (FOOT + more), m.z + m.d[1] * (FOO
 // field: Conquest's level in place of the campaign's (airport/field.js)
 export function digUnder({ heightAt, field = null }) {
   const F = field?.({ foot, at, STATION, HALL });
-  const portals = Object.values(F?.mouths || MOUTHS).map((m) => ({ x: m.x, z: m.z, y: LEVEL, dx: m.d[0], dz: m.d[1], ry: Math.atan2(m.d[0], m.d[1]), zone: m.zone }));
+  const portals = Object.values(F?.mouths || MOUTHS).map((m) => ({ x: m.x, z: m.z, y: LEVEL, dx: m.d[0], dz: m.d[1], ry: Math.atan2(m.d[0], m.d[1]), zone: m.zone, cave: !!m.cave, name: m.name }));
   // ---- the ways: [points, half the width, name]. All of them on the level but the stairs at the mouths
   const wc = foot(MOUTHS.walkC);
   const wd = foot(MOUTHS.walkD);
@@ -126,6 +126,9 @@ export function digUnder({ heightAt, field = null }) {
   const room = (b, kind) => ({ x: b.x, z: b.z, y: Y, r: Math.min(b.hw, b.hl), kind, dx: Math.sin(b.ry), dz: Math.cos(b.ry), box: b });
   return {
     style: 'station',
+    // (a level of the big valley's has caves in it: rough rock, and low enough here and there to go on hands and knees)
+    caveAt: F?.caveAt || null,
+    lowAt: F?.lowAt || null,
     portals,
     main: lines[0],
     galleries: lines.slice(1),
@@ -177,6 +180,18 @@ export function dressUnder({ mine, seed, kit, bare = false }) {
     const inner = MINE_R + PORTAL.LINER;
     const L = PORTAL.LEN + 0.6;
     const culvert = p.zone === ZONE.AP_CARGO;
+    if (p.cave) {
+      // a hole in the ground among boulders: the same walls, of rock
+      for (const sx of [-1, 1]) {
+        staticGrid.add(makeBox(b.wx(sx * (MINE_R + 0.15), L / 2), b.wz(sx * (MINE_R + 0.15), L / 2), p.y - 4.6, p.y + 1.1, 0.3, L, b.ry));
+        for (let q = 0; q < 6; q++) b.box(sx * (inner + 0.55 + rng.range(0, 0.35)), -1.2 - (q > 3 ? 0.4 : 0), 0.2 + q * 1.6, 1.5, 2.2 + rng.range(0, 1), 1.9, 'cave_rock', { ry: rng.range(-0.3, 0.3), collide: false });
+        b.box(sx * (inner + 0.4), -4.6, L / 2, 0.7, 4.7, L, 'cave_rock', { collide: false });
+        b.box(sx * (inner + 1.7), -0.5, rng.range(0, 2), 1.6, rng.range(0.9, 1.6), 1.4, 'cave_rock', { ry: rng.range(0, 1.5) });
+      }
+      for (let q = 0; q < 4; q++) b.box(rng.range(-0.4, 0.4), 1.0 + rng.range(0, 0.3), 3.4 + q * 1.7, inner * 2 + 1.9, rng.range(0.7, 1.2), 2, 'cave_rock', { ry: rng.range(-0.12, 0.12), collide: false });
+      b.roofSpan(0, L / 2 + 1, inner + 0.8, L / 2, 1.2, 0.3);
+      return;
+    }
     for (const sx of [-1, 1]) {
       b.box(sx * (inner + 0.3), -4.6, L / 2, 0.6, culvert ? 8 : 5.7, L, 'concrete');
       if (!culvert) b.box(sx * (inner + 0.3), 1.1, L / 2, 0.5, 2.3, L - 0.2, 'glass');

@@ -24,7 +24,7 @@ export const debugMethods = {
       return best;
     };
     const what = args[1] || 'list';
-    const kind = { moped: VEH.MOPED, car: VEH.CAR, bike: VEH.BIKE, bicycle: VEH.BIKE }[what];
+    const kind = { moped: VEH.MOPED, car: VEH.CAR, bike: VEH.BIKE, bicycle: VEH.BIKE, dirt: VEH.DIRT, quad: VEH.ATV, jet: VEH.JET, heli: VEH.HELI, gunship: VEH.GUNSHIP }[what];
     if (kind) {
       const fx = -Math.sin(s.yaw);
       const fz = -Math.cos(s.yaw);

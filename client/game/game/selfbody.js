@@ -51,7 +51,7 @@ export const methods = {
       this.selfBodyItem = -1;
     }
     const cat = this.cat.poseOf(this.myId, this.selfCat || (this.selfCat = {})); // (the stray cat in our arms)
-    sv.setHide(fp ? 2 : 0);
+    sv.setHide(fp && !veh.outside ? 2 : 0);
     sv.object.visible = !fp || veh.mountK > 0.75;
     const item = s.zombie || cat.cradle || (seat && (seat.k === 0 || fp)) ? 0 : currentWeapon(s); // (at the wheel both hands are on it; under our own eyes the view holds the weapon)
     if (item !== this.selfBodyItem) {

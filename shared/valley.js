@@ -23,7 +23,7 @@ export const VALLEY_SIZE = 2048;
 const HALF = VALLEY_SIZE / 2;
 const N = VALLEY_SIZE / GRID_STEP + 1;
 const { PI } = Math;
-export const AREA = [-620, -600, 640, 600];
+export const AREA = [-620, -600, 640, 700];
 
 // [zone, x, z, how far it is level, the height of it]
 const PLACES = [
@@ -32,7 +32,7 @@ const PLACES = [
   [ZONE.VL_FIELD, 420, 130, 150, LEVEL + 1],
   [ZONE.VL_WIND, 330, -400, 34, LEVEL + 34],
   [ZONE.VL_NORTH, -360, -430, 92, LEVEL + 3],
-  [ZONE.VL_SOUTH, 330, 470, 92, LEVEL + 2],
+  [ZONE.VL_SOUTH, 400, 560, 92, LEVEL + 2],
 ];
 const RIVER = [[-60, -1100], [-120, -800], [-230, -560], [-215, -330], [-250, -140], [-235, 40], [-205, 220], [-120, 420], [-60, 640], [-90, 860], [-40, 1100]];
 const RIVER_HW = 20;
@@ -41,8 +41,8 @@ const ROADS = [
   ['Valley Highway', [[-1000, 160], [-700, 120], [-480, 60], [-330, 20], [-236, 0], [-140, -8], [20, -10], [180, -6], [300, 40], [420, 40], [600, 10], [800, -60], [1010, -40]], 6.5, 0],
   ['Ridge Road', [[-1000, -420], [-700, -470], [-440, -400], [-360, -372], [-280, -345], [-215, -330], [-120, -318], [0, -260], [40, -180], [40, -10]], 4.6, 0],
   ['Turbine Track', [[0, -260], [110, -310], [210, -350], [300, -372], [410, -360], [540, -300], [660, -260]], 3.2, 1],
-  ['South Road', [[40, -10], [40, 180], [70, 300], [190, 400], [270, 440], [420, 520], [640, 640], [900, 760]], 4.6, 0],
-  ['Airfield Road', [[300, 40], [330, 250], [320, 360], [270, 440]], 4, 0],
+  ['South Road', [[40, -10], [40, 180], [70, 300], [190, 400], [290, 470], [400, 540], [640, 640], [900, 760]], 4.6, 0],
+  ['Airfield Road', [[300, 40], [330, 250], [320, 360], [290, 470]], 4, 0],
 ];
 // where a road crosses the river it goes over on a deck: [road, the crossing]
 const BRIDGES = [[0, [-236, 0]], [1, [-215, -330]]];
@@ -172,6 +172,27 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
     b.wall(hw, hd, -hw, hd, h, T, mat, f ? win(w).filter((o) => o.at < hw - xr - 0.8) : [{ at: 3, w: 1.6, y0: 0, y1: 2.4 }], y);
     b.wall(-hw, hd, -hw, -hd, h, T, mat, win(d, 1).filter((o) => o.at > L + 1.6), y);
     b.wall(hw, -hd, hw, hd, h, T, mat, f ? win(d) : door(d), y);
+    // its floor and its ceiling
+    const [under, wallM] = [['tile_lobby', 'plaster_a'], ['carpet_office', 'plaster_a'], ['carpet_desks', 'plaster_a'], ['parquet', 'plaster_b'], [null, 'brick']][kind];
+    if (under) {
+      b.box(0, y, (z1 - hd + T) / 2, w - T * 2, 0.012, z1 + hd - T, under, { collide: false });
+      b.box((xr + hw - T) / 2, y, (z1 + hd - T) / 2, hw - T - xr, 0.012, hd - T - z1, under, { collide: false });
+      b.box((xr - hw + T) / 2, y, (z1 + zA) / 2, xr + hw - T, 0.012, zA - z1, under, { collide: false });
+    }
+    const roofM = kind === FLOOR.FLATS ? 'ceil_plain' : 'ceil_tile', up = y + STOREY - SLAB - 0.045;
+    const lid = (ax, az, bx, bz) => bx - ax > 0.1 && bz - az > 0.1 && b.box((ax + bx) / 2, up, (az + bz) / 2, bx - ax, 0.04, bz - az, roofM, { collide: false });
+    {
+      const q = hole(f + 1);
+      if (q) {
+        lid(-hw + T, -hd + T, hw - T, q[1]), lid(-hw + T, q[1], q[0], q[1] + 2.6), lid(q[0] + 2.6, q[1], hw - T, q[1] + 2.6), lid(-hw + T, q[1] + 2.6, hw - T, zA);
+      } else lid(-hw + T, -hd + T, hw - T, zA);
+      lid(xr, zA, hw - T, hd - T);
+    }
+    // its lights: some are out, one hangs by its wire
+    for (const lz2 of [-hd * 0.66, -hd * 0.22, z1 + 0.85]) for (const lx2 of [-hw * 0.62, 0, hw * 0.62]) {
+      const out2 = rng.chance(kind === FLOOR.GUTTED ? 0.75 : 0.25);
+      b.box(lx2, up - 0.05, lz2, 1.25, 0.05, 0.22, out2 ? 'dark' : 'tube', { collide: false, rz: out2 && rng.chance(0.3) ? 0.35 : 0 });
+    }
     // the floor over it, open above the flight that comes up through it, and where the one above is broken through
     const k = f % 2, ox = x0 + k * LANE; // (that flight's side)
     const top = y + STOREY - SLAB;
@@ -196,23 +217,27 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
     b.box(lx, y + 2.45, lz - CAR - 0.1, CAR * 2, h - 2.45, 0.2, 'concrete');
     // the room beside the core
     if (xr < hw - 3) {
-      b.wall(xr, z1, xr, hd - T, h, IN, 'plaster', [dr(1.2)], y);
-      put(['bed_frame', 'couch', 'filing_cabinet', 'table'][rng.int(0, 3)], (xr + hw) / 2 + 1, hd - 2, 0, y);
+      b.wall(xr, z1, xr, hd - T, h, IN, wallM, [dr(1.2)], y);
+      put(kind === FLOOR.FLATS ? 'double_bed' : kind === FLOOR.LOBBY ? 'vending_machine' : ['shelf', 'filing_cabinet', 'vending_machine', 'sofa'][rng.int(0, 3)], hw - 2.2, hd - 0.9, PI, y);
     }
     const front = z1 + hd; // (how deep what is before the corridor is)
     const px = [pier(-w / 6), pier(w / 6 + 1)];
     if (kind === FLOOR.LOBBY) {
       for (const sx of [-1, 1]) for (const z of [-hd * 0.62, z1 + 0.4]) b.box(sx * hw * 0.45, y, z, 0.6, h, 0.6, 'plaster');
-      b.box(hw * 0.12, y, z1 - 1.8, 3.6, 1.1, 0.7, 'planks');
+      put('reception_desk', hw * 0.12, z1 - 1.9, 0, y);
+      put('waiting_chairs', -hw * 0.3, -hd * 0.55, 0.2, y);
+      put('paper_scatter', 1, -hd * 0.4, 0, y);
       b.box(-hw * 0.55, y, -hd * 0.3, 0.7, 0.55, 2.6, 'olive');
       b.box(hw * 0.7, y, -hd * 0.25, 0.7, 1.15, 2.8, 'concrete');
     } else if (kind === FLOOR.OFFICES) {
-      b.wall(-hw, z1, xr, z1, h, IN, 'plaster', [dr((px[0] + hw) / 2 - 0.4), dr((px[0] + px[1]) / 2 + hw)], y);
-      b.wall(px[0], -hd, px[0], z1, h, IN, 'plaster', [dr(front - 1.4)], y);
-      b.wall(px[1], -hd, px[1], z1, h, IN, 'plaster', [dr(1.6)], y);
+      b.wall(-hw, z1, xr, z1, h, IN, wallM, [dr((px[0] + hw) / 2 - 0.4), dr((px[0] + px[1]) / 2 + hw)], y);
+      b.wall(px[0], -hd, px[0], z1, h, IN, wallM, [dr(front - 1.4)], y);
+      b.wall(px[1], -hd, px[1], z1, h, IN, wallM, [dr(1.6)], y);
       for (const x of [(px[0] - hw) / 2, (px[0] + px[1]) / 2, (px[1] + hw) / 2]) {
         put('office_desk', x, -hd + 2 + rng.range(0, 2.4), rng.int(0, 1) * PI, y);
-        if (rng.chance(0.6)) put('filing_cabinet', x + 1.2, z1 - 0.7, PI, y);
+        put('office_chair', x + 0.3, -hd + 4.4, rng.range(0, 6), y);
+        if (rng.chance(0.6)) put(rng.chance(0.5) ? 'filing_cabinet' : 'bookshelf', x + 1.2, z1 - 0.75, PI, y);
+        if (rng.chance(0.5)) put('paper_scatter', x, -hd + 5.5, 1, y);
       }
     } else if (kind === FLOOR.DESKS) {
       // low screens in rows: one crouches along them
@@ -228,14 +253,20 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
       for (const sx of [-1, 1]) b.box(sx * hw * 0.5, y, z1, 0.5, h, 0.5, 'concrete');
     } else if (kind === FLOOR.FLATS) {
       const zm = -hd + front * 0.52;
-      b.wall(-hw, z1, xr, z1, h, IN, 'plaster', [dr(hw - 2.2), dr(hw + 1.6)], y);
-      b.wall(-0.4, -hd + 0.1, -0.4, z1, h, IN, 'plaster', [dr(front * 0.26)], y);
-      b.wall(-hw, zm, -0.4, zm, h, IN, 'plaster', [dr(hw - 2.4)], y);
-      b.wall(-0.4, zm, hw, zm, h, IN, 'plaster', [dr(2.6), dr(hw - 1.4)], y);
-      put('bed_frame', -hw + 2, -hd + 2, 0, y);
-      put('couch', hw * 0.5, -hd + 1.6, 0, y);
-      put('table', hw * 0.45, zm + 2, 0, y);
-      put('kitchen_counter', -hw * 0.5, z1 - 0.8, PI, y);
+      b.wall(-hw, z1, xr, z1, h, IN, wallM, [dr(hw - 2.2), dr(hw + 1.6)], y);
+      b.wall(-0.4, -hd + 0.1, -0.4, z1, h, IN, wallM, [dr(front * 0.26)], y);
+      b.wall(-hw, zm, -0.4, zm, h, IN, wallM, [dr(hw - 2.4)], y);
+      b.wall(-0.4, zm, hw, zm, h, IN, wallM, [dr(2.6), dr(hw - 1.4)], y);
+      put('double_bed', -hw + 2, -hd + 2, 0, y);
+      put('wardrobe', -hw + 4.4, zm - 0.6, PI, y);
+      put('sofa', hw * 0.5, -hd + 1.2, 0, y);
+      put('rug', hw * 0.5, -hd + 2.8, 0, y);
+      put('tv_set', hw * 0.5, zm - 0.6, PI, y);
+      put('kitchen_table', hw * 0.45, zm + 2, 0, y);
+      put('chair', hw * 0.45 + 1.2, zm + 2.2, 1.2, y);
+      put('kitchen_counter', -hw * 0.5, z1 - 0.55, PI, y);
+      put('fridge', -hw * 0.5 + 1.6, z1 - 0.6, PI, y);
+      put('stove', -hw * 0.5 - 1.5, z1 - 0.6, PI, y);
     } else {
       // gutted: what is left of its walls, heaps, the hole in its floor
       b.wall(-hw, z1, px[0] + 0.6, z1, h, IN, 'brick', [dr(3, 2.2)], y);
@@ -243,11 +274,14 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
       b.box(-hw * 0.45, y, -hd * 0.1, 2.6, 0.9, 1.1, 'brick', { ry: 0.4 });
       b.box(hw * 0.62, y, -hd * 0.45, 1.6, 1.3, 1.6, 'concrete', { ry: 0.7 });
       b.box(hw * 0.1, y, z1 - 0.6, 2.2, 1.15, 0.5, 'planks');
+      put('ceiling_debris', hw * 0.35, -hd * 0.7, 1, y);
+      put('debris', -hw * 0.6, z1 - 2, 2, y);
+      put('office_chair', hw * 0.7, -1, 2, y);
       const [hx, hz] = hole(f);
       for (const [x, z, sx, sz] of [[hx + 1.3, hz - 0.12, 2.8, 0.2], [hx - 0.12, hz + 1.3, 0.2, 2.6]]) b.box(x, y, z, sx, 0.22, sz, 'concrete');
     }
     for (const sx of [-1, 1]) if (kind !== FLOOR.LOBBY && kind !== FLOOR.DESKS) b.box(sx * hw * 0.42 + 0.3, y, -hd * 0.42, 0.45, h, 0.45, 'concrete');
-    b.light(rng.range(-3, 3), y + 2.8, -hd * 0.45, 'lamp');
+    b.light(rng.range(-3, 3), y + 2.7, -hd * 0.45, 'lamp');
     if (f % 2) b.light(lx - 2.4, y + 2.8, zA - 0.6, 'lamp');
   }
   // the roof: a parapet to lie behind, the house the lift comes up in
@@ -272,15 +306,19 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
 function turbine(b, H, out) {
   b.cyl(0, -1.5, 0, 3.4, 1.9, 'concrete', { sides: 16 });
   for (let k = 0; k < 6; k++) b.cyl(0, 0.3 + (k * H) / 6, 0, 1.95 - k * 0.13, H / 6 + 0.02, 'plaster', { sides: 16 });
-  b.box(0, H, 0, 6.2, 0.3, 6.2, 'metal');
-  for (const [x, z, sx, sz] of [[0, 3.05, 6.2, 0.1], [-3.05, 0, 0.1, 6.2], [3.05, 0, 0.1, 6.2], [-1.95, -3.05, 2.3, 0.1], [1.95, -3.05, 2.3, 0.1]]) b.box(x, H + 0.3, z, sx, 1, sz, 'metal');
+  // the deck, a hatch in it over the ladder; rails one can lie down and shoot under
+  b.box(0, H, 0.55, 6.2, 0.3, 5.1, 'metal');
+  for (const s of [-1, 1]) b.box(s * 1.85, H, -2.55, 2.5, 0.3, 1.1, 'metal');
+  for (const [x, z, sx, sz] of [[0, 3.05, 6.2, 0.08], [0, -3.05, 6.2, 0.08], [-3.05, 0, 0.08, 6.2], [3.05, 0, 0.08, 6.2]]) for (const y of [0.55, 1.05]) b.box(x, H + 0.3 + y, z, sx, 0.08, sz, 'metal');
+  for (const x of [-3.05, 0, 3.05]) for (const z of [-3.05, 3.05]) b.box(x, H + 0.3, z, 0.08, 1.1, 0.08, 'metal');
   b.box(0, H + 0.3, 0.7, 2.2, 2.6, 3.6, 'plaster');
   // the ladder: up its -Z side, through the gap in the rail
   for (const sx of [-1, 1]) b.box(sx * 0.3, 0.2, -2.35, 0.07, H + 1.1, 0.07, 'metal', { collide: false });
   for (let y = 0.5; y < H + 1; y += 0.42) b.box(0, y, -2.35, 0.6, 0.05, 0.05, 'metal', { collide: false });
   b.light(0, H + 3.2, 0.7, 'lamp');
   b.clear(0, 0, 7);
-  out.ladders.push({ x: b.wx(0, -2.75), z: b.wz(0, -2.75), y0: b.y0, y1: b.y0 + H + 0.3, nx: b.s, nz: b.c }); // (n: the way one climbs onto the deck)
+  const at = (lx, lz) => ({ x: b.wx(lx, lz), z: b.wz(lx, lz) });
+  out.ladders.push({ ladder: true, name: 'The turbine', hang: at(0, -2.62), stand: at(0, -1.55), foot: at(0, -3.4), top: b.y0 + H + 0.3, bottom: b.y0 - 0.02 }); // (climbed as the cave's ropes are: ropes.js)
   out.turbines.push({ x: b.wx(0, 0), z: b.wz(0, 0), y: b.y0 + H + 1.9, ry: b.ry });
 }
 
@@ -326,11 +364,19 @@ export function createValley(seed) {
   // ---- under the city: the metro, from both ends of the main street to a platform under the square, and a drain to the river's bank
   const M = {
     west: { x: -66, z: 26, d: [1, 0], zone: ZONE.VL_METRO },
-    east: { x: 118, z: 26, d: [-1, 0], zone: ZONE.VL_METRO },
-    north: { x: 76, z: -82, d: [0, 1], zone: ZONE.VL_METRO },
-    drain: { x: -130, z: 74, d: [1, 0], zone: ZONE.VL_METRO },
+    metroE: { x: 118, z: 26, d: [-1, 0], zone: ZONE.VL_METRO },
+    metro: { x: 76, z: -82, d: [0, 1], zone: ZONE.VL_METRO },
+    drain: { x: -130, z: 74, d: [1, 0], zone: ZONE.VL_METRO, name: 'Storm drain' },
+    // three caves outside the city, and a way under its towers from each: two to be crawled, and one wide enough to ride through, once
+    // what has come down in it is blown out of the way
+    north: { x: 34, z: -152, d: [0, 1], zone: ZONE.VL_METRO, cave: true, name: 'North cave' },
+    south: { x: 6, z: 158, d: [0, -1], zone: ZONE.VL_METRO, cave: true, name: 'South cave' },
+    east: { x: 178, z: 34, d: [-1, 0], zone: ZONE.VL_METRO, cave: true, name: 'East cave' },
   };
   const plat = { x: 26, z: 34, hw: 9, hl: 26, ry: PI / 2 }, vault = { x: -40, z: 78, hw: 8, hl: 9, ry: 0 }, plant = { x: 76, z: -40, hw: 7, hl: 7, ry: 0 };
+  // (a cellar under each of four towers, and the hatch up into it)
+  const CAVES = [], LOWS = [[20, -116, 9], [14, -82, 8], [0, 124, 9], [24, 88, 8], [44, 77, 7]];
+  const cellars = [[72, 57], [-6, -54], [-10, 92], [126, 66]].map(([x, z]) => ({ x, z, hw: 4.6, hl: 4.6, ry: 0 }));
   const mine = digUnder({
     heightAt,
     field: ({ foot }) => ({
@@ -338,13 +384,22 @@ export function createValley(seed) {
       mouths: M,
       ways: [
         [[foot(M.west), [-30, 28], [0, 34]], 2.6, 'hall'],
-        [[foot(M.east), [80, 28], [52, 34]], 2.6, 'hall'],
-        [[foot(M.north), [76, -60], [76, -40], [74, -4], [50, 28]], 2.3, 'baggage'],
+        [[foot(M.metroE), [80, 28], [52, 34]], 2.6, 'hall'],
+        [[foot(M.metro), [76, -60], [76, -40], [74, -4], [50, 28]], 2.3, 'baggage'],
         [[foot(M.drain), [-90, 78], [-40, 78]], 2.2, 'culvert'],
         [[[-40, 78], [-14, 62], [6, 40]], 2.2, 'culvert'],
         [[[-40, 78], [-44, 50], [-40, 30]], 2, 'culvert'],
+        // (the caves)
+        [CAVES[0] = [foot(M.north), [30, -124], [16, -112], [22, -92], [6, -74], [-4, -58]], 1.15, 'cave'],
+        [[[-4, -58], [12, -34], [22, 2], [24, 26]], 1.9, 'culvert'],
+        [CAVES[1] = [foot(M.south), [12, 132], [-6, 118], [-10, 98]], 1.15, 'cave'],
+        [CAVES[2] = [[-10, 98], [14, 92], [34, 82], [52, 72], [66, 62]], 1.3, 'cave'],
+        [CAVES[3] = [foot(M.east), [156, 46], [138, 62], [118, 66], [96, 60], [80, 58]], 2.6, 'cave'],
+        [[[52, 34], [64, 40], [70, 52]], 2.2, 'baggage'],
       ],
-      rooms: [[plat, 'station'], [vault, 'plant'], [plant, 'plant']],
+      caveAt: (x, z) => Object.values(M).some((m) => m.cave && segDist(x, z, m.x, m.z, m.x + m.d[0] * 13, m.z + m.d[1] * 13) < 4) || CAVES.some((c, k) => lineDist(x, z, c) < (k === 3 ? 4.2 : 2.9)) && Math.max(Math.abs(x - 72), Math.abs(z - 57)) > 6.4,
+      lowAt: (x, z) => LOWS.some(([lx, lz, r]) => Math.hypot(x - lx, z - lz) < r),
+      rooms: [[plat, 'station'], [vault, 'plant'], [plant, 'plant'], ...cellars.map((c) => [c, 'plant'])],
     }),
   });
   dressUnder({ mine, seed, kit, bare: true });
@@ -354,7 +409,7 @@ export function createValley(seed) {
     for (let x = -21; x <= 21; x += 7) for (const z of [-4.4, 4.4]) b.box(x, 0, z, 0.8, 3.4, 0.8, 'plaster');
     for (const x of [-14, 0, 14]) b.box(x, 0, 0, 2.6, 0.9, 0.7, 'metal');
     for (let x = -20; x <= 20; x += 8) b.light(x, 2.9, 0, 'lamp');
-    for (const [q, r] of [[vault, 3], [plant, 3]]) {
+    for (const [q, r] of [[vault, 3], [plant, 3], ...cellars.map((c) => [c, 2.9])]) {
       const v = at(q.x, q.z, 0, ZONE.VL_METRO, LEVEL - DOWN);
       v.box(r, 0, 2, 1.6, 1.5, 1.6, 'rust');
       v.box(-r, 0, -2, 1.2, 1.3, 2.4, 'metal');
@@ -369,6 +424,31 @@ export function createValley(seed) {
     [-72, -50, 0, 20, 18, 5, 'brick'], [128, 66, PI, 22, 18, 8, 'concrete'], [76, -128, PI, 22, 18, 4, 'brick'], [-14, -124, PI, 20, 18, 7, 'concrete_pale'], [-76, 122, 0, 20, 18, 4, 'brick'], [80, 124, PI, 20, 18, 5, 'concrete'],
   ];
   for (const [x, z, ry, w, d, n, mat] of TOWN) tower(at(x, z, ry, ZONE.VL_TOWN, LEVEL), { w, d, n, mat, rng, lifts, towers });
+  // the hatches: in the room by the core of each of those four, a ladder down a shaft into the cellar under it
+  for (const [k, c] of [[1, cellars[0]], [0, cellars[1]], [2, cellars[2]], [5, cellars[3]]]) {
+    const T = towers[k], at2 = (lx, lz) => ({ x: T.x + lx * T.c + lz * T.s, z: T.z - lx * T.s + lz * T.c });
+    const h = [3.2, 3.4], w = at2(...h), top = T.y0, bottom = LEVEL - DOWN, b = at(w.x, w.z, Math.atan2(T.s, T.c), ZONE.VL_TOWN, bottom), H = top - bottom;
+    void c;
+    out.ladders.push({ ladder: true, tower: k, name: 'Hatch', hang: w, stand: at2(h[0], h[1] - 1.15), foot: at2(h[0], h[1] - 0.7), top, bottom });
+    for (const s of [-1, 1]) {
+      b.box(s * 0.62, 2.9, 0, 0.08, H - 2.9, 1.3, 'concrete', { collide: false });
+      b.box(0, 2.9, s * 0.62, 1.3, H - 2.9, 0.08, 'concrete', { collide: false });
+      b.box(s * 0.24, 0, 0.42, 0.05, H + 0.9, 0.05, 'metal', { collide: false });
+      b.box(s * 0.66, H, 0, 0.14, 0.09, 1.46, 'rust', { collide: false });
+      b.box(0, H, s * 0.66, 1.46, 0.09, 0.14, 'rust', { collide: false });
+    }
+    b.box(0, H + 0.005, 0, 1.2, 0.012, 1.2, 'dark', { collide: false });
+    for (let y = 0.3; y < H + 0.8; y += 0.36) b.box(0, y, 0.42, 0.48, 0.04, 0.04, 'metal', { collide: false });
+    b.box(0.1, H + 0.05, 1.2, 1.3, 1.25, 0.06, 'rust', { rx: 0.2, collide: false }); // (its lid, thrown back)
+  }
+  // what has come down in the wide cave: a grenade or a rocket opens it (shared/breach.js), and what is left is ridden over
+  {
+    // (across the narrow of its way down: nothing gets round it)
+    const q = M.east, d = 10.4, b = at(q.x + q.d[0] * d, q.z + q.d[1] * d, Math.atan2(q.d[0], q.d[1]), ZONE.VL_METRO, LEVEL - d * 0.5);
+    b.box(0, -0.2, 0, 4.4, 3.4, 0.42, 'rubble');
+    for (let k = 0; k < 16; k++) b.box(rng.range(-1.7, 1.7), -0.12, rng.range(-0.9, 0.9), rng.range(0.4, 0.9), rng.range(0.2, 0.4), rng.range(0.4, 0.8), 'rubble', { ry: rng.range(0, 3), collide: false });
+    b.light(0.8, 2.3, -3.4, 'lamp');
+  }
   // its streets, and a pavement round every house of it
   const STREETS = [[-42, 0, 5, 150], [40, 0, 6, 150], [98, 0, 5, 150], [28, -90, 118, 5], [28, -10, 130, 6.5], [28, 104, 118, 5]];
   for (const [x, z, w, d] of [...TOWN.map(([x, z, , w, d]) => [x, z, w + 9, d + 9]), [2, 34, 58, 36], [68, 8, 40, 20]]) at(x, z, 0, ZONE.VL_TOWN, LEVEL).box(0, -0.5, 0, w, 0.6, d, 'concrete');
@@ -502,7 +582,7 @@ export function createValley(seed) {
   const inWater = (x, z) => heightAt(x, z) < WATER_LEVEL + 0.35;
   const nearZone = (x, z, pad) => zones.find((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.flat + pad) || null;
   const plan = {
-    head: { x: 330, z: 470 }, zones, zoneById,
+    head: { x: 400, z: 560 }, zones, zoneById,
     onField: (x, z, pad) => Math.abs(x - 420) < 160 + pad && Math.abs(z - 150) < 60 + pad,
     forestAt: (x, z) => (nearZone(x, z, 14) || roadDistAt(x, z) < 9 ? 0 : clamp((0.12 + 0.95 * G.nA(x / 120, z / 120)) * smoothstep(34, 90, riverAt(x, z)) * (z < -300 && x > 100 ? 0.25 : 1), 0, 1)),
     seaAt: () => -1e6, lakeAt: () => -1e6, riverAt: () => 1e6, tunnelOf: () => null, cliffAt: () => -1e6, inCity: () => false,
@@ -558,6 +638,9 @@ export function createValley(seed) {
     arena: { hx: HALF, hz: HALF, map: 0, name: 'Kestrel Valley', spawns: bases.map((b) => b.spawns), posts: flags, level: LEVEL, front: true },
     front: { flags, bases, area: AREA, lifts },
     towers,
+    // the ways in that nobody sees from the street: shown on the map and as one comes near
+    backways: mine.portals.filter((p) => p.name).map((p) => ({ x: p.x, z: p.z, y: p.y, name: p.name, hint: p.name === 'East cave' ? 'blast the rubble, ride under the towers' : p.name === 'Storm drain' ? 'under the city to the metro' : 'crawl under the towers' })),
+    wind: { x: -Math.sin(0.5) * 7, z: -Math.cos(0.5) * 7 }, // m/s (into the turbines' faces)
     ladders: out.ladders, turbines: out.turbines, wires,
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt, roadKindAt, rayTerrain, isDeepWater: (x, z) => heightAt(x, z) < WATER_LEVEL - 0.95,
@@ -568,8 +651,8 @@ export function createValley(seed) {
     trees: new Float32Array(trees), rocks: new Float32Array(rocks), ships: [], crags: new Float32Array(crags), bushes: new Float32Array(bushes),
     parts, props, lights, roofs, staticGrid, structGrid, colliderGrids: [staticGrid, structGrid],
     lootSpawns: [], containers: [], partSpots: [], openings, openingNear: () => null, sites: [], resourceSpawns: [], hordeSpawns: bases.map(({ x, z }) => ({ x, z })), crowds: [],
-    spawnPoints: bases.flatMap((b) => b.spawns.map(({ x, z }) => ({ x, z }))), startCrates: [], start: { x: 330, z: 470 },
-    car: { x: 330, z: 560, y: heightAt(330, 560), ry: 0, fall: true },
+    spawnPoints: bases.flatMap((b) => b.spawns.map(({ x, z }) => ({ x, z }))), startCrates: [], start: { x: 400, z: 560 },
+    car: { x: 700, z: 800, y: heightAt(700, 800), ry: 0, fall: true },
     cemetery: null, bridge: null, runway: null, city: null, farms: [], homes: [],
   };
 }

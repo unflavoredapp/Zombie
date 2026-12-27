@@ -291,6 +291,7 @@ export class Entities {
         e.view.dispose?.();
       }
       if (e.cone) this.scene.remove(e.cone);
+      if (e.glare) this.scene.remove(e.glare);
     } else if (e.obj) {
       this.scene.remove(e.obj);
     }

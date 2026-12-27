@@ -282,13 +282,14 @@ export class Game {
     }
     inp.buildMode = s.slot === SLOT_BUILD && !s.zombie;
     // prediction
-    const buttons = cine ? 0 : this.vehicles.shape(this.gun.shape(self.alive ? inp.sample() | this.fair.press | this.handcar.press : 0)); // (manning the mounted gun: its trigger, not the weapon's. fair.press, handcar.press: [E] getting out of a seat, off a handcar)
+    let buttons = cine ? 0 : this.vehicles.shape(this.gun.shape(self.alive ? inp.sample() | this.fair.press | this.handcar.press : 0)); // (manning the mounted gun: its trigger, not the weapon's. fair.press, handcar.press: [E] getting out of a seat, off a handcar)
     if (!self.alive || !inp.enabled) this.inputBuffer.clear(); // an early press must not outlive a death or a menu
     let attacked = false;
     const onEvents = (evs, st) => {
       for (const ev of evs) if (ev.type === 'fire' || ev.type === 'melee') attacked = true;
       this.onLocalEvents(evs, st);
     };
+    buttons = this.warHud?.shape(buttons) ?? buttons;
     this.admins.aim(dt, buttons);
     const ran = this.prediction.step(dt, buttons, inp.yaw, inp.pitch, onEvents, this.inputBuffer);
     if (ran > 0) inp.clearLatch();

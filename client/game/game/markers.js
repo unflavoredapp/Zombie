@@ -180,6 +180,11 @@ export const methods = {
       // (raised with the distance, so that walking at it the marker floats over the crosshair and not on it)
       if (d > 8 && this.project(wp.x, wp.y + 2.4 + d * 0.07, wp.z, _sc)) wm.push({ kind: 'way', x: _sc.x, y: _sc.y, icon: glyph('flag'), name, sub: along ? `${label} · ${along} too` : label, scale: 0.95 });
     }
+    // (the big map's ways in from below, as one comes near them)
+    for (const q of this.world.backways || []) {
+      const d = dist(q.x, q.z);
+      if (d < 170 && d > 5 && rp.y > q.y - 3 && this.project(q.x, q.y + 2.6 + d * 0.02, q.z, _sc)) wm.push({ kind: 'way', x: _sc.x, y: _sc.y, icon: '⛏', name: q.name, sub: d < 60 ? `${Math.round(d)}m · ${q.hint}` : `${Math.round(d)}m`, scale: Math.max(0.65, 1 - d / 400) });
+    }
     // teammates
     const sc = { x: 0, y: 0 };
     const looked = this.match ? this.lookedAt(sc) : 0;
@@ -191,7 +196,8 @@ export const methods = {
         const d = dist(e.rx, e.rz);
         if (this.isEnemy(e.id)) {
           // the deathmatch: the other team's names are up too, in their color, but never through a wall
-          if (this.inSight(e) && this.project(e.rx, e.ry + 2.15, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: e.id === looked ? this.badgeOf(e.id) : '', name: this.name(e.id), sub: '', bar: e.q[7] / 255, cls: 'foe', color: this.teamColor(e.id), scale: Math.max(0.8, 1.1 - d / 300) });
+          const marked = this.spots?.get(e.id) > this.time;
+          if ((marked || this.inSight(e)) && this.project(e.rx, e.ry + 2.15, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: e.id === looked ? this.badgeOf(e.id) : '', name: this.name(e.id), sub: marked ? `◆ ${Math.round(d)}m` : '', bar: e.q[7] / 255, cls: 'foe', color: this.teamColor(e.id), scale: Math.max(0.8, 1.1 - d / 300) });
           continue;
         }
         const name = this.name(e.id);
@@ -310,6 +316,7 @@ export const methods = {
   mapData(counts = this.invCounts()) {
     const g = this.global;
     const mates = [];
+    const marked = [];
     const crates = [];
     const enemies = []; // the living zombies, and players turned (big: a Tank or a boss)
     // only the dead on your own level: up top, not those down the mine under your feet; down there, not those on the
@@ -323,7 +330,10 @@ export const methods = {
       if (e.kind === ENT.PLAYER) {
         if (e.q[5] & PFLAG.DEAD) continue;
         if (e.q[5] & PFLAG.ZOMBIE) near(e) && enemies.push({ id: e.id, x: e.rx, z: e.rz, big: false });
-        else if (this.isEnemy(e.id)) continue; // (the deathmatch: the other team is not on our map)
+        else if (this.isEnemy(e.id)) {
+          if (this.spots?.get(e.id) > this.time) marked.push({ x: e.rx, z: e.rz }); // (the other side is not on our map, but for whom one of us has marked)
+          continue;
+        }
         else mates.push({ x: e.rx, y: e.ry, z: e.rz, yaw: e.ryaw, name: this.name(e.id), status: e.downed ? 'downed' : 'alive' });
       } else if (e.kind === ENT.ZOMBIE) {
         if (!e.dead && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: e.ztype === ZTYPE.TANK || !!ZOMBIE_DEFS[e.ztype]?.boss });
@@ -339,6 +349,8 @@ export const methods = {
       place: this.world.front ? this.placeName() : '',
       mates,
       enemies: this.world.arena ? [] : enemies,
+      marked,
+      backways: this.world.backways,
       car: this.world.car,
       arena: !!this.world.arena,
       flags: this.world.front && this.conn.front ? this.world.front.flags.map((f, k) => ({ x: f.x, z: f.z, name: f.name, letter: LETTERS[k], owner: this.conn.front[k]?.owner ?? 2 })) : null,

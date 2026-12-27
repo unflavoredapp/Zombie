@@ -15,7 +15,7 @@ import { vegMaterial, vegDef } from './vegshading.js';
 import { glassPatch, surface } from './surfaceshading.js';
 // (the vegetation's shading lives in vegshading.js, the surfaces' in surfaceshading.js)
 
-export const VERTEX_COLOR_MATERIALS = new Set(['wood', 'paint', 'carpaint', 'aircraft', 'cloth', 'pine', 'leaves', 'bush', 'fern', 'grass', 'weeds', 'plaster', 'lino', 'ceiling', 'floorboards', 'carglass', 'canopy', 'cabin', 'cabin_fine']);
+export const VERTEX_COLOR_MATERIALS = new Set(['camo', 'camo_sand', 'camo_grey', 'wood', 'paint', 'carpaint', 'aircraft', 'cloth', 'pine', 'leaves', 'bush', 'fern', 'grass', 'weeds', 'plaster', 'lino', 'ceiling', 'floorboards', 'carglass', 'canopy', 'cabin', 'cabin_fine']);
 
 function lambert(o) {
   return new THREE.MeshLambertMaterial(o);
@@ -69,6 +69,152 @@ function alphaCards(o) {
   return lambert({ alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, ...o });
 }
 
+function glowRock(color, k) {
+  const map = tileTex('rock');
+  return lambert({ map, color, emissive: color, emissiveMap: map, emissiveIntensity: k });
+}
+// a room's surfaces, each a square of so many metres drawn once
+const ROOM = {
+  // [metres, draw(g, n, rnd)]
+  ceil_tile: [2.4, (g, n, r) => {
+    g.fillStyle = '#c9c9c2';
+    g.fillRect(0, 0, n, n);
+    for (let k = 0; k < 5200; k++) g.fillStyle = r() < 0.5 ? 'rgba(90, 88, 80, 0.28)' : 'rgba(255, 255, 255, 0.2)', g.fillRect(r() * n, r() * n, 1.6, 1.6);
+    const c = n / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const q = r();
+      if (q < 0.09) g.fillStyle = '#23211e', g.fillRect(i * c, j * c, c, c); // (one has come down)
+      else if (q < 0.3) {
+        const x = (i + 0.3 + r() * 0.4) * c, y = (j + 0.3 + r() * 0.4) * c, G = g.createRadialGradient(x, y, 0, x, y, c * 0.5);
+        G.addColorStop(0, 'rgba(120, 88, 40, 0.5)'), G.addColorStop(0.8, 'rgba(120, 88, 40, 0.25)'), G.addColorStop(1, 'rgba(120, 88, 40, 0)');
+        g.fillStyle = G, g.fillRect(i * c, j * c, c, c);
+      }
+    }
+    g.strokeStyle = '#8f908c', g.lineWidth = 5;
+    for (let k = 0; k <= 4; k++) g.beginPath(), g.moveTo(k * c, 0), g.lineTo(k * c, n), g.moveTo(0, k * c), g.lineTo(n, k * c), g.stroke();
+  }],
+  ceil_plain: [3, (g, n, r) => {
+    g.fillStyle = '#c4beb0', g.fillRect(0, 0, n, n);
+    stains(g, n, r, 9, '110, 86, 48', 0.22);
+  }],
+  carpet_office: [2, (g, n, r) => weave(g, n, r, ['#44525e', '#3c4954'], 4)],
+  carpet_desks: [2, (g, n, r) => weave(g, n, r, ['#5a5348', '#4e4a44'], 4)],
+  tile_lobby: [2.4, (g, n, r) => {
+    const c = n / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const v = 150 + r() * 26;
+      g.fillStyle = (i + j) % 2 ? `rgb(${v}, ${v - 5}, ${v - 14})` : `rgb(${v * 0.62}, ${v * 0.61}, ${v * 0.59})`;
+      g.fillRect(i * c, j * c, c, c);
+    }
+    g.strokeStyle = 'rgba(40, 38, 34, 0.6)', g.lineWidth = 2;
+    for (let k = 0; k <= 4; k++) g.beginPath(), g.moveTo(k * c, 0), g.lineTo(k * c, n), g.moveTo(0, k * c), g.lineTo(n, k * c), g.stroke();
+    stains(g, n, r, 8, '30, 26, 20', 0.22);
+  }],
+  parquet: [1.6, (g, n, r) => {
+    const c = n / 4, s = c / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) {
+      const v = 0.8 + r() * 0.35;
+      g.fillStyle = `rgb(${120 * v}, ${82 * v}, ${48 * v})`;
+      if ((i + j) % 2) g.fillRect(i * c, j * c + k * s, c - 1, s - 1);
+      else g.fillRect(i * c + k * s, j * c, s - 1, c - 1);
+    }
+    stains(g, n, r, 6, '30, 18, 8', 0.25);
+  }],
+  // (walls: v runs up them from the floor of the house, so the band is laid by blotches, not by height)
+  plaster_a: [3, (g, n, r) => {
+    g.fillStyle = '#b9b8ac', g.fillRect(0, 0, n, n);
+    stains(g, n, r, 14, '70, 66, 54', 0.16);
+    chips(g, n, r, 16);
+  }],
+  plaster_b: [1.5, (g, n, r) => {
+    g.fillStyle = '#8f8a68', g.fillRect(0, 0, n, n);
+    for (let k = 0; k < 10; k++) g.fillStyle = k % 2 ? 'rgba(214, 200, 150, 0.32)' : 'rgba(80, 62, 40, 0.2)', g.fillRect((k * n) / 10, 0, n / 20, n);
+    for (let k = 0; k < 5; k++) for (let j = 0; j < 5; j++) g.fillStyle = 'rgba(120, 56, 40, 0.4)', g.beginPath(), g.arc((k + 0.55 + (j % 2) * 0.4) * (n / 5), (j + 0.5) * (n / 5), n / 46, 0, 7), g.fill();
+    stains(g, n, r, 7, '52, 40, 22', 0.25);
+    chips(g, n, r, 5);
+  }],
+};
+function stains(g, n, r, many, rgb, a) {
+  for (let k = 0; k < many; k++) {
+    const x = r() * n, y = r() * n, d = n * (0.06 + r() * 0.2);
+    for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) {
+      const G = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, d);
+      G.addColorStop(0, `rgba(${rgb}, ${a})`), G.addColorStop(1, `rgba(${rgb}, 0)`);
+      g.fillStyle = G, g.fillRect(x + ox - d, y + oy - d, d * 2, d * 2);
+    }
+  }
+}
+function chips(g, n, r, many) {
+  for (let k = 0; k < many; k++) {
+    const x = r() * n, y = r() * n, d = 4 + r() * 15;
+    g.fillStyle = '#7b766a';
+    g.beginPath();
+    for (let q = 0; q < 8; q++) g.lineTo(x + Math.cos(q * 0.785) * d * (0.5 + r() * 0.6), y + Math.sin(q * 0.785) * d * (0.5 + r() * 0.6));
+    g.fill();
+  }
+}
+function weave(g, n, r, tones, cells) {
+  const c = n / cells;
+  for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) g.fillStyle = tones[(i + j) % 2], g.fillRect(i * c, j * c, c, c);
+  for (let k = 0; k < 9000; k++) g.fillStyle = r() < 0.5 ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.09)', g.fillRect(r() * n, r() * n, 2, 1);
+  stains(g, n, r, 7, '18, 14, 10', 0.3);
+}
+function room(kind, glow) {
+  const [metres, draw] = ROOM[kind], n = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  let q = 7 + kind.length * 104729 + kind.charCodeAt(kind.length - 1);
+  draw(cv.getContext('2d'), n, () => (q = (q * 16807) % 2147483647) / 2147483647);
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1 / metres, 1 / metres);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return underRoof(lambert({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow }), 'room');
+}
+// four tones in soft-edged blotches, tiling: an army's woodland, its desert, an air force's two greys
+const CAMO = {
+  wood: ['#4a5233', '#2c3820', '#5b4a30', '#15180f'],
+  sand: ['#a58d62', '#7c6744', '#c0ab80', '#4d4230'],
+  grey: ['#7d868c', '#69737a', '#8d969b', '#7d868c'],
+};
+function camoTex(kind) {
+  const N = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d'), tones = CAMO[kind];
+  let q = kind.length * 7919 + 17;
+  const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = tones[0];
+  g.fillRect(0, 0, N, N);
+  for (let t = 1; t < 4; t++) {
+    g.fillStyle = tones[t];
+    for (let b = 0; b < (kind === 'grey' ? 5 : [0, 11, 9, 8][t]); b++) {
+      // a blotch: a wandering line of discs, drawn wherever it comes round the edge
+      let x = rnd() * N, y = rnd() * N, a = rnd() * 6.283;
+      const n = kind === 'grey' ? 16 : 6 + ((rnd() * 8) | 0), r0 = (kind === 'grey' ? 44 : [0, 34, 27, 15][t]) * (0.7 + rnd() * 0.6);
+      for (let k = 0; k < n; k++) {
+        const r = r0 * (0.65 + rnd() * 0.6);
+        for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+          g.beginPath();
+          g.ellipse(x + ox, y + oy, r * 1.35, r, a, 0, 7);
+          g.fill();
+        }
+        a += (rnd() - 0.5) * 1.5;
+        x = (x + Math.cos(a) * r * 1.1 + N) % N;
+        y = (y + Math.sin(a) * r * 0.7 + N) % N;
+      }
+    }
+  }
+  // dust and wear
+  for (let k = 0; k < 2600; k++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255, 250, 230, 0.05)' : 'rgba(0, 0, 0, 0.08)';
+    g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 5, 1 + rnd() * 2);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 const DEFS = {
   // ------------------------------------------------ building surfaces (no vertex colours, meter UVs)
   planks: () => surface('planks'),
@@ -121,6 +267,22 @@ const DEFS = {
   // ------------------------------------------------ props
   wood: () => lambert({ map: tileTex('wood'), vertexColors: true }),
   paint: () => surface('paint', { vertexColors: true }),
+  // army paint in its blotches, laid on by where a face is and not by what it is a face of (MeshBuilder.add)
+  // the rooms of the big valley's towers: they are lit from within a little, as a room with its lights on is (roomTex, below)
+  ceil_tile: () => room('ceil_tile', 0.5),
+  ceil_plain: () => room('ceil_plain', 0.42),
+  carpet_office: () => room('carpet_office', 0.3),
+  carpet_desks: () => room('carpet_desks', 0.3),
+  tile_lobby: () => room('tile_lobby', 0.3),
+  parquet: () => room('parquet', 0.3),
+  plaster_a: () => room('plaster_a', 0.26),
+  plaster_b: () => room('plaster_b', 0.26),
+  rubble: () => glowRock(0xa8a29a, 0.1),
+  cave_rock: () => glowRock(0x9c968c, 0.16), // (never quite black in its own shade)
+  tube: () => new THREE.MeshBasicMaterial({ color: 0xf4f8ff }),
+  camo: () => lambert({ map: camoTex('wood'), vertexColors: true }),
+  camo_sand: () => lambert({ map: camoTex('sand'), vertexColors: true }),
+  camo_grey: () => lambert({ map: camoTex('grey'), vertexColors: true }),
   carpaint: () => surface('carpaint', { vertexColors: true }),
   aircraft: () => lambert({ map: tileTex('aircraft'), vertexColors: true }),
   cloth: () => lambert({ map: tileTex('cloth'), vertexColors: true, side: THREE.DoubleSide }),
@@ -371,6 +533,11 @@ export class MeshBuilder {
   }
   /** add a geometry (consumed). o: {p, r, s, order, c (colour hex|[r,g,b]), cfn(x,y,z,color), raw (keep uvs), uvOff:[u,v]} */
   add(mat, g, o = {}) {
+    // (camo: { mat, c }: what is painted colour c is painted that pattern)
+    if (this.camo && mat === 'paint' && o.c === this.camo.c) {
+      mat = this.camo.mat;
+      o = { ...o, c: [1, 1, 1] };
+    }
     if (!DEFS[mat]) throw new Error(`MeshBuilder: unknown material '${mat}'`);
     const keptColor = o.keepColor && g.attributes.color ? g.attributes.color : null;
     stripAttributes(g);
@@ -384,6 +551,15 @@ export class MeshBuilder {
     ensureIndexed(g);
     const m = this.matrix.clone().multiply(compose(o.p, o.r, o.s, o.order));
     g.applyMatrix4(m);
+    if (mat.startsWith('camo')) {
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+      for (let i = 0; i < P.count; i++) {
+        const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)), nz = Math.abs(N.getZ(i));
+        if (ny > nx && ny > nz) U.setXY(i, P.getZ(i) / 3.2, P.getX(i) / 3.2 + 0.31);
+        else if (nx >= nz) U.setXY(i, P.getZ(i) / 3.2, P.getY(i) / 3.2);
+        else U.setXY(i, P.getX(i) / 3.2, P.getY(i) / 3.2);
+      }
+    }
     if (VERTEX_COLOR_MATERIALS.has(mat) && keptColor) g.setAttribute('color', keptColor);
     else if (VERTEX_COLOR_MATERIALS.has(mat)) {
       const n = g.attributes.position.count;

@@ -14,15 +14,18 @@ export class LiftsView {
     const dark = new THREE.MeshLambertMaterial({ color: 0x4c5154 });
     const lit = new THREE.MeshBasicMaterial({ color: 0xfff2d0 });
     const mark = new THREE.MeshBasicMaterial({ color: 0xffc23a });
+    const cube = new THREE.BoxGeometry(1, 1, 1);
     const box = (to, m, x, y, z, sx, sy, sz) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
+      const o = new THREE.Mesh(world.towers ? cube : new THREE.BoxGeometry(sx, sy, sz), m);
+      if (world.towers) o.scale.set(sx, sy, sz);
       o.position.set(x, y, z);
       to.add(o);
       return o;
     };
+    this.near = []; // (a tower's: a hundred of them, drawn only by whoever stands by them)
     this.list = world.front.lifts.map((l) => {
       const leaves = [];
-      for (const [y, up] of [[l.top, 0], [l.low, 1]]) {
+      for (const [y, up] of l.stops ? l.stops.map((y, k) => [y, k ? 0 : 1]) : [[l.top, 0], [l.low, 1]]) {
         const g = new THREE.Group();
         g.position.set(l.x, y, l.z);
         g.rotation.y = l.ry; // (its +Z is the way out)
@@ -31,7 +34,7 @@ export class LiftsView {
           box(g, steel, s * (r - 0.03), 1.45, 0, 0.05, 2.9, r * 2);
           box(g, dark, s * (r - 0.09), 1, 0, 0.05, 0.08, r * 1.7); // the rail
           box(g, dark, s * (r - 0.12), TALL / 2, r + 0.08, 0.26, TALL, 0.14); // the frame
-          leaves.push([box(g, steel, s * r * 1.45, TALL / 2, r + 0.06, r - 0.1, TALL, 0.05), s, r]);
+          leaves.push([box(g, steel, s * r * 1.45, TALL / 2, r + 0.06, r - 0.1, TALL, 0.05), s, r, world.towers ? r - 0.1 : 1]);
         }
         box(g, steel, 0, 1.45, -r + 0.03, r * 2, 2.9, 0.05);
         box(g, steel, 0, 2.86, 0, r * 2, 0.06, r * 2);
@@ -42,6 +45,7 @@ export class LiftsView {
         arrow.rotation.z = up ? Math.PI / 2 : -Math.PI / 2;
         g.add(arrow);
         this.group.add(g);
+        if (l.stops) this.near.push(g);
       }
       return { leaves, shut: 0, k: 0 };
     });
@@ -51,7 +55,8 @@ export class LiftsView {
   set(k, shut) {
     if (this.list[k]) this.list[k].shut = shut;
   }
-  update(dt) {
+  update(dt, eye) {
+    if (eye) for (const g of this.near) g.visible = Math.abs(g.position.y - eye.y + 1.5) < 3.4 && Math.hypot(g.position.x - eye.x, g.position.z - eye.z) < 32;
     for (const o of this.list) {
       if (o.k === o.shut) continue;
       o.k += Math.max(-dt * SPEED, Math.min(dt * SPEED, o.shut - o.k));
@@ -59,10 +64,10 @@ export class LiftsView {
     }
   }
   pose(only = null) {
-    for (const o of only ? [only] : this.list) for (const [m, s, r] of o.leaves) {
+    for (const o of only ? [only] : this.list) for (const [m, s, r, wide] of o.leaves) {
       // (open, each stands behind its side of the frame)
       const w = r - 0.1;
-      m.scale.x = 0.12 + 0.88 * o.k;
+      m.scale.x = (0.12 + 0.88 * o.k) * wide;
       m.position.x = s * (o.k * (w / 2) + (1 - o.k) * (w - 0.06));
     }
   }

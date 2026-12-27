@@ -236,10 +236,11 @@ export const vitalsMethods = {
     }
 
     const fl = Math.round(clamp(h.flashlight || 0, 0, 100));
-    if (c.fl !== fl) {
+    if (c.fl !== fl || c.flGun !== !!h.gunLight) {
+      c.flGun = !!h.gunLight;
       c.fl = fl;
       this.flLvl.style.transform = `scaleX(${fl / 100})`;
-      this.flTxt.textContent = fl + '%';
+      this.flTxt.textContent = `${fl}%${h.gunLight ? ' · GUN' : ''}`;
       this.flRow.classList.toggle('low', fl <= 15);
     }
     const o2 = h.o2 >= 0 ? Math.round(clamp(h.o2, 0, 100)) : -1;

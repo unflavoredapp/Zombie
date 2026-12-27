@@ -9,7 +9,9 @@ import { floatY } from './swim.js';
 export const ROPE = { down: 4.4, fast: 8.6, up: 2.1, drain: 5.5, reach: 2.6 };
 export const ROPE_HANDS = BTN.ATTACK | BTN.ALT | BTN.RELOAD;
 
-export const dropOf = (world, s) => (s.rope ? world.cave?.drops[s.rope - 1] || null : null);
+// the big valley's ladders are climbed by the same rules, quicker and for nothing (world.ladders: `ladder`)
+export const dropsOf = (world) => world.cave?.drops || world.ladders || [];
+export const dropOf = (world, s) => (s.rope ? dropsOf(world)[s.rope - 1] || null : null);
 
 // where the rope's bottom end lets go of them: the floor, or the water over it
 export const ropeEnd = (d, s) => Math.max(d.bottom + 0.05, d.bottom < floatY(s) ? floatY(s) : -Infinity);
@@ -27,8 +29,8 @@ export function ropeStep(s, b, world, events, dt) {
   let v = 0;
   if (down) v = -(b & BTN.SPRINT ? ROPE.fast : ROPE.down);
   else if (up) {
-    v = ROPE.up;
-    s.stamina -= ROPE.drain * dt;
+    v = d.ladder ? (b & BTN.SPRINT ? 4.4 : 3) : ROPE.up;
+    if (!d.ladder) s.stamina -= ROPE.drain * dt;
     s.staminaDelay = 0.6;
     if (s.stamina <= 0) {
       s.stamina = 0;
@@ -62,8 +64,6 @@ export function ropeStep(s, b, world, events, dt) {
 
 // is a body drawn at (x, y, z) on a shaft's rope? (what a client knows of anybody else: nobody can be there otherwise)
 export function onRopeAt(world, x, y, z) {
-  const c = world.cave;
-  if (!c) return null;
-  for (const d of c.drops) if (Math.abs(x - d.hang.x) < 0.2 && Math.abs(z - d.hang.z) < 0.2 && y > d.bottom + 0.4 && y < d.top + 0.4) return d;
+  for (const d of dropsOf(world)) if (Math.abs(x - d.hang.x) < 0.2 && Math.abs(z - d.hang.z) < 0.2 && y > d.bottom + 0.4 && y < d.top + 0.4) return d;
   return null;
 }

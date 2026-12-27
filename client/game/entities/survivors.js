@@ -10,7 +10,7 @@ import { afloatAt } from '../../../shared/swim.js';
 import { defaultCharacter } from '../../../shared/characters.js';
 import { createSurvivor } from '../../render/models/characters.js';
 import { TEAMS } from '../../../shared/deathmatch.js';
-import { tinted, CAN } from '../../render/models/fittings.js';
+import { tinted, CAN, TORCH } from '../../render/models/fittings.js';
 import { nkSounds } from '../nunchaku.js';
 
 const _vq = new THREE.Quaternion();
@@ -21,6 +21,25 @@ const _nkAt = new THREE.Vector3();
 const _catPose = { cradle: false, pet: false };
 const _car = { x: 0, y: 0, z: 0 }; // where a player riding a handcar stands
 
+let _glareMat = null, _glareTex = null;
+// a hot middle, a wide glow and four thin rays
+function glareTex() {
+  if (_glareTex) return _glareTex;
+  const cv = document.createElement('canvas'), n = 128;
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d'), G = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [t, a] of [[0, 1], [0.08, 0.95], [0.16, 0.42], [0.4, 0.12], [1, 0]]) G.addColorStop(t, `rgba(255, 255, 255, ${a})`);
+  g.fillStyle = G;
+  g.fillRect(0, 0, n, n);
+  g.globalCompositeOperation = 'lighter';
+  for (const [w, h] of [[128, 3], [3, 128]]) {
+    const L = w > h ? g.createLinearGradient(0, 0, n, 0) : g.createLinearGradient(0, 0, 0, n);
+    L.addColorStop(0, 'rgba(255,255,255,0)'), L.addColorStop(0.5, 'rgba(255,255,255,0.7)'), L.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = L;
+    g.fillRect(64 - w / 2, 64 - h / 2, w, h);
+  }
+  return (_glareTex = new THREE.CanvasTexture(cv));
+}
 export const methods = {
   // Entities.onCreate
   createSurvivorView(e) {
@@ -147,9 +166,9 @@ export const methods = {
     // the paint and fittings on that gun, the pack's tier and dye, the flashlight's lens (S2C.STYLE)
     const st = g.conn.styles.get(e.id);
     const gslot = weapon ? WEAPONS[weapon]?.slot : -1;
-    const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) : 0;
-    const look = st ? `${weapon}|${fit}|${st.paint[gslot] | 0}|${st.pack}|${st.dye}` : '';
-    if (look && look !== e.styleKey) v.setStyle?.(fit, st.paint[gslot] | 0, st.pack, st.dye);
+    const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) | (e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0) : e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0;
+    const look = st || fit || e.styleKey ? `${weapon}|${fit}|${st?.paint[gslot] | 0}|${st?.pack}|${st?.dye}` : '';
+    if (look && look !== e.styleKey) v.setStyle?.(fit, st?.paint[gslot] | 0, st?.pack, st?.dye);
     e.styleKey = look;
     if (fit & FIT.LASER && !dead && v.getMuzzleWorld && e.id !== g.myId) {
       const cp = Math.cos(e.rpitch);
@@ -199,8 +218,9 @@ export const methods = {
     const flashOn = !!(flags & PFLAG.FLASHLIGHT) && !dead;
     e.cone.visible = flashOn;
     if (flashOn) {
-      const a = v.flashlightAnchor;
-      if (a) a.getWorldPosition(_v);
+      const a = v.flashlightAnchor, gun = !!(e.q[9] & PSTAT.GUNLIGHT);
+      if (gun && v.getMuzzleWorld) v.getMuzzleWorld(_v);
+      else if (a) a.getWorldPosition(_v);
       else _v.set(e.rx, e.ry + 1.4, e.rz);
       const cp = Math.cos(e.rpitch);
       _v2.set(-Math.sin(e.ryaw) * cp, Math.sin(e.rpitch), -Math.cos(e.ryaw) * cp);
@@ -212,7 +232,24 @@ export const methods = {
         e.cone.material = beam ? tinted(e.conePlain, beam) : e.conePlain;
       }
       e.cone.lookAt(_v.x + _v2.x, _v.y + _v2.y, _v.z + _v2.z);
-      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), color: beam, d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
+      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), color: beam, gun, d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
+    }
+    // ...and the glare of it in the eyes of whoever it is pointed at, seen from a long way off: a light gives away who carries it
+    if (flashOn || e.glare) {
+      if (!e.glare) {
+        _glareMat ||= new THREE.SpriteMaterial({ map: glareTex(), color: 0xfff2d6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+        e.glare = new THREE.Sprite(_glareMat.clone());
+        e.cone.parent.add(e.glare);
+      }
+      const dx = camPos.x - _v.x, dy = camPos.y - _v.y, dz = camPos.z - _v.z, l = Math.hypot(dx, dy, dz) || 1;
+      const into = flashOn ? Math.max(0, (_v2.x * dx + _v2.y * dy + _v2.z * dz) / l) : 0;
+      e.glare.visible = flashOn && into > 0.05;
+      if (e.glare.visible) {
+        const k = into ** 3;
+        e.glare.position.set(_v.x + (dx / l) * 0.14, _v.y + (dy / l) * 0.14, _v.z + (dz / l) * 0.14);
+        e.glare.scale.setScalar((0.25 + 1.5 * k) * (1 + l * 0.022));
+        e.glare.material.opacity = Math.min(1, 0.14 + 0.95 * k);
+      }
     }
     // footsteps
     if (!dead && e.speed > 1 && Math.abs(e.vy) < 1.5) {

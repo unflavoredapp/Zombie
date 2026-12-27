@@ -181,6 +181,33 @@ export class MatchMap {
         eg.fill();
       }
     }
+    // the ways in from below
+    for (const m of d.backways || []) {
+      const p = on(m.x, m.z);
+      if (Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - inset) continue;
+      eg.strokeStyle = '#ffcb2e';
+      eg.fillStyle = '#0b0d0f';
+      eg.lineWidth = 2 * u;
+      eg.beginPath();
+      eg.arc(p[0], p[1] + 2 * u, 5 * u, Math.PI, 0);
+      eg.lineTo(p[0] + 5 * u, p[1] + 5 * u), eg.lineTo(p[0] - 5 * u, p[1] + 5 * u);
+      eg.closePath();
+      eg.fill();
+      eg.stroke();
+    }
+    // whom one of us has marked through the glasses
+    for (const m of d.marked || []) {
+      const p = on(m.x, m.z);
+      clampEdge(p);
+      eg.fillStyle = '#ff5b3d';
+      eg.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      eg.lineWidth = 1.5 * u;
+      eg.beginPath();
+      eg.moveTo(p[0], p[1] - 5 * u), eg.lineTo(p[0] + 5 * u, p[1]), eg.lineTo(p[0], p[1] + 5 * u), eg.lineTo(p[0] - 5 * u, p[1]);
+      eg.closePath();
+      eg.stroke();
+      eg.fill();
+    }
     // your side
     for (const m of d.mates) {
       const p = on(m.x, m.z);

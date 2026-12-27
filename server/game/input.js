@@ -306,7 +306,8 @@ export const methods = {
       case ACT.REPAIR:
         return this.repair(p, r.u16());
       case ACT.FLASHLIGHT: {
-        const on = r.u8() === 1;
+        const how = r.u8(), on = how === 1 || how === 2;
+        p.torch = how >= 2;
         p.flashlight = on && p.battery > 1 && !p.zombie;
         return;
       }
@@ -367,6 +368,10 @@ export const methods = {
         return;
       case ACT.RIDE:
         return this.fair.board(p, r.u8());
+      case ACT.SPOT:
+        return this.match?.spotting?.spot(p, r.u16());
+      case ACT.LIFT:
+        return this.match?.lifts?.ask(p, r.u8());
       case ACT.ROPE:
         return this.roping.use(p, r.u8());
       case ACT.HANDCAR:

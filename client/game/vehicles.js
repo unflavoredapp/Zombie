@@ -57,6 +57,7 @@ export class VehicleClient {
     this.heldJob = 0; // ...and the work a hold would be on it (protocol HOLD; 0: none it can do)
     this.target = { vehicle: 0, e: null, siphon: null };
     this.dry = new Set(); // wrecks we know to be drawn off
+    this.away = { jet: true, rest: false };
     this.eye = { x: 0, y: 0, z: 0, roll: 0, on: false };
     this.hud = { on: false, kind: 0, name: '', kmh: 0, fuel: 0, hp: 1, tank: false, driver: false, lights: false, state: 1 };
     // our own arms on the controls, in the world: drawn while we drive
@@ -186,6 +187,7 @@ export class VehicleClient {
     const s = this.g.prediction.state;
     if (!s.drive && !s.pass) return false;
     const e = this.list.get(s.drive || s.pass);
+    if (e && VEHICLES[e.vk].air) return false; // (a dirt bike or a quad has none: the rider's own light, on the vest, is what there is)
     if (e && VEHICLES[e.vk].tank) {
       this.g.conn.action(ACT.VEHICLE, VACT.LIGHTS, e.id);
       this.g.audio.playLocal?.('flashlight');
@@ -518,9 +520,9 @@ export class VehicleClient {
       const d = wrap(v.yaw - this.lastYaw);
       this.lastYaw = v.yaw;
       if (Math.abs(d) < 0.5 && !P.jet) g.input.yaw += d; // (a jet turns to where we look, not the other way about)
-      if (P.jet && s.drive) {
+      if (this.outside) {
         // from behind it and over it, the way we look: what is flown is where the nose is being sent
-        const cp = Math.cos(g.input.pitch), sp = Math.sin(g.input.pitch), far = 15;
+        const cp = Math.cos(g.input.pitch), sp = Math.sin(g.input.pitch), far = P.jet ? 15 : P.fly ? 14 : 5.5;
         const lx = -Math.sin(g.input.yaw) * cp, lz = -Math.cos(g.input.yaw) * cp;
         _v.set(v.x - lx * far, v.y + 3.8 - sp * far, v.z - lz * far);
         const low = (g.world?.heightAt(_v.x, _v.z) ?? -1e9) + 1.2;
@@ -530,7 +532,7 @@ export class VehicleClient {
       eye.x = this.mountFrom.x + (_v.x - this.mountFrom.x) * k;
       eye.y = this.mountFrom.y + (_v.y - this.mountFrom.y) * k;
       eye.z = this.mountFrom.z + (_v.z - this.mountFrom.z) * k;
-      eye.roll = P.jet ? 0 : -(v.lean + v.roll) * 0.4 * k; // (the eye goes over with the lean, but only partly: the head keeps itself level)
+      eye.roll = this.outside ? 0 : P.jet ? -v.lean * 0.85 * k : -(v.lean + v.roll) * 0.4 * k; // (the eye goes over with the lean, but only partly: the head keeps itself level)
       // (the engine through the seat)
       const run = v.idle || 0;
       eye.y += Math.sin(g.time * 47) * 0.001 * run * (1 - Math.min(1, Math.abs(v.vf) / 4)) + Math.sin(g.time * 9.1) * 0.004 * Math.min(1, Math.abs(v.vf) / 8) * (g.world?.roadKindAt?.(v.x, v.z) === 2 ? 0.3 : 1); // (an idling engine's buzz, a millimetre, gone once it moves; the road's slow rock)
@@ -572,14 +574,25 @@ export class VehicleClient {
 
   // our hands on the bars or the wheel (the weapon is put away: Game), where the model has them this frame
   get handsOn() {
-    return !!this.g.prediction.state.drive && !!this.mine;
+    const s = this.g.prediction.state;
+    return !!this.mine && (!!s.drive || (!!s.pass && VEHICLES[this.mine.vk].gunner === s.passN));
+  }
+  // is it seen from behind? ([T] turns it: a jet's pilot begins outside, everybody else inside)
+  get outside() {
+    return !!this.mine && this.handsOn && !!this.away[VEHICLES[this.mine.vk].jet ? 'jet' : 'rest'];
+  }
+  turnView() {
+    if (!this.handsOn) return false;
+    const k = VEHICLES[this.mine.vk].jet ? 'jet' : 'rest';
+    this.away[k] = !this.away[k];
+    return true;
   }
   get riding() {
     return !!this.mine;
   }
   arm(e) {
     const rig = this.rig;
-    const show = !!e && !VEHICLES[e.vk].jet && !this.g.debugCam && !this.g.cine && this.mountK > 0.75;
+    const show = !!e && !this.outside && !VEHICLES[e.vk].jet && !this.g.debugCam && !this.g.cine && this.mountK > 0.75;
     rig.visible = show;
     if (!show) return;
     const v = e.veh;
@@ -671,6 +684,7 @@ export class VehicleClient {
     const v = e.veh;
     const out = `${bindTag('interact')} ${P.fly ? (v.y - g.world.heightAt(v.x, v.z) > 4 ? 'Jump' : 'Get out') : `Get ${P.shell ? 'out' : 'off'}`}`;
     if (s.pass) return void (g.prompt = out);
+    if (g.world.towers) return void (g.prompt = g.time - this.boardT < 1.5 ? '' : out); // (its keys are on a card of their own: warhud.js)
     if (P.jet) return void (g.prompt = g.time - this.boardT < 16 ? `${bindTag('forward')} Throttle · the nose follows the mouse · ${bindTag('sprint')} Burner · ${bindTag('fire')} Cannon · ${bindTag('aim')} Rockets` : '');
     if (P.fly) return void (g.prompt = g.time - this.boardT < 14 ? `${bindTag('jump')} Up · ${bindTag('crouch')} Down · ${bindTag('forward')} ${bindTag('back')} Fly · ${bindTag('left')} ${bindTag('right')} Turn · ${bindTag('fire')} Rockets · ${out}` : out);
     const lamp = P.tank ? ` · ${bindTag('flashlight')} Headlamp` : '';

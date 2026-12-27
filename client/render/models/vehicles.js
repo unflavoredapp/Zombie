@@ -876,6 +876,7 @@ function buildHeli(tint, burnt = false) {
   const col = burnt ? [0.05, 0.045, 0.04] : tint === 6 ? [0.17, 0.135, 0.08] : [0.075, 0.09, 0.06];
   const dark = burnt ? [0.03, 0.03, 0.03] : [0.05, 0.055, 0.06];
   let b = new MeshBuilder(6100 + tint, { ao: false });
+  if (!burnt) b.camo = { mat: tint === 6 ? 'camo_sand' : 'camo', c: col };
   // a utility helicopter after the big army ones: a deep nose under a framed windscreen, a cabin open at both sides, two engines on
   // its back, a long boom to a swept fin with the tailplane at its foot, on wheels
   const box8 = (t) => { const a = t * PI * 2, s = Math.sin(a), c = Math.cos(a); return [Math.sign(s) * Math.abs(s) ** 0.55, Math.sign(c) * Math.abs(c) ** 0.55]; };
@@ -949,7 +950,7 @@ function buildHeli(tint, burnt = false) {
   });
   // the troops': four of tube and webbing, belts on them, the padded roof, a lashed crate
   for (const [x, z] of [[-0.62, 0.05], [0.62, 0.05], [-0.62, 0.98], [0.62, 0.98]]) {
-    const web = [0.3, 0.09, 0.05];
+    const web = [0.13, 0.14, 0.085];
     b.box('cloth', 0.44, 0.05, 0.42, { p: [x, 0.62, z + 0.02], c: web });
     b.box('cloth', 0.42, 0.62, 0.04, { p: [x, 0.96, z + 0.26], r: [0.1, 0, 0], c: web });
     for (const s of [-1, 1]) {

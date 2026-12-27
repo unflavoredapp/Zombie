@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ITEM, SOUND } from '../../shared/defs.js';
 import { ACT } from '../../shared/protocol.js';
-import { ROPE, ropeEnd } from '../../shared/ropes.js';
+import { ROPE, ropeEnd, dropsOf } from '../../shared/ropes.js';
 import { createRopeView, createAnchor, createRopeLine } from '../render/models/rope.js';
 import { bindTag } from './binds.js';
 
@@ -39,9 +39,14 @@ export class RopesClient {
     this.group.clear();
     this.items = [];
     this.g.scene.remove(this.group);
-    if (!world?.cave) return;
+    const drops = world ? dropsOf(world) : [];
+    if (!drops.length) return;
     this.g.scene.add(this.group);
-    for (const d of world.cave.drops) {
+    for (const d of drops) {
+      if (d.ladder) {
+        this.items.push({ d }); // (it stands there: shared/valley.js)
+        continue;
+      }
       const anchor = createAnchor();
       // (the bolt stands on the ledge, between where it is got on to and the edge)
       const ax = d.stand.x + (d.hang.x - d.stand.x) * 0.28;
@@ -66,6 +71,7 @@ export class RopesClient {
     const eye = g.camera.position;
     for (let k = 0; k < this.items.length; k++) {
       const { d, anchor, line } = this.items[k];
+      if (d.ladder) continue;
       const near = Math.hypot(d.hang.x - eye.x, d.hang.z - eye.z) < 80;
       const rigged = !!((g.global.ropes | 0) & (1 << k));
       anchor.visible = near;
@@ -102,7 +108,7 @@ export class RopesClient {
     if (V.visible) {
       V.position.set(0.05 + Math.sin(g.time * 1.3) * 0.012, 0.01 - (1 - this.hands) * 0.6 + this.bob * 0.35, -0.2);
       V.rotation.set(0, 0, -this.roll * 1.6);
-      V.userData.pose(this.v, this.trav, g.time);
+      V.userData.pose(this.v, this.trav, g.time, !!dropsOf(g.world)[on - 1]?.ladder);
     }
   }
 
@@ -115,11 +121,12 @@ export class RopesClient {
       const top = Math.hypot(s.x - d.stand.x, s.z - d.stand.z) < ROPE.reach && Math.abs(s.y - d.top) < 1.5;
       const foot = !top && Math.hypot(s.x - d.hang.x, s.z - d.hang.z) < ROPE.reach && Math.abs(s.y - ropeEnd(d, s)) < 2;
       if (!top && !foot) continue;
-      const rigged = !!((g.global.ropes | 0) & (1 << k));
-      const m = Math.round(d.top - Math.max(d.bottom, -2));
+      const rigged = !!d.ladder || !!((g.global.ropes | 0) & (1 << k));
+      const m = Math.round(d.top - (d.ladder ? d.bottom : Math.max(d.bottom, -2)));
       if (!rigged && foot) return false;
       this.target.rope = k + 1;
-      if (rigged) g.prompt = top ? `${bindTag('interact')} Rappel down · ${m} m` : `${bindTag('interact')} Climb the rope · ${m} m`;
+      if (d.ladder) g.prompt = `${bindTag('interact')} Climb ${top ? 'down' : 'up'} · ${m} m`;
+      else if (rigged) g.prompt = top ? `${bindTag('interact')} Rappel down · ${m} m` : `${bindTag('interact')} Climb the rope · ${m} m`;
       else if (g.invCounts()[ITEM.ROPE]) g.prompt = `${bindTag('interact')} Rig a rope here · ${m} m down`;
       else {
         g.prompt = `A ${m} m drop. You need Rope: search the caving crates, or craft it from cloth`;
@@ -136,6 +143,7 @@ export class RopesClient {
     const d = this.items[s.rope - 1]?.d;
     if (!d) return;
     const left = Math.max(0, s.y - ropeEnd(d, s));
+    if (d.ladder) return void (g.prompt = `${bindTag('forward')} Up · ${bindTag('back')} Down · ${bindTag('sprint')} Faster · ${Math.round(left)} m up`);
     g.prompt = g.time - this.boardT < 6 ? `${bindTag('back')} Slide down · ${bindTag('sprint')} Faster · ${bindTag('forward')} Climb` : `${Math.round(left)} m to the bottom`;
   }
 

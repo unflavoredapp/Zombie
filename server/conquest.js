@@ -10,16 +10,20 @@ import { CQ, NOBODY, AT, LEVEL_GAP } from '../shared/conquest.js';
 import { WORLD } from '../shared/acts.js';
 import { TEAMS, MODE } from '../shared/deathmatch.js';
 import { raycastWorld } from '../shared/collision.js';
-import { VSTATE, VEHICLES, vehicleGrid } from '../shared/vehicles.js';
+import { VEH, VSTATE, VEHICLES, vehicleGrid } from '../shared/vehicles.js';
 import { Deathmatch } from './deathmatch.js';
 import { Routes } from './routes.js';
 import { Lifts } from './lifts.js';
+import { Spotting } from './spotting.js';
+import { TowerNav } from './towernav.js';
 import { conquestBots } from './conquestbots.js';
 
 const LOOK = 4; // ticks between two counts of who stands on a flag
 const POD = { n: 14, every: 0.22, back: 1.1, radius: 4.2, damage: 150, speed: 62 }; // a helicopter's rockets: how many, s between two, s to load one
 const CANNON = { damage: 55, pellets: 1, range: 620, pierce: 1, headMul: 1.5, ammo: 3, auto: true, wind: false };
 const CHAIN = { damage: 48, pellets: 1, range: 420, pierce: 1, headMul: 1.5, ammo: 3, auto: true };
+// (on the big map a car is the army's: vehicles-war.js TRUCK)
+const g_army = (g, r) => (g.world.towers && r.at.vk === VEH.CAR ? 8 + r.team : undefined);
 const _sky = { t: -1, col: null, terrain: false };
 const WRECK_LIES = 14; // s
 
@@ -32,6 +36,7 @@ export class Conquest extends Deathmatch {
     this.bleedT = [0, 0];
     this.frontKey = '';
     this.lifts = new Lifts(game);
+    this.spotting = game.startAct === WORLD.VALLEY ? new Spotting(this) : null; // (the big map's: glasses, marks)
   }
   nextSeed() {
     return this.g.seed; // (one battlefield: it is used again as it stands - run.js rollWorld)
@@ -41,9 +46,14 @@ export class Conquest extends Deathmatch {
     super.begin();
     const g = this.g;
     const F = g.world.front;
+    this.spotting?.clear();
     this.score = [CQ.TICKETS, CQ.TICKETS];
     this.bleedT = [0, 0];
-    this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, owner: NOBODY, take: 0, on: [0, 0], held: false }));
+    this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, owner: NOBODY, take: 0, on: [0, 0], held: false }));
+    if (this.towersOf !== g.world) {
+      this.towersOf = g.world;
+      this.towers = (g.world.towers || []).map((T) => new TowerNav(g.world, T));
+    }
     if (this.routesOf !== g.world) {
       this.routesOf = g.world;
       this.spots = null;
@@ -84,7 +94,7 @@ export class Conquest extends Deathmatch {
   park(r) {
     const P = VEHICLES[r.at.vk];
     r.t = r.left = 0;
-    r.e = this.g.vehicles.make(r.at.vk, r.at.x, r.at.z, r.at.yaw, { state: VSTATE.OK, need: 0, fuel: P.tank, hp: P.hp, tint: P.fly && !P.jet ? (r.team ? 6 : 1) : r.team });
+    r.e = this.g.vehicles.make(r.at.vk, r.at.x, r.at.z, r.at.yaw, { state: VSTATE.OK, need: 0, fuel: P.tank, hp: P.hp, tint: g_army(this.g, r) ?? (P.fly && !P.jet && !P.gunner ? (r.team ? 6 : 1) : r.team) });
     if (r.e) Object.assign(r.e, { side: r.team, pod: POD.n, podT: 0, stoodT: this.g.time });
   }
 
@@ -390,6 +400,7 @@ export class Conquest extends Deathmatch {
     const g = this.g;
     const by = e.by && g.time - e.byT < 12 && g.players.get(e.by.id) === e.by ? e.by : null;
     const in_ = e.seats.map((id) => (id ? g.players.get(id) : null)).filter(Boolean);
+    this.spotting?.fell(e.id, by);
     e.hp = 0;
     e.state = VSTATE.WRECK;
     e.lights = 0;

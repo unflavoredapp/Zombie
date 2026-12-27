@@ -76,6 +76,9 @@ export const methods = {
       paid(why, n) {
         g.matchHud?.gain(n, why);
       },
+      spot(id, s) {
+        (g.spots ||= new Map()).set(id, g.time + s);
+      },
       lift(k, shut) {
         g.lifts?.set(k, shut);
       },

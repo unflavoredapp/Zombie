@@ -39,3 +39,35 @@ export function roundsToKill(def, weapon, hp = 100, vest = null, head = false) {
   }
   return n;
 }
+
+// ---------------------------------------------------------------- a round in the air
+// On the big map (world.wind: { x, z } m/s) a round drops as it goes and the wind has its way with it. It is followed in straight legs of
+// LEG metres, the same ones on the server that judges it and on the clients that draw it: the first is as good as a straight line, so a
+// fight across a room is what it is everywhere else.
+const LEG = 60;
+const MUZZLE = { [ITEM.HUNTING_RIFLE]: 820, [ITEM.AT_RIFLE]: 1000, [ITEM.M4A1]: 880, [ITEM.AK47]: 715, [ITEM.CROSSBOW]: 110, [ITEM.MP5]: 400, [ITEM.PISTOL]: 360, [ITEM.REVOLVER]: 430, [ITEM.DEAGLE]: 460 };
+const REACH = { [ITEM.HUNTING_RIFLE]: 620, [ITEM.AT_RIFLE]: 700, [ITEM.M4A1]: 380, [ITEM.AK47]: 360 };
+const DRIFT = 0.2; // how much of the wind it takes on
+export const reachOf = (world, weapon, def) => (world.wind && def.range > 100 && !(def.range > 300) ? REACH[weapon] || def.range : def.range);
+// where a round is d m out: into out
+export function flightAt(world, weapon, ox, oy, oz, dx, dy, dz, d, out) {
+  const t = d / (MUZZLE[weapon] || 700), w = world.wind;
+  out.x = ox + dx * d + w.x * DRIFT * t;
+  out.y = oy + dy * d - 4.9 * t * t;
+  out.z = oz + dz * d + w.z * DRIFT * t;
+  return out;
+}
+const _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
+// its k-th leg: from out.x, y, z along out.dx, dy, dz for out.len m (out.at: how far out it begins), or null past its reach
+export function legOf(world, weapon, ox, oy, oz, dx, dy, dz, k, range, out) {
+  const at = k * LEG;
+  if (at >= range) return null;
+  flightAt(world, weapon, ox, oy, oz, dx, dy, dz, at, _a);
+  flightAt(world, weapon, ox, oy, oz, dx, dy, dz, Math.min(range, at + LEG), _b);
+  const x = _b.x - _a.x, y = _b.y - _a.y, z = _b.z - _a.z, l = Math.hypot(x, y, z);
+  out.x = _a.x, out.y = _a.y, out.z = _a.z;
+  out.dx = x / l, out.dy = y / l, out.dz = z / l;
+  out.len = l;
+  out.at = at;
+  return out;
+}

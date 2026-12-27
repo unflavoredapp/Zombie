@@ -250,6 +250,7 @@ export class Deathmatch {
     this.record.fell(p, by);
     if (!by || !this.enemies(p, by)) return;
     this.assists(p, by);
+    this.spotting?.fell(p.id, by);
     this.replay.kill(by, p, weapon, head);
     const k = by.tdm;
     k.multi = this.g.time - (k.killT ?? -99) < MULTI_S ? (k.multi || 0) + 1 : 1;
@@ -423,12 +424,20 @@ export class Deathmatch {
     let foe = null;
     const style = STYLES[b.role] || STYLES.assault;
     let fd = style.sight;
+    const dark = !!g.world.towers && p.under;
+    if (g.world.towers) {
+      // (its own on down there, clamped to the gun; some go without, and are harder to see)
+      p.torch = true;
+      p.flashlight = p.under && p.battery > 5 && p.id % 3 !== 0;
+    }
     if (!this.over) for (const q of g.players.values()) {
       if (!q.alive || !this.enemies(p, q) || this.safe(q)) continue;
       const dx = q.state.x - s.x;
       const dz = q.state.z - s.z;
       const d = Math.hypot(dx, dz);
       if (d >= fd) continue;
+      // (down in the dark one is seen by the light that is on them, or that they carry themselves)
+      if (dark && q.under && !q.flashlight && d > (p.flashlight && (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / (d || 1) > 0.9 ? 30 : 9) && g.time - (q.tdm.shotT ?? -9) > 0.6) continue;
       // (it has no eyes in its back: past a few strides it sees what is ahead of it, or who is shooting)
       const ahead = (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / (d || 1);
       const known = b.foe === q.id;

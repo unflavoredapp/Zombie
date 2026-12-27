@@ -13,6 +13,7 @@ import { treeAt, fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../..
 import { strippedKey } from '../harvest.js';
 import { Impacts } from '../impacts.js';
 import { ValleyView } from '../valleyview.js';
+import { WarHud } from '../warhud.js';
 import { textureSteps } from '../../render/textures.js';
 import { terrainSteps } from '../../render/terrain.js';
 import { caveSteps, noFoliage } from '../../render/cave.js';
@@ -186,6 +187,7 @@ export const methods = {
     this.endReplay.end();
     this.killcam.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
+    this.warHud ||= new WarHud(this);
     this.valley = this.world.turbines ? new ValleyView(this.scene, this.world) : null; // (the big valley's blades and wires)
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);

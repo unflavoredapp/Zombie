@@ -391,6 +391,9 @@ export function readEvents(r, handler, flags, ents) {
       case EVT.PAID:
         handler.paid(r.u8(), r.u16());
         break;
+      case EVT.SPOT:
+        handler.spot(r.u16(), r.u8() / 10);
+        break;
       case EVT.LIFT:
         handler.lift(r.u8(), r.u8());
         break;

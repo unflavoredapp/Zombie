@@ -66,7 +66,19 @@ export function createRopeView() {
   }
   const at = [new THREE.Vector3(), new THREE.Vector3()];
   const [c, qU, qL] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
-  g.userData.pose = (v, trav, time) => {
+  // (a ladder's rails and rungs, in place of the rope)
+  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa3a8 });
+  const rungs = new THREE.Group();
+  for (const x of [-0.21, 0.21]) rungs.add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 3, 0.04).translate(x, 0.2, -0.5), steel));
+  const steps = new THREE.Group();
+  for (let k = -3; k < 6; k++) steps.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.026, 0.026).translate(0, k * 0.3, -0.5), steel));
+  rungs.add(steps);
+  rungs.visible = false;
+  g.add(rungs);
+  g.userData.pose = (v, trav, time, ladder = false) => {
+    rope.visible = !ladder;
+    rungs.visible = ladder;
+    steps.position.y = -(((v < 0 ? -trav : trav) % 0.3) || 0);
     const [L, R] = at;
     let open = -1; // (the hand that is off it, going up past the other)
     const zAt = (y) => -0.47 - y * 0.03;
@@ -87,6 +99,13 @@ export function createRopeView() {
       const j = sl * Math.sin(time * 34) * 0.004;
       L.set(j, 0.07 + 0.015 * Math.sin(time * 2.1), zAt(0.07));
       R.set(-j, -0.13 - 0.02 * sl, zAt(-0.13) + 0.01);
+    }
+    if (ladder) {
+      // hand over hand up the rails
+      const u = Math.sin(trav * 3.2) * 0.14;
+      L.set(-0.21, 0.02 + u, -0.5);
+      R.set(0.21, -0.04 - u, -0.5);
+      open = -1;
     }
     arms.forEach((arm, k) => {
       arm.setPose(k === open ? 'support' : 'rope');

@@ -1,7 +1,7 @@
 // The ropes in the cave's shafts (shared/ropes.js): rigging one with a coil of rope, and getting on one.
 import { ITEM, SOUND } from '../shared/defs.js';
 import { CHATF } from '../shared/protocol.js';
-import { ROPE, ropeEnd } from '../shared/ropes.js';
+import { ROPE, ropeEnd, dropsOf } from '../shared/ropes.js';
 import { countItem, removeItem } from './inventory.js';
 import { boardBlocked, interactReady } from './entkit.js';
 
@@ -11,13 +11,13 @@ export class Ropes {
   }
 
   rigged(k) {
-    return !!(this.g.ropes & (1 << k));
+    return !!this.g.world.ladders || !!(this.g.ropes & (1 << k));
   }
 
   // [E] at shaft k (ACT.ROPE): rig it if it is bare, else get on. top: at the ledge (else at the rope's foot)
   use(p, k) {
     const g = this.g;
-    const d = g.world.cave?.drops[k];
+    const d = dropsOf(g.world)[k];
     if (!d || !p.alive || p.zombie || p.downed || !interactReady(g, p)) return false;
     const s = p.state;
     const top = Math.hypot(s.x - d.stand.x, s.z - d.stand.z) < ROPE.reach + 1.2 && Math.abs(s.y - d.top) < 2;
@@ -46,7 +46,7 @@ export class Ropes {
   board(p, k, top) {
     const g = this.g;
     const s = p.state;
-    const d = g.world.cave.drops[k];
+    const d = dropsOf(g.world)[k];
     if (!this.rigged(k) || s.rope || boardBlocked(s) || s.pet || s.drive || s.pass) return false;
     // (a bot waits its turn: not on top of whoever has just got on)
     if (p.bot) for (const q of g.players.values()) if (q !== p && q.state.rope === k + 1 && (top ? q.state.y > d.top - 4.5 : q.state.y < ropeEnd(d, s) + 4)) return false;

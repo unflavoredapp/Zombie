@@ -36,7 +36,8 @@ export const methods = {
     this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, kitOpen: !!this.kitOpen, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
-    this.lifts?.update(dt);
+    this.lifts?.update(dt, this.camera.position);
+    this.warHud?.update(dt);
     this.valley?.update(this.time);
   },
 
@@ -218,6 +219,7 @@ export const methods = {
     h.veh = this.vehicles.hud; // (in a vehicle: its speed, its tank, how sound it is)
     h.flashlight = self.battery;
     h.flashlightOn = this.localFlash;
+    h.gunLight = !!this.gunLight;
     h.zombie = !!s.zombie;
     h.ability = s.zombie ? Math.max(0, Math.min(1, 1 - s.leapCd / 4.5)) : 1;
     h.slot = s.slot;

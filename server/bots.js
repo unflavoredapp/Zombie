@@ -504,9 +504,9 @@ export class Bots {
     let dx = tx - s.x;
     let dz = tz - s.z;
     let d = Math.hypot(dx, dz);
-    if (d < 0.4) return null;
-    const known = g.match?.way?.(p); // (Conquest: the ways to its flags are worked out already)
+    const known = d >= 0.4 || g.match?.towers?.length ? g.match?.way?.(p) : null; // (Conquest: the ways to its flags are worked out already)
     if (known) return known;
+    if (d < 0.4) return null;
     // (the cave: along its passages, and only as far as it can go dry. Past water it follows by catching up: catchUp)
     const cave = g.world.cave;
     if (cave) {

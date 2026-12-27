@@ -312,6 +312,10 @@ export class Connection {
         w.u8(args[0]);
         if (args[0] === AT.MATE) w.u16(args[1]);
         break;
+      case ACT.LIFT:
+        w.u8(args[0]);
+        break;
+      case ACT.SPOT:
       case ACT.SHOCK:
         w.u16(args[0]);
         break;

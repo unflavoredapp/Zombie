@@ -221,6 +221,7 @@ export function parkedCollider(kind, id, x, y, z, yaw) {
 //   { type: 'veh_river', id }: it went into the mainland's river (lost: server/vehicles.js swept),
 // { type: 'veh_skid' }. Returns the speed it struck something at this step (0: nothing).
 const _q = [];
+const _dug = { x: 0, y: 0, z: 0 };
 const _push = { x: 0, z: 0, nx: 0, nz: 0 };
 // The ground under a wheel at (x, z) of a vehicle standing at height y: the terrain, or the top of what it rides up
 // onto - no higher than its own step (collision.js groundAt is a survivor's, who steps higher than a wheel does: a
@@ -451,7 +452,36 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   // water too deep for it, and the mouth of the mine: it does not go in
   let y = wheelGround(world, v.x, v.z, v.y, P.step);
   const deep = y < WATER_LEVEL - P.wade && world.heightAt(v.x, v.z) < WATER_LEVEL - P.wade;
-  if (deep || (world.mine && world.mine.inHole(v.x, v.z))) {
+  // (the big valley's tunnels are driven: the rock is a wall, a cave's low places are shut to wheels)
+  const dug = !!world.turbines && !!world.mine;
+  let shut = false;
+  if (dug && v.y < world.arena.level - 0.5) {
+    for (const [o, r] of P.circles) {
+      _dug.x = v.x - fx * o, _dug.y = v.y, _dug.z = v.z - fz * o;
+      const x = _dug.x, z = _dug.z;
+      if (world.mine.lowAt?.(x, z)) shut = true;
+      if (!world.mine.confine(_dug, r)) continue;
+      const px = _dug.x - x, pz = _dug.z - z, l = Math.hypot(px, pz);
+      if (l < 1e-5) continue;
+      v.x += px, v.z += pz;
+      const vn = (v.vx * px + v.vz * pz) / l;
+      if (vn < 0) {
+        if (-vn > impact) impact = -vn;
+        v.vx = (v.vx - (px / l) * vn) * 0.985;
+        v.vz = (v.vz - (pz / l) * vn) * 0.985;
+      }
+      // (pushed at one end, it comes round)
+      const come = (((px * cy - pz * sy) * o) / (P.half * P.half)) * 1.4;
+      v.yaw = turnedYaw(v.yaw + (come > 0.06 ? 0.06 : come < -0.06 ? -0.06 : come));
+    }
+    if (inSolid(v, P, world, grid)) {
+      // (put off the rock and into something built: it stays where it was)
+      v.x = ox, v.z = oz, v.yaw = oyaw;
+      v.vx = v.vz = 0;
+    }
+    y = wheelGround(world, v.x, v.z, v.y, P.step);
+  }
+  if (deep || shut || (!dug && world.mine && world.mine.inHole(v.x, v.z))) {
     // (the mainland's river is no ford: what drives into it is lost - the server takes it out of the world)
     if (deep && events && world.river && world.river.at && world.river.at(v.x, v.z) < world.river.hw + 0.5) events.push({ type: 'veh_river', id: v.id });
     const sp2 = Math.hypot(v.vx, v.vz);

@@ -40,8 +40,9 @@ const DIRT = { wr: 0.35, ax: 0.72, head: [0, 1.0, -0.42], bar: 0.17 };
 DIRT.rake = Math.atan2(DIRT.ax + DIRT.head[2], DIRT.head[1] - DIRT.wr);
 DIRT.fork = Math.hypot(DIRT.ax + DIRT.head[2], DIRT.head[1] - DIRT.wr);
 function buildDirt(side, burnt) {
-  const D = DIRT, col = char(burnt, SIDE[side]), white = char(burnt, [0.6, 0.6, 0.58]), blk = char(burnt, BLACK);
+  const D = DIRT, col = char(burnt, DRAB[side]), white = char(burnt, side ? [0.2, 0.16, 0.1] : [0.09, 0.11, 0.065]), blk = char(burnt, BLACK);
   const b = new MeshBuilder(7100 + side, { ao: false });
+  if (!burnt) b.camo = { mat: side ? 'camo_sand' : 'camo', c: col };
   // the frame: twin spars from the headstock down round the engine
   for (const s of [-1, 1]) {
     b.cylBetween('steel', [s * 0.03, 0.98, -0.4], [s * 0.1, 0.62, 0.2], 0.026, 0.026, 7);
@@ -72,6 +73,11 @@ function buildDirt(side, burnt) {
   b.cyl('steel', 0.11, 0.11, 0.008, 18, { p: [-0.11, D.wr, D.ax], r: X });
   for (const y of [0.1, -0.1]) b.cylBetween('flat', [-0.11, 0.42 + y * 0.4, 0.16], [-0.11, D.wr + y, D.ax], 0.008, 0.008, 4, { c: blk });
   for (let k = 0; k < 6; k++) b.torus('paint', 0.042, 0.009, 5, 10, PI * 2, { p: [0, 0.5 + k * 0.036, 0.27 + k * 0.004], r: [PI / 2, 0, 0], c: col });
+  // saddle bags over the tail
+  for (const s of [-1, 1]) {
+    b.box('cloth', 0.13, 0.26, 0.34, { p: [s * 0.22, 0.74, 0.76], r: [0, 0, s * 0.08], c: white });
+    b.box('flat', 0.14, 0.03, 0.35, { p: [s * 0.222, 0.8, 0.76], r: [0, 0, s * 0.08], c: blk });
+  }
   // the tank, the long flat seat, the tail over the wheel
   b.loft('paint', [{ z: -0.34, w: 0.18, h: 0.16, y: 0.96 }, { z: -0.18, w: 0.24, h: 0.2, y: 0.95 }, { z: 0.02, w: 0.18, h: 0.16, y: 0.9 }], (t) => [Math.sin(t * PI * 2), Math.cos(t * PI * 2)], 12, { c: col });
   b.cyl('flat', 0.035, 0.035, 0.03, 10, { p: [0, 1.06, -0.2], c: blk });
@@ -96,7 +102,8 @@ function buildDirt(side, burnt) {
   f.cylBetween('flat', [-0.15, D.bar + 0.0, 0.02], [0.15, D.bar + 0.0, 0.02], 0.024, 0.024, 8, { c: col });
   // the number plate, and the high front mudguard
   f.box('paint', 0.2, 0.22, 0.02, { p: [0, 0.02, -0.11], r: [-0.12, 0, 0], c: white });
-  f.box('flat', 0.035, 0.12, 0.004, { p: [0, 0.02, -0.123], r: [-0.12, 0, 0], c: blk });
+  f.cyl('flat', 0.06, 0.055, 0.05, 14, { p: [0, 0.03, -0.13], r: [PI / 2 - 0.12, 0, 0], c: blk });
+  f.cyl('chrome', 0.048, 0.048, 0.01, 14, { p: [0, 0.033, -0.158], r: [PI / 2 - 0.12, 0, 0] }); // (a lamp in place of a number)
   f.box('paint', 0.16, 0.02, 0.34, { p: [0, -0.19, -0.2], r: [-0.12, 0, 0], c: col });
   f.box('paint', 0.12, 0.018, 0.24, { p: [0, -0.18, 0.1], r: [0.16, 0, 0], c: col });
   const w = new MeshBuilder(7300, { ao: false });
@@ -109,6 +116,7 @@ const ATV = { wr: 0.31, ax: 0.64, tr: 0.46, bar: 0.2 };
 function buildAtv(side, burnt) {
   const col = char(burnt, DRAB[side]), blk = char(burnt, BLACK), mark = char(burnt, SIDE[side]);
   const b = new MeshBuilder(7400 + side, { ao: false });
+  if (!burnt) b.camo = { mat: side ? 'camo_sand' : 'camo', c: col };
   b.box('flat', 0.42, 0.1, 1.3, { p: [0, 0.34, 0], c: blk });
   b.box('steel', 0.34, 0.26, 0.46, { p: [0, 0.48, 0.05] });
   for (let k = 0; k < 5; k++) b.box('steel', 0.38, 0.01, 0.3, { p: [0, 0.4 + k * 0.045, 0.02] });
@@ -172,6 +180,7 @@ const MID = 1.55;
 function buildJet(side, burnt) {
   const top = char(burnt, [0.3, 0.33, 0.36]), low = char(burnt, [0.44, 0.47, 0.49]), dark = char(burnt, [0.12, 0.13, 0.14]), mark = char(burnt, SIDE[side]);
   const b = new MeshBuilder(7700 + side, { ao: false });
+  if (!burnt) b.camo = { mat: side ? 'camo_sand' : 'camo_grey', c: top };
   const oval = (t) => [Math.sin(t * PI * 2), Math.cos(t * PI * 2)];
   // the body: a needle of a nose, deepest under the canopy, round at the nozzle
   b.loft('paint', [
@@ -243,6 +252,7 @@ function buildJet(side, burnt) {
 function buildGunship(side, burnt) {
   const col = char(burnt, side ? [0.17, 0.135, 0.08] : [0.07, 0.085, 0.058]), dark = char(burnt, [0.035, 0.038, 0.04]), mark = char(burnt, SIDE[side]);
   const b = new MeshBuilder(7900 + side, { ao: false });
+  if (!burnt) b.camo = { mat: side ? 'camo_sand' : 'camo', c: col };
   const box8 = (t) => { const a = t * PI * 2, s = Math.sin(a), c = Math.cos(a); return [Math.sign(s) * Math.abs(s) ** 0.5, Math.sign(c) * Math.abs(c) ** 0.5]; };
   // the body: under the cockpits, then up behind them and back to the boom
   b.loft('paint', [{ z: -3.0, w: 0.5, h: 0.5, y: 0.86 }, { z: -2.6, w: 0.86, h: 0.66, y: 0.88 }, { z: -1.2, w: 1.0, h: 0.82, y: 0.86 }, { z: 0.3, w: 1.08, h: 1.0, y: 0.96 }], box8, 20, { c: col });
@@ -321,6 +331,84 @@ function buildGunship(side, burnt) {
   return { body: b.build(), rotor: r.build(), tail: t.build() };
 }
 
+// ---------------------------------------------------------------- the army's car
+// A wide, low 4x4 after the one every army game has: flat bonnet, upright split screen, half doors, a sloped back, fat tyres. It drives as the
+// car does and seats four (shared/vehicles.js VEH.CAR)
+const TRUCK = { wr: 0.44, tr: 0.83, zf: -1.42, zb: 1.36 };
+function buildTruck(side, burnt) {
+  const col = char(burnt, DRAB[side]), dark = char(burnt, [0.04, 0.042, 0.04]), mark = char(burnt, SIDE[side]);
+  const b = new MeshBuilder(8100 + side, { ao: false });
+  if (!burnt) b.camo = { mat: side ? 'camo_sand' : 'camo', c: col };
+  b.box('flat', 1.5, 0.16, 4.1, { p: [0, 0.42, 0], c: dark });
+  b.box('paint', 1.86, 0.1, 2.0, { p: [0, 0.34 + 0.16, 0.12], c: col });
+  // the bonnet, its grille of upright slots, the lamps behind their guards, the bumper and the winch
+  b.box('paint', 1.42, 0.42, 1.36, { p: [0, 0.79, -1.56], c: col });
+  b.box('paint', 1.36, 0.05, 1.28, { p: [0, 1.02, -1.5], r: [0.04, 0, 0], c: col });
+  b.box('flat', 0.7, 0.012, 0.5, { p: [0, 1.055, -1.42], r: [0.04, 0, 0], c: dark });
+  for (let k = 0; k < 7; k++) b.box('flat', 0.055, 0.28, 0.03, { p: [-0.33 + k * 0.11, 0.8, -2.245], c: char(burnt, [0.008, 0.008, 0.008]) });
+  for (const s of [-1, 1]) {
+    b.cyl('chrome', 0.1, 0.1, 0.03, 16, { p: [s * 0.56, 0.84, -2.25], r: [PI / 2, 0, 0] });
+    for (const y of [-0.05, 0.05]) b.box('steel', 0.24, 0.014, 0.02, { p: [s * 0.56, 0.84 + y, -2.28], c: dark });
+    b.box('flat', 0.1, 0.06, 0.03, { p: [s * 0.56, 0.68, -2.25], c: char(burnt, [0.6, 0.25, 0.03]) });
+    // the wings, flat and square over the wheels
+    b.box('paint', 0.5, 0.05, 1.18, { p: [s * 0.83, 1.0, TRUCK.zf], c: col });
+    b.box('paint', 0.05, 0.16, 1.18, { p: [s * 1.055, 0.94, TRUCK.zf], c: col });
+    b.box('paint', 0.42, 0.2, 0.05, { p: [s * 0.86, 0.9, -2.0], c: col });
+    b.box('paint', 0.42, 0.05, 1.16, { p: [s * 0.85, 1.0, TRUCK.zb], c: col });
+    b.box('paint', 0.05, 0.16, 1.16, { p: [s * 1.055, 0.94, TRUCK.zb], c: col });
+    // half doors, the posts, the side's stripe and its number
+    for (const [z, l] of [[-0.44, 0.84], [0.42, 0.8]]) {
+      b.box('paint', 0.07, 0.48, l, { p: [s * 0.98, 0.74, z], c: col });
+      b.box('steel', 0.03, 0.03, 0.13, { p: [s * 1.025, 0.88, z + 0.3], c: dark });
+      for (const q of [-1, 1]) b.box('paint', 0.02, 0.03, l * 0.75, { p: [s * 1.02, 0.74 + q * 0.12, z], c: col });
+    }
+    b.box('paint', 0.014, 0.1, 0.42, { p: [s * 1.02, 0.6, 0.42], c: mark });
+    for (const [z, h] of [[-0.9, 0.62], [0.0, 0.66], [0.86, 0.66]]) b.box('paint', 0.07, h, 0.08, { p: [s * 0.93, 0.98 + h / 2, z], r: [z < -0.5 ? -0.12 : 0, 0, s * 0.04], c: col });
+    b.box('steel', 0.03, 0.2, 0.14, { p: [s * 1.08, 1.18, -0.82], c: dark }); // mirrors
+    // jerrycans on the back corners, tow hooks
+    b.box('paint', 0.18, 0.44, 0.32, { p: [s * 0.72, 0.98, 2.2], c: char(burnt, [0.07, 0.085, 0.05]) });
+    b.box('flat', 0.06, 0.05, 0.12, { p: [s * 0.72, 1.22, 2.2], c: dark });
+    b.torus('steel', 0.05, 0.016, 6, 10, PI * 2, { p: [s * 0.4, 0.45, -2.36], c: dark });
+    b.box('flat', 0.12, 0.09, 0.03, { p: [s * 0.9, 0.78, 2.06], c: char(burnt, [0.4, 0.03, 0.02]) });
+  }
+  b.box('flat', 1.9, 0.16, 0.12, { p: [0, 0.5, -2.32], c: dark });
+  b.cyl('steel', 0.08, 0.08, 0.36, 12, { p: [0, 0.52, -2.4], r: X, c: STEEL });
+  for (const x of [-0.42, 0.42]) b.cylBetween('steel', [x, 0.5, -2.36], [x, 0.98, -2.34], 0.025, 0.025, 7, { c: dark });
+  b.cylBetween('steel', [-0.42, 0.98, -2.34], [0.42, 0.98, -2.34], 0.025, 0.025, 7, { c: dark });
+  // the screen's frame, the roof, a hatch ring on it, whips of aerials
+  b.box('paint', 1.84, 0.07, 0.07, { p: [0, 1.04, -0.93], c: col });
+  b.box('paint', 0.05, 0.6, 0.05, { p: [0, 1.32, -0.9], r: [-0.12, 0, 0], c: col });
+  b.box('paint', 1.84, 0.07, 1.86, { p: [0, 1.66, 0.02], c: col });
+  b.torus('steel', 0.4, 0.035, 6, 22, PI * 2, { p: [0, 1.71, 0.2], r: [PI / 2, 0, 0], c: dark });
+  b.cyl('paint', 0.37, 0.37, 0.03, 20, { p: [0, 1.71, 0.2], c: col });
+  for (const x of [-0.86, 0.86]) b.cylBetween('steel', [x, 1.0, 2.0], [x * 1.04, 3.0, 2.16], 0.012, 0.005, 5, { c: dark });
+  b.cylBetween('paint', [0.86, 0.98, -0.98], [0.86, 1.82, -0.92], 0.045, 0.045, 10, { c: col }); // the snorkel
+  b.box('paint', 0.12, 0.12, 0.16, { p: [0.86, 1.88, -0.94], c: col });
+  // the back: down from the roof to the tailgate, the spare on it, packs lashed over
+  b.poly('paint', [[-0.92, 1.66, 0.92], [0.92, 1.66, 0.92], [0.92, 1.04, 2.02], [-0.92, 1.04, 2.02]], [[0, 2, 1], [0, 3, 2], [0, 1, 2], [0, 2, 3]], { c: col });
+  for (const s of [-1, 1]) b.poly('paint', [[s * 0.92, 1.66, 0.92], [s * 0.92, 1.0, 0.92], [s * 0.92, 1.0, 2.02], [s * 0.92, 1.04, 2.02]], [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]], { c: col });
+  b.box('paint', 1.4, 0.56, 0.08, { p: [0, 0.76, 2.04], c: col });
+  b.cyl('flat', 0.36, 0.36, 0.2, 20, { p: [-0.2, 0.84, 2.18], r: [PI / 2, 0, 0], c: RUBBER });
+  b.cyl('steel', 0.18, 0.18, 0.21, 14, { p: [-0.2, 0.84, 2.18], r: [PI / 2, 0, 0], c: STEEL });
+  for (const [x, w] of [[-0.45, 0.7], [0.36, 0.8]]) {
+    b.cyl('cloth', 0.15, 0.15, w, 12, { p: [x, 1.52, 1.45], r: X, c: char(burnt, [0.16, 0.16, 0.1]) });
+    for (const q of [-0.2, 0.2]) b.cyl('flat', 0.156, 0.156, 0.03, 12, { p: [x + q, 1.52, 1.45], r: X, c: dark });
+  }
+  // inside: four seats, the tunnel between them with its radio, the dash
+  b.box('flat', 0.5, 0.34, 1.9, { p: [0, 0.68, -0.02], c: dark });
+  b.box('flat', 0.34, 0.16, 0.34, { p: [0, 0.93, -0.2], c: char(burnt, [0.1, 0.11, 0.09]) });
+  for (let k = 0; k < 4; k++) b.cyl('steel', 0.022, 0.022, 0.03, 8, { p: [-0.1 + k * 0.066, 0.94, -0.38], r: [PI / 2, 0, 0], c: STEEL });
+  for (const x of [-0.52, 0.52]) for (const z of [-0.12, 0.7]) {
+    b.box('cloth', 0.44, 0.13, 0.44, { p: [x, 0.56, z - 0.02], c: char(burnt, [0.13, 0.14, 0.09]) });
+    b.box('cloth', 0.42, 0.56, 0.09, { p: [x, 0.88, z + 0.24], r: [0.14, 0, 0], c: char(burnt, [0.13, 0.14, 0.09]) });
+  }
+  b.box('flat', 1.8, 0.2, 0.2, { p: [0, 0.94, -0.84], c: dark });
+  for (const x of [-0.66, -0.52, -0.38]) b.cyl('flat', 0.05, 0.05, 0.012, 14, { p: [x, 0.97, -0.735], r: [PI / 2, 0, 0], c: char(burnt, [0.5, 0.52, 0.45]) });
+  const w = new MeshBuilder(8200, { ao: false });
+  knobbly(w, TRUCK.wr, 0.32, false);
+  return { body: b.build(), wheel: w.build() };
+}
+
 const cache = new Map();
 const partsOf = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
 const shadows = (g) => (g.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true)), g);
@@ -329,12 +417,12 @@ const glass = () => (_glass ||= new THREE.MeshLambertMaterial({ color: 0x9fb4bd,
 
 export const warMethods = {
   isWar() {
-    return this.vk === VEH.DIRT || this.vk === VEH.ATV || this.vk === VEH.JET || this.vk === VEH.GUNSHIP;
+    return this.vk === VEH.DIRT || this.vk === VEH.ATV || this.vk === VEH.JET || this.vk === VEH.GUNSHIP || (this.vk === VEH.CAR && this.tint >= 8);
   },
   makeWar(WheelSet) {
-    const side = this.tint === 1 || this.tint === 6 ? 1 : 0;
+    const side = this.tint === 1 || this.tint === 6 || this.tint === 9 ? 1 : 0;
     this.side = side;
-    const make = this.vk === VEH.DIRT ? buildDirt : this.vk === VEH.ATV ? buildAtv : this.vk === VEH.GUNSHIP ? buildGunship : buildJet;
+    const make = this.vk === VEH.CAR ? buildTruck : this.vk === VEH.DIRT ? buildDirt : this.vk === VEH.ATV ? buildAtv : this.vk === VEH.GUNSHIP ? buildGunship : buildJet;
     this.mkWar = (burnt) => partsOf(`${this.vk}:${side}:${burnt ? 1 : 0}`, () => make(side, burnt));
     const P = this.mkWar(false);
     this.sets = [];
@@ -347,6 +435,7 @@ export const warMethods = {
       this.body.add(o);
       return o;
     };
+    if (this.vk === VEH.CAR) return this.makeTruck(P, foot, WheelSet);
     if (this.vk === VEH.JET) return this.makeJet(foot);
     if (this.vk === VEH.GUNSHIP) return this.makeGunship(P, foot);
     const dirt = this.vk === VEH.DIRT, D = dirt ? DIRT : ATV;
@@ -389,6 +478,35 @@ export const warMethods = {
     this.grips[0].position.set(-gx, gy, gz);
     this.grips[1].position.set(gx, gy, gz);
     fork.add(this.grips[0], this.grips[1]);
+  },
+  makeTruck(P, foot, WheelSet) {
+    const D = TRUCK;
+    this.wr = D.wr;
+    for (const z of [D.zf, D.zb]) for (const s of [-1, 1]) {
+      const pivot = new THREE.Group(), w = new THREE.Object3D();
+      pivot.position.set(s * D.tr, D.wr, z);
+      pivot.add(w);
+      this.live.add(pivot);
+      this.wheels.push(w);
+      if (z < 0) this.front.push(pivot);
+    }
+    this.sets.push(new WheelSet(this.live, P.wheel, this.wheels));
+    for (const z of [-0.7, 0.24]) for (const s of [-1, 1]) this.feet.push([foot(s * 0.4 - 0.11, 0.56, z), foot(s * 0.4 + 0.11, 0.56, z)]);
+    const sw = (this.sw = new THREE.Group());
+    sw.position.set(-0.38, 0.99, -0.52);
+    sw.rotation.order = 'XYZ';
+    sw.rotation.x = -0.5;
+    const b = new MeshBuilder(8300, { ao: false });
+    b.torus('flat', 0.17, 0.016, 7, 22, PI * 2, { c: BLACK });
+    for (const a of [0, 2.09, 4.19]) b.cylBetween('steel', [0, 0, 0], [Math.cos(a + PI / 2) * 0.17, Math.sin(a + PI / 2) * 0.17, 0], 0.011, 0.011, 6);
+    b.cylBetween('steel', [0, 0, 0], [0, 0, -0.3], 0.018, 0.018, 7);
+    sw.add(partsToGroup(b.build(), 'steering'));
+    for (const [k, a] of [[0, 2.98], [1, 0.16]]) {
+      this.grips[k].position.set(Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0);
+      this.grips[k].rotation.z = a;
+      sw.add(this.grips[k]);
+    }
+    this.live.add(sw);
   },
   makeGunship(P, foot) {
     glass();
@@ -451,8 +569,8 @@ export const warMethods = {
     if (wreck && !this.burnt) {
       const P = this.mkWar(true), jet = this.vk === VEH.JET;
       this.burnt = shadows(partsToGroup(P.body, 'burnt'));
-      this.burnt.rotation.z = this.vk === VEH.DIRT ? 1.36 : jet ? 0.2 : 0.06;
-      this.burnt.position.y = this.vk === VEH.DIRT ? 0.18 : jet ? -0.8 : -0.12;
+      this.burnt.rotation.z = this.vk === VEH.DIRT ? 1.36 : jet ? 0.2 : this.vk === VEH.CAR ? 0 : 0.06;
+      this.burnt.position.y = this.vk === VEH.DIRT ? 0.18 : jet ? -0.8 : this.vk === VEH.CAR ? -0.26 : -0.12;
       this.body.add(this.burnt);
     }
     if (this.burnt) this.burnt.visible = wreck;

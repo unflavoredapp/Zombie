@@ -19,6 +19,7 @@ const _w = { x: 0, z: 0 };
 const _ray = { t: -1, col: null, terrain: false };
 // how many of a team of twenty-four play each way (bothands.js STYLES), and what they are after
 const CAST = { assault: 5, rusher: 4, support: 3, sniper: 3, camper: 3, flanker: 3, driver: 2, pilot: 1 };
+const BIG = { ...CAST, assault: 5, rusher: 4, support: 2, sniper: 3, camper: 2, flanker: 2, driver: 3, pilot: 3 }; // (on the big map there is more to drive and to fly)
 const PERCH = [17, 62]; // m from a flag: where a sniper looks onto it from
 const NOOK = [4, 15]; // ...and where somebody lies in wait by it
 
@@ -52,7 +53,7 @@ export const conquestBots = {
   },
   // on the same floor as flag f
   sameFloor(p, f) {
-    return !!p.under === !!f.under;
+    return !!p.under === !!f.under && (!(f.tower >= 0) || Math.abs((p.state ? p.state.y : p.y) - f.y) < LEVEL_GAP);
   },
 
   // Spots to shoot from, for every flag, found once for the battlefield: with something solid at their back or side, and the
@@ -79,8 +80,37 @@ export const conquestBots = {
         if (_ray.t >= 0) continue;
         list.push({ x, z, y: f.y, under: f.under, face: Math.atan2(-dx, -dz) });
       }
+      if (this.towers?.length) this.perches(f, i, out);
       return out;
     });
+  },
+  // On the big map: a flag up in a tower is fought for from its own floor, and one outside is looked down on from the windows and the
+  // roofs of the towers about it
+  perches(f, i, out) {
+    const g = this.g;
+    if (f.tower >= 0) {
+      const at = g.world.front.flags[i].spawns;
+      out.near = at.map((q) => ({ x: q.x, z: q.z, y: f.y, under: false, face: Math.atan2(q.x - f.x, q.z - f.z) + (g.rng() - 0.5) }));
+      out.far = out.near.filter((_, k) => k % 2);
+      return;
+    }
+    if (f.under) return;
+    let n = 0;
+    for (const t of this.towers) {
+      const d = Math.hypot(t.T.x - f.x, t.T.z - f.z);
+      if (d > 230 || d < 20) continue;
+      for (let k = t.n - 1; k > 0 && n < 12; k -= 2) for (let q = 0; q < 40 && n < 12; q++) {
+        const c = Math.floor(g.rng() * t.per), a = c % t.w, b = Math.floor(c / t.w);
+        if (!t.open[k * t.per + c] || Math.min(a, b, t.w - 1 - a, t.h - 1 - b) > 3) continue;
+        const [x, z] = t.world2(-t.T.hw + (a + 0.5) * 0.5, -t.T.hd + (b + 0.5) * 0.5);
+        const y = t.T.lift.stops[k], dx = f.x - x, dy = f.y + 1.2 - y - 1.2, dz = f.z - z, l = Math.hypot(dx, dy, dz);
+        raycastWorld(g.world, x, y + 1.2, z, dx / l, dy / l, dz / l, l - 1, _ray);
+        if (_ray.t >= 0) continue;
+        out.far.push({ x, z, y, under: false, face: Math.atan2(-dx, -dz) });
+        n++;
+        break;
+      }
+    }
   },
   // which way one plays from now on: whatever the team is shortest of (three in ten go on as they were)
   recast(p) {
@@ -90,7 +120,7 @@ export const conquestBots = {
     for (const q of g.players.values()) if (q !== p && q.bot && q.team === p.team) have[q.bot.role] = (have[q.bot.role] || 0) + 1;
     let best = 'assault';
     let bv = -Infinity;
-    for (const [role, n] of Object.entries(CAST)) {
+    for (const [role, n] of Object.entries(this.towers?.length ? BIG : CAST)) {
       const v = (n - (have[role] || 0)) / n + g.rng() * 0.5;
       if (v > bv) [bv, best] = [v, role];
     }
@@ -148,6 +178,7 @@ export const conquestBots = {
       if (v < bv) [bv, best] = [v, k];
     });
     b.flag = best;
+    if (this.towers?.length) this.sneaks(p, best);
     b.flagT = g.time + 45 + g.rng() * 30;
     b.ride = 0;
     b.spot = null;
@@ -177,7 +208,7 @@ export const conquestBots = {
       b.ride = 0;
       b.wedge = 0;
       b.lift = undefined;
-      b.spot = b.via = b.rush = null;
+      b.spot = b.via = b.rush = b.sneak = null;
       b.ram = undefined;
       b.low = false;
     }
@@ -239,6 +270,12 @@ export const conquestBots = {
     }
     b.lob = f.on[1 - p.team] > 1 ? f : null; // (worth a grenade)
     if (b.foe) return;
+    if (b.sneak) {
+      b.go = b.run = true;
+      b.along = b.flag;
+      b.tx = f.x, b.ty = f.y, b.tz = f.z;
+      return;
+    }
     // after somebody who has just gone: who likes to
     const seen = b.last ? g.time - b.last.t : 99;
     const chase = b.role === 'rusher' ? 6 : b.role === 'assault' || b.role === 'flanker' ? 2.6 : 0;
@@ -313,7 +350,7 @@ export const conquestBots = {
   goTo(p, at, k) {
     const b = p.bot;
     const s = p.state;
-    if (!this.sameFloor(p, at) || (Math.hypot(at.x - s.x, at.z - s.z) > 52 && this.trek(k, s.x, s.z, p.under) > 45)) return this.walk(p, k, this.flags[k]);
+    if (!this.sameFloor(p, { under: at.under }) || (Math.hypot(at.x - s.x, at.z - s.z) > 52 && this.trek(k, s.x, s.z, p.under) > 45)) return this.walk(p, k, this.flags[k]);
     b.go = b.run = true;
     b.tx = at.x;
     b.tz = at.z;
@@ -382,11 +419,81 @@ export const conquestBots = {
     b.tz = m.state.z + (b.lane || 0);
     return true;
   },
+  // By a cave under the towers and up a hatch into one of them, for some of those who go for a flag in it: { m (the mouth), lad (the ladder) }
+  sneaks(p, k) {
+    const g = this.g, f = this.flags[k], b = p.bot;
+    b.sneak = null;
+    if (!(f?.tower >= 0) || p.under || g.rng() > ({ flanker: 0.85, rusher: 0.35, assault: 0.2 }[b.role] || 0)) return;
+    const lad = (g.world.ladders || []).findIndex((l) => l.tower === f.tower);
+    if (lad < 0) return;
+    const s = p.state, L = g.world.ladders[lad], mn = g.mineNav;
+    let best = -1, bd = 420;
+    mn.portals.forEach((q, m) => {
+      const d = this.routes.dist(this.mouth0 + m, s.x, s.z) + mn.fromPortal(m, L.foot.x, L.foot.z) * (q.p.cave ? 0.6 : 1);
+      if (q.p.name !== 'East cave' && d < bd) [bd, best] = [d, m];
+    });
+    if (best >= 0) b.sneak = { m: best, lad, down: false, till: g.time + 150 };
+  },
+  sneakWay(p) {
+    const g = this.g, b = p.bot, s = p.state, S = b.sneak, L = g.world.ladders[S.lad], mn = g.mineNav;
+    if (g.time > S.till) b.sneak = null;
+    if (s.rope) return unit(0, 0);
+    if (p.under) {
+      S.down = true;
+      if (Math.hypot(L.foot.x - s.x, L.foot.z - s.z) < 1.5) {
+        b.ropeUp = true;
+        g.roping.board(p, S.lad, false);
+        return unit(0, 0);
+      }
+      return mn.dir(s.x, s.z, L.foot.x, L.foot.z, _w) ? _w : unit(L.foot.x - s.x, L.foot.z - s.z);
+    }
+    if (S.down) {
+      b.sneak = null; // (up in it)
+      return undefined;
+    }
+    const m = mn.portals[S.m], q = m.p, at = (s.x - q.x) * q.dx + (s.z - q.z) * q.dz, off = Math.abs((s.z - q.z) * q.dx - (s.x - q.x) * q.dz);
+    if ((at > -3.8 && off < 2) || Math.hypot(m.out.x - s.x, m.out.z - s.z) < 2.5) return unit(m.in.x - s.x, m.in.z - s.z);
+    const n = this.routes.next(this.mouth0 + S.m, s.x, s.z, 9, false, (S.wp ||= {}));
+    return n ? unit(n.x - s.x, n.z - s.z) : unit(m.out.x - s.x, m.out.z - s.z);
+  },
+  // the tower (x, z) is in, or null
+  towerAt(x, z, pad = 0) {
+    for (const t of this.towers || []) if (t.has(x, z, pad)) return t;
+    return null;
+  },
+  // The way in a tower of the big map (towernav.js): through its rooms to where it is wanted, up or down by stair or lift, or out of it.
+  // undefined: it is in none, or this is no matter of a tower's
+  wayInside(p) {
+    const b = p.bot, s = p.state;
+    const T = this.towerAt(s.x, s.z);
+    if (!T || s.y < T.T.y0 - 1.5) return undefined;
+    // (a flag comes before the last step on the way to it)
+    const f = b.along === null || b.along === undefined ? null : this.flags[b.along];
+    const [x, y, z] = f ? [f.x, f.y, f.z] : [b.tx, b.ty ?? s.y, b.tz];
+    const there = T.has(x, z) && !(f && f.under) && y > T.T.y0 - 1.5;
+    if (!there && s.y < T.T.y0 + 0.4) return undefined; // (on its ground floor the ground's own map has it)
+    const w = T.dir(s.x, s.y, s.z, x, y, z, !there, (b.inW ||= { x: 0, z: 0, m: 0, lift: -1 }));
+    if (!w) return undefined;
+    if (!there && w.m < 0.8) return undefined; // (at the door: the ground's own map has it from here)
+    if (w.lift >= 0 && this.g.time > (b.liftT || 0)) {
+      b.liftT = this.g.time + 0.4;
+      this.lifts.ask(p, w.lift);
+    }
+    if (w.lift >= 0 && Math.hypot(T.T.lift.x - s.x, T.T.lift.z - s.z) < 0.4) return unit(0, 0);
+    _w.x = w.x;
+    _w.z = w.z;
+    return _w;
+  },
   // the way to walk, for one that is on its way to a flag (Bots.way); undefined: as anybody finds theirs
   way(p) {
     const g = this.g;
     const b = p.bot;
     const s = p.state;
+    if (b.sneak) return this.sneakWay(p);
+    if (this.towers?.length) {
+      const w = this.wayInside(p);
+      if (w) return w;
+    }
     if (b.along === null || b.along === undefined) return undefined;
     const f = this.flags[b.along];
     if (!this.sameFloor(p, f) && b.by >= 0) {

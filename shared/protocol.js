@@ -141,7 +141,7 @@ export const ACT = uniqueIds('ACT', {
   BUILD: 6, // u8 struct type, i16 x, i16 z, u8 rot
   DEMOLISH: 7, // u16 entity id
   REPAIR: 8, // u16 entity id
-  FLASHLIGHT: 9, // u8 on
+  FLASHLIGHT: 9, // u8 0 off, 1 on; and 2 on, 3 off with it clamped to the gun
   EQUIP_ARMOR: 10, // u8 inventory index
   SWAP_INV: 11, // u8 a, u8 b
   SELECT_THROWABLE: 12, // u8 item
@@ -170,6 +170,8 @@ export const ACT = uniqueIds('ACT', {
   CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
   SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest. AT.MATE: then u16 whose side
   SHOCK: 43, // u16 who: the medic's paddles on somebody of their side who has fallen (server/medic.js)
+  SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)
+  LIFT: 45, // u8 stop: where the lift one stands in is to go (server/lifts.js)
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)
 });
@@ -754,7 +756,7 @@ export const PFLAG = uniqueIds('PFLAG', {
 });
 // PLAYER field 9: what else shows of them. EARS: both hands clapped over the ears (s.ears: a screecher's scream).
 // BURNING: set alight by a flammer (PLAYER_FIRE in defs/fire.js), until it is put out
-export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2, PRONE: 4 });
+export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2, PRONE: 4, GUNLIGHT: 8 }); // (GUNLIGHT: their torch is clamped to the gun)
 // ...and in the five bits above them, the seat of a ride the player sits in + 1 (fair.js; 0: on foot)
 export const PRIDE_SHIFT = 11;
 export const playerRide = (flags) => flags >> PRIDE_SHIFT;

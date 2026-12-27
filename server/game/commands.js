@@ -303,6 +303,29 @@ export const methods = {
         for (const q of [...this.players.values()]) if (q.alive && !q.zombie) this.killPlayer(q, { kind: KILLER.WORLD, force: true }, true);
         this.checkAllDead();
         break;
+      case 'clash': {
+        // /clash [tower]: (the big map) a fight inside a tower at once - one side's bots on the flag's floor of it and the one over, the
+        // other's in its lobby and at its lift
+        const t = this.match?.towers?.[Number(args[1]) || (this.match.flags.find((f) => f.tower >= 0)?.tower ?? 0)];
+        if (!t) break;
+        const n = [0, 0];
+        for (const q of this.players.values()) {
+          if (!q.bot || !q.alive || q.state.drive || q.state.pass || n[q.team] >= 11) continue;
+          const i = n[q.team]++, k = q.team ? 3 + (i % 4 === 3 ? 1 : 0) : i % 5 === 4 ? 2 : 0;
+          for (let j = 0; j < 80; j++) {
+            const c = Math.floor(this.rng() * t.per);
+            if (!t.open[k * t.per + c]) continue;
+            const [wx, wz] = t.world2(-t.T.hw + ((c % t.w) + 0.5) * 0.5, -t.T.hd + (Math.floor(c / t.w) + 0.5) * 0.5);
+            Object.assign(q.state, { x: wx, z: wz, y: t.T.lift.stops[k] + 0.05, vx: 0, vy: 0, vz: 0 });
+            q.bot.flag = this.match.flags.findIndex((f) => f.tower === this.match.towers.indexOf(t));
+            q.bot.flagT = this.time + 90;
+            if (['sniper', 'driver', 'pilot', 'camper'].includes(q.bot.role)) q.bot.role = 'assault';
+            this.fillHistory(q);
+            break;
+          }
+        }
+        break;
+      }
       case 'tp': {
         // /tp x z [y]: onto whatever is highest there, or with a height onto what is under feet at it (down a drift)
         const x = +args[1];

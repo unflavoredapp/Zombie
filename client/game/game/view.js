@@ -4,7 +4,7 @@ import { ZTYPE, WEAPONS, ITEM, FIT, fitBits, isFirearm } from '../../../shared/d
 import { ENT, HOLD } from '../../../shared/protocol.js';
 import { punchOf, stepClimb, punchAt } from '../aimview.js';
 import { raycastWorld } from '../../../shared/collision.js';
-import { CAN } from '../../render/models/fittings.js';
+import { CAN, TORCH } from '../../render/models/fittings.js';
 import { camoTime } from '../../render/models/camo.js';
 import { ViewModel } from '../../render/models/weapons.js';
 import { eyeHeight, currentWeapon, shotClimb, aimingWith } from '../../../shared/playersim.js';
@@ -221,7 +221,7 @@ export const methods = {
     // ADS zoom
     const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
-    const targetFov = aiming ? baseFov * (ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
+    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * Math.min(1, dt * 12);
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
@@ -231,7 +231,7 @@ export const methods = {
     // The sprint fov is wider than the hip one and must not speed the turn up; settled at the hip it is the setting alone
     this.aimT += ((aiming ? 1 : 0) - this.aimT) * Math.min(1, dt * 12);
     if (!aiming && this.aimT < 0.001) this.aimT = 0;
-    const zoom = this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
+    const zoom = this.warHud?.glass || this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
     this.aimSway(dt, s, buttons, aiming, wdef);
     this.input.sensitivity = (this.settings.sensitivity || 1) * zoom * (1 + (AIM_SENS * (this.settings.aimSensitivity || 1) - 1) * this.aimT);
     return aiming;
@@ -259,7 +259,7 @@ export const methods = {
     }
     const stroking = this.cat.holding && !!(buttons & BTN.ATTACK) && !this.ui.inventoryOpen && !this.ui.mapOpen; // (the cat in our arms, the fire button held)
     this.cat.update(dt, stroking);
-    this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
+    this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.warHud?.glass && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: again ? this.killcam.speed || 0 : hspeed, sprint: !again && !!s.sprinting, onGround: again || !!s.onGround, crouch: !!s.crouch, prone: s.crouch === 2, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
     // which way the body goes against the way it looks: what the arms trail and lean with
@@ -297,7 +297,7 @@ export const methods = {
     const prying = self.holdKind === HOLD.SEARCH && this.entities.ents.get(this.holding);
     vmState.pry = !!(prying && this.bootOf(prying)?.shut && pryWeapon(weaponNow));
     // (what is fitted to the gun in hand, and its paint)
-    vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0);
+    vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0) | (this.gunLight && s.slot < 2 ? TORCH : 0);
     camoTime.value = time;
     vmState.skin = s.slot < 2 ? this.conn.styles.get(this.myId)?.paint[s.slot] | 0 : 0;
     vmState.round = this.match ? this.match.teams.get(this.myId)?.round | 0 : 0;

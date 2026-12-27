@@ -174,9 +174,12 @@ export class TowerNav {
     const o = q % this.per;
     return to(-T.hw + ((o % this.w) + 0.5) * S, -T.hd + (((o / this.w) | 0) + 0.5) * S, m);
   }
-  // a wall of it has been holed
+  // a wall of it has been holed: the cells round there looked at again
   patch(x, z) {
     if (!this.has(x, z, 1.5)) return;
-    this.scan();
+    const [lx, lz] = this.local(x, z), i0 = Math.floor((lx + this.T.hw) / S), j0 = Math.floor((lz + this.T.hd) / S);
+    for (let k = 0; k < this.n; k++) for (let j = Math.max(0, j0 - 6); j <= Math.min(this.h - 1, j0 + 6); j++) for (let i = Math.max(0, i0 - 6); i <= Math.min(this.w - 1, i0 + 6); i++) this.look(this.world, this.T, k, i, j);
+    this.link();
+    this.ways.clear();
   }
 }

@@ -88,6 +88,7 @@ export const methods = {
       if (!ui.inventoryOpen && !ui.isTyping()) this.toggleSpawn(!ui.spawnOpen);
       return;
     }
+    if (this.match && !ui.isTyping() && this.warHud?.key(code)) return;
     // the deathmatch: the class to come back as, picked while dead
     if (this.killcam.on && code === 'Space') return void this.killcam.stop();
     if (this.match && code === 'KeyR' && !ui.isTyping()) {
@@ -230,7 +231,7 @@ export const methods = {
           this.localFlash = !this.localFlash;
           if (this.localFlash && this.self.battery <= 1) this.localFlash = false;
           this.localFlashT = 0.6;
-          this.conn.action(ACT.FLASHLIGHT, this.localFlash ? 1 : 0);
+          this.conn.action(ACT.FLASHLIGHT, this.gunLight ? (this.localFlash ? 2 : 3) : this.localFlash ? 1 : 0);
           this.audio.playLocal('flashlight');
           break;
         }

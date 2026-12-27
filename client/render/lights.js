@@ -119,8 +119,12 @@ export class Lights {
   update(dt, time, camPos, localFlashOn, sources, remoteFlash, night) {
     // (reach: how much of the torch's throw is left - all of it, but down in the cave: Game.updateSurroundings)
     const reach = this.reach ?? 1;
-    this.flashlight.intensity = localFlashOn ? (16 + night * 8) * (0.25 + 0.75 * reach) : 0;
-    this.flashlight.distance = 58 * reach;
+    // (clamped to the gun it throws further, in a tighter beam, from under the barrel: this.onGun)
+    const gun = this.onGun ? 1 : 0;
+    this.flashlight.intensity = localFlashOn ? (16 + night * 8) * (0.25 + 0.75 * reach) * (gun ? 2.1 : 1) : 0;
+    this.flashlight.distance = (gun ? 92 : 58) * reach;
+    this.flashlight.angle = gun ? 0.3 : 0.5;
+    this.flashlight.position.set(gun ? 0.14 : 0.25, gun ? -0.16 : -0.2, gun ? -0.45 : 0.1);
     // a dark flashlight lights nothing, so its shadow map (high / ultra) is not rendered either. This runs
     // before the frame is drawn, so the frame it comes on has a fresh map; castShadow stays as it is
     // (toggling that would recompile every program). The map has to exist though: with none, three binds
@@ -155,9 +159,9 @@ export class Lights {
         L.position.copy(r.pos);
         L.target.position.set(r.pos.x + r.dir.x * 10, r.pos.y + r.dir.y * 10, r.pos.z + r.dir.z * 10);
         // (a vehicle's headlamp - game/vehicles.js lampCands - is no hand torch: it lights the road and what is on it)
-        L.intensity = r.lamp ? r.power || 46 : 11;
-        L.distance = r.lamp ? 110 : 45;
-        L.angle = r.lamp ? r.wide || 0.6 : 0.45;
+        L.intensity = r.lamp ? r.power || 46 : r.gun ? 30 : 15;
+        L.distance = r.lamp ? 110 : r.gun ? 80 : 45;
+        L.angle = r.lamp ? r.wide || 0.6 : r.gun ? 0.3 : 0.45;
       } else L.intensity = 0;
     }
     if (this.muzzleT > 0) {

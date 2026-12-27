@@ -1,6 +1,6 @@
 // Game: shots as they are seen - somebody else's (EVT.SHOT), a flamethrower's stream, and our own, judged here as the
 // server will judge them so that what they strike shows at once.
-import { caliberOf } from '../../../shared/ballistics.js';
+import { caliberOf, legOf, reachOf } from '../../../shared/ballistics.js';
 import { pierce as passThrough } from '../../../shared/breach.js';
 import { roundOf } from '../../../shared/rounds.js';
 import { surfaceOf, BLOW } from '../../../shared/surfaces.js';
@@ -20,6 +20,7 @@ import { MOUNTED_GUN } from '../../../shared/mountedgun.js';
 const SHOT_SOUND = Object.fromEntries(WEAPON_LIST.filter((w) => w.shotSound).map((w) => [w.id, SOUND[w.shotSound]]));
 // the shot's camera shake (the second of `kick` in the gun's file; default 0.06)
 const SHOT_KICK = Object.fromEntries(WEAPON_LIST.filter((w) => w.kick).map((w) => [w.id, w.kick]));
+const _leg = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, len: 0, at: 0 };
 const _ray = { t: -1, col: null, terrain: false };
 const _dirs = new Float32Array(48);
 const _shotHits = [];
@@ -51,6 +52,18 @@ function handOf(ev, ahead, out) {
 }
 
 export const methods = {
+  // a round on the big map, leg by leg as the server follows it (shared/ballistics.js): what it does shown, and how far it went (-1: nothing met)
+  flyRound(ev, def, dx, dy, dz, own) {
+    const range = reachOf(this.world, ev.weapon, def);
+    for (let k = 0; legOf(this.world, ev.weapon, ev.x, ev.y, ev.z, dx, dy, dz, k, range, _leg); k++) {
+      const { x, y, z, len, at } = _leg, [ax, ay, az] = [_leg.dx, _leg.dy, _leg.dz];
+      raycastWorld(this.world, x, y, z, ax, ay, az, len, _ray);
+      const met = _ray.t >= 0;
+      const end = this.predictPellet({ ...ev, x, y, z }, { ...def, range: len }, 0, ax, ay, az, own);
+      if (met || end >= 0) return at + (end >= 0 ? end : len);
+    }
+    return -1;
+  },
   // a round into somebody: shown now, or again by the kill cam
   showWound(id, x, y, z, dx, dy, dz, weapon, flags) {
     const { power } = caliberOf(weapon);
@@ -108,9 +121,10 @@ export const methods = {
       const dx = _dirs[i * 3];
       const dy = _dirs[i * 3 + 1];
       const dz = _dirs[i * 3 + 2];
-      raycastWorld(this.world, ev.x, ev.y, ev.z, dx, dy, dz, def.range, _ray);
-      const dist = _ray.t >= 0 ? _ray.t : Math.min(def.range, 80);
-      this.predictPellet(ev, def, i, dx, dy, dz, false); // (the hole each pellet leaves, if no body stopped it)
+      const bent = n === 1 && this.world.wind ? this.flyRound(ev, def, dx, dy, dz, false) : undefined;
+      if (bent === undefined) raycastWorld(this.world, ev.x, ev.y, ev.z, dx, dy, dz, def.range, _ray);
+      const dist = bent !== undefined ? (bent >= 0 ? bent : 300) : _ray.t >= 0 ? _ray.t : Math.min(def.range, 80);
+      if (bent === undefined) this.predictPellet(ev, def, i, dx, dy, dz, false); // (the hole each pellet leaves, if no body stopped it)
       if (def.pellets > 1 && i % 2) continue;
       if (def.quiet) this.effects.boltTrail(mx, my, mz, dx, dy, dz, dist);
       else this.effects.tracer(mx, my, mz, dx, dy, dz, dist, 0.8, hue);
@@ -204,8 +218,9 @@ export const methods = {
       const dx = _dirs[i * 3];
       const dy = _dirs[i * 3 + 1];
       const dz = _dirs[i * 3 + 2];
-      raycastWorld(this.world, ev.x, ev.y, ev.z, dx, dy, dz, def.range, _ray);
-      const end = this.predictPellet(ev, def, i, dx, dy, dz);
+      const bent = n === 1 && this.world.wind ? this.flyRound(ev, def, dx, dy, dz, true) : undefined;
+      if (bent === undefined) raycastWorld(this.world, ev.x, ev.y, ev.z, dx, dy, dz, def.range, _ray);
+      const end = bent ?? this.predictPellet(ev, def, i, dx, dy, dz);
       if (def.pellets > 1 && i % 2) continue;
       const dist = end >= 0 ? end : Math.min(def.range, 90);
       if (def.quiet) this.effects.boltTrail(sx, sy, sz, dx, dy, dz, dist);
