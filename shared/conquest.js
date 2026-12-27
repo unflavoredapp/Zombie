@@ -1,4 +1,4 @@
-// Conquest (map 6: shared/front.js, server/conquest.js): two teams of twenty-four over five flags in the airport: three inside its concourses, two in the tunnels under them. Holding more
+// Conquest (map 6: shared/front.js, server/conquest.js): two teams of twenty-four over five flags in the airport's terminal: the check-in hall, a concourse and a jumbo jet, and two on the level under them. Holding more
 // flags than the other side bleeds its tickets, and so does every death; the side out of tickets has lost.
 // What both ends need of it is here.
 export const CQ = {
@@ -13,13 +13,14 @@ export const CQ = {
   BLEED: 4, // s for a ticket, for each flag one side holds over the other
   VEH_BACK: 25, // s after a base's vehicle is lost until the next one stands there
   LEFT: 45, // s a vehicle stands empty away from its base before it is taken back
+  AWAY: 8, // s somebody may be off the ground the battle is fought on (front.area) before it kills them
   XP_TAKE: 100,
   XP_HELP: 40,
 };
-export const FLAG_NAMES = ['Concourse A', 'Red Line Station', 'Concourse C', 'The Walkway', 'Concourse D'];
+export const FLAG_NAMES = ['Check-In', 'Red Line Station', 'Baggage Hall', 'The Jumbo Jet', 'Concourse C'];
 export const LEVEL_GAP = 2.6; // m up or down from a flag that is another floor: the tunnels run under the concourses
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 export const NOBODY = 2; // a flag's owner, when neither team is
-export const FRONT_NAME = 'Hopkins Airfield';
+export const FRONT_NAME = 'Hopkins Terminal';
 // where somebody asks to come back: a flag's number, BASE, or AUTO (the held flag nearest the fighting)
 export const AT = { BASE: 254, AUTO: 255 };

@@ -45,9 +45,12 @@ export class MineNav {
     this._heap = new Int32Array(n * 8 + 8);
     this._key = new Int32Array(n * 8 + 8);
     // the portals: just outside the mouth, just inside it, and the distance of every cell to the spot inside
-    this.portals = m.portals.map((p, k) => {
+    // (a lift is one of them, in the same place on both floors: server/lifts.js)
+    const lifts = (world.front?.lifts || []).map((l) => ({ x: l.x, z: l.z, dx: l.d[0], dz: l.d[1], lift: true }));
+    this.portals = [...m.portals, ...lifts].map((p, k) => {
       const out = { x: p.x - p.dx * 3, z: p.z - p.dz * 3 };
       const inn = { x: p.x + p.dx * 2.5, z: p.z + p.dz * 2.5 };
+      if (p.lift) out.x = inn.x = p.x, out.z = inn.z = p.z;
       const cell = this.cellOf(inn.x, inn.z);
       return { p, key: -1 - k, out, in: inn, cell, dist: cell < 0 ? null : this._solve(cell) };
     });

@@ -9,7 +9,7 @@ const PI = Math.PI;
 const FL = 0.12; // a room's floor over the ground
 const H = 4.6; // from a concourse's floor to its roof
 
-export function buildTerminal({ rng, kit, ck, weed }) {
+export function buildTerminal({ rng, kit, ck, weed, field = null }) {
   const { Builder, door, win, gap } = kit;
   const { groundRoom, partition, solid, extra, heap, jagged, signAt, block, drumFire } = ck;
   const hole = (at, w, y0, y1) => ({ at, w, y0, y1 });
@@ -86,7 +86,7 @@ export function buildTerminal({ rng, kit, ck, weed }) {
     const R = groundRoom(b, 0, 0, w, d, h, 'concrete', {
       n: [gap(13, 7, 3.6)],
       s: [gap(x + w / 2 - 506.5, 7.4, 3.6), win(3.4, 3.4, 0.8, 3.4)],
-      w: [gap(z + d / 2 + 158, 7, 3.6), win(14, 6, 1.6, 4), win(28, 6, 1.6, 4), hole(42, 6, 1.6, 4), door(56, 1.6)],
+      w: [gap(z + d / 2 + 158, 7, 3.6), win(14, 6, 1.6, 4), win(28, 6, 1.6, 4), field ? gap(42, 9.4, 5.6) : hole(42, 6, 1.6, 4), door(56, 1.6)],
       e,
     }, { roof: 'flat', roofMat: 'roofing', floorMat: 'concrete', lino: true, tint: 1 });
     void top;
@@ -223,10 +223,10 @@ export function buildTerminal({ rng, kit, ck, weed }) {
     // shops in the middle of it: a box of a room each, open at the front
     for (let lz = -len / 2 + 30, k = 0; lz < len / 2 - 16; lz += 34, k++) {
       const s = 5.6;
-      partition(b, R, -2.2, lz, -2.2, lz + s, 3, 'plaster', [gap(s / 2, 2.4, 2.4)]);
-      partition(b, R, 2.2, lz, 2.2, lz + s, 3, 'plaster', k % 2 ? [gap(s / 2, 2.4, 2.4)] : []);
-      partition(b, R, -2.2, lz, 2.2, lz, 3, 'plaster', []);
-      partition(b, R, -2.2, lz + s, 2.2, lz + s, 3, 'plaster', []);
+      partition(b, R, -2.2, lz, -2.2, lz + s, H, 'plaster', [gap(s / 2, 2.4, 2.4)]);
+      partition(b, R, 2.2, lz, 2.2, lz + s, H, 'plaster', k % 2 ? [gap(s / 2, 2.4, 2.4)] : []);
+      partition(b, R, -2.2, lz, 2.2, lz, H, 'plaster', []);
+      partition(b, R, -2.2, lz + s, 2.2, lz + s, H, 'plaster', []);
       if (o.shut) extra(b, 'cabinet', 0.8, lz + 5, 0, on);
       else {
         extra(b, k % 2 ? 'display_fridge' : 'shop_gondola', 1, lz + 0.8, PI, on);
@@ -284,8 +284,9 @@ export function buildTerminal({ rng, kit, ck, weed }) {
   };
   const near = (C, sx) => [C.at[0] + (C.dir[1] * sx * C.w) / 2, C.at[1] - (C.dir[0] * sx * C.w) / 2];
   concourse(CONC_A, ZONE.AP_CONC_A, 'A', [[58, -1, { stripe: 'rust' }], [106, -1, { broken: 1 }], [126, 1, { stripe: 'metal' }]], { tint: 4 });
-  concourse(CONC_B, ZONE.AP_CONC_B, 'B', [[44, -1, { stripe: 'rust' }], [78, 1, { stripe: 'olive' }]], { tint: 5 });
-  concourse(CONC_C, ZONE.AP_CONC_C, 'C', [[46, -1, { stripe: 'olive' }], [104, 1, { stripe: 'rust' }], [94, -1, { empty: true }], [140, -1, { broken: -1, stripe: 'metal' }]], { end: [gap(CONC_C.w / 2, 8, 3.6)], tint: 2 });
+  // (where the jumbo of Conquest lies, no other stands)
+  concourse(CONC_B, ZONE.AP_CONC_B, 'B', field ? [] : [[44, -1, { stripe: 'rust' }], [78, 1, { stripe: 'olive' }]], { tint: 5 });
+  concourse(CONC_C, ZONE.AP_CONC_C, 'C', [...(field ? [] : [[46, -1, { stripe: 'olive' }]]), [104, 1, { stripe: 'rust' }], [94, -1, { empty: true }], [140, -1, { broken: -1, stripe: 'metal' }]], { end: [gap(CONC_C.w / 2, 8, 3.6)], tint: 2 });
   concourse(CONC_D, ZONE.AP_CONC_D, 'D', [[34, -1, { empty: true }], [92, -1, { empty: true }], [132, -1, { stripe: 'rust' }]], { shut: true, tint: 0 });
   for (const [C, wall, axis] of [[CONC_A, CORE.z - CORE.d / 2, 'z'], [CONC_B, CORE.x - CORE.w / 2, 'x'], [CONC_C, SOUTH_HALL.z + SOUTH_HALL.d / 2, 'z']]) {
     for (const sx of [-1, 1]) {

@@ -70,6 +70,7 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-flag b { position: relative; font-size: calc(18 * var(--u)); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .stn-ui .match-flag.held { animation: flag-held 0.7s steps(2) infinite; }
 @keyframes flag-held { 50% { border-color: #fff; } }
+.stn-ui .match-away { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); padding: calc(10 * var(--u)) calc(26 * var(--u)); background: rgb(120 18 12 / 0.82); color: #fff; font-size: calc(26 * var(--u)); font-weight: 700; white-space: nowrap; }
 .stn-ui .match-taking { position: absolute; left: 50%; top: calc(124 * var(--u)); transform: translateX(-50%); width: calc(300 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); text-shadow: 0 0 3px #000, 0 1px 6px #000; }
 .stn-ui .match-take-bar { margin-top: calc(6 * var(--u)); height: calc(7 * var(--u)); background: rgba(9, 9, 10, 0.72); }
 .stn-ui .match-take-bar i { display: block; height: 100%; transition: width 0.2s; }

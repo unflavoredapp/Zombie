@@ -23,7 +23,8 @@ import { buildTerminal } from './airport/terminal.js';
 import { dressRooms, dressRamp, searchables, crowdSpots } from './airport/dress.js';
 import { buildAirside } from './airport/airside.js';
 
-export function createAirport(seed) {
+// field: Conquest's own version of it (airport/field.js), { dig, build }
+export function createAirport(seed, field = null) {
   const rng = mulberry32((seed ^ 0x6c1e5) >>> 0);
   const ground = shapeAirport({ seed });
   const { plan, paved, heights, roadDist, roadKind, roads, heightAt, roadDistAt, roadKindAt } = ground;
@@ -49,10 +50,10 @@ export function createAirport(seed) {
   };
 
   // (what is under it first: nothing built after stands in a way down)
-  const mine = digUnder({ heightAt });
+  const mine = digUnder({ heightAt, field: field?.dig });
   dressUnder({ mine, seed, kit });
   const { car, runway } = buildAirside({ rng, plan, ground, kit, ck, K, part });
-  buildTerminal({ rng, kit, ck, weed });
+  buildTerminal({ rng, kit, ck, weed, field });
   // (which place a spot belongs to, for what is found there: the nearest of those it is in)
   const zoneNear = (x, z) => {
     let best = ZONE.ROADSIDE;
@@ -74,6 +75,7 @@ export function createAirport(seed) {
   dressRooms({ rng: drng, kit, ck });
   dressRamp({ rng: drng, plan, kit, ck });
   searchables({ rng: drng, kit, zoneOf: zoneNear });
+  field?.build({ kit, seed });
   const crowds = crowdSpots({ rng: drng, kit, ck, zoneOf: zoneNear, start: START });
   const reachAt = landReach({ head: plan.head, heightAt, cliffAt: plan.cliffAt });
 

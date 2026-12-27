@@ -23,8 +23,10 @@ const HALL = { x: MOUTHS.station.x + RAIL_DIR[0] * 16, z: MOUTHS.station.z + RAI
 const at = (r, lx, lz) => [r.x + Math.cos(r.ry) * lx + Math.sin(r.ry) * lz, r.z - Math.sin(r.ry) * lx + Math.cos(r.ry) * lz];
 const foot = (m, more = 0) => [m.x + m.d[0] * (FOOT + more), m.z + m.d[1] * (FOOT + more)];
 
-export function digUnder({ heightAt }) {
-  const portals = Object.values(MOUTHS).map((m) => ({ x: m.x, z: m.z, y: LEVEL, dx: m.d[0], dz: m.d[1], ry: Math.atan2(m.d[0], m.d[1]), zone: m.zone }));
+// field: Conquest's level in place of the campaign's (airport/field.js)
+export function digUnder({ heightAt, field = null }) {
+  const F = field?.({ foot, at, STATION, HALL });
+  const portals = Object.values(F?.mouths || MOUTHS).map((m) => ({ x: m.x, z: m.z, y: LEVEL, dx: m.d[0], dz: m.d[1], ry: Math.atan2(m.d[0], m.d[1]), zone: m.zone }));
   // ---- the ways: [points, half the width, name]. All of them on the level but the stairs at the mouths
   const wc = foot(MOUTHS.walkC);
   const wd = foot(MOUTHS.walkD);
@@ -33,19 +35,20 @@ export function digUnder({ heightAt }) {
   const bags = { x: 540, z: -92, hw: 8, hl: 11, ry: 0.35 };
   const plant = { x: 512, z: -48, hw: 6, hl: 7, ry: 0.35 };
   const shelter = { x: 428, z: 96, hw: 5, hl: 6, ry: 0.6 };
-  const ways = [
+  const ways = (F?.ways || [
     [[at(STATION, 0, 25), [640, -95], [712, -64], [800, -62], [858, -112], foot(MOUTHS.rail, 6), foot(MOUTHS.rail)], 3.7, 'rail'],
     [[at(HALL, 0, -4), at(HALL, 0, 4), at(STATION, 0, -25)], 2.6, 'hall'],
     [[foot(MOUTHS.lots), foot(MOUTHS.lots, 72), [585, -97], at(STATION, -7, 4)], 2.2, 'lots'],
     [[wc, [mid.x, mid.z], wd], 2.7, 'walk'],
     [[at(HALL, -4, 0), [546, -112], [540, -92], [512, -48], [502, -4], [mid.x, mid.z]], 2.1, 'baggage'],
     [[foot(MOUTHS.drain), [330, 170], [346, 122], [428, 96], [470, 62], [mid.x, mid.z]], 1.9, 'culvert'],
-  ].map(([ctrl, hw, name]) => {
+  ]).map(([ctrl, hw, name]) => {
     const { x, z, n } = resample(ctrl);
     return { name, hw, n, x: Array.from(x), z: Array.from(z) };
   });
   const gallery = { ...mid, hw: 6.4, hl: 15 }; // where the walkway widens, for the planes
-  const boxes = [STATION, HALL, bags, plant, shelter, gallery];
+  const halls = [[STATION, 'station'], [HALL, 'hall'], ...(F?.rooms || [[bags, 'bags'], [plant, 'plant'], [shelter, 'shelter'], [gallery, 'gallery']])];
+  const boxes = [...halls.map(([b]) => b), ...(F?.cars || [])];
 
   // ---- the baked fields, as mine.js bakes them
   let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -125,7 +128,7 @@ export function digUnder({ heightAt }) {
     portals,
     main: lines[0],
     galleries: lines.slice(1),
-    rooms: [room(STATION, 'station'), room(HALL, 'hall'), room(bags, 'bags'), room(plant, 'plant'), room(shelter, 'shelter'), room(gallery, 'gallery')],
+    rooms: halls.map(([b, kind]) => room(b, kind)),
     jx: 0,
     length: lines.reduce((s, l) => s + l.n, 0),
     grid: { ox, oz, nx, nz, cell: CELL, sd, fl },
@@ -171,7 +174,7 @@ export function dressUnder({ mine, seed, kit }) {
     b.zone = p.zone;
     const inner = MINE_R + PORTAL.LINER;
     const L = PORTAL.LEN + 0.6;
-    const culvert = k === mine.portals.length - 1;
+    const culvert = p.zone === ZONE.AP_CARGO;
     for (const sx of [-1, 1]) {
       b.box(sx * (inner + 0.3), -4.6, L / 2, 0.6, culvert ? 8 : 5.7, L, 'concrete');
       if (!culvert) b.box(sx * (inner + 0.3), 1.1, L / 2, 0.5, 2.3, L - 0.2, 'glass');
@@ -258,6 +261,7 @@ export function dressUnder({ mine, seed, kit }) {
     lamp(b, 0, 0);
     frame(HALL, 0, 2.62, 3.4, 4.2, 0.42, 0.1, 7);
   }
+  const has = (kind) => mine.rooms.some((r) => r.kind === kind);
   const roomOf = (kind) => mine.rooms.find((r) => r.kind === kind).box;
   {
     // the baggage hall: the belts, what was on them
@@ -291,7 +295,7 @@ export function dressUnder({ mine, seed, kit }) {
     b.loot(-4.2, 3);
     lamp(b, 0, 0);
   }
-  {
+  if (has('shelter')) {
     // where the last of the staff held out, off the culvert: what they had is still here
     const R = roomOf('shelter');
     const b = builder(R, ZONE.AP_CONC_C);
@@ -306,7 +310,7 @@ export function dressUnder({ mine, seed, kit }) {
     b.loot(-2.6, 0);
     b.partSpot(-3.6, 0.4);
   }
-  {
+  if (has('gallery')) {
     // the gallery on the walkway: four planes of folded aluminium over the moving walks, the frieze down its walls
     const R = roomOf('gallery');
     const b = builder(R, ZONE.AP_CONC_D);

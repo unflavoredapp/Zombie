@@ -10,9 +10,9 @@ import { raycastWorld } from '../shared/collision.js';
 import { VSTATE, VEHICLES, vehicleGrid } from '../shared/vehicles.js';
 import { Deathmatch } from './deathmatch.js';
 import { Routes } from './routes.js';
+import { Lifts } from './lifts.js';
 import { conquestBots } from './conquestbots.js';
 
-const FIELD = [250, -440, 800, 360]; // what of the airport the bots know the ways of: both bases and all between
 const LOOK = 4; // ticks between two counts of who stands on a flag
 const POD = { n: 14, every: 0.22, back: 1.1, radius: 4.2, damage: 150, speed: 62 }; // a helicopter's rockets: how many, s between two, s to load one
 const _sky = { t: -1, col: null, terrain: false };
@@ -26,6 +26,7 @@ export class Conquest extends Deathmatch {
     this.rides = [];
     this.bleedT = [0, 0];
     this.frontKey = '';
+    this.lifts = new Lifts(game);
   }
   nextSeed() {
     return this.g.seed; // (one battlefield: it is used again as it stands - run.js rollWorld)
@@ -58,7 +59,7 @@ export class Conquest extends Deathmatch {
     const mouths = g.mineNav.portals;
     this.mouth0 = F.flags.length + 2;
     const goals = [...F.flags.map((f) => (f.under ? mouths[0].out : f)), ...F.bases.map((b) => b.spawns[3]), ...mouths.map((m) => m.out)];
-    const R = (this.routes = new Routes(g.nav, goals, FIELD));
+    const R = (this.routes = new Routes(g.nav, goals, F.area));
     const base = F.bases.map((b) => R.solve(b.cars[0], true));
     this.drops = F.flags.map((f, k) => {
       let best = null;
@@ -172,7 +173,24 @@ export class Conquest extends Deathmatch {
       }
     }
     this.vehicles(dt);
+    this.lifts.update(dt);
+    this.bounds(dt);
     if (g.tick % LOOK === 1) this.tellFront();
+  }
+
+  // somebody off the ground the battle is fought on has CQ.AWAY s to come back onto it
+  bounds(dt) {
+    const g = this.g;
+    const [x0, z0, x1, z1] = g.world.front.area;
+    for (const p of g.players.values()) {
+      const s = p.state;
+      const out = p.alive && !p.bot && !p.god && (s.x < x0 || s.z < z0 || s.x > x1 || s.z > z1);
+      p.awayT = out ? (p.awayT || 0) + dt : 0;
+      if (p.awayT > CQ.AWAY + 0.5) {
+        p.awayT = 0;
+        g.killPlayer(p, { kind: KILLER.WORLD, x: s.x, z: s.z });
+      }
+    }
   }
 
   // Who stands on each flag, and what that does to it. take: -1 the first team's, +1 the second's, 0 the pole bare

@@ -76,6 +76,9 @@ export const methods = {
       notify(msg, arg) {
         g.onNotify(msg, arg);
       },
+      lift(k, shut) {
+        g.lifts?.set(k, shut);
+      },
       breach(seq, e) {
         if (seq !== g.conn.breaches.length) return; // (told already, with all the rest)
         g.conn.breaches.push(e);

@@ -13,6 +13,7 @@ const SEE_RIDE = 34; // m
 const CRUISE = 34; // m over the field: what a helicopter flies at from flag to flag (the terminal's roofs and the tower)
 const ORBIT = 30; // m round a flag, while who is with it shoots
 const LOW = 21;
+const LIFT_WAIT = 10; // m of walking a lift's doors are worth
 
 const _w = { x: 0, z: 0 };
 const _ray = { t: -1, col: null, terrain: false };
@@ -43,7 +44,7 @@ export const conquestBots = {
     for (let m = 0; m < mn.portals.length; m++) {
       const o = mn.portals[m].out;
       const d = under ? mn.fromPortal(m, x, z) + this.routes.dist(k, o.x, o.z) : this.routes.dist(this.mouth0 + m, x, z) + mn.fromPortal(m, f.x, f.z);
-      if (d < best) [best, this.by] = [d, m];
+      if (d + (mn.portals[m].p.lift ? LIFT_WAIT : 0) < best) [best, this.by] = [d + (mn.portals[m].p.lift ? LIFT_WAIT : 0), m];
     }
     return best;
   },
@@ -110,7 +111,7 @@ export const conquestBots = {
     this.flags.forEach((f, k) => {
       const [a, b] = near[k];
       const mid = Math.abs(Math.hypot(f.x - bases[0].x, f.z - bases[0].z) - Math.hypot(f.x - bases[1].x, f.z - bases[1].z));
-      const v = Math.min(a, b, 6) * 1.2 + (f.owner === NOBODY ? 1.5 : 0) + g.rng() * 2.5 - mid / 130 - (k === this.hot ? 1.5 : 0);
+      const v = Math.min(a, b, 6) * 1.2 + (f.owner === NOBODY ? 1.5 : 0) + g.rng() * 2.5 - mid / 240 - (k === this.hot ? 5 : 0);
       if (v > bv) [bv, best] = [v, k];
     });
     this.hot = best;
@@ -386,6 +387,14 @@ export const conquestBots = {
       // the stairs: to the spot at this end of them, and straight through the mouth
       const m = g.mineNav.portals[b.by];
       const q = m.p;
+      if (q.lift) {
+        // (into the car, and still in it till it has gone)
+        const dx = q.x - s.x, dz = q.z - s.z, d = Math.hypot(dx, dz);
+        if (d < 0.45) return unit(0, 0);
+        if (d < 3.2 && Math.abs(dx * q.dz - dz * q.dx) < 0.7) return unit(dx, dz);
+        if (p.under) return g.mineNav.dir(s.x, s.z, q.x, q.z, _w) ? _w : unit(dx, dz);
+        if (d < 3.2) return unit(q.x + q.dx * 2.4 - s.x, q.z + q.dz * 2.4 - s.z); // (round to its door)
+      }
       const at = (s.x - q.x) * q.dx + (s.z - q.z) * q.dz;
       const off = Math.abs((s.z - q.z) * q.dx - (s.x - q.x) * q.dz);
       const [here, there] = p.under ? [m.in, m.out] : [m.out, m.in];

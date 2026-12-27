@@ -38,6 +38,8 @@ export class MatchHud {
       el('b', '', p, t);
       return { p, fill };
     });
+    this.away = el('div', 'match-away', this.root);
+    this.away.hidden = true;
     this.taking = el('div', 'match-taking', this.root);
     this.takeT = el('span', '', this.taking);
     this.takeFill = el('i', '', el('div', 'match-take-bar', this.taking));
@@ -84,7 +86,7 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, spots, here, spawnAt }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
@@ -102,6 +104,7 @@ export class MatchHud {
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
     this._board(m, me, mine, players, board || m.over); // (every frame: it has a key of its own)
+    this._away(m.conquest && !m.over && alive ? area : null, here);
     this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
     const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
@@ -146,6 +149,17 @@ export class MatchHud {
       this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
       this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
     }
+  }
+
+  // off the ground the battle is fought on: how long is left to come back onto it (the server counts the same)
+  _away(area, here) {
+    const out = area && (here.x < area[0] || here.z < area[1] || here.x > area[2] || here.z > area[3]);
+    const now = performance.now() / 1000;
+    if (!out) this.awayT = now;
+    if (this.away.hidden === !!out) this.away.hidden = !out;
+    const left = out ? String(Math.max(0, Math.ceil(CQ.AWAY - (now - this.awayT)))) : '';
+    if (left !== this.awayKey) this.away.textContent = out ? `Get back to the terminal: ${left}` : '';
+    this.awayKey = left;
   }
 
   _front(front, mine, spots, here, alive) {

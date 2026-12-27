@@ -1,27 +1,68 @@
-// The battlefield of Conquest (map 6, shared/conquest.js): the airport of map 3 as it stands, with two bases, five flags and
-// the vehicles of each side put down on its ramps. Where they are is asked for in metres here and moved to the nearest open
+// The battlefield of Conquest (map 6, shared/conquest.js): the terminal of map 3's airport, a jumbo jet through its wall and a level of its
+// own under it (airport/field.js, airport/jumbo.js), with two bases, five flags and the vehicles of each side put down on its ramps. Where they are is asked for in metres here and moved to the nearest open
 // ground, so that nothing stands in a wall whatever the seed dressed the place with.
 import { createAirport } from './airport.js';
 import { WORLD } from './acts.js';
+import { ZONE } from './defs.js';
 import { CQ, FLAG_NAMES, FRONT_NAME } from './conquest.js';
 import { VEH } from './vehicles.js';
-import { CONC_A, CONC_C, CONC_D } from './airport/layout.js';
+import { CONC_C, DOWN, LEVEL } from './airport/layout.js';
+import { fieldPlan, FIELD_MOUTHS, LIFTS, CAR, JUMBO, FLAG_SPOTS, FIELD_BASES, AREA } from './airport/field.js';
+import { buildJumbo } from './airport/jumbo.js';
+import { mulberry32 } from './rng.js';
 import { COL, makeBox, raycastWorld } from './collision.js';
 
-// [x, z, under the ground]: inside the concourses, and down in the station and the walkway between C and D (airport/underground.js)
-const FLAGS = [[509, -240], [578, -127, true], [482, -54], [493, 44, true], [522, 133]];
-const BASES = [{ x: 545, z: -310, to: [505, -200] }, { x: 524, z: 222, to: [468, 62] }];
 // what a base has: [kind, metres to its right, metres behind its middle]
-const PARK = [[VEH.CAR, -14, 0], [VEH.CAR, -7, 0], [VEH.CAR, 7, 0], [VEH.HELI, 24, 6]];
+const PARK = [[VEH.CAR, -7, 0], [VEH.HELI, 16, 6]];
 const _q = [];
 const BAYS = [8, 15.5, 23, 31]; // m from a flag along its concourse to each wall across it
 const DOOR = 1.7;
+const TALL = 4.58; // the rooms' walls go up to the roof...
+const HEAD = 2.45; // ...and close over a doorway from here
 const WALL = 0.18;
 const _ray = { t: -1, col: null, terrain: false };
 
+// What is Conquest's own up above, put down once the campaign's terminal stands (airport.js): whatever stood there is taken away first
+function build({ kit, seed }) {
+  const { Builder, staticGrid, parts, props, containers, lootSpawns, lights } = kit;
+  const sweep = (x, z, ry, hx, hz, only = () => true) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const inside = (o) => Math.abs((o.x - x) * c - (o.z - z) * s) < hx && Math.abs((o.x - x) * s + (o.z - z) * c) < hz && Math.abs((o.y ?? LEVEL) - LEVEL) < 3;
+    const gone = new Set(props.filter(inside));
+    const bits = new Set(parts.filter((p) => inside(p) && Math.max(p.sx, p.sz) < 12 && only(p)));
+    const at = new Set([...bits].map((p) => `${p.x.toFixed(2)}|${p.z.toFixed(2)}`));
+    for (const q of [...staticGrid.query(x, z, Math.hypot(hx, hz) + 8, [])]) if (gone.has(q.tag) || (typeof q.tag === 'string' && at.has(`${q.x.toFixed(2)}|${q.z.toFixed(2)}`))) staticGrid.remove(q);
+    for (const [list, out] of [[props, (o) => gone.has(o)], [parts, (o) => bits.has(o)], [containers, inside], [lootSpawns, inside], [lights, inside]]) for (let k = list.length - 1; k >= 0; k--) if (out(list[k])) list.splice(k, 1);
+  };
+  const rng = mulberry32((seed ^ 0x747) >>> 0);
+  // the jet, its hull and its wings
+  sweep(JUMBO.x, JUMBO.z, JUMBO.ry, 5.4, 37.5);
+  sweep(460, JUMBO.z, 0, 13, 28);
+  sweep(484, JUMBO.z, 0, 12, 16);
+  const j = new Builder(JUMBO.x, JUMBO.z, JUMBO.ry, LEVEL);
+  j.zone = ZONE.AP_TERMINAL;
+  buildJumbo(j, { rng });
+  // the stairs: nothing stands in front of them or in them (a post of the canopy, a wreck on the drive)
+  for (const m of Object.values(FIELD_MOUTHS)) sweep(m.x + m.d[0] * 3, m.z + m.d[1] * 3, Math.atan2(m.d[0], m.d[1]), 2.9, 7.5, (p) => p.shape === 'cyl');
+  // the lifts: a shaft of concrete outside the wall, a car of steel in it, its door to the hall
+  for (const l of LIFTS) {
+    const ry = Math.atan2(l.d[0], l.d[1]); // (its +Z is the way out)
+    sweep(l.x + l.d[0], l.z + l.d[1], ry, 2.4, 3.6, (p) => p.shape === 'cyl');
+    const b = new Builder(l.x, l.z, ry, LEVEL);
+    b.zone = ZONE.AP_TERMINAL;
+    const T = 0.25, W = CAR + T;
+    b.box(0, 0, 0, W * 2, 0.12, W * 2, 'metal');
+    for (const sx of [-1, 1]) b.box(sx * (CAR + T / 2), 0, 0, T, 3.4, W * 2, 'concrete');
+    b.box(0, 0, -CAR - T / 2, CAR * 2, 3.4, T, 'concrete');
+    b.box(0, 3.1, 0, W * 2, 1.7, W * 2, 'concrete');
+    b.roofSpan(0, 0, W, W, 3.1, 1.7);
+    b.light(0, 2.7, 0, 'lamp');
+  }
+}
+
 export function createFront(seed) {
-  const w = createAirport(seed);
-  const level = w.heightAt(FLAGS[0][0], FLAGS[0][1]);
+  const w = createAirport(seed, { dig: fieldPlan, build });
+  const level = w.heightAt(FLAG_SPOTS[0][0], FLAG_SPOTS[0][1]);
   const room = (x, z, r) => {
     if (Math.abs(w.heightAt(x, z) - level) > 1.5 || w.mine?.inHole(x, z)) return false;
     for (const c of w.staticGrid.query(x, z, r + 0.2, _q)) {
@@ -49,9 +90,9 @@ export function createFront(seed) {
   // ---- the concourses made into rooms, either side of each flag in them: thin walls right across every few strides with two doorways
   // that never line up, a wall down one side of every other bay, and something to get down behind. All of it can be shot through, and
   // blown or driven through (breach.js). The campaign's airport has none of it
-  const box = (x, z, ry, sx, sy, sz, mat) => {
-    w.parts.push({ shape: 'box', x, y: level + sy / 2, z, sx, sy, sz, rx: 0, ry, rz: 0, mat });
-    const col = makeBox(x, z, level, level + sy, sx, sz, ry, COL.STATIC);
+  const box = (x, z, ry, sx, sy, sz, mat, ly = 0) => {
+    w.parts.push({ shape: 'box', x, y: level + ly + sy / 2, z, sx, sy, sz, rx: 0, ry, rz: 0, mat });
+    const col = makeBox(x, z, level + ly, level + ly + sy, sx, sz, ry, COL.STATIC);
     col.tag = mat;
     w.staticGrid.add(col);
   };
@@ -60,13 +101,20 @@ export function createFront(seed) {
     for (let a = -sx / 2 + 0.1; a <= sx / 2; a += 0.5) if (!room(x + c * a, z - s * a, sz / 2 + 0.12)) return false;
     return Math.abs(w.heightAt(x, z) - level) < 0.3;
   };
-  for (const [K, mid] of [[CONC_A, 61], [CONC_C, 37], [CONC_D, 84]]) {
+  for (const [K, mid] of [[CONC_C, 37]]) {
     const [dx, dz] = K.dir;
     const across = Math.atan2(dx, dz); // (a wall across it: its own x is over the way it runs)
     const at = (s, o) => [K.at[0] + dx * s + dz * o, K.at[1] + dz * s - dx * o];
     const wall = (s, o, len, ry, mat) => {
       const [x, z] = at(s, o);
-      if (clear(x, z, ry, len, WALL)) box(x, z, ry, len, 3, WALL, mat);
+      // (nor across the way to a stair or a lift)
+      const c = Math.cos(ry), n = Math.sin(ry);
+      const barred = [...Object.values(FIELD_MOUTHS), ...LIFTS].some((m) => {
+        const k = 3.2 * (LIFTS.includes(m) ? 1 : -1);
+        const dx = m.x + m.d[0] * k - x, dz = m.z + m.d[1] * k - z;
+        return Math.abs(dx * c - dz * n) < len / 2 + 1.4 && Math.abs(dx * n + dz * c) < 1.5;
+      });
+      if (!barred && clear(x, z, ry, len, WALL)) box(x, z, ry, len, TALL, WALL, mat);
     };
     BAYS.forEach((d, k) => {
       for (const side of [-1, 1]) {
@@ -85,6 +133,7 @@ export function createFront(seed) {
             from = null;
           }
         }
+        for (const g of gaps) box(...at(s, g), across, DOOR + 1.3, TALL - HEAD, WALL * 0.9, mat, HEAD);
         // a side room off the bay behind it, open at one end
         if (k < BAYS.length - 1 && k % 2 === 0) wall(s + side * 3.4, 2.6 * side, 3.6, across + Math.PI / 2, 'plaster');
         // and low cover in the bay
@@ -113,9 +162,9 @@ export function createFront(seed) {
     return { x, z };
   };
   const floor = (x, z, under) => (under ? w.mine.floorOf(x, z) : w.floorAt(x, z, level + 1));
-  const flags = FLAGS.map(([x, z, under], i) => ({ ...(under ? nearUnder(x, z, 1.1) : near(x, z, 1.4)), y: 0, under: !!under, name: FLAG_NAMES[i], spawns: [] }));
+  const flags = FLAG_SPOTS.map(([x, z, under], i) => ({ ...(under ? nearUnder(x, z, 1.1) : near(x, z, 1.4)), y: 0, under: !!under, name: FLAG_NAMES[i], spawns: [] }));
   for (const f of flags) f.y = floor(f.x, f.z, f.under);
-  const bases = BASES.map((b) => {
+  const bases = FIELD_BASES.map((b) => {
     const yaw = Math.atan2(-(b.to[0] - b.x), -(b.to[1] - b.z));
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const cars = [];
@@ -146,6 +195,7 @@ export function createFront(seed) {
   w.kind = WORLD.FRONT;
   // (what a match's world is asked for: shared/arena.js. front: the client tells the big field from the yards by it)
   w.arena = { hx: w.half, hz: w.half, map: 0, name: FRONT_NAME, spawns: bases.map((b) => b.spawns), posts: flags, level, front: true };
-  w.front = { flags, bases };
+  // (lifts: the middle of each car, its door's way, and its floor above and below)
+  w.front = { flags, bases, area: AREA, lifts: LIFTS.map((l) => ({ x: l.x, z: l.z, d: l.d, ry: Math.atan2(l.d[0], l.d[1]), r: CAR, top: LEVEL + 0.12, low: LEVEL - DOWN })) };
   return w;
 }

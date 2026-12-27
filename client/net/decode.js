@@ -384,6 +384,9 @@ export function readEvents(r, handler, flags, ents) {
       case EVT.WOUND:
         handler.wound(r.u16(), dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16()), r.i8() / 127, r.i8() / 127, r.i8() / 127, r.u8(), r.u8());
         break;
+      case EVT.LIFT:
+        handler.lift(r.u8(), r.u8());
+        break;
       case EVT.HITMARK:
         handler.hitmark(r.u8());
         break;

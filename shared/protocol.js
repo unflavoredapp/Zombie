@@ -45,7 +45,8 @@
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
 //   69: walls that break (EVT.BREACH, S2C.BREACHES), the slide (s.slideT in SELF.SIM's second chunk), u16 match scores; Conquest (map 6): S2C.FRONT, ACT.SPAWN_AT, the helicopter (VEH.HELI), S2C.MATCH's first byte is the mode
 //   70: lying down: BTN.PRONE, a byte after s.slideT in SELF.SIM's second chunk, PSTAT.PRONE; EVT.WOUND
-export const PROTOCOL_VERSION = 70;
+//   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT
+export const PROTOCOL_VERSION = 71;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

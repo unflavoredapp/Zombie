@@ -93,8 +93,8 @@ export const methods = {
     vmh.color.copy(c.hemiSky);
     vmh.groundColor.copy(c.hemiGround);
     vmh.intensity = (c.hemi * (0.75 + 0.15 * this.vmSun) + nearFire * 0.8) * 1.2;
-    // down in a lit place (the front's station, its tunnels) the lamps light what is in the hands as they do the walls
-    const lamps = this.world.front ? this.under : 0;
+    // in a lit place (the front's station and tunnels, its halls, the jet's cabin) the lamps light what is in the hands as they do the walls
+    const lamps = this.world.front ? Math.max(this.under, this.indoor * 0.85) : 0;
     if (lamps > 0) {
       vmh.color.lerp(_lampCol, lamps);
       vmh.groundColor.lerp(_lampLow, lamps);

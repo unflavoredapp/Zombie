@@ -2,6 +2,7 @@
 // down - and the trees in it chopped, shot apart and grown back.
 import { Breaches } from '../breaches.js';
 import { FlagsView } from '../flags.js';
+import { LiftsView } from '../lifts.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
 import { WORLD, isPlaneAct } from '../../../shared/acts.js';
@@ -191,6 +192,7 @@ export const methods = {
     this.ropes.setWorld(this.world);
     this.vehicles.setWorld(this.world);
     this.flags = this.world.front ? new FlagsView(this.scene, this.world) : null; // (Conquest's)
+    this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
     this.bridge = this.world.bridge ? new BridgeView(this.scene, this.world) : null; // (the mainland: the bridge the car came over)
@@ -268,6 +270,8 @@ export const methods = {
     }
     this.flags?.dispose();
     this.flags = null;
+    this.lifts?.dispose();
+    this.lifts = null;
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();

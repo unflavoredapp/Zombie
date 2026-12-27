@@ -186,7 +186,7 @@ export function buildMine(world) {
     }
   };
   // what lies on the daylight side of a mouth is cut away: the drift ends flush with its portal
-  const near = (x, z) => mine.portals.filter((p) => Math.hypot(x - p.x, z - p.z) < MINE_R + 6);
+  const near = (x, z) => mine.portals.filter((p) => Math.hypot(x - p.x, z - p.z) < MINE_R + 6 && p.y - mine.floorOf(x, z) < MINE_H); // (not a room that lies under the ground in front of it)
   const clip = (pts, p) => {
     const out = [];
     const side = (q) => (q[0] - p.x) * p.dx + (q[2] - p.z) * p.dz;
