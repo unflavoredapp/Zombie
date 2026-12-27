@@ -1,8 +1,8 @@
-// Pistol (polymer striker-fired)
+// Pistol (a Glock 17)
 import * as THREE from 'three';
 import { ITEM } from '../../../../shared/defs.js';
 import { WR } from '../charTextures.js';
-import { profile, cylZ, boxR, M, handQ, GRIPS, trigger, triggerGuard } from './parts.js';
+import { profile, sectionZ, symX, cylZ, latheZ, barrelZ, boxR, M, handQ, GRIPS, trigger, guardStrap } from './parts.js';
 
 const SIGHT_DOT = { region: WR.PLAIN, color: 0xe8e8d0, glow: 0.3 }; // the white dots on the sights
 
@@ -19,9 +19,15 @@ export function rearNotch(mb, gap, y0, yPost, yBase, z0, z1) {
 export function pistolMag(P, baseMat) {
   const MG = P.get('mag');
   const ga = Math.atan2(0.042, 0.109); // grip angle
-  const magLen = 0.105;
+  const magLen = 0.0925;
   const magStart = MG.parts.length; // in world mode MG === body builder: only transform the mag's own parts
   MG.box(0, [0, -magLen / 2, 0], [0.021, magLen, 0.03], { ...M.polyDark });
+  if (P.split) {
+    // the round at its lips, and the witness holes down its back
+    cylZ(MG, 0, 0.0025, 0.011, -0.006, 0.0047, { ...M.brass, rs: 8 });
+    latheZ(MG, [[0, 0.006], [0.0045, 0.006], [0.0036, 0.012], [0.0016, 0.0155], [0, 0.016]], 0, 0.0025, { ...M.steel, color: [0.85, 0.5, 0.32], rs: 8 });
+    for (let i = 0; i < 4; i++) boxR(MG, -0.0012, 0.0012, -0.03 - i * 0.014, -0.0325 - i * 0.014, 0.0148, 0.0153, M.brass);
+  }
   MG.box(0, [0, -magLen - 0.004, 0.001], [0.027, 0.009, 0.042], { ...baseMat, round: 0.35, seg: 2 });
   // orient mag along grip axis; pivot at mag top
   const magGeoRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -ga);
@@ -35,46 +41,60 @@ export function pistolMag(P, baseMat) {
   P.meta.magAxis = new THREE.Vector3(0, -Math.cos(ga), Math.sin(ga));
 }
 
+// A Glock 17, to its maker's figures: a slide 186 mm long and 25.5 mm wide, 202 mm over all, the sights 165 mm apart. The
+// slide is the plain slab it is known for: flat sides, a narrow chamfer either side of a flat top, serrations at the rear
+// alone, the ejection port cut across the top onto a barrel hood flush with it. The polymer frame under it has the rail and
+// its serial plate, a squared guard hooked at the front, the take-down and slide-stop levers.
+const GL_Y0 = 0.0505, GL_Y1 = 0.0795; // the slide's underside and top
 function buildPistol(P) {
   const hi = P.hi;
   const B = P.get('body');
-  // frame + dust cover
-  profile(B, [[-0.012, 0.047], [-0.012, 0.03], [0.02, 0.028], [0.1, 0.028], [0.155, 0.032], [0.162, 0.047]], 0.024, { ...M.poly, bevel: 0.002 });
-  if (hi) for (let i = 0; i < 3; i++) boxR(B, -0.0121, 0.0121, 0.029, 0.034, -0.12 - i * 0.012, -0.126 - i * 0.012, M.polyDark);
-  // grip (slanted, finger grooves)
-  profile(B, GRIPS.pistol.grip, 0.029, { ...M.poly, bevel: 0.003 });
+  // frame: the tang over the web of the hand, the dust cover rising a little to the front
+  profile(B, [[-0.0215, 0.0445], [-0.013, 0.037], [-0.007, 0.03], [0.034, 0.0285], [0.101, 0.0305], [0.146, 0.0345], [0.152, 0.038], [0.152, GL_Y0], [-0.0165, GL_Y0], [-0.0215, 0.048]], 0.0265, { ...M.frame, bevel: 0.0022, bevelSegs: 2 });
+  profile(B, GRIPS.pistol.grip, 0.029, { ...M.frame, bevel: 0.0045, bevelSegs: hi ? 3 : 1 });
+  guardStrap(B, [[0.036, 0.031], [0.04, 0.004], [0.047, -0.0035], [0.088, -0.0045], [0.0965, -0.001], [0.1025, 0.012], [0.106, 0.032], [0.099, 0.032], [0.0965, 0.014], [0.0915, 0.0035], [0.085, 0.0005], [0.0505, 0.0012], [0.045, 0.0062], [0.0425, 0.031]], 0.0085, M.frame);
+  trigger(B, GRIPS.pistol.trigger, 0.0031, 0.0024, M.frame);
   if (hi) {
-    // stipple panels
-    for (const s of [-1, 1]) profile(B, GRIPS.pistol.panel, 0.001, { ...M.polyDark, bevel: 0, x: s * 0.0146 });
+    for (const s of [-1, 1]) {
+      profile(B, GRIPS.pistol.panel, 0.0008, { ...M.polyDark, bevel: 0, x: s * 0.0146 }); // the stippled panel
+      boxR(B, s * 0.0131, s * 0.0137, 0.0395, 0.0425, -0.112, -0.151, M.black); // the rail's groove
+      boxR(B, s * 0.0131, s * 0.0141, 0.0425, 0.0468, -0.086, -0.0955, M.steel); // the take-down lever
+      for (const z of [-0.012, -0.071]) B.seg(0, [s * 0.0125, 0.0375, z], [s * 0.0137, 0.0375, z], 0.0021, 0.0021, { ...M.black, rs: 8, hs: 1 }); // pins
+    }
+    boxR(B, -0.0136, 0.0136, 0.0325, 0.0365, -0.128, -0.1325, M.black); // the rail's cross slot
+    boxR(B, -0.0055, 0.0055, 0.0305, 0.0312, -0.107, -0.121, M.steel); // the serial plate
+    profile(B, [[0.02, 0.0448], [0.052, 0.0448], [0.05, 0.0488], [0.03, 0.0488], [0.02, 0.0474]], 0.0014, { ...M.steel, color: [0.42, 0.42, 0.44], bevel: 0, x: -0.0139 }); // slide stop
+    boxR(B, -0.0152, -0.0138, 0.0205, 0.0285, -0.0325, -0.0395, M.polyDark); // magazine catch
+    boxR(B, -0.0008, 0.0008, 0.011, 0.024, -0.0655, -0.0675, M.poly); // the safety tab in the trigger's face
   }
-  // trigger guard + trigger
-  triggerGuard(B, hi, GRIPS.pistol.guard, 0.0036, M.poly);
-  trigger(B, GRIPS.pistol.trigger, 0.0028, 0.0022, M.polyDark);
-  // mag base (fixed part is only the grip; mag is separate)
-  pistolMag(P, M.poly);
+  pistolMag(P, M.frame);
   // slide
   const S = P.get('slide');
-  profile(S, [[-0.018, 0.047], [0.168, 0.047], [0.168, 0.074], [0.162, 0.0805], [-0.013, 0.0805], [-0.018, 0.076]], 0.025, { ...M.gun, bevel: 0.0015 });
+  sectionZ(S, symX([[0.01275, GL_Y0], [0.01275, 0.0742], [0.0088, GL_Y1]]), 0.018, -0.168, { ...M.matte, bevel: 0.0009, inset: true });
   if (hi) {
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) boxR(S, s * 0.0124, s * 0.0132, 0.052, 0.074, 0.01 - i * 0.0045, 0.0085 - i * 0.0045, M.black);
-    // ejection port + barrel hood
-    boxR(S, -0.003, 0.0126, 0.078, 0.0812, -0.03, -0.075, M.black);
-    boxR(S, -0.002, 0.009, 0.077, 0.08, -0.034, -0.07, M.steel);
-    // muzzle bore
-    cylZ(S, 0, 0.0625, -0.166, -0.1686, 0.0055, { ...M.black, rs: 8 });
-    rearNotch(S, 0.0022, 0.0805, 0.088, 0.084, 0.012, 0.004);
-    // sight dots
-    boxR(S, -0.007, -0.0045, 0.0845, 0.0865, 0.0038, 0.0034, SIGHT_DOT);
-    boxR(S, 0.0045, 0.007, 0.0845, 0.0865, 0.0038, 0.0034, SIGHT_DOT);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) boxR(S, s * 0.0122, s * 0.01302, 0.0515, 0.0735, 0.0125 - i * 0.0046, 0.0104 - i * 0.0046, M.black);
+    // the ejection port, over the top and down the right side, and the bright hood filling it
+    boxR(S, -0.0085, 0.01295, 0.0715, GL_Y1 + 0.0002, -0.0475, -0.0815, M.black);
+    boxR(S, -0.0078, 0.0132, 0.0728, GL_Y1 + 0.0005, -0.0495, -0.0808, { ...M.steel, color: [0.55, 0.55, 0.58] });
+    boxR(S, 0.0127, 0.0135, 0.0665, 0.0705, -0.032, -0.048, { ...M.steel, color: [0.4, 0.4, 0.42] }); // extractor
+    // front face: the barrel standing proud of it, the guide rod's end below
+    barrelZ(S, 0, 0.0662, -0.16, -0.1702, 0.0073, 0.0047, { ...M.steel, color: [0.42, 0.42, 0.45], rs: 16 });
+    cylZ(S, 0, 0.0548, -0.166, -0.1692, 0.0036, { ...M.black, rs: 10 });
+    boxR(S, -0.0106, 0.0106, 0.052, 0.0712, 0.0181, 0.0189, M.frame); // the back plate
+    rearNotch(S, 0.0022, GL_Y1, 0.0868, 0.0832, 0.0125, 0.0055);
+    // its white outline, and the front sight's dot
+    for (const s of [-1, 1]) boxR(S, s * 0.003, s * 0.0042, 0.0815, 0.0862, 0.0126, 0.0129, SIGHT_DOT);
+    boxR(S, -0.0042, 0.0042, 0.0806, 0.0818, 0.0126, 0.0129, SIGHT_DOT);
   } else {
-    boxR(S, -0.011, 0.011, 0.0805, 0.087, 0.012, 0.004, M.gunDark);
+    boxR(S, -0.0098, 0.0098, GL_Y1, 0.0862, 0.0125, 0.0055, M.gunDark);
+    boxR(S, -0.0078, 0.0131, 0.0728, GL_Y1 + 0.0004, -0.0495, -0.0808, { ...M.steel, color: [0.55, 0.55, 0.58] });
   }
-  boxR(S, -0.0018, 0.0018, 0.0805, 0.0875, -0.152, -0.16, M.gunDark); // front sight
-  if (hi) boxR(S, -0.0012, 0.0012, 0.0855, 0.0875, -0.1515, -0.152, SIGHT_DOT);
-  P.meta.muzzle = new THREE.Vector3(0, 0.0625, -0.17);
+  profile(S, [[0.152, GL_Y1 - 0.0005], [0.1615, GL_Y1 - 0.0005], [0.1575, 0.0868], [0.1525, 0.0868]], 0.0036, { ...M.gunDark, bevel: 0.0003 });
+  if (hi) boxR(S, -0.0013, 0.0013, 0.0838, 0.0864, -0.1521, -0.1517, SIGHT_DOT);
+  P.meta.muzzle = new THREE.Vector3(0, 0.0662, -0.172);
   P.meta.leftHand = new THREE.Vector3(-0.028, -0.02, -0.012);
-  P.meta.sight = new THREE.Vector3(0, 0.086, 0.004);
-  P.meta.slideGrab = new THREE.Vector3(0, 0.065, 0.0);
+  P.meta.sight = new THREE.Vector3(0, 0.0862, 0.004);
+  P.meta.eject = new THREE.Vector3(0.012, 0.078, -0.062);
 }
 
 // How the pistol is held, and the revolver, the Desert Eagle and (but for its hands) the flare gun, whose grips sit
@@ -94,5 +114,5 @@ export const PISTOL_HOLD = {
 export default {
   id: ITEM.PISTOL,
   build: buildPistol,
-  vm: { ...PISTOL_HOLD, recoil: { z: 0.03, rx: 0.1, ry: 0.01 } },
+  vm: { ...PISTOL_HOLD, slideLock: true, flash: 'pistol', casing: 'pistol', recoil: { z: 0.03, rx: 0.1, ry: 0.01 } },
 };

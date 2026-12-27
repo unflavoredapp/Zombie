@@ -1,17 +1,17 @@
 {
   "about": "The maps a deploy can carry a running game over: see scripts/worldprint.js. Do not edit by hand. A test that fails against this file means the change ends running games when it is deployed; 'node scripts/worldprint.js --update' records the new maps once that is meant, and the pull request's Risk section says so.",
   "island": {
-    "1": "ee86e9d4",
-    "2": "4b37d61c",
-    "8": "2df1c290",
-    "9": "4ca36c3a"
+    "1": "d1f8e044",
+    "2": "b7a44664",
+    "8": "e4b595ef",
+    "9": "edff4482"
   },
   "mainland": {
-    "1": "f4ee3304",
-    "2": "4463074d",
-    "3": "d55cc5ef",
-    "4": "26331964",
-    "5": "2572e9ce",
-    "6": "61eae462"
+    "1": "53b9d85f",
+    "2": "2f9bb5a1",
+    "3": "182c7aa3",
+    "4": "19d100a3",
+    "5": "1b4c33a",
+    "6": "82cd2336"
   }
 }

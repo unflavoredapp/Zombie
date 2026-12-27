@@ -23,7 +23,7 @@
 //   (guns only, not melee)
 //   hole       its bullet hole's size next to a rifle's (surfaces.js shotScale), or null for 1
 //   shotSound  the key in SOUND of the shot the others hear (client/game/game/shots.js), or null for none
-//   kick       optional: first-person [muzzle flash scale, camera shake] (client/game/game/shots.js; default [1, 0.06])
+//   kick       optional: first-person [unused, camera shake] (client/game/game/shots.js; default 0.06). The burst is `flash` in the model's vm
 
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';

@@ -40,7 +40,7 @@ const { CITY_ATLAS } = await import('../client/render/textures.js');
 check("the city's atlas has room for the plate's cell, and draws it", !!CITY_ATLAS.road_airport && src('client/render/textures/city.js').includes("cell(ctx, 'road_airport'"), JSON.stringify(CITY_ATLAS.road_airport));
 check("the start's billboard sells the airfield", src('client/render/textures/atlas.js').includes("text('CALDER FIELD', ") && !src('client/render/textures/atlas.js').includes("text('PINE HOLLOW'"));
 check("the island's map has a note by the bridge: 'to airfield'", src('client/ui/mapscreen.js').includes("el('i', 'mx-note', this.bridgeLab, 'to airfield')"));
-check("the car's radio says the owner's line word for word", src('client/game/game/notices.js').includes("const CAR_RADIO_LINE = 'if anyone can hear us, we are trying to go to the airfield, it’s our only way to escape this hell';") && src('client/game/game/notices.js').includes('if (arg === ITEM.CAR_BATTERY && this.act !== WORLD.MAINLAND) this.carRadio();'));
+check("the car's radio says the owner's line word for word", src('client/game/game/notices.js').includes("const CAR_RADIO_LINE = 'if anyone can hear us, we are trying to go to the airfield, it’s our only way to escape this hell';") && src('client/game/game/notices.js').includes('if (arg === ITEM.CAR_BATTERY && !isPlaneAct(this.act)) this.carRadio();'));
 
 // the radio's two voices: both files there, both loaded as recordings, one of the two picked each time
 const takes = ['am_michael', 'af_bella'];

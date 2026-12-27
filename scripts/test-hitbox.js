@@ -16,6 +16,7 @@ import { raycastWorld, groundAt, COL } from '../shared/collision.js';
 import { simulatePlayer, createPlayerState } from '../shared/playersim.js';
 import { BTN, CMD_RATE, PLAYER_RADIUS, STEP_HEIGHT, JUMP_VELOCITY, GRAVITY } from '../shared/constants.js';
 import { qpos, usePos } from '../shared/protocol.js';
+import { scrapOf } from '../shared/scrap.js';
 import { wreckUnit, wreckColAt, wreckOf } from '../shared/wrecks.js';
 
 const argv = process.argv.slice(2);
@@ -180,7 +181,7 @@ for (const [name, w] of [['island', island], ['mainland', worldFor(1, 2)]]) {
   const of = new Map(); // prop -> its colliders
   const seen = new Set();
   for (const cell of w.staticGrid.cells) for (const col of cell) {
-    if (seen.has(col) || !(col.flags & COL.SALVAGE)) continue;
+    if (seen.has(col) || !(col.flags & COL.SALVAGE) || scrapOf(col)) continue; // (furniture is no wreck)
     seen.add(col);
     if (!of.has(col.tag)) of.set(col.tag, []);
     of.get(col.tag).push(col);

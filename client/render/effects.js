@@ -18,6 +18,24 @@ const isSpot = (o) => o.isSpotLight;
 const COLUMN = { rate: 0.5, life: 42, rise: 2, size0: 5, size1: 34, alpha: 0.6, wind: [0.9, 0.35] };
 const BLAZE_SEEN = 260; // m: a building fire's flames are emitted for an eye this close
 
+// two cards a metre long down -Z, crossed, their roots at the origin (their u runs down -Z)
+function crossedCards() {
+  const pos = [], uv = [], idx = [];
+  for (const [ax, ay] of [[1, 0], [0, 1]]) {
+    const o = pos.length / 3;
+    for (const [z, s] of [[0, -0.5], [0, 0.5], [-1, -0.5], [-1, 0.5]]) {
+      pos.push(ax * s, ay * s, z);
+      uv.push(-z, s + 0.5);
+    }
+    idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  return g;
+}
+
 export class Effects {
   constructor(scene, vmScene, world) {
     this.scene = scene;
@@ -48,24 +66,31 @@ export class Effects {
     scene.add(this.tracerLines);
     this.tracers = [];
     // viewmodel muzzle flash sprite
-    let muzzleTex = null;
+    let muzzleTex = null, plumeTex = null;
     try {
+      plumeTex = getTexture('fx_plume');
       muzzleTex = getTexture('fx_muzzle');
     } catch {
       muzzleTex = null;
     }
-    this.vmFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: muzzleTex, color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+    this.vmFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: muzzleTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
     this.vmFlash.visible = false;
     this.vmFlash.renderOrder = 10;
     vmScene.add(this.vmFlash);
     this.vmFlashT = 0;
     // world muzzle flashes (remote players)
+    const jetGeo = crossedCards();
     this.wFlashes = [];
     for (let i = 0; i < 6; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: muzzleTex, color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: muzzleTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
       s.visible = false;
       scene.add(s);
-      this.wFlashes.push({ s, t: 0 });
+      // ...and the jet down the bore: two crossed cards
+      const jet = new THREE.Mesh(jetGeo, new THREE.MeshBasicMaterial({ map: plumeTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true }));
+      jet.visible = false;
+      jet.rotation.order = 'YXZ';
+      scene.add(jet);
+      this.wFlashes.push({ s, jet, t: 0 });
     }
     this.emitters = new Set();
     this.shake = 0;
@@ -417,13 +442,21 @@ export class Effects {
     this.vmFlashT = time;
   }
 
-  worldMuzzle(pos, scale = 1) {
+  /** Somebody else's shot, in the world: the burst at the muzzle, its jet along where they aim (yaw, pitch). */
+  worldMuzzle(pos, scale = 1, yaw = null, pitch = 0) {
     const f = this.wFlashes.find((w) => w.t <= 0) || this.wFlashes[0];
     f.s.position.copy(pos);
-    f.s.scale.setScalar(this.rnd(0.5, 0.8) * scale);
+    f.s.scale.setScalar(this.rnd(0.32, 0.5) * scale);
     f.s.material.rotation = Math.random() * 6.28;
     f.s.material.opacity = comfort.flash;
     f.s.visible = true;
+    f.jet.visible = yaw !== null;
+    if (f.jet.visible) {
+      f.jet.position.copy(pos);
+      f.jet.rotation.set(pitch, yaw, Math.random() * 3.14);
+      f.jet.scale.set(0.2 * scale, 0.2 * scale, this.rnd(0.4, 0.65) * scale);
+      f.jet.material.opacity = comfort.flash;
+    }
     f.t = 0.06;
     this.add.emit(pos.x, pos.y, pos.z, 0, 0.6, 0, 0.5, 0.3, 1.1, 0.4, 0.4, 0.4, 0.25, 0.3, 0.3, 0.3, 0, 0, 1, TEX.SMOKE);
   }
@@ -655,7 +688,8 @@ export class Effects {
     for (const f of this.wFlashes) {
       if (f.t > 0) {
         f.t -= dt;
-        if (f.t <= 0) f.s.visible = false;
+        if (f.t <= 0) f.s.visible = f.jet.visible = false;
+        else f.s.material.opacity = f.jet.material.opacity = comfort.flash * Math.min(1, f.t / 0.04);
       }
     }
     this.shake = Math.max(0, this.shake - dt * 1.8);

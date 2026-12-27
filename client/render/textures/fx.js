@@ -84,27 +84,51 @@ GEN.fx_glow = () => ({
   clamp: true,
 });
 
+// flame by how hot it is (0..1): dull red at its ragged edge, orange, yellow, white at the heart
+function hot(h, d, i, a) {
+  d[i] = 255 * clamp(0.75 + h * 0.6);
+  d[i + 1] = 255 * clamp(0.18 + h * 0.95);
+  d[i + 2] = 255 * clamp(h * h * 1.15 - 0.12);
+  d[i + 3] = 255 * clamp(a);
+}
+
+// a muzzle flash seen down the bore: a ragged ball, tongues of flame licking out of it unevenly
 GEN.fx_muzzle = () => {
-  const r = rngf(621);
-  const spikes = [];
-  const n = 6;
-  for (let k = 0; k < n; k++) spikes.push({ a: (k / n) * Math.PI * 2 + (r() - 0.5) * 0.3, l: 0.55 + r() * 0.45, w: 0.08 + r() * 0.06 });
-  return {
-    ...spriteImg(256, 256, (u, v, o) => {
-      const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2, rr = Math.sqrt(dx * dx + dy * dy), an = Math.atan2(dy, dx);
-      let s = 0;
-      for (const sp of spikes) {
-        let da = an - sp.a;
-        da = Math.abs(((da % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
-        const wAt = sp.w * (1 - rr / sp.l);
-        if (wAt > 0) s = Math.max(s, sstep(wAt, wAt * 0.2, da * rr * 1.2 + da * 0.05));
-      }
-      const core = Math.exp(-rr * rr * 14);
-      o[0] = 0.8 + 0.2 * core;
-      o[1] = Math.min(1, s * 0.9 + core * 1.1 + Math.exp(-rr * rr * 4) * 0.25);
-    }),
-    clamp: true,
-  };
+  const r = rngf(621), S = 256;
+  const img = newImg(S, S);
+  const n = fbm(S, S, 5, 5, 4, 622, 0.55), n2 = fbm(S, S, 14, 14, 3, 623, 0.55);
+  const tongues = Array.from({ length: 9 }, (_, k) => ({ a: (k / 9) * 6.2832 + (r() - 0.5) * 0.5, l: 0.42 + r() * 0.5, w: 0.1 + r() * 0.16 }));
+  eachPx(img, (x, y, i, d) => {
+    const dx = (x + 0.5) / S * 2 - 1, dy = (y + 0.5) / S * 2 - 1, rr = Math.sqrt(dx * dx + dy * dy);
+    const wob = n[y * S + x] - 0.5, fine = n2[y * S + x] - 0.5;
+    const an = Math.atan2(dy, dx) + wob * 0.9;
+    let edge = 0.3;
+    for (const t of tongues) {
+      const da = Math.abs(((an - t.a) % 6.2832 + 9.4248) % 6.2832 - 3.1416);
+      edge = Math.max(edge, 0.3 + (t.l - 0.3) * Math.exp(-((da / t.w) ** 2)));
+    }
+    const f = 1 - rr / (edge * (1 + wob * 0.7 + fine * 0.35));
+    const h = clamp(f * 1.25 + fine * 0.35);
+    hot(h, d, i, sstep(0, 0.38, f) * (0.55 + 0.45 * h) * sstep(1, 0.86, rr));
+  });
+  return { ...img, clamp: true };
+};
+
+// the jet down the bore, from the side: u along it from the muzzle, narrow at the root, swelling, torn off at the end
+GEN.fx_plume = () => {
+  const W = 256, H = 128;
+  const img = newImg(W, H);
+  const n = fbm(W, H, 5, 4, 4, 625, 0.55), n2 = fbm(W, H, 16, 10, 3, 626, 0.55);
+  eachPx(img, (x, y, i, d) => {
+    const u = (x + 0.5) / W, v = (y + 0.5) / H * 2 - 1;
+    const wob = n[y * W + x] - 0.5, fine = n2[y * W + x] - 0.5;
+    const half = (0.16 + 0.62 * Math.sin(Math.min(1, u * 1.15) * 2.7)) * (1 - u * 0.35);
+    const f = 1 - Math.abs(v + wob * 0.5 * u) / Math.max(0.05, half * (1 + wob * 0.9 + fine * 0.5));
+    const along = clamp(1.05 - u - Math.max(0, fine) * u * 1.2 + wob * 0.5 * u);
+    const h = clamp(f * 1.1 * (0.35 + along) + fine * 0.3);
+    hot(h, d, i, sstep(0, 0.5, f) * sstep(0, 0.3, along) * sstep(1, 0.9, Math.abs(v)) * sstep(1, 0.9, u) * (0.5 + 0.5 * h));
+  });
+  return { ...img, clamp: true };
 };
 
 GEN.fx_blood = () => {

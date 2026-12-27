@@ -1,6 +1,7 @@
 // Game: shots as they are seen - somebody else's (EVT.SHOT), a flamethrower's stream, and our own, judged here as the
 // server will judge them so that what they strike shows at once.
 import * as THREE from 'three';
+import { comfort } from '../../render/comfort.js';
 import { WEAPONS, ZOMBIE_DEFS, SOUND, ZANIM, IMPACT, greenBlood } from '../../../shared/defs.js';
 import { ENT, PFLAG } from '../../../shared/protocol.js';
 import { WEAPON_LIST } from '../../../shared/weapons/index.js';
@@ -13,7 +14,7 @@ import { MOUNTED_GUN } from '../../../shared/mountedgun.js';
 
 // the shot the others hear, by the gun (`shotSound` in its file, shared/weapons/)
 const SHOT_SOUND = Object.fromEntries(WEAPON_LIST.filter((w) => w.shotSound).map((w) => [w.id, SOUND[w.shotSound]]));
-// first-person muzzle flash scale + camera shake per shot (`kick` in the gun's file; default [1, 0.06])
+// the shot's camera shake (the second of `kick` in the gun's file; default 0.06)
 const SHOT_KICK = Object.fromEntries(WEAPON_LIST.filter((w) => w.kick).map((w) => [w.id, w.kick]));
 const _ray = { t: -1, col: null, terrain: false };
 const _dirs = new Float32Array(48);
@@ -63,7 +64,7 @@ export const methods = {
     } else _v.set(mx, my, mz);
     if (def.flame) return this.flamePuff(ev.shooter, ev, mx, my, mz, def);
     if (!def.quiet) {
-      this.effects.worldMuzzle(_v, def.rocket || def.bossMul ? 1.8 : def.pellets > 1 ? 1.3 : 1);
+      this.effects.worldMuzzle(_v, def.rocket || def.bossMul ? 1.8 : def.pellets > 1 ? 1.3 : 1, ev.yaw, ev.pitch);
       this.lights.flashMuzzle(_v, 0.8);
     }
     this.audio.play(SHOT_SOUND[ev.weapon] || SOUND.PISTOL, { x: mx, y: my, z: mz });
@@ -118,7 +119,8 @@ export const methods = {
   // strikes, shown now (predictPellet); a rocket or a flare flown on from here; the view's punch and shake
   ownShot(ev) {
     const def = WEAPONS[ev.weapon];
-    this.vm.fire();
+    const hushed = !!(this.inventory.silenced & (1 << this.prediction.state.slot));
+    this.vm.fire(hushed); // (its burst of flame and its spent case are the viewmodel's: models/muzzleflash.js)
     if (def.flame) {
       // a stream of fire, not a shot: it leaves the nozzle, ahead of the eye and low on the right
       this.vm.getMuzzle(_v);
@@ -130,18 +132,17 @@ export const methods = {
       this.shakeView(0.012);
       return;
     }
-    const hushed = !!(this.inventory.silenced & (1 << this.prediction.state.slot));
     this.audio.playLocal(def.sound || 'pistol', hushed ? { volume: 0.35 } : undefined);
     const kick = SHOT_KICK[ev.weapon];
     if (!def.quiet) {
       this.vm.getMuzzle(_v);
-      this.effects.vmMuzzle(_v, kick ? kick[0] : 1);
-      this.renderer.vmMuzzle.intensity = 6;
+      this.renderer.vmMuzzle.position.set(_v.x, _v.y + 0.07, _v.z + 0.04); // (just over the muzzle: it lights the gun's own top and the hands)
+      this.renderer.vmMuzzle.intensity = (hushed ? 1 : 6) * comfort.flash;
       this.vmMuzzleT = 0.05;
       // world muzzle light at the camera
       _v2.set(-Math.sin(ev.yaw), 0, -Math.cos(ev.yaw));
       _v.set(ev.x + _v2.x * 0.8, ev.y - 0.1, ev.z + _v2.z * 0.8);
-      this.lights.flashMuzzle(_v, 1);
+      if (!hushed) this.lights.flashMuzzle(_v, 1);
     }
     if (def.rocket) {
       // No pellets: a grenade, flown on from here by game/rockets.js along the line the server flies it. It

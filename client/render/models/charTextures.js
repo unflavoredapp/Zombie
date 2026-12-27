@@ -797,8 +797,8 @@ const sstep01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // ------------------------------------------------------------------ weapon atlas cells
 function woodGrain(x, y, seed, base, ring, dark) {
   // grain runs along X (u direction)
-  const w = n2(x * 0.15, y, 0.06, seed, 3);
-  const g = Math.sin((y + w * 40) * 0.55) * 0.5 + 0.5;
+  const w = n2(x * 0.1, y, 0.06, seed, 3);
+  const g = Math.sin((y + w * 26) * 0.8) * 0.5 + 0.5;
   const fine = noise3(x * 0.05, y * 1.2, 1, seed + 5);
   const k = g * ring + fine * 0.15;
   return [base[0] - k * dark[0], base[1] - k * dark[1], base[2] - k * dark[2]];
@@ -807,7 +807,7 @@ function woodGrain(x, y, seed, base, ring, dark) {
 const WEAPON_PAINTERS = {
   [WR.WOOD](ctx, rnd) {
     pixelFill(ctx, (x, y, o) => {
-      const c = woodGrain(x, y, 201, [176, 96, 52], 0.9, [70, 40, 25]);
+      const c = woodGrain(x, y, 201, [176, 100, 56], 0.5, [70, 42, 26]);
       o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
     });
     scratches(ctx, rnd, 30, 'rgba(40,20,10,0.4)', 25, 1);
@@ -815,7 +815,7 @@ const WEAPON_PAINTERS = {
   },
   [WR.WALNUT](ctx, rnd) {
     pixelFill(ctx, (x, y, o) => {
-      const c = woodGrain(x, y, 211, [120, 72, 42], 1, [60, 38, 24]);
+      const c = woodGrain(x, y, 211, [122, 76, 46], 0.6, [60, 38, 24]);
       o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
     });
     scratches(ctx, rnd, 25, 'rgba(200,160,120,0.25)', 20, 0.8);
@@ -825,30 +825,30 @@ const WEAPON_PAINTERS = {
     pixelFill(ctx, (x, y, o) => {
       const n = n2(x, y, 0.03, 221, 4);
       const br = noise3(x * 0.8, y * 0.04, 2, 223) * 10;
-      const v = 62 + (n - 0.5) * 30 + br;
+      const v = 62 + (n - 0.5) * 14 + br * 0.5;
       o[0] = v;
       o[1] = v + 2;
       o[2] = v + 6;
     });
-    scratches(ctx, rnd, 60, 'rgba(170,175,180,0.35)', 20, 0.7);
-    blotches(ctx, rnd, 12, '140,140,145', 0.2, 8, 30); // edge wear
-    blotches(ctx, rnd, 5, '90,50,30', 0.25, 6, 18); // rust specks
+    scratches(ctx, rnd, 40, 'rgba(150,155,162,0.22)', 16, 0.6);
+    blotches(ctx, rnd, 8, '120,122,128', 0.12, 8, 26); // edge wear
+    blotches(ctx, rnd, 3, '90,50,30', 0.16, 4, 10); // rust specks
   },
   [WR.STEEL](ctx, rnd) {
     pixelFill(ctx, (x, y, o) => {
-      const br = noise3(x * 0.02, y * 1.5, 3, 231) * 30;
+      const br = noise3(x * 0.02, y * 1.5, 3, 231) * 14;
       const n = n2(x, y, 0.03, 233, 3);
       const v = 170 + br + (n - 0.5) * 40;
       o[0] = v;
       o[1] = v + 2;
       o[2] = v + 6;
     });
-    scratches(ctx, rnd, 50, 'rgba(60,60,65,0.4)', 25, 0.7);
-    blotches(ctx, rnd, 6, '100,55,30', 0.35, 6, 20);
+    scratches(ctx, rnd, 40, 'rgba(60,60,65,0.25)', 25, 0.6);
+    blotches(ctx, rnd, 3, '100,55,30', 0.2, 4, 12);
   },
   [WR.POLYMER](ctx) {
     pixelFill(ctx, (x, y, o) => {
-      const st = noise3(x * 0.9, y * 0.9, 4, 241) > 0.55 ? 12 : -6;
+      const st = noise3(x * 0.9, y * 0.9, 4, 241) > 0.55 ? 4 : -2;
       const n = n2(x, y, 0.03, 243, 3);
       const v = 48 + st + (n - 0.5) * 16;
       o[0] = v;

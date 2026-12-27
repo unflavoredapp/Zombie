@@ -770,6 +770,13 @@ held at night. Said in chat, "bots follow", "bots base", "bots parts", "bots loo
 
 `shared/scrap.js`: furniture and fittings break up for materials under a melee weapon, on every map.
 
+## What a gun does as it fires
+
+`client/render/models/muzzleflash.js`: the burst rides on the gun in the player's hands (each gun's own shape: `flash` in
+its file's `vm`), with sparks, a wisp of smoke and the spent case (`casing`, out of `meta.eject`). A pistol's slide stays
+back on an empty magazine (`slideLock`). `Effects.worldMuzzle` is the same for everybody else's shots.
+`scripts/gun-shots.js side|hip|fire|reload` photographs them all.
+
 ## The two acts: the island, the bridge, the mainland
 
 A run is two maps (issue #111, `shared/acts.js`). Act 1 is the island: fix the car, survive its final stand, drive

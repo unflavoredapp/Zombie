@@ -11,6 +11,7 @@ import { MeshBuilder, getPropMaterial, getViewWeaponMaterial, ikTwoBone } from '
 import { PI, PartSet, finishParts, handQ } from './weapons/parts.js';
 import { HAND_POSES, HAND_MAT, FINGERS, PHALANX_R, THUMB_MCP, getHandGeo, VMArm, ARM_L1, ARM_L2 } from './weapons/hands.js';
 import { BUILDERS, VM } from './weapons/index.js';
+import { MuzzleFlash } from './muzzleflash.js';
 import { atHold } from './weapons/at-rifle.js';
 import { getNunchakuGeo } from './weapons/nunchaku.js';
 
@@ -195,11 +196,14 @@ const POLE_R = new THREE.Vector3(0.75, -0.65, 0.15);
 const POLE_L = new THREE.Vector3(-0.75, -0.65, 0.15);
 const DB_LOAD_ARC = new THREE.Vector3(-0.12, 0.03, 0.03);
 const DB_LOAD_POLE = new THREE.Vector3(-1, 0.5, 0.1);
-const RIFLE_RELOAD_ARC = new THREE.Vector3(-0.03, -0.07, 0.0);
+const RIFLE_RELOAD_ARC = new THREE.Vector3(-0.09, -0.07, 0.0);
 const SHOVE_POLE_R = new THREE.Vector3(1, -0.2, 0.2);
 const XBOW_HAUL_POLE = new THREE.Vector3(-1, 0.4, 0.2);
-const PISTOL_RACK_POLE = new THREE.Vector3(-1, -0.3, 0.3);
-const PISTOL_RACK_ARC = new THREE.Vector3(-0.07, 0.02, 0.03);
+const PISTOL_LOAD_ARC = new THREE.Vector3(-0.07, -0.01, 0.03);
+// how a gun is held up while its magazine is changed: added to its hip pose
+const RELOAD_SHOW = { x: -0.1, y: 0.085, z: -0.07, pitch: 0.3, yaw: 0.16, roll: -0.5 };
+const PISTOL_SHOW = { x: -0.09, y: 0.115, z: -0.1, pitch: 0.42, yaw: 0.3, roll: -0.55 };
+const SLIDE_TRAVEL = 0.032; // how far a pistol's slide rides back (m)
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const SWAY_PIVOT = new THREE.Vector3(0.1, -0.14, -0.32); // roughly between the hands
 // The stray cat in both arms (ViewModel.holdCat). Where it lies in the view: its model's origin (its feet), turned
@@ -226,6 +230,9 @@ const smoothstep = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+// a jolt: something metal seated or let go t seconds ago (a magazine slapped home, a slide run forward). 0 before it, a
+// quick kick to about 1, and settled within a quarter of a second
+const jolt = (t) => (t <= 0 || t > 0.3 ? 0 : Math.sin(Math.min(PI, t * 60)) * Math.exp(-t * 9) + 0.35 * Math.sin(t * 42) * Math.exp(-t * 13));
 const win = (u, a, b, c, d) => smoothstep(a, b, u) * (1 - smoothstep(c, d, u)); // rise a..b, fall c..d
 // a drink at the mouth, on top of where a used item is held: up (m), towards the eye (m), tipped back (rad)
 const DRINK_LIFT = [0.06, 0.17, 1.6];
@@ -375,6 +382,7 @@ export class ViewModel {
     this.group.add(this.sway);
     this.weaponRoot = new THREE.Group();
     this.sway.add(this.weaponRoot);
+    this.flash = new MuzzleFlash(this.weaponRoot, this.sway); // the burst at the muzzle and the spent cases
     this.armR = new VMArm(1);
     this.armL = new VMArm(-1);
     this.armR.shoulder.position.copy(SHOULDER_R);
@@ -522,6 +530,9 @@ export class ViewModel {
     this.fireT = 9;
     this.cycleT = 9;
     this.reloadHold = 0;
+    this.caseDue = -1; // (a spent case still to come out: s after the shot)
+    this.slideBack = false;
+    this.flash.clear();
     this.cocked = true;
     this.cockHold = 0;
     this.hammerDown = false;
@@ -559,12 +570,17 @@ export class ViewModel {
   }
 
   setVisible(v) {
+    if (!v) this.flash.clear();
     this.visible = v;
     this.group.visible = v;
   }
 
-  fire() {
+  /** A shot. hushed: through a silencer (a smaller, dimmer burst). */
+  fire(hushed = false) {
     if (!this.cur || this.cur.cfg.kind === 'melee' || this.cur.cfg.kind === 'throw') return;
+    const { flash, casing } = this.cur.cfg;
+    if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, this.cur.meta.muzzle, this._wp, this._wq, hushed);
+    this.caseDue = casing && this.cur.meta.eject ? (this.cur.cfg.kind === 'shotgun' ? 0.2 : this.cur.cfg.bolt ? 0.5 : 0) : -1; // (s after the shot: as the action opens)
     const rc = this.cur.cfg.recoil;
     const ads = 1 - this.adsT * 0.45;
     this.recZ.v += rc.z * 32 * ads;
@@ -583,7 +599,7 @@ export class ViewModel {
     if (!this.cur || this.claws) return;
     const k = this.cur.cfg.kind;
     if (k !== 'rifle' && k !== 'shotgun' && k !== 'pistol') return;
-    this.act = { type: 'reload', t: 0, dur: Math.max(0.2, duration), perShell: !!perShell };
+    this.act = { type: 'reload', t: 0, dur: Math.max(0.2, duration), perShell: !!perShell, empty: !!this.slideBack };
   }
 
   /** Nunchucks: a move of the moveset begins (NK_MOVE, shared/nunchaku.js). */
@@ -719,6 +735,7 @@ export class ViewModel {
     this.moveT += ((onGround ? Math.min(1, speed / 4.3) : 0) - this.moveT) * k;
     this.drawT = Math.min(1, this.drawT + dt / 0.35);
     this.fireT += dt;
+    this.flash.update(dt);
     this.cycleT += dt;
     // landing
     if (onGround && !this.wasOnGround) this.land.v -= 0.9;
@@ -847,8 +864,13 @@ export class ViewModel {
 
     // ---- firearm moving parts
     if (parts.slide) {
-      const s1 = this.fireT < 0.09 ? Math.sin((this.fireT / 0.09) * PI) : 0;
-      parts.slide.position.z = parts.slide.userData.base.z + s1 * 0.026;
+      // thrown back in a blink, a little slower forward; on an empty magazine it stays back (cfg.slideLock) until the
+      // reload lets it go (_animReload)
+      let s1 = smoothstep(0, 0.02, this.fireT) * (1 - smoothstep(0.032, 0.085, this.fireT));
+      if (act && act.type === 'reload') s1 = act.empty ? 1 : 0;
+      else if (cfg.slideLock && s.loaded === false && this.fireT > 0.02) s1 = 1;
+      this.slideBack = s1 > 0.9 && s.loaded === false;
+      parts.slide.position.z = parts.slide.userData.base.z + s1 * SLIDE_TRAVEL;
     }
     if (parts.charge) {
       const s1 = cfg.chargeFire !== false && this.fireT < 0.07 ? Math.sin((this.fireT / 0.07) * PI) : 0;
@@ -1038,6 +1060,10 @@ export class ViewModel {
     const wq = this._wq.setFromEuler(_e1);
     this.weaponRoot.position.copy(wp);
     this.weaponRoot.quaternion.copy(wq);
+    if (this.caseDue >= 0 && this.fireT >= this.caseDue) {
+      this.caseDue = -1;
+      if (!this.scoped) this.flash.eject(cfg.casing, meta.eject, wp, wq);
+    }
 
     // ---- hands
     // right: grip frame (or bolt knob)
@@ -1424,20 +1450,32 @@ export class ViewModel {
       st.pose = u < 0.6 ? 'xbowString' : 'pinch';
       st.poleA = XBOW_HAUL_POLE; // the elbow up and out while it hauls the string, the forearm off the tiller
     } else if (kind === 'rifle' && !cur.cfg.bolt) {
-      // AK: tilt, mag rock out, new mag in, charge
+      // canted over to show the well; the old magazine is rocked forward out of its catch, stripped down and away; the
+      // new one comes up, stops short as its lip finds the well, and is slapped home; then the bolt. Every blow is felt
+      // through the gun (jolt), and it hangs a little while only one hand has it
+      const sec = this.act.t, dur = this.act.dur;
       const tilt = win(u, 0.0, 0.12, 0.86, 1.0);
-      P6[5] += tilt * 0.42;
-      P6[3] += tilt * 0.14;
-      P6[0] -= tilt * 0.035;
-      P6[1] += tilt * 0.02;
-      const chRoll = smoothstep(0.68, 0.78, u) * (1 - smoothstep(0.88, 0.97, u));
-      P6[5] += chRoll * 0.3;
-      P6[0] -= chRoll * 0.03;
-      P6[1] += chRoll * 0.03;
-      const outRot = smoothstep(0.14, 0.22, u) * (1 - smoothstep(0.62, 0.7, u));
-      const away = smoothstep(0.22, 0.4, u) * (1 - smoothstep(0.46, 0.62, u));
+      const lone = win(u, 0.2, 0.34, 0.5, 0.64); // the left hand away for the new magazine
+      // while the magazine is changed the gun is up before the eyes, muzzle high, its belly rolled in to the left, so the
+      // well and both magazines are in view; then it rolls back over and out for the bolt
+      const chRoll = smoothstep(0.67, 0.78, u); // over to the bolt
+      const show = tilt * (1 - chRoll), work = tilt * chRoll;
+      P6[5] += show * RELOAD_SHOW.roll + work * 0.72 - lone * 0.06;
+      P6[3] += show * RELOAD_SHOW.pitch + work * 0.14 - lone * 0.05;
+      P6[4] += show * RELOAD_SHOW.yaw + lone * 0.04;
+      P6[0] += show * RELOAD_SHOW.x - work * 0.065;
+      P6[1] += show * RELOAD_SHOW.y + work * 0.05 - lone * 0.012;
+      P6[2] += show * RELOAD_SHOW.z;
+      const pop = jolt(sec - 0.17 * dur), slap = jolt(sec - 0.655 * dur), slam = jolt(sec - 0.868 * dur);
+      P6[1] += slap * 0.013 - pop * 0.005;
+      P6[3] += slap * 0.035 - pop * 0.02 - slam * 0.028;
+      P6[5] += slap * 0.03 - slam * 0.03;
+      P6[2] -= slam * 0.012;
+      const outRot = smoothstep(0.13, 0.19, u) * (1 - smoothstep(0.6, 0.65, u));
+      const away = smoothstep(0.2, 0.4, u) * (1 - smoothstep(0.46, 0.6, u));
+      const short = smoothstep(0.46, 0.5, u) * (1 - smoothstep(0.632, 0.655, u)); // held a finger short of home, then the slap
       parts.mag.rotation.x = outRot * 0.45;
-      parts.mag.position.y = parts.mag.userData.base.y - away * 0.38;
+      parts.mag.position.y = parts.mag.userData.base.y - away * 0.38 - short * 0.014 * (1 - away);
       parts.mag.position.z = parts.mag.userData.base.z + away * 0.08;
       parts.mag.visible = u < 0.36 || u > 0.47;
       const pull = smoothstep(0.8, 0.84, u) * (1 - smoothstep(0.86, 0.88, u));
@@ -1446,6 +1484,7 @@ export class ViewModel {
       // A: on the magazine (follows it), B: on the charging handle
       st.a.copy(meta.magGrab).sub(parts.mag.userData.base).applyQuaternion(parts.mag.quaternion).add(parts.mag.position);
       st.a.x -= 0.02;
+      st.a.y -= win(u, 0.06, 0.1, 0.11, 0.16) * 0.05; // (from the handguard down under the receiver to it, not through its edge)
       st.qa.setFromEuler(_e1.set(PI / 2 + 0.35 + parts.mag.rotation.x, 0.15, 0.0, 'YXZ'));
       st.b.copy(meta.chargeKnob);
       st.b.z += pull * travel;
@@ -1460,47 +1499,56 @@ export class ViewModel {
       st.pose = st.m > 0.5 ? st.poseB : st.poseA;
       st.arc = RIFLE_RELOAD_ARC; // from the charging handle back to the handguard round under it, not through it
     } else if (kind === 'pistol') {
-      // tilt and lift the gun toward the middle so the magazine change stays on screen
-      const tilt = win(u, 0.0, 0.12, 0.86, 1.0);
-      P6[5] += tilt * 0.3;
-      P6[3] += tilt * 0.2;
-      P6[0] -= tilt * 0.04;
-      P6[1] += tilt * 0.1;
-      P6[2] -= tilt * 0.07;
+      // up before the eyes, muzzle high, the butt rolled in to the left out from behind the wrist, so the magazine
+      // change is seen
+      const tilt = win(u, 0.0, 0.12, 0.76, 0.97);
+      P6[5] += tilt * PISTOL_SHOW.roll;
+      P6[3] += tilt * PISTOL_SHOW.pitch;
+      P6[4] += tilt * PISTOL_SHOW.yaw;
+      P6[0] += tilt * PISTOL_SHOW.x;
+      P6[1] += tilt * PISTOL_SHOW.y;
+      P6[2] += tilt * PISTOL_SHOW.z;
       const ax = meta.magAxis;
-      const drop = smoothstep(0.1, 0.22, u) * (1 - smoothstep(0.58, 0.7, u));
-      const fall = smoothstep(0.22, 0.34, u) * (1 - smoothstep(0.44, 0.58, u));
-      parts.mag.position.copy(parts.mag.userData.base).addScaledVector(ax, drop * 0.1 + fall * 0.3);
-      parts.mag.visible = u < 0.3 || u > 0.46;
-      const pull = smoothstep(0.78, 0.83, u) * (1 - smoothstep(0.85, 0.87, u));
-      parts.slide.position.z = parts.slide.userData.base.z + pull * 0.03;
-      if (u < 0.6) {
-        // A: below the screen (camera space), B: holding the new magazine
-        st.a.set(-0.05, -0.5, -0.3);
-        st.aCam = true;
-        st.qa.setFromEuler(_e1.set(1.2, 0.0, 0.0, 'YXZ'));
-        st.b.copy(parts.mag.position).addScaledVector(ax, 0.1);
-        st.b.x -= 0.02;
-        st.qb.setFromEuler(_e1.set(0.3, 0.4, 0.5, 'YXZ'));
-        st.m = smoothstep(0.4, 0.5, u);
-        st.pose = 'pistolMag';
+      const sec = this.act.t, dur = this.act.dur;
+      const slap = jolt(sec - 0.722 * dur), slam = this.act.empty ? jolt(sec - 0.905 * dur) : 0;
+      const flick = win(u, 0.04, 0.1, 0.12, 0.26); // the wrist turns to throw the old one clear
+      P6[5] -= flick * 0.16;
+      P6[1] += slap * 0.014;
+      P6[3] += slap * 0.05 - slam * 0.05 - flick * 0.05;
+      P6[2] -= slam * 0.012;
+      if (u < 0.4) {
+        // the catch pressed: the empty magazine drops free by its own weight and turns over as it goes
+        const t = Math.max(0, sec - 0.15 * dur);
+        const d = 0.25 * t + 3.4 * t * t;
+        parts.mag.position.copy(parts.mag.userData.base).addScaledVector(ax, d);
+        const over = Math.max(0, d - 0.1);
+        parts.mag.position.x -= over * 0.22;
+        parts.mag.rotation.set(-over * 3.2, 0, over * 1.6);
+        parts.mag.visible = d < 0.62;
       } else {
-        // A: magazine, B: slide (overhand rack)
-        st.a.copy(parts.mag.position).addScaledVector(ax, 0.1);
-        st.a.x -= 0.02;
-        st.qa.setFromEuler(_e1.set(0.3, 0.4, 0.5, 'YXZ'));
-        st.b.set(0, meta.slideGrab.y + 0.02, meta.slideGrab.z + 0.01 + pull * 0.03);
-        st.qb.setFromEuler(_e1.set(-0.3, -0.2, -PI / 2 - 0.2, 'YXZ'));
-        st.m = smoothstep(0.7, 0.76, u);
-        st.poseA = 'pistolMag';
-        st.poseB = 'rackPinch';
-        st.pose = st.m > 0.5 ? st.poseB : st.poseA;
-        // the elbow out to the left and up for the rack, so the forearm comes over the gun from the side instead of
-        // up through the right hand on the grip
-        st.poleB = PISTOL_RACK_POLE;
-        st.arc = PISTOL_RACK_ARC; // from the magazine up to the slide out round the left of the right hand
+        // the new one: up into the well, held short, then slapped home with the heel of the hand
+        const drop = 1 - smoothstep(0.56, 0.68, u);
+        const fall = 1 - smoothstep(0.42, 0.58, u);
+        const short = 1 - smoothstep(0.702, 0.722, u);
+        parts.mag.position.copy(parts.mag.userData.base).addScaledVector(ax, drop * 0.088 + fall * 0.3 + short * 0.012);
+        parts.mag.visible = u > 0.41;
       }
-      st.w = win(u, 0.08, 0.2, 0.88, 0.96);
+      // a slide that locked back on the empty magazine is let go by the thumb as the hand comes back to the grip. (One
+      // changed with a round still in the chamber has nothing to run home.)
+      const held = this.act.empty ? 1 - smoothstep(0.89, 0.907, u) : 0;
+      parts.slide.position.z = parts.slide.userData.base.z + held * SLIDE_TRAVEL;
+      // the left hand: A, below the screen (camera space); B, on the base of the new magazine
+      st.a.set(-0.05, -0.5, -0.3);
+      st.aCam = true;
+      st.qa.setFromEuler(_e1.set(1.2, 0.0, 0.0, 'YXZ'));
+      if (u < 0.4) st.b.copy(parts.mag.userData.base).addScaledVector(ax, 0.48);
+      else st.b.copy(parts.mag.position).addScaledVector(ax, 0.1 + 0.024 * smoothstep(0.6, 0.71, u));
+      st.b.x -= 0.02;
+      st.qb.setFromEuler(_e1.set(0.3, 0.4, 0.5, 'YXZ'));
+      st.m = smoothstep(0.34, 0.46, u);
+      st.pose = 'pistolMag';
+      st.arc = PISTOL_LOAD_ARC; // back to the grip round the left of the right hand, not through it
+      st.w = win(u, 0.09, 0.2, 0.75, 0.9);
     } else if (cur.cfg.breakAction) {
       // double-barrel: tilt, break open, fetch two shells from below, thumb them into the chambers, snap shut
       const tilt = win(u, 0.0, 0.12, 0.84, 0.98);
@@ -1546,6 +1594,9 @@ export class ViewModel {
       st.m = smoothstep(0.28, 0.5, u);
       st.w = win(u, 0.0, 0.18, 0.8, 0.96);
       st.pose = 'pinch';
+      const click = jolt(this.act.t - 0.68 * this.act.dur); // it snaps past the catch
+      P6[1] += push * (1 - smoothstep(0.72, 0.85, u)) * 0.006 + click * 0.004;
+      P6[3] += click * 0.018;
       sh.visible = st.m > 0.3 && push < 0.95;
       sh.position.set(meta.loadPort.x, meta.loadPort.y - 0.005 - (1 - push) * 0.012, meta.loadPort.z + 0.06 - push * 0.07);
       sh.quaternion.identity();

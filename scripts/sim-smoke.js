@@ -16,6 +16,7 @@ import { createPlayerState, copyPlayerState, simulatePlayer, radioKeyed } from '
 import { perkFromParts } from '../shared/progress.js';
 import { MAP_HALF, WATER_LEVEL } from '../shared/constants.js';
 import { COL, BOX, footprintContains } from '../shared/collision.js';
+import { wreckOf } from '../shared/wrecks.js';
 import { HARVEST, harvestAt, harvestPrompt, strippedKey, needLines } from '../client/game/harvest.js';
 import { SLOT_PISTOL, SLOT_MELEE, ESCAPE_TIME, ESCAPE_RADIUS, ESCAPE_DRIVE_TIME } from '../shared/constants.js';
 import { ITEM_DEFS, SCHEMATICS, SCHEM_BIT, schematicRumours } from '../shared/defs.js';
@@ -1242,7 +1243,7 @@ const standOff = (c, e, d) => {
   const s = p.state;
   const cols = game.world.staticGrid.query(game.world.car.x, game.world.car.z, 400, []);
   const treeCol = cols.find((c) => c.flags & COL.TREE && Math.hypot(c.x - tx, c.z - tz) < 0.01);
-  const wreckCol = cols.find((c) => c.flags & COL.SALVAGE);
+  const wreckCol = cols.find((c) => wreckOf(c)); // (not furniture, which is broken up for what it is made of: shared/scrap.js)
   const rockCol = cols.find((c) => c.flags & COL.ROCK && !(c.flags & COL.QUARRY));
   const keep = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, slot: s.slot, melee: s.weapons[SLOT_MELEE] };
   const real = { gatherHit: game.gatherHit, giveOrDrop: game.giveOrDrop, rng: game.rng, forTargets: game.combat.forTargets, noise: game.zm.noise };
@@ -1391,7 +1392,7 @@ const standOff = (c, e, d) => {
   const take = g.gatherHit;
   g.gatherHit = (q, col) => (landed = col);
   let wreck = null;
-  for (const col of g.world.staticGrid.query(g.world.car.x, g.world.car.z, 400, []).filter((c) => c.flags & COL.SALVAGE)) {
+  for (const col of g.world.staticGrid.query(g.world.car.x, g.world.car.z, 400, []).filter((c) => wreckOf(c))) {
     for (let d = col.r + 3; d > 0.3 && !wreck; d -= 0.05) {
       for (const pitch of [-0.4, 0]) {
         at = { x: col.x + d, z: col.z, pitch };

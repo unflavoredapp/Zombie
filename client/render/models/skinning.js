@@ -532,7 +532,7 @@ function patchShader(shader) {
 // polymer and glass get a real highlight, so wood, tape and cloth stay as they were. World weapons share the
 // atlas but not this material: they keep the paint as authored.
 const VM_SURFACE = {
-  [WR.GUNMETAL]: [2.1, 1], [WR.POLYMER]: [2.2, 0.55], [WR.STEEL]: [1, 1], [WR.GLASS]: [1, 1], [WR.BLOOD]: [1, 0.5],
+  [WR.GUNMETAL]: [2.1, 1], [WR.POLYMER]: [2.0, 0.45], [WR.STEEL]: [0.95, 1], [WR.GLASS]: [1, 1], [WR.BLOOD]: [1, 0.5],
   [WR.WOOD]: [1, 0.3], [WR.WALNUT]: [1, 0.3], [WR.RUST]: [1, 0.2], [WR.ASH]: [1, 0.15], [WR.LEATHER]: [1, 0.15],
   [WR.TAPE]: [1, 0.12], [WR.PLAIN]: [1, 0.1],
 };
@@ -547,6 +547,16 @@ function patchViewWeaponShader(shader) {
       vec2 vmSurf = vmSurface[ vmCell.x + 4 * ( 3 - vmCell.y ) ];
       diffuseColor.rgb *= vmSurf.x;
       specularStrength = vmSurf.y;`
+  );
+  // metal also gives back the sky: brightest where a face is seen edge-on or turned up to it, so a dark slide or barrel
+  // shows its edges and its roundness instead of being one flat grey
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `vec3 vmEye = normalize( vViewPosition );
+      float vmRim = pow( 1.0 - clamp( dot( normal, vmEye ), 0.0, 1.0 ), 3.0 );
+      float vmSky = smoothstep( -0.25, 0.9, reflect( -vmEye, normal ).y );
+      outgoingLight += irradiance * specularStrength * vmSky * ( 0.035 + 0.3 * vmRim );
+      #include <opaque_fragment>`
   );
 }
 
@@ -603,9 +613,9 @@ export function getViewArmMaterial() {
 /** Viewmodel weapon material, no fog. */
 export function getViewWeaponMaterial() {
   if (!_vmWeaponMat) {
-    _vmWeaponMat = new THREE.MeshPhongMaterial({ map: getWeaponAtlas(), vertexColors: true, fog: false, specular: 0x4a4a4a, shininess: 26 });
+    _vmWeaponMat = new THREE.MeshPhongMaterial({ map: getWeaponAtlas(), vertexColors: true, fog: false, specular: 0x2e2e32, shininess: 30 });
     _vmWeaponMat.onBeforeCompile = patchViewWeaponShader;
-    _vmWeaponMat.customProgramCacheKey = () => 'stn-vm-weapon-v1';
+    _vmWeaponMat.customProgramCacheKey = () => 'stn-vm-weapon-v2';
   }
   return _vmWeaponMat;
 }

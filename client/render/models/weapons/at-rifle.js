@@ -28,7 +28,7 @@ function buildATRifle(P) {
   const B = P.get('body');
   const { BY, RR } = ATR;
   const oliveDark = { ...M.olive, color: [0.92, 1.0, 0.5] };
-  const barrel = { ...M.gun, color: [0.95, 0.95, 0.92] }; // bare blued steel
+  const barrel = { ...M.blued, color: [0.95, 0.95, 0.92] }; // bare blued steel
   const rs = R(hi, 12, 8);
   const rb = R(hi, 10, 6); // (bands and clamps)
   // part of a tube about the bore (or about (x, y)): radius r, z0 -> z1 (z0 behind), from phi0 round phiLen (phi 0 =
@@ -116,7 +116,7 @@ function buildATRifle(P) {
   const BO = P.get('bolt');
   cylZ(BO, 0, BY, 0.07, ATR.SEAT, 0.0195, { ...M.steel, color: [0.4, 0.4, 0.42], rs: R(hi, 10, 6) });
   cylZ(BO, 0, BY, 0.09, 0.07, 0.0155, { ...M.olive, rs: R(hi, 10, 6) });
-  BO.tube(0, [[0.016, BY, 0.058], [0.044, BY - 0.012, 0.06], [0.068, BY - 0.03, 0.064]], 0.005, 0.0045, { ...M.gun, rs: R(hi, 6, 4), ts: R(hi, 6, 3) });
+  BO.tube(0, [[0.016, BY, 0.058], [0.044, BY - 0.012, 0.06], [0.068, BY - 0.03, 0.064]], 0.005, 0.0045, { ...M.blued, rs: R(hi, 6, 4), ts: R(hi, 6, 3) });
   BO.ellip(0, [0.072, BY - 0.033, 0.064], [0.0105, 0.0105, 0.0105], { ...M.gunDark, ws: R(hi, 8, 6), hs: R(hi, 6, 4) });
   P.pivot('bolt', new THREE.Vector3(0, BY, 0.06));
   if (P.split) {
@@ -139,7 +139,7 @@ export default {
     // reload (boltTravel: how far it comes back). Heavy: it sags off the shoulder and kicks hard
     kind: 'rifle', bolt: true, single: true, boltTravel: 0.06, hip: [0.21, -0.225, -0.37, 0.035, 0.1, 0.0], ads: 0.22, adsZ: -0.3,
     rPose: 'atGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.32) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'atSupport' },
-    recoil: { z: 0.09, rx: 0.17, ry: 0.03 }, sprint: SPRINT.longGun,
+    flash: 'cannon', recoil: { z: 0.09, rx: 0.17, ry: 0.03 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand on the handguard

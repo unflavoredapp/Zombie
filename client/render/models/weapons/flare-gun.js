@@ -72,7 +72,7 @@ export default {
     ...PISTOL_HOLD, breakPistol: true,
     rPose: 'flareGunR', rGrip: { p: [0, -0.004, -0.006], q: handQ(1, [0, -0.36, -0.93], [-1, 0, 0]) },
     lGrip: { p: [0, -0.028, -0.03], q: handQ(-1, [0.05, -0.55, -0.83], [0.92, 0.3, 0.15]), pose: 'cup' },
-    recoil: { z: 0.045, rx: 0.17, ry: 0.02 },
+    flash: 'magnum', recoil: { z: 0.045, rx: 0.17, ry: 0.02 },
   },
   poses: {
     flareGunR: { curl: [[0.42, 0.2, 0.19], [0.73, 1.23, 0.53], [0.68, 1.13, 0.47], [0.65, 0.62, 0.74]], spread: 0, thumb: [[0.15, -0.92, -0.35], [-0.23, -0.92, -0.3]], center: [-0.0404, -0.0755, -0.0123] }, // the flare gun's grip, the index on its trigger

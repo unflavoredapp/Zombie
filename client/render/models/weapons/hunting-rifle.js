@@ -10,9 +10,9 @@ function buildRifle(P) {
   const O = [0, 0.015, -0.025];
   // stock
   profile(B, [
-    [-0.42, 0.042], [-0.14, 0.056], [-0.1, 0.05], [-0.07, 0.038], [-0.045, 0.048], [-0.03, 0.06], [0.2, 0.06], [0.42, 0.058],
+    [-0.42, 0.044], [-0.16, 0.055], [-0.115, 0.0525], [-0.085, 0.0455], [-0.062, 0.045], [-0.045, 0.051], [-0.03, 0.06], [0.2, 0.06], [0.42, 0.058],
     [0.44, 0.05], [0.438, 0.036], [0.2, 0.026], [0.11, 0.02], [0.03, 0.016], [0.014, 0.004], [0.002, -0.028],
-    [-0.012, -0.056], [-0.036, -0.064], [-0.056, -0.05], [-0.066, -0.026], [-0.085, -0.02], [-0.2, -0.042], [-0.42, -0.082],
+    [-0.012, -0.056], [-0.036, -0.064], [-0.052, -0.059], [-0.068, -0.043], [-0.09, -0.032], [-0.13, -0.0335], [-0.2, -0.044], [-0.42, -0.082],
   ], 0.04, {
     ...M.walnut,
     bevel: 0.007,
@@ -27,25 +27,25 @@ function buildRifle(P) {
     for (const s of [-1, 1]) profile(B, [[0.25, 0.05], [0.38, 0.05], [0.38, 0.03], [0.25, 0.028]], 0.001, { ...M.walnut, color: [0.6, 0.55, 0.55], bevel: 0, x: s * 0.0201 });
   }
   // receiver
-  cylZ(B, 0, 0.07, 0.04, -0.16, 0.0165, { ...M.gun, rs: R(hi, 14, 8) });
+  cylZ(B, 0, 0.07, 0.04, -0.16, 0.0165, { ...M.blued, rs: R(hi, 14, 8) });
   if (hi) boxR(B, 0.004, 0.0168, 0.078, 0.0852, -0.02, -0.1, M.black); // ejection port
   // floor plate + trigger guard + trigger
-  boxR(B, -0.01, 0.01, 0.012, 0.018, -0.02, -0.12, M.gun);
-  triggerGuard(B, hi, [[0, 0.016, 0.02], [0, -0.004, 0.018], [0, -0.012, -0.005], [0, -0.004, -0.03], [0, 0.016, -0.038]], 0.0032, M.gun);
+  boxR(B, -0.01, 0.01, 0.012, 0.018, -0.02, -0.12, M.blued);
+  triggerGuard(B, hi, [[0, 0.016, 0.02], [0, -0.004, 0.018], [0, -0.012, -0.005], [0, -0.004, -0.03], [0, 0.016, -0.038]], 0.0032, M.blued);
   trigger(B, [[0, 0.016, -0.004], [0, 0.002, -0.006], [0, -0.004, 0.0]]);
   // barrel (tapered)
-  barrelZ(B, 0, 0.07, -0.16, -0.685, 0.0125, 0.004, { ...M.gun, r1: 0.0092, rs: R(hi, 12, 8) });
+  barrelZ(B, 0, 0.07, -0.16, -0.685, 0.0125, 0.004, { ...M.blued, r1: 0.0092, rs: R(hi, 12, 8) });
   // scope rings + bases (ring = outer band only, keeps the tube see-through from inside)
   for (const z of [0.02, -0.13]) {
-    boxR(B, -0.008, 0.008, 0.084, 0.11, z + 0.007, z - 0.007, M.gun);
-    latheZ(B, [[0.0152, -z - 0.007], [0.0152, -z + 0.007]], 0, 0.123, { ...M.gun, rs: R(hi, 14, 8), sharp: true });
+    boxR(B, -0.008, 0.008, 0.084, 0.11, z + 0.007, z - 0.007, M.blued);
+    latheZ(B, [[0.0152, -z - 0.007], [0.0152, -z + 0.007]], 0, 0.123, { ...M.blued, rs: R(hi, 14, 8), sharp: true });
   }
   // scope tube, bells (open, with inner surface)
   const srs = R(hi, 16, 8);
   // (outer surfaces + end rims only: from inside the tube everything is back-face culled -> see-through ADS)
-  latheZ(B, [[0.0125, -0.088], [0.0125, 0.188]], 0, 0.123, { ...M.gun, rs: srs, sharp: true });
-  latheZ(B, [[0.0152, -0.135], [0.018, -0.135], [0.018, -0.115], [0.0125, -0.086]], 0, 0.123, { ...M.gun, rs: srs, sharp: true });
-  latheZ(B, [[0.0125, 0.186], [0.024, 0.235], [0.024, 0.268], [0.0212, 0.268]], 0, 0.123, { ...M.gun, rs: srs, sharp: true });
+  latheZ(B, [[0.0125, -0.088], [0.0125, 0.188]], 0, 0.123, { ...M.blued, rs: srs, sharp: true });
+  latheZ(B, [[0.0152, -0.135], [0.018, -0.135], [0.018, -0.115], [0.0125, -0.086]], 0, 0.123, { ...M.blued, rs: srs, sharp: true });
+  latheZ(B, [[0.0125, 0.186], [0.024, 0.235], [0.024, 0.268], [0.0212, 0.268]], 0, 0.123, { ...M.blued, rs: srs, sharp: true });
   if (hi) {
     // reticle wires inside the objective
     boxR(B, -0.021, 0.021, 0.12255, 0.12345, -0.25, -0.2505, { ...M.black });
@@ -53,14 +53,14 @@ function buildRifle(P) {
   }
   // turrets (open at the tube side)
   const tur = [[0.0088, 0.0125], [0.0088, 0.03], [0.0, 0.03]].map((p) => new THREE.Vector2(p[0], p[1]));
-  B.geom(0, new THREE.LatheGeometry(tur, R(hi, 10, 6)), { ...M.gun, at: [0, 0.123, -0.05] });
-  B.geom(0, new THREE.LatheGeometry(tur, R(hi, 10, 6)), { ...M.gun, rot: [0, 0, -PI / 2], at: [0, 0.123, -0.05] });
+  B.geom(0, new THREE.LatheGeometry(tur, R(hi, 10, 6)), { ...M.blued, at: [0, 0.123, -0.05] });
+  B.geom(0, new THREE.LatheGeometry(tur, R(hi, 10, 6)), { ...M.blued, rot: [0, 0, -PI / 2], at: [0, 0.123, -0.05] });
   // bolt (separate)
   const BO = P.get('bolt');
-  cylZ(BO, 0, 0.07, 0.085, 0.035, 0.012, { ...M.gun, rs: R(hi, 12, 7) }); // shroud
+  cylZ(BO, 0, 0.07, 0.085, 0.035, 0.012, { ...M.blued, rs: R(hi, 12, 7) }); // shroud
   cylZ(BO, 0, 0.07, 0.04, -0.03, 0.0095, { ...M.steel, rs: R(hi, 10, 6) });
   BO.tube(0, [[0.006, 0.07, 0.028], [0.03, 0.066, 0.03], [0.047, 0.052, 0.034]], 0.004, 0.0035, { ...M.steel, rs: 6, ts: 6 });
-  BO.ellip(0, [0.05, 0.049, 0.035], [0.0085, 0.0085, 0.0085], { ...M.gun, ws: 8, hs: 6 });
+  BO.ellip(0, [0.05, 0.049, 0.035], [0.0085, 0.0085, 0.0085], { ...M.blued, ws: 8, hs: 6 });
   P.pivot('bolt', new THREE.Vector3(0, 0.07, 0.03));
   if (P.split) {
     const RD = P.get('round');
@@ -72,6 +72,7 @@ function buildRifle(P) {
   P.meta.leftHand = sh(0, 0.038, -0.3);
   P.meta.sight = sh(0, 0.123, 0.13);
   P.meta.boltKnob = sh(0.05, 0.049, 0.035);
+  P.meta.eject = sh(0.014, 0.08, -0.05);
   P.meta.port = sh(0.0, 0.1, -0.06);
 }
 
@@ -81,7 +82,7 @@ export default {
   vm: {
     kind: 'rifle', bolt: true, scope: true, hip: [0.19, -0.205, -0.3, 0.03, 0.17, 0.0], ads: 0.22, adsZ: -0.085,
     rPose: 'rifleGrip', rGrip: { p: [0, 0, 0], q: gunGrip(0.35) }, lGrip: { q: LONG_GUN_SUPPORT, pose: 'rifleSupport' },
-    recoil: { z: 0.05, rx: 0.1, ry: 0.015 }, sprint: SPRINT.longGun,
+    flash: 'rifle', casing: 'rifle', recoil: { z: 0.05, rx: 0.1, ry: 0.015 }, sprint: SPRINT.longGun,
   },
   poses: {
     // the support hand under the fore-end

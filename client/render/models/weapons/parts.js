@@ -75,6 +75,7 @@ export function sectionZ(mb, pts, z0, z1, o = {}) {
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel,
+    bevelOffset: o.inset ? -bevel : 0, // (inset: the outline given is the finished one, its corners rounded in)
     bevelSegments: 1,
     curveSegments: o.curveSegs ?? 6,
     steps: 1,
@@ -181,13 +182,16 @@ export function mirrorX(geo) {
 // material presets (vertex color multiplies the atlas cell)
 export const M = {
   gun: { region: WR.GUNMETAL, color: [1.2, 1.14, 1.02], mottle: 0.05 },
+  blued: { region: WR.GUNMETAL, color: [0.72, 0.73, 0.78], mottle: 0.03 }, // deep blue-black: the rifles' and the revolver's steel
+  matte: { region: WR.GUNMETAL, color: [0.62, 0.62, 0.65], mottle: 0.02 }, // a nitrided slide, a phosphated receiver
+  frame: { region: WR.POLYMER, color: [0.78, 0.78, 0.8], mottle: 0.02 }, // black polymer: a pistol's frame, a stock
   gunDark: { region: WR.GUNMETAL, color: [0.95, 0.92, 0.88], mottle: 0.05 },
   steel: { region: WR.STEEL, color: [1.0, 1.0, 1.02], mottle: 0.05 },
   blade: { region: WR.STEEL, color: [0.86, 0.86, 0.9], mottle: 0.05 },
   poly: { region: WR.POLYMER, color: [1.5, 1.5, 1.5], mottle: 0.04 },
   polyDark: { region: WR.POLYMER, color: [1.0, 1.0, 1.0], mottle: 0.03 },
-  wood: { region: WR.WOOD, color: [0.66, 0.5, 0.44], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
-  walnut: { region: WR.WALNUT, color: [0.95, 0.85, 0.8], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
+  wood: { region: WR.WOOD, color: [0.68, 0.72, 0.68], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
+  walnut: { region: WR.WALNUT, color: [0.92, 0.95, 0.9], mottle: 0.05, swapUV: true, uv: [1, 0.45, 0, 0.3] },
   ash: { region: WR.ASH, color: [0.92, 0.88, 0.8], mottle: 0.06, swapUV: true },
   tape: { region: WR.TAPE, color: [0.45, 0.45, 0.47], mottle: 0.05 },
   tapeGrey: { region: WR.TAPE, color: [1, 1, 1], mottle: 0.05 },
@@ -246,6 +250,14 @@ export function rivets(mb, x, y, zs) {
   for (const z of zs) for (const s of [-1, 1]) cylZ(mb, s * x, y, z + 0.002, z - 0.002, 0.0028, { ...M.gunDark, rs: 5 });
 }
 
+/** A flat strap of a trigger guard, as a moulded one is: the closed outline of it seen from the side ([f, u]), w wide. */
+export function guardStrap(mb, pts, w, mat) {
+  return profile(mb, pts, w, { ...mat, bevel: 0.0009 });
+}
+
+/** A half cross-section [x, y] (x >= 0, from the bottom up) mirrored into a whole one, for sectionZ. */
+export const symX = (half) => [...half, ...half.slice().reverse().map(([x, y]) => [-x, y])];
+
 /** A trigger guard: a strap of radius r bent through pts, its open ends buried in the frame. */
 export function triggerGuard(mb, hi, pts, r, mat, o = {}) {
   return mb.tube(0, pts, r, r, { ...mat, rs: 5, ts: R(hi, 12, 6), cap: false, ...o });
@@ -289,8 +301,8 @@ export const GRIPS = {
   // the pistol's (slanted, finger grooves), its side panels, its guard and trigger; the revolver's and the Desert
   // Eagle's are the same, but for the Eagle's squared guard
   pistol: {
-    grip: [[-0.016, 0.037], [-0.004, 0.029], [-0.046, -0.08], [0.0, -0.08], [0.006, -0.064], [0.013, -0.057], [0.011, -0.048], [0.02, -0.037], [0.018, -0.028], [0.027, -0.015], [0.026, -0.006], [0.036, 0.012], [0.042, 0.029]],
-    panel: [[-0.006, 0.01], [-0.034, -0.062], [-0.004, -0.062], [0.018, 0.0]],
+    grip: [[-0.016, 0.037], [-0.006, 0.027], [-0.0415, -0.0675], [0.005, -0.0675], [0.0085, -0.058], [0.0125, -0.0555], [0.0185, -0.036], [0.0205, -0.032], [0.0265, -0.012], [0.029, -0.008], [0.036, 0.012], [0.042, 0.029]],
+    panel: [[-0.005, 0.012], [-0.0325, -0.059], [0.001, -0.059], [0.0215, -0.004], [0.022, 0.008]],
     guard: [[0, 0.029, -0.04], [0, 0.006, -0.046], [0, 0.0, -0.065], [0, 0.001, -0.094], [0, 0.028, -0.1]],
     trigger: [[0, 0.03, -0.062], [0, 0.017, -0.064], [0, 0.01, -0.058]],
   },

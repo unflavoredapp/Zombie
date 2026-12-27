@@ -41,7 +41,7 @@ The kinds of clip found so far, with an example of each:
 
 - **First-person hand vs held item.** Fingers or the palm inside the item: every throwable was held in a fist made for
   a 3 cm handle and sank 19-38 mm in; the support hands were 20-35 mm into every handguard.
-- **First-person hand vs hand.** The two hands, or a hand and the other forearm, inside each other: the pistol's rack
+- **First-person hand vs hand.** The two hands, or a hand and the other forearm, inside each other: the pistol's old overhand rack
   put the left forearm 56 mm through the right hand; the bat swing crossed the arms.
 - **Forearm or sleeve vs item.** A gun's stock or butt through a forearm in a shove or a reload.
 - **Item vs the camera's near plane.** The viewmodel's near plane is 0.01 m; the clip check reports how close anything
@@ -86,7 +86,7 @@ and the hands and arms in `weapons/hands.js`.
 - The reload hand blend: a reload moves the left hand from the grip to point A, then to point B (`st.a`/`st.b`,
   `st.m`, weight `st.w`). `st.poseA`/`st.poseB` are the hand poses at each point, and the grip centers blend between
   them (`_blendCenter`). `st.arc` sends the hand round something on the way. `st.poleA`/`st.poleB` move the elbow.
-  The named arcs and poles are module constants: `PISTOL_RACK_POLE`, `PISTOL_RACK_ARC`, `DB_LOAD_ARC`, `DB_LOAD_POLE`,
+  The named arcs and poles are module constants: `PISTOL_LOAD_ARC`, `DB_LOAD_ARC`, `DB_LOAD_POLE`,
   `RIFLE_RELOAD_ARC`, `XBOW_HAUL_POLE`, `SHOVE_POLE_R`.
 - The tuck off a wall: `TUCK` (per kind of item, the most it moves), `TUCK_GAP`, `TUCK_RANGE`, `_itemReach`, and
   `s.wallDist` in `ViewModel.update`.
@@ -560,7 +560,7 @@ straps dip into the top of the shoulder between their points (Walt, 22 mm, 2 ver
 and a name patch are tucked into the top at their edges as made (2-9 vertices; they read as on the cloth).
 
 Fixed: every throwable's hand; every gun's support hand and right hand; every melee handle; the used items; every
-reload's hand holds and pose switches; the pistol rack; the bat swing; the double-barrel reload; the rifle reload
+reload's hand holds and pose switches; the pistol's magazine change; the bat swing; the double-barrel reload; the rifle reload
 returns; the long-gun shove; the crossbow haul; the flare gun and walkie-talkie; third-person shouldered guns, the
 RPG, throwables and the worn pack; ground items; the world prop overlaps; and the tuck off walls.
 

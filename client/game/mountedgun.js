@@ -288,7 +288,7 @@ export class GunClient {
     if (!nest) return;
     gunMuzzle(nest, ev.yaw, ev.pitch, _muz);
     _v.set(_muz.x, _muz.y, _muz.z);
-    g.effects.worldMuzzle(_v, 1.7);
+    g.effects.worldMuzzle(_v, 1.7, ev.yaw, ev.pitch);
     g.lights.flashMuzzle(_v, 1);
     g.audio.play(SOUND.MOUNTED_GUN, _muz);
     shotDirections(ev.yaw, ev.pitch, 0, ev.spread, 1, ev.seed, _dirs);
