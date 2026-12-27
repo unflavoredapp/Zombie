@@ -25,7 +25,25 @@ export class MatchReplay {
   begin(r) {
     this.end();
     this.queue = readReplay(r);
+    this.last = this.queue[this.queue.length - 1] || null;
     this.next();
+  }
+  // [R]: what is on from its beginning; after it all, while the board is up, the MVP's play once more
+  get more() {
+    return !!this.last && (this.on || !!this.g.match?.over);
+  }
+  replay() {
+    if (!this.more) return;
+    if (!this.on) {
+      this.queue = [this.last];
+      this.next();
+      if (this.stage === 'card') this.skip();
+    } else if (this.stage !== 'card') {
+      const c = this.clip;
+      this.clearCast();
+      this.t = 0;
+      this.seat(c);
+    }
   }
   // the next of what there is to see, or the end of it
   next() {

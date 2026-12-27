@@ -115,6 +115,7 @@ export const methods = {
       }
     }
     this.track.hurt(p, amount, src);
+    if (src.kind === KILLER.PLAYER) this.match?.hurt(p, src.id);
     p.hp -= amount;
     p.lastDamageT = this.time;
     p.lastSrc = src;

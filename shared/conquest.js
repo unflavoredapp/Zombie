@@ -13,6 +13,8 @@ export const CQ = {
   BLEED: 4, // s for a ticket, for each flag one side holds over the other
   VEH_BACK: 25, // s after a base's vehicle is lost until the next one stands there
   LEFT: 45, // s a vehicle stands empty away from its base before it is taken back
+  HOT: 5, // s after a shot fired or taken that somebody is in a firefight
+  IDLE: 60, // s somebody dead may take over where to come back to, before they are put back anyway
   AWAY: 8, // s somebody may be off the ground the battle is fought on (front.area) before it kills them
 };
 export const FLAG_NAMES = ['Check-In', 'Red Line Station', 'Baggage Hall', 'The Jumbo Jet', 'Concourse C'];
@@ -22,4 +24,6 @@ export const NOBODY = 2; // a flag's owner, when neither team is
 export const FRONT_NAME = 'Hopkins Terminal';
 // where somebody asks to come back: a flag's number, BASE, or AUTO (the held flag nearest the fighting)
 // (MATE: beside somebody of ours who is alive, whose id goes with it)
-export const AT = { MATE: 253, BASE: 254, AUTO: 255 };
+// HOLD, GO: whoever is dead is watching the kill cam again, and is not to be put back yet; they are done with it (any match)
+export const HOLD_MAX = 20; // s after a fall that one is put back whatever they are watching
+export const AT = { GO: 251, HOLD: 252, MATE: 253, BASE: 254, AUTO: 255 };

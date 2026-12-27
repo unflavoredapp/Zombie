@@ -1,10 +1,11 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
-import { el } from './dom.js';
-import { itemIcon } from './icons.js';
+import { el, svgEl } from './dom.js';
+import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { Deploy } from './deploy.js';
 import { challenges } from '../net/pvpkit.js';
 import { cardArt } from './callcards.js';
 import { roundIcon } from './roundicon.js';
@@ -32,7 +33,6 @@ export class MatchHud {
       const fill = el('i', 'match-fill', el('span', 'match-track', s));
       return { s, name, n, fill };
     });
-    this.badge = el('i', 'match-badge', bar); // our rank, and how far it is to the next
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
     // Conquest: how the five flags stand under the score, and the one we are standing on
@@ -57,8 +57,8 @@ export class MatchHud {
       const h = el('div', `match-half s${k}`, this.board);
       const top = el('div', 'match-row head', h);
       const name = el('span', 'match-r-n', top);
-      for (const t of ['Kills', 'Deaths', 'Ping']) el('span', '', top, t);
-      return { h, name, rows: el('div', '', h) };
+      const cols = ['Ping', 'Kills', 'Assists', 'Deaths', 'Revives', 'Flags'].map((t) => el('span', t === 'Flags' ? 'flg' : t === 'Revives' ? 'rev' : '', top, t));
+      return { h, name, flags: cols[5], rows: el('div', 'match-rows', h) };
     });
     this.dead = el('div', 'match-dead', this.root);
     this.by = el('div', 'match-by', this.dead);
@@ -67,30 +67,34 @@ export class MatchHud {
     // the kill cam's bars over and under the picture
     this.kc = el('div', 'match-kc', this.root);
     this.kcT = el('b', '', this.kc, 'Kill cam');
-    el('span', '', this.kc, 'Space to skip');
+    this.kcS = el('span', '', this.kc, '');
     this.kc.hidden = true;
     // the end of a match: whose replay it is, and the MVP's own card
     this.mvp = el('div', 'match-mvp', this.root);
     this.mvp.hidden = true;
-    const row = el('div', 'match-classes', this.dead);
+    this.kit = el('div', 'match-kit', this.dead);
+    const row = el('div', 'match-classes', this.kit);
     this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
       el('span', 'kbd', d, String(k + 1));
       el('i', 'match-ico', d).innerHTML = itemIcon(c.gun);
       el('b', '', d, c.name);
       el('span', 'match-c-sub', d, c.level > 1 ? `Level ${c.level}` : c.blurb);
+      d.addEventListener('click', () => this.onKit?.(k + 1));
       return d;
     });
-    const more = el('div', 'match-more', this.dead);
+    const more = el('div', 'match-more', this.kit);
     [this.sideT, this.camoT, this.roundT, this.perkT] = ['9', 'C', 'X', 'V'].map((k) => {
       const d = el('div', '', more);
       el('span', 'kbd', d, k);
+      d.addEventListener('click', () => this.onKit?.(k === '9' ? 9 : k));
       return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
     });
     this.sideT.sw.hidden = this.perkT.sw.hidden = true;
     const at = el('div', '', more);
     el('span', 'kbd', at, '0');
     this.atT = { row: at, t: el('span', '', at, '') };
+    this.deploy = new Deploy(this.root, this.kit, (at, id) => this.onDeploy?.(at, id));
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
     this.endS = el('div', 'match-end-s', this.end);
@@ -100,13 +104,15 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null, kitOpen = false, again = false, deploy = null, talking = null }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
       document.body.classList.toggle('in-match', on);
     }
     document.body.classList.toggle('in-front', !!m?.conquest);
+    this.deploy.update(on && !!deploy, deploy);
+    if (!deploy && this.kit.parentElement !== this.dead) this.dead.append(this.kit);
     if (!on) return;
     // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
     let rival = null;
@@ -117,12 +123,12 @@ export class MatchHud {
     const has = allowed(kit, level, challenges());
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
-    this._board(m, me, mine, players, (board || m.over) && !replay && !(m.over && this.waitFor())); // (every frame: it has a key of its own)
+    this._board(m, me, mine, players, (board || m.over) && !replay && !(m.over && this.waitFor()), talking); // (every frame: it has a key of its own)
     this._away(m.conquest && !m.over && alive ? area : null, here);
     this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
     if (!m.over) this.overT = performance.now();
-    const key = [replay?.stage, replay?.id, m.over && this.waitFor(), score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    const key = [kitOpen, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -133,12 +139,11 @@ export class MatchHud {
       S.n.textContent = String(score[team]);
       S.fill.style.width = `${Math.min(100, (score[team] / goal) * 100)}%`;
     });
-    const bk = `${level}|${dashesOf(xp)}`;
-    if (bk !== this.bk) this.badge.innerHTML = rankIcon(level, dashesOf(xp));
-    this.bk = bk;
     this.time.textContent = t;
     this.time.classList.toggle('low', left < 30);
-    this.dead.hidden = alive || m.over;
+    this.dead.hidden = (alive && !kitOpen) || m.over || !!deploy;
+    this.dead.classList.toggle('kit', kitOpen);
+    this.kcS.textContent = again && replay?.stage !== 'card' ? 'R watch again · Space skip' : 'Space skip';
     this.pops.hidden = replay ? replay.stage === 'card' : !alive || m.over;
     this.by.hidden = !killer;
     this.kc.hidden = !cam && !replay;
@@ -161,7 +166,8 @@ export class MatchHud {
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
       this._card(this.kcCard, killer);
     }
-    this.deadT.textContent = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
+    const when = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
+    this.deadT.textContent = alive ? 'From your next life · B close' : [when, !cam && again && 'R watch again', !m.conquest && `B ${kitOpen ? 'close' : 'loadout'}`].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
       c.classList.toggle('locked', GUNS[k].level > level);
@@ -172,13 +178,13 @@ export class MatchHud {
     this.roundT.sw.innerHTML = roundIcon(has.round);
     this.perkT.t.textContent = `Perk: ${PERKS[has.perk].name}`;
     this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
-    this.atT.row.hidden = !m.conquest;
+    this.atT.row.hidden = true; // (picked on the deploy screen)
     this.atT.t.textContent = `Come back at: ${spawnAt === AT.MATE ? `beside ${mate.replace(/ \[BOT\]$/, '')}` : spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
     this.end.hidden = !m.over || !!replay;
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';
       this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
-      this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
+      this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} ${again ? ' · R watch the best play again' : ''} · next match in a moment`;
     }
   }
 
@@ -315,13 +321,16 @@ export class MatchHud {
     setTimeout(() => e.remove(), 5000);
   }
 
-  _board(m, me, mine, players, on) {
+  // (as it is played, with the list's key held, and the whole of it at the end, once the replays are over)
+  _board(m, me, mine, players, on, talking) {
     if (this.board.hidden === !!on) this.board.hidden = !on;
+    this.root.classList.toggle('tally', !!on && m.over);
+    this.board.className = `match-board${m.conquest ? ' big flags' : ''}${m.ffa ? ' ffa' : ''}${m.over ? ' final' : ''}`;
     if (!on || !players) return void (this.bkey = '');
     const list = [];
     for (const [id, t] of m.teams) {
       const p = players.get(id);
-      if (p) list.push({ id, team: m.ffa ? 0 : t.team, level: t.level, dashes: t.dashes, name: p.name, kills: p.kills | 0, deaths: t.deaths, ping: /\[BOT\]$/.test(p.name) ? 'bot' : Math.round(p.ping || 0) });
+      if (p) list.push({ id, team: m.ffa ? 0 : t.team, level: t.level, dashes: t.dashes, name: p.name, kills: p.kills | 0, deaths: t.deaths, assists: t.assists, revives: t.revives, takes: t.takes, talk: !!talking?.(id), ping: /\[BOT\]$/.test(p.name) ? 'bot' : Math.round(p.ping || 0) });
     }
     list.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
     const key = JSON.stringify([list.map((p) => ({ ...p, ping: p.ping === 'bot' ? 0 : Math.round(p.ping / 10) })), m.score]);
@@ -338,8 +347,14 @@ export class MatchHud {
         const n = el('span', 'match-r-n', row);
         const b = el('i', 'match-rank', n);
         if (p.level) b.innerHTML = rankIcon(p.level, p.dashes);
+        el('b', 'match-r-lv', n, String(p.level || ''));
         el('span', '', n, p.name.replace(/ \[BOT\]$/, ''));
-        for (const v of [p.kills, p.deaths, p.ping]) el('span', '', row, String(v));
+        if (p.ping === 'bot') el('small', '', n, 'Bot');
+        else svgEl('i', `match-mic${p.talk ? ' on' : ''}`, n, glyph('mic')).title = p.talk ? 'Talking' : 'Voice';
+        el('span', '', row, p.ping === 'bot' ? '-' : String(p.ping));
+        for (const v of [p.kills, p.assists, p.deaths]) el('span', '', row, String(v | 0));
+        if (!m.ffa) el('span', 'rev', row, String(p.revives | 0));
+        if (m.conquest) el('span', 'flg', row, String(p.takes | 0));
       }
     });
   }

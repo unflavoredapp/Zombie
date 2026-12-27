@@ -9,8 +9,9 @@ import { ITEM, WEAPONS, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
 import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
+import { AT, HOLD_MAX } from '../shared/conquest.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, WHY, MULTI_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
 import { Replay, WORTH } from './replay.js';
 import { PvpRecord } from './pvprecord.js';
 import { roundOf, biteOf } from '../shared/rounds.js';
@@ -29,7 +30,7 @@ const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
 const BURN_STEP = 0.5; // s between two bites of a red tip's fire
 
 const HOLD = 1.3; // s after the last kill before its replay goes out: the end of it is in it
-const LOOK_AT_IT = 7; // s of the board, after them
+const LOOK_AT_IT = 11; // s of the board, after them
 
 // the achievements somebody has, which open what a level does not (shared/pvp.js isOpen)
 const doneOf = (p) => (p.account ? p.achDone : p.achPaid) || null;
@@ -98,7 +99,7 @@ export class Deathmatch {
     return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
   }
   safe(p) {
-    return this.over > 0 || (p.tdm && this.g.time < p.tdm.guard);
+    return this.over > 0 || (p.tdm && (this.g.time < p.tdm.guard || p.tdm.staged));
   }
 
   // a body, kitted out, at its own end - or away from it when the other team is standing there
@@ -116,6 +117,7 @@ export class Deathmatch {
     this.equip(p);
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
+    p.tdm.hurtBy?.clear();
     if (p.bot) p.bot.nades = 2;
     p.tdm.fellT = undefined;
     p.shock = null;
@@ -183,6 +185,21 @@ export class Deathmatch {
     return best;
   }
 
+  // q has been hurt by the player with this id: an assist, if one of theirs finishes it
+  hurt(q, id) {
+    if (q.tdm && id !== q.id) (q.tdm.hurtBy ||= new Map()).set(id, this.g.time);
+  }
+  assists(q, by) {
+    const list = q.tdm.hurtBy;
+    if (!list) return;
+    for (const [id, t] of list) {
+      const p = this.g.players.get(id);
+      if (!p?.tdm || p === by || this.g.time - t > ASSIST_S || !this.enemies(q, p)) continue;
+      p.tdm.assists = (p.tdm.assists || 0) + 1;
+      this.reward(p, PVP_XP.ASSIST, WHY.ASSIST);
+    }
+    list.clear();
+  }
   // a round of p's has struck q, who is still up: what else it does (shared/rounds.js)
   struck(q, p, weapon) {
     const r = roundOf(p.round), b = biteOf(weapon);
@@ -225,12 +242,14 @@ export class Deathmatch {
     p.tdm.multi = 0;
     p.respawnT = this.rules.RESPAWN;
     p.tdm.fellT = this.g.time;
+    p.tdm.holdT = 0;
     if (p.bot) p.bot.heal = 0;
     this.fell(p);
     if (this.over) return;
     this.dirty = true;
     this.record.fell(p, by);
     if (!by || !this.enemies(p, by)) return;
+    this.assists(p, by);
     this.replay.kill(by, p, weapon, head);
     const k = by.tdm;
     k.multi = this.g.time - (k.killT ?? -99) < MULTI_S ? (k.multi || 0) + 1 : 1;
@@ -340,6 +359,17 @@ export class Deathmatch {
     return [0, 1].map((t) => Math.max(0, this.rules.SIDE - this.side(t, true)));
   }
 
+  // watching the kill cam again (ACT.SPAWN_AT with AT.HOLD), and done with it. True: that is what it was
+  watches(p, at) {
+    if (at !== AT.HOLD && at !== AT.GO) return false;
+    if (!p.alive && p.tdm) p.tdm.holdT = at === AT.HOLD ? (p.tdm.fellT ?? 0) + HOLD_MAX : 0;
+    else if (at === AT.HOLD) this.stage?.(p);
+    return true;
+  }
+  holds(p) {
+    return !p.alive && !this.over && (p.tdm?.holdT || 0) > this.g.time;
+  }
+
   // what to come back with. (Just in: at once)
   pick(p, kit) {
     const first = !p.wish;
@@ -353,7 +383,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 9);
+    const w = new Writer(20 + list.length * 12);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -363,11 +393,12 @@ export class Deathmatch {
     w.u8(list.length);
     for (const p of list) {
       w.u16(p.id);
-      w.u8(p.team | (p.klass << 1) | (isMedic(p) ? 128 : 0));
+      w.u8(p.team | (p.klass << 1) | (p.tdm.hot ? 64 : 0) | (isMedic(p) ? 128 : 0));
       const at = p.bot ? botRank(p.id) : { level: pvpInfo(p.pvp).level, dashes: dashesOf(p.pvp) };
       w.u8(at.level);
       w.u8(at.dashes);
       w.u16(Math.min(65535, p.tdm.deaths));
+      for (const n of [p.tdm.assists, p.tdm.revives, p.tdm.takes]) w.u8(Math.min(255, n || 0));
       w.u8((p.bot ? (p.id * 7) % CARDS.length : allowed(p.wish, at.level).card) | ((p.round | 0) << 4));
     }
     if (to) {

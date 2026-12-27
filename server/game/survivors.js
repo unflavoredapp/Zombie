@@ -235,6 +235,7 @@ export const methods = {
       if (!p.alive) {
         if (p.respawnT > 0) {
           p.respawnT -= dt;
+          if (p.respawnT <= 0 && this.match?.holds(p)) p.respawnT = 0.05; // (they are watching how it happened again)
           if (p.respawnT <= 0 && this.match) this.spawnHuman(p);
           else if (p.respawnT <= 0 && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) {
             this.spawnPlayerZombie(p);

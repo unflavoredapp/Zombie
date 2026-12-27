@@ -149,7 +149,7 @@ export class Conquest extends Deathmatch {
   // a spot beside m, somebody of theirs who is alive and on foot: behind them, on their floor, with nothing between. null: there is none
   beside(p, m) {
     const g = this.g;
-    if (!m || m === p || !m.alive || m.team !== p.team || m.state.drive || m.state.pass) return null;
+    if (!m || m === p || !m.alive || m.team !== p.team || m.state.drive || m.state.pass || m.tdm?.hot) return null;
     const s = m.state;
     const under = g.mineNav.under(m);
     for (let k = 0; k < 14; k++) {
@@ -170,13 +170,40 @@ export class Conquest extends Deathmatch {
     this.dirty = true;
   }
   // where a person wants to come back (ACT.SPAWN_AT)
+  // (they have clicked it on the deploy screen, client/ui/deploy.js: whoever is dead comes back there, as soon as they may)
   spawnAt(p, k, id = 0) {
     p.at = k;
     p.atMate = id;
+    const t = p.tdm;
+    if (!t) return;
+    t.deploy = true;
+    if (t.staged && p.alive) this.g.spawnHuman(p);
+    t.staged = false;
+  }
+  // just come in, and the deploy screen is up in front of them: nothing hurts them till they have picked where to begin
+  stage(p) {
+    const t = p.tdm;
+    if (p.alive && this.g.time - (t.bornT ?? -99) < 12 && !((t.shotT ?? -99) >= t.bornT)) t.staged = true;
+  }
+  // people are put back where they click, and not before; whoever has gone to make tea, after a while
+  holds(p) {
+    if (super.holds(p)) return true;
+    return !p.bot && !p.away && !this.over && !p.tdm.deploy && this.g.time - (p.tdm.fellT ?? 0) < CQ.IDLE;
+  }
+  // in a firefight: hit, or firing, a moment ago. Nobody comes back beside them
+  heat() {
+    const t = this.g.time;
+    for (const p of this.g.players.values()) {
+      if (!p.tdm) continue;
+      const hot = p.alive && t - Math.max(p.lastDamageT ?? -99, p.tdm.shotT ?? -99) < CQ.HOT;
+      if (hot !== !!p.tdm.hot) this.dirty = true;
+      p.tdm.hot = hot;
+    }
   }
 
   // ---------------------------------------------------------------- what is counted
   fell(p) {
+    p.tdm.deploy = false;
     if (this.over) return;
     this.pay(p.team, 1);
   }
@@ -215,6 +242,7 @@ export class Conquest extends Deathmatch {
     this.lifts.update(dt);
     this.bounds(dt);
     if (g.tick % LOOK === 1) this.tellFront();
+    if (g.tick % 20 === 3) this.heat();
   }
 
   // somebody off the ground the battle is fought on has CQ.AWAY s to come back onto it
@@ -272,6 +300,7 @@ export class Conquest extends Deathmatch {
           this.reward(p, PVP_XP.TAKE, WHY.TAKE);
           p.tdm.takes = (p.tdm.takes || 0) + 1;
           this.record.took(p);
+          this.dirty = true;
           this.replay.did(p, WORTH.TAKE);
         }
         g.log(`match: ${TEAMS[team].name} took ${FLAG_NAMES[k]}`);

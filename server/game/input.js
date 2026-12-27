@@ -191,6 +191,7 @@ export const methods = {
       if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8(), perk: r.u8(), card: r.u8(), round: r.u8() });
       if (act === ACT.SPAWN_AT) {
         const k = r.u8();
+        if (this.match.watches(p, k)) return;
         return this.match.spawnAt?.(p, k, k === AT.MATE ? r.u16() : 0);
       }
       if (act === ACT.SHOCK) return void this.match.shock(p, r.u16());

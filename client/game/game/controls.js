@@ -90,6 +90,13 @@ export const methods = {
     }
     // the deathmatch: the class to come back as, picked while dead
     if (this.killcam.on && code === 'Space') return void this.killcam.stop();
+    if (this.match && code === 'KeyR' && !ui.isTyping()) {
+      const cam = this.match.over ? this.endReplay : this.killcam;
+      if (cam.more) return void cam.replay();
+    }
+    // [B]: what to come back with. Never put in the way of the kill cam: it is asked for
+    if (this.match && !this.match.over && code === 'KeyB' && !ui.isTyping()) return void (this.kitOpen = !this.kitOpen);
+    if (this.match && this.kitOpen && this.self.alive && (/^Digit[1-9]$/.test(code) || code === 'KeyC' || code === 'KeyV' || code === 'KeyX')) return void this.matchKey(code.startsWith('Key') ? code[3] : +code[5]);
     if (this.match?.conquest && !this.self.alive && code === 'Digit0') return void this.nextSpawn();
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
     if (this.match && !this.self.alive && (code === 'KeyC' || code === 'KeyV' || code === 'KeyX')) return void this.matchKey(code[3]);

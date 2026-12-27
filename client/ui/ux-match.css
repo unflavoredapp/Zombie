@@ -38,8 +38,8 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-head { color: #ff6a50; font-size: 0.75em; }
 /* both teams */
 .stn-ui .match-board { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; gap: calc(12 * var(--u)); }
-.stn-ui .match-half { width: calc(410 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); background: rgba(9, 9, 10, 0.86); border-top: 3px solid var(--team); }
-.stn-ui .match-row { display: grid; grid-template-columns: 1fr repeat(3, calc(60 * var(--u))); align-items: center; padding: calc(6 * var(--u)) calc(8 * var(--u)); font-size: calc(16 * var(--u)); font-variant-numeric: tabular-nums; }
+.stn-ui .match-half { width: calc(660 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); background: rgba(9, 9, 10, 0.86); border-top: 3px solid var(--team); }
+.stn-ui .match-row { display: grid; grid-template-columns: 1fr repeat(5, calc(58 * var(--u))); align-items: center; padding: calc(6 * var(--u)) calc(8 * var(--u)); font-size: calc(16 * var(--u)); font-variant-numeric: tabular-nums; }
 .stn-ui .match-row > :not(.match-r-n) { text-align: right; }
 .stn-ui .match-r-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stn-ui .match-row.head { font-size: calc(12 * var(--u)); opacity: 0.9; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
@@ -62,8 +62,6 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-up > div { display: grid; gap: calc(4 * var(--u)); }
 .stn-ui .match-up b { font-size: calc(24 * var(--u)); }
 .stn-ui .match-up span { font-size: calc(14 * var(--u)); color: #ffd98a; }
-.stn-ui .match-badge { position: absolute; right: calc(100% + 10 * var(--u)); top: 0; width: calc(48 * var(--u)); height: calc(55 * var(--u)); }
-.stn-ui .match-badge svg { display: block; width: 100%; height: 100%; }
 /* Conquest (server/conquest.js): the flags under the score, the one we are on, and their letters out in the world and on the maps */
 .stn-ui .match-flags { position: absolute; left: 50%; top: calc(76 * var(--u)); transform: translateX(-50%); display: flex; gap: calc(8 * var(--u)); }
 .stn-ui .match-flag { position: relative; width: calc(34 * var(--u)); height: calc(34 * var(--u)); display: grid; place-items: center; overflow: hidden; background: rgba(9, 9, 10, 0.72); border: 2px solid var(--team); }
@@ -107,7 +105,7 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .wmk.k-mate.foe .wmk-ico:empty { display: none; }
 .stn-ui .wmk.k-mate.foe .wmk-ico svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000); }
 .stn-ui .match-dead.cam { bottom: calc(92 * var(--u)); }
-.stn-ui .match-dead.cam :is(.match-classes, .match-more) { display: none; }
+.stn-ui .match-dead:not(.kit) .match-kit { display: none; }
 .stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
 body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
 .stn-ui .match-by { width: fit-content; margin-inline: auto; padding: calc(4 * var(--u)) calc(16 * var(--u)); background: rgba(8, 10, 13, 0.78); }
@@ -147,3 +145,54 @@ body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar
 .stn-ui .match-mvp-n > div { flex: 1; display: grid; justify-items: center; padding: calc(8 * var(--u)) 0; background: rgba(12, 14, 17, 0.9); color: #c9ced6; font-size: calc(14 * var(--u)); }
 .stn-ui .match-mvp-n b { font-size: calc(28 * var(--u)); line-height: 1.1; color: #fff; }
 .stn-ui .match-pop.own { font-size: calc(21 * var(--u)); font-weight: 700; color: #fff; }
+
+/* the deploy screen (deploy.js) */
+.stn-ui .dep { position: fixed; inset: 0; z-index: 6; display: grid; grid-template-rows: auto 1fr; gap: calc(14 * var(--u)); padding: calc(22 * var(--u)) calc(40 * var(--u)) calc(30 * var(--u)); background: rgba(8, 11, 15, 0.93); pointer-events: auto; }
+.stn-ui .dep[hidden] { display: none; }
+.stn-ui .dep-head { display: flex; align-items: baseline; gap: calc(22 * var(--u)); }
+.stn-ui .dep-head b { font-size: calc(44 * var(--u)); line-height: 1; font-style: italic; font-weight: 800; text-transform: uppercase; color: #ffcb2e; }
+.stn-ui .dep-head span { font-size: calc(20 * var(--u)); color: #e6e9ee; }
+.stn-ui .dep-head em { margin-left: auto; font-style: normal; font-size: calc(17 * var(--u)); color: #aab2bc; }
+.stn-ui .dep-body { display: flex; justify-content: center; gap: calc(34 * var(--u)); min-height: 0; }
+.stn-ui .dep-map { position: relative; height: 100%; aspect-ratio: 1; border: 1px solid rgba(255, 255, 255, 0.16); }
+.stn-ui .dep-map canvas { display: block; width: 100%; height: 100%; }
+.stn-ui .dep-pins { position: absolute; inset: 0; }
+.stn-ui .dep-pin { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; padding: 0; min-width: 0; border: 2px solid #0b0f13; background: #6d757d; color: #0b0f13; font-weight: 800; cursor: pointer; }
+.stn-ui .dep-pin:disabled { cursor: default; opacity: 0.6; }
+.stn-ui .dep-pin.flag { width: calc(44 * var(--u)); height: calc(44 * var(--u)); font-size: calc(22 * var(--u)); z-index: 2; }
+.stn-ui .dep-pin.flag.theirs { background: var(--them); }
+.stn-ui .dep-pin:is(.mine, .base, .mate) { background: var(--team); opacity: 1; }
+.stn-ui .dep-pin.flag.hot { outline: calc(3 * var(--u)) solid #ff4d3d; opacity: 0.8; }
+.stn-ui .dep-pin.base { padding: calc(6 * var(--u)) calc(14 * var(--u)); font-size: calc(18 * var(--u)); text-transform: uppercase; z-index: 2; }
+.stn-ui .dep-pin.mate { width: calc(18 * var(--u)); height: calc(18 * var(--u)); border-radius: 50%; z-index: 1; }
+.stn-ui .dep-pin.mate.hot { background: #59616a; opacity: 0.7; }
+.stn-ui .dep-pin:not(:disabled):hover, .stn-ui .dep-pin:focus-visible { box-shadow: 0 0 0 calc(4 * var(--u)) #fff; z-index: 3; }
+.stn-ui .dep-pin.on { box-shadow: 0 0 0 calc(4 * var(--u)) #ffcb2e; z-index: 3; }
+.stn-ui .dep-kit { width: calc(560 * var(--u)); align-self: center; }
+.stn-ui .dep-kit h3 { margin: 0 0 calc(12 * var(--u)); font-size: calc(22 * var(--u)); text-transform: uppercase; color: #e6e9ee; }
+.stn-ui .dep-kit .match-classes { flex-wrap: wrap; }
+.stn-ui .dep-kit :is(.match-class, .match-more > div) { cursor: pointer; pointer-events: auto; }
+.stn-ui .dep-kit .match-class:not(.locked):hover { border-color: #fff; }
+.stn-ui .dep-kit .match-more { display: grid; justify-items: start; gap: calc(10 * var(--u)); width: 100%; margin: calc(16 * var(--u)) 0 0; padding: calc(14 * var(--u)) calc(18 * var(--u)); font-size: calc(18 * var(--u)); }
+
+/* the scoreboard's columns: rank, level, name, voice, then ping, kills, assists, deaths, revives, flags */
+.stn-ui .match-board.flags .match-row { grid-template-columns: 1fr repeat(6, calc(58 * var(--u))); }
+.stn-ui .match-board.ffa .match-row { grid-template-columns: 1fr repeat(4, calc(58 * var(--u))); }
+.stn-ui .match-board:not(.flags) .flg, .stn-ui .match-board.ffa .rev { display: none; }
+.stn-ui .match-board.big .match-half { width: calc(720 * var(--u)); }
+.stn-ui .match-r-lv { min-width: calc(22 * var(--u)); text-align: right; color: #ffcb2e; font-size: calc(15 * var(--u)); }
+.stn-ui .match-r-n small { padding: 0 calc(4 * var(--u)); font: 700 calc(10 * var(--u)) / 1.5 var(--f-mono); color: #0c0e11; background: #8d949c; }
+.stn-ui .match-mic { width: calc(15 * var(--u)); height: calc(15 * var(--u)); color: #6f7780; }
+.stn-ui .match-mic svg { display: block; width: 100%; height: 100%; }
+.stn-ui .match-mic.on { color: #7dff6a; filter: drop-shadow(0 0 4px #7dff6a); }
+.stn-ui .match-board.final { top: 53%; }
+/* the whole of it at the end: the result a line over it, and nothing of ours in the way */
+.stn-ui .match.tally .match-end { top: calc(78 * var(--u)); display: flex; align-items: baseline; justify-content: center; gap: calc(22 * var(--u)); padding: calc(6 * var(--u)) 0; }
+.stn-ui .match.tally .match-end[hidden] { display: none; }
+.stn-ui .match.tally .match-end-t { font-size: calc(36 * var(--u)); }
+.stn-ui .match.tally .match-end-s { margin: 0; }
+.stn-ui .match.tally .match-flags { display: none; }
+.stn-ui .match.tally .match-board.big { top: calc(136 * var(--u)); transform: translateX(-50%); }
+body.in-match .stn-ui:has(.match.tally) :is(.weap, .hotbar, .mmap, .hud-feed, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
+.stn-ui .match-board.final .match-half { background: rgba(9, 11, 14, 0.95); }
+body.in-front .stn-ui .match-half { max-height: 80vh; }

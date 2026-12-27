@@ -3,7 +3,7 @@ import { Game } from '../server/game.js';
 import { WORLD } from '../shared/acts.js';
 import { MODE } from '../shared/deathmatch.js';
 import { AT } from '../shared/conquest.js';
-import { MEDIC } from '../shared/pvp.js';
+import { MEDIC, PVP_XP } from '../shared/pvp.js';
 import { KILLER } from '../shared/defs.js';
 import { C2S, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
 
@@ -55,7 +55,7 @@ run(0.1);
 put(ann, F.x, F.z);
 put(bea, F.x + 1.6, F.z);
 fall();
-const before = M.score[0];
+const before = M.score[0], paid = ann.pvp;
 check('she is down', !bea.alive);
 check('the paddles go on', M.shock(ann, bea.id));
 run(MEDIC.CHARGE + 0.15, () => {
@@ -63,6 +63,7 @@ run(MEDIC.CHARGE + 0.15, () => {
   put(ann, F.x, F.z);
 });
 check('...and she is up where she lay', bea.alive && Math.hypot(bea.state.x - F.x - 1.6, bea.state.z - F.z) < 0.6 && bea.hp >= MEDIC.HP && bea.hp < 70, `${bea.hp} hp`);
+check('...and the medic is paid 200 for it', ann.pvp === paid + PVP_XP.REVIVE && PVP_XP.REVIVE === 200, ann.pvp - paid);
 check('...her ticket given back', M.score[0] >= before + 1 || before === 300);
 run(MEDIC.AGAIN + 0.2);
 put(ann, F.x + 6, F.z);
@@ -71,6 +72,7 @@ check('not from six metres off', !M.shock(ann, bea.id));
 put(ann, F.x, F.z);
 put(bea, F.x + 1.6, F.z);
 check('nor by somebody who is no medic', !M.shock(bea, ann.id));
+M.spawnAt(bea, AT.AUTO); // (she has clicked where to come back)
 run(7);
 check('with a medic beside her she waits', !bea.alive);
 run(MEDIC.WINDOW - 7 + 1.5);

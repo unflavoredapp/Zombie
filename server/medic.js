@@ -67,6 +67,7 @@ export const medics = {
     this.record.revived(by);
     if (!by.bot && !q.bot) g.ach.stranger(q, by);
     this.replay.did(by, WORTH.REVIVE);
+    this.dirty = true;
     g.playersDirty = true;
   },
   // ---- a bot that is a medic: to the nearest of theirs who lies within reach, unless another has gone. Sets where it goes; true: it is at it

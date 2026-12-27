@@ -7,12 +7,14 @@ import { SERVER_TICK_RATE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_PRONE } fro
 import { PFLAG, PSTAT } from '../../shared/protocol.js';
 import { currentWeapon } from '../../shared/playersim.js';
 import { createSurvivor } from '../render/models/characters.js';
+import { ACT } from '../../shared/protocol.js';
+import { AT, HOLD_MAX } from '../../shared/conquest.js';
 import { Samples, KEEP } from './entities/samples.js';
 
 const FALL = 0.85; // s we see ourselves go down first
 const LEAD = 2.9; // s of what led up to it...
 const TAIL = 0.45; // ...and on past it
-const KEPT = (LEAD + TAIL + FALL + 1.2) * SERVER_TICK_RATE;
+const KEPT = (HOLD_MAX + LEAD) * SERVER_TICK_RATE; // (as long as it may be asked for again)
 const SHORT = 1.35; // s of lead where one is back on one's feet in three (the small maps)
 const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 const _me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -28,6 +30,7 @@ export class KillCam {
     this.how = []; // [tick, crouch, weapon] of ours
     this.log = []; // [tick, what, args]
     this.wait = null;
+    this.last = null; // what was shown last: [R] shows it again
   }
   // the handlers' events as they come (game/events.js). True: a replay is on, and this one is not for now
   note(what, args) {
@@ -53,10 +56,25 @@ export class KillCam {
   died(killer) {
     const g = this.g;
     this.stop();
+    this.last = null;
     this.wait = null;
     if (!g.match || g.match.over || !killer || killer === g.myId || g.settings.killCam === false) return;
     if (!g.entities.ents.get(killer)?.samples || this.me.n < 8) return;
     this.wait = { killer, tick: g.renderTick, t: g.time + FALL };
+    this.last = { killer, tick: g.renderTick, t: 0, till: g.time + HOLD_MAX - LEAD - TAIL };
+  }
+  // is there something to see again?
+  get more() {
+    const g = this.g;
+    return !!this.last && !g.self.alive && !!g.match && !g.match.over && g.time < this.last.till && !!g.entities.ents.get(this.last.killer);
+  }
+  // [R]: from the beginning, and nobody puts us back on our feet meanwhile
+  replay() {
+    if (!this.more || (this.wait && !this.on)) return;
+    this.stop();
+    this.hold = true;
+    this.g.conn.action(ACT.SPAWN_AT, AT.HOLD);
+    this.start(this.last);
   }
   get tick() {
     return this.at;
@@ -95,6 +113,8 @@ export class KillCam {
     if (!this.on) return void (this.on = false);
     const g = this.g;
     this.on = false;
+    if (this.hold) g.conn.action(ACT.SPAWN_AT, AT.GO);
+    this.hold = false;
     g.camera.position.copy(this.home.p);
     g.camera.rotation.copy(this.home.r);
     g.vmItem = undefined; // (the hands are given back what they held)

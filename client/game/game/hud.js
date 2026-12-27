@@ -1,13 +1,13 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
-import { AT, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
+import { AT, CQ, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, pvpInfo } from '../../../shared/pvp.js';
 import { kit, setKit, challenges } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
-import { ACT, ENT } from '../../../shared/protocol.js';
+import { ACT, ENT, PFLAG } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
 import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
@@ -25,16 +25,54 @@ export const methods = {
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
     this.watchFallen(m);
+    if (!m || m.over || m.conquest) this.kitOpen = false;
+    this.deployNow(m);
     if (m && !this.kitSent && m.teams.has(this.myId)) this.sendKit();
     if (m && this.self.alive && !this.faced) this.faceField();
     else if (!this.self.alive) this.faced = false;
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, kitOpen: !!this.kitOpen, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt);
+  },
+
+  // the deploy screen of Conquest (ui/deploy.js): once the kill cam is done with us, and as we come in, before we have set foot anywhere
+  deployNow(m) {
+    const H = this.matchHud;
+    H.onKit ||= (n) => this.matchKey(n);
+    H.onDeploy ||= (at, id = 0) => {
+      this.spawnAt = at;
+      this.conn.action(ACT.SPAWN_AT, at, id);
+      this.audio.playLocal('ui_click', { volume: 0.5 });
+      this.fresh = false;
+      this.input.requestLock(); // (on their click, or the browser says no; the screen gives it back if it is still up)
+    };
+    if (!m || m.over || !m.conquest || !m.teams.has(this.myId)) {
+      this.fresh = m?.conquest ? true : undefined; // (a match about to begin: they pick where)
+      this.staged = false;
+    } else if (this.fresh !== false && !this.staged && this.self.alive) {
+      this.staged = this.fresh = true;
+      this.conn.action(ACT.SPAWN_AT, AT.HOLD);
+    }
+    const cam = this.killcam;
+    const up = !!m?.conquest && !m.over && this.state === 'playing' && (this.self.alive ? !!this.fresh : !cam.on && !cam.wait && this.deadFor > 0.9);
+    if (up === !!this.deployUp) return;
+    this.deployUp = up;
+    if (up) this.shutScreens('map', 'board', 'bestiary', 'roster', 'inventory');
+    this.pointerForPanel(up, true);
+  },
+  deployData() {
+    const side = this.sideOf(this.myId);
+    const mates = [];
+    for (const e of this.entities.ents.values()) {
+      const t = this.match.teams.get(e.id);
+      if (!t || e.id === this.myId || t.team !== side || e.q[5] & PFLAG.DEAD) continue;
+      mates.push({ id: e.id, name: this.name(e.id), x: e.rx, y: e.ry, z: e.rz, hot: t.hot });
+    }
+    return { world: this.world, side, front: this.conn.front, mates, back: Math.max(0, Math.ceil((this.self.alive ? 0 : CQ.RESPAWN) - this.deadFor)), again: this.killcam.more };
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
@@ -133,7 +171,7 @@ export const methods = {
     const { level } = pvpInfo(this.pvpXp);
     const next = (list, k) => {
       do k = (k + 1) % list.length;
-      while (list[k].level > level);
+      while (!isOpen(list[k], level, challenges()));
       return k;
     };
     const now = allowed(this.kitNow, level, challenges());

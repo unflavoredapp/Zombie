@@ -14,9 +14,12 @@ const WALK = 58, YARD = 34, RIDE = 125; // m from you to the edge: on foot, in t
 const _near = [];
 
 export class MatchMap {
-  constructor() {
+  // span: m, a side of the plan; ppm: its px a metre
+  constructor(span = SPAN, ppm = PPM) {
+    this.span = span;
+    this.ppm = ppm;
     this.cv = document.createElement('canvas');
-    this.cv.width = this.cv.height = SPAN * PPM;
+    this.cv.width = this.cv.height = this.span * this.ppm;
     this.g = this.cv.getContext('2d');
     this.at = null; // { world, x, z, y } the plan was drawn round
     this.range = 0;
@@ -24,7 +27,7 @@ export class MatchMap {
 
   // the plan of the floor at height y, round (x, z)
   bake(world, x, z, y) {
-    const g = this.g, n = this.cv.width, h = SPAN / 2;
+    const g = this.g, n = this.cv.width, h = this.span / 2;
     this.at = { world, x, z, y };
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#10161b';
@@ -34,12 +37,12 @@ export class MatchMap {
     g.lineWidth = 1;
     g.beginPath();
     for (let m = Math.ceil((x - h) / 10) * 10; m < x + h; m += 10) {
-      const p = Math.round((m - x + h) * PPM) + 0.5;
+      const p = Math.round((m - x + h) * this.ppm) + 0.5;
       g.moveTo(p, 0);
       g.lineTo(p, n);
     }
     for (let m = Math.ceil((z - h) / 10) * 10; m < z + h; m += 10) {
-      const p = Math.round((m - z + h) * PPM) + 0.5;
+      const p = Math.round((m - z + h) * this.ppm) + 0.5;
       g.moveTo(0, p);
       g.lineTo(n, p);
     }
@@ -60,11 +63,11 @@ export class MatchMap {
       g.strokeStyle = line;
       g.lineWidth = 1.4;
       for (const c of list) {
-        const px = (c.x - x + h) * PPM, pz = (c.z - z + h) * PPM;
+        const px = (c.x - x + h) * this.ppm, pz = (c.z - z + h) * this.ppm;
         g.beginPath();
-        if (c.hx === undefined) g.arc(px, pz, Math.max(least, c.r * PPM), 0, Math.PI * 2);
+        if (c.hx === undefined) g.arc(px, pz, Math.max(least, c.r * this.ppm), 0, Math.PI * 2);
         else {
-          const a = Math.max(least, c.hx * PPM), b = Math.max(least, c.hz * PPM);
+          const a = Math.max(least, c.hx * this.ppm), b = Math.max(least, c.hz * this.ppm);
           // (the collider's own axes: x along (c, -s), z along (s, c))
           const P = (i, k) => [px + i * a * c.c + k * b * c.s, pz - i * a * c.s + k * b * c.c];
           g.moveTo(...P(-1, -1));
@@ -86,17 +89,17 @@ export class MatchMap {
   draw(world, g, eg, n, size, d, dt) {
     const { x, z, yaw, y = 0 } = d.self;
     const w = this.at;
-    if (!w || w.world !== world || Math.abs(w.y - y) > FLOOR || Math.hypot(w.x - x, w.z - z) > SPAN * KEEP) this.bake(world, x, z, y);
+    if (!w || w.world !== world || Math.abs(w.y - y) > FLOOR || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
     const want = d.self.riding ? RIDE : world.front ? WALK : YARD;
     this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
-    const range = Math.min(this.range, SPAN * 0.7), a = this.at;
+    const range = Math.min(this.range, this.span * 0.7), a = this.at;
     const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;
-    const k = n / (2 * range) / PPM;
+    const k = n / (2 * range) / this.ppm;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#0b0f13';
     g.fillRect(0, 0, n, n);
     g.setTransform(k * c, k * s, -k * s, k * c, half, half);
-    g.drawImage(this.cv, -(x - a.x + SPAN / 2) * PPM, -(z - a.z + SPAN / 2) * PPM);
+    g.drawImage(this.cv, -(x - a.x + this.span / 2) * this.ppm, -(z - a.z + this.span / 2) * this.ppm);
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     const u = n / size; // px a css px

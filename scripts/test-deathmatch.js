@@ -206,5 +206,37 @@ console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
   go(f.match.over + 2);
   check('...then the next one starts, with nobody ahead', !f.match.over && cy.kills === 0 && mapOf(f.seed) === 0);
 }
+{
+  // hurt by one, finished by another: an assist for the first, unless it was too long ago
+  const f = new Game({ seed: 4, startAct: WORLD.ARENA, bots: 0, log: () => {} });
+  const add = (name) => {
+    const session = f.onOpen({ send() {}, close() {}, end() {} });
+    const w = new Writer(96);
+    w.u8(C2S.JOIN);
+    w.u8(PROTOCOL_VERSION);
+    w.str(name);
+    f.onMessage(session, w.bytes().slice());
+    return [...f.players.values()].find((p) => p.name === name);
+  };
+  const a = add('Ada');
+  for (let i = 0; i < 120; i++) f.update();
+  f.bots.still = true;
+  for (let i = 0; i < 260; i++) f.update();
+  const mate = [...f.players.values()].find((p) => p.bot && p.team === a.team && p.alive);
+  const foe = () => [...f.players.values()].find((p) => p.bot && p.team !== a.team && p.alive);
+  const hit = (q, by, n) => {
+    q.tdm.guard = 0;
+    f.damagePlayer(q, n, { kind: KILLER.PLAYER, id: by.id, weapon: ITEM.AK47, x: 0, z: 0 });
+  };
+  const q = foe(), had = a.pvp;
+  hit(q, a, 40);
+  hit(q, mate, 900);
+  check('hurt by her, finished by a teammate: an assist, and paid', a.tdm.assists === 1 && a.pvp === had + PVP_XP.ASSIST && !a.kills, a.pvp - had);
+  const r = foe();
+  hit(r, a, 40);
+  for (let i = 0; i < 9 * 20; i++) f.update();
+  hit(r, mate, 900);
+  check('...but not for a scratch nine seconds old', a.tdm.assists === 1);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

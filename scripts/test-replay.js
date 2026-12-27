@@ -3,7 +3,8 @@
 import { Game } from '../server/game.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, KILLER } from '../shared/defs.js';
-import { C2S, S2C, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
+import { AT, HOLD_MAX } from '../shared/conquest.js';
+import { C2S, S2C, ACT, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
 import { readReplay, CLIP, REV, HOW, CARD_S } from '../shared/replaywire.js';
 import { PVP_XP, multiXp } from '../shared/pvp.js';
 
@@ -14,8 +15,9 @@ const check = (name, ok, detail = '') => {
 };
 const got = { Ann: [], Bob: [] };
 const g = new Game({ seed: 4, startAct: WORLD.ARENA, bots: 0, log: () => {} });
+const sessions = {};
 const join = (name) => {
-  const session = g.onOpen({ send: (b) => b[0] === S2C.REPLAY && got[name].push(b.slice()), close() {}, end() {} });
+  const session = (sessions[name] = g.onOpen({ send: (b) => b[0] === S2C.REPLAY && got[name].push(b.slice()), close() {}, end() {} }));
   const w = new Writer(96);
   w.u8(C2S.JOIN);
   w.u8(PROTOCOL_VERSION);
@@ -48,6 +50,34 @@ down(ann, F[2], false);
 check('a kill is 50, one to the head 75, a double 100 more and a triple 150 more', ann.pvp - had === 50 + 75 + multiXp(2) + 50 + multiXp(3) && multiXp(2) === 100 && multiXp(3) === 150 && multiXp(1) === 0, ann.pvp - had);
 check('a teammate brought back is 200', PVP_XP.REVIVE === 200);
 check('it counts towards the MVP', ann.tdm.pts - pts === ann.pvp - had);
+// whoever is dead and watches the kill cam again is not put back until they are done, and not for ever
+{
+  const ask = (at) => {
+    const w = new Writer(8);
+    w.u8(C2S.ACTION);
+    w.u8(ACT.SPAWN_AT);
+    w.u8(at);
+    g.onMessage(bob.session ?? sessions.Bob, w.bytes().slice());
+  };
+  const fall = () => {
+    bob.tdm.guard = 0;
+    bob.lastDamageT = g.time;
+    g.damagePlayer(bob, 900, { kind: KILLER.PLAYER, id: foes(bob)[0].id, weapon: ITEM.AK47, x: 0, z: 0 });
+  };
+  fall();
+  run(1);
+  ask(AT.HOLD);
+  run(6);
+  const held = !bob.alive;
+  ask(AT.GO);
+  run(0.3);
+  check('dead and watching it again: not put back until they are done', held && bob.alive);
+  run(3);
+  fall();
+  ask(AT.HOLD);
+  run(HOLD_MAX + 1);
+  check('...nor for longer than that', bob.alive);
+}
 run(9);
 const last = foes(bob)[0];
 down(bob, last, true);
