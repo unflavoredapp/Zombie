@@ -1,8 +1,8 @@
 // The lobby's HTTP routes (index.js; the lobby itself is rooms.js): the public games and what a new one can be, one
 // game by its code (an invite card), what runs here (/api/version, which a page moved by a deploy asks), making a game,
 // and /status. These are plain uWS routes, older than http.js api(): each writes its JSON itself (json).
-import { modeOf, MODE } from '../../shared/deathmatch.js';
-import { WORLD, isMatchAct } from '../../shared/acts.js';
+import { modeOf, actOf } from '../../shared/deathmatch.js';
+import { isMatchAct } from '../../shared/acts.js';
 import { BOT_CHOICES } from '../botcount.js';
 import { abortWatch, readBody } from '../http.js';
 import { chosenDifficulty } from '../../shared/difficulty.js';
@@ -96,7 +96,7 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         if (!difficulty) return json(res, 400, { error: 'Pick easy, standard, or hard.' });
         if (o.map !== undefined && !isMatchAct(o.map)) return json(res, 400, { error: 'There is no such map.' });
         if (o.bots !== undefined && !BOT_CHOICES.includes(o.bots)) return json(res, 400, { error: 'Pick 4, 5, 6 or 12 bots, or none.' });
-        const startAct = modeOf(o.mode) === MODE.CONQUEST ? WORLD.FRONT : WORLD.ARENA;
+        const startAct = actOf(modeOf(o.mode));
         const mode = modeOf(o.mode); // (a match's: 'tdm', and left off, or 'ffa')
         // who it is made by, for their one game at a time: the account signed in, else the address
         const user = token ? auth.userForToken(token).catch(() => null) : null;

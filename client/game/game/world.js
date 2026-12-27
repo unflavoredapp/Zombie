@@ -5,13 +5,14 @@ import { FlagsView } from '../flags.js';
 import { LiftsView } from '../lifts.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
-import { WORLD, isPlaneAct } from '../../../shared/acts.js';
+import { WORLD, isPlaneAct, isFrontAct } from '../../../shared/acts.js';
 import { setAct, wordsOf } from '../act.js';
 import { usePos } from '../../../shared/protocol.js';
 import { Crows } from '../../render/crows.js';
 import { treeAt, fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../../../shared/felling.js';
 import { strippedKey } from '../harvest.js';
 import { Impacts } from '../impacts.js';
+import { ValleyView } from '../valleyview.js';
 import { textureSteps } from '../../render/textures.js';
 import { terrainSteps } from '../../render/terrain.js';
 import { caveSteps, noFoliage } from '../../render/cave.js';
@@ -113,7 +114,7 @@ export const methods = {
   loadWorldSoon(seed, act = WORLD.ISLAND) {
     this.finishBuild();
     if (this.seed === seed && this.act === act && this.world) return Promise.resolve();
-    const b = (this.building = { pre: textureSteps(isPlaneAct(act) || act === WORLD.FRONT), steps: this.buildWorld(seed, act), done: null });
+    const b = (this.building = { pre: textureSteps(isPlaneAct(act) || isFrontAct(act)), steps: this.buildWorld(seed, act), done: null });
     return new Promise((done) => {
       b.done = done;
       const slice = () => {
@@ -185,6 +186,7 @@ export const methods = {
     this.endReplay.end();
     this.killcam.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
+    this.valley = this.world.turbines ? new ValleyView(this.scene, this.world) : null; // (the big valley's blades and wires)
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
     this.bridge = this.world.bridge ? new BridgeView(this.scene, this.world) : null; // (the mainland: the bridge the car came over)
@@ -263,6 +265,8 @@ export const methods = {
     this.flags = null;
     this.lifts?.dispose();
     this.lifts = null;
+    this.valley?.dispose();
+    this.valley = null;
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();

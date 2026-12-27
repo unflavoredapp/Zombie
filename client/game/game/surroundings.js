@@ -244,7 +244,7 @@ export const methods = {
     if (wet && !this._envOver.water) this.audio.footstep('water', undefined, undefined, undefined, 0.8);
     this._envOver.water = wet;
     this._envOver.moon = this.debugMoon ?? (cine ? 0 : g.moon || 0); // tonight's moon (MOON), from the dusk horn to dawn
-    this._envOver.fogMul = this.debugFog ?? (cine ? cine.fogMul : 0); // (a cutscene's long shots see further than the day's haze lets a survivor; debugFog: a look-dev camera's)
+    this._envOver.fogMul = this.debugFog ?? (cine ? cine.fogMul : this.world.turbines ? 0.42 : 0); // (a cutscene's long shots see further than the day's haze lets a survivor; debugFog: a look-dev camera's)
     this.env.update(dt, cycle, cam.position, time, weather, this._envOver);
     this.viewDist = Math.max(cine ? cine.far : 0, this.env.fogVisibility + 40); // how far anything is drawn: past it the haze has it
     this.staticWorld.update(cam.position, this.viewDist);

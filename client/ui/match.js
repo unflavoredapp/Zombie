@@ -3,7 +3,7 @@
 import { el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
-import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
+import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT } from '../../shared/conquest.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
 import { Deploy } from './deploy.js';
 import { challenges } from '../net/pvpkit.js';
@@ -245,6 +245,7 @@ export class MatchHud {
   }
 
   _front(front, mine, spots, here, alive) {
+    this.names = spots?.map((s) => s.name);
     if (this.flags.hidden === !!front) this.flags.hidden = !front;
     let on = null;
     front?.forEach((f, k) => {
@@ -268,7 +269,7 @@ export class MatchHud {
     if (!on) return;
     const [f, k] = on;
     const full = f.owner === mine && Math.abs(f.take) === 100;
-    this.takeT.textContent = `${LETTERS[k]} · ${FLAG_NAMES[k]}: ${f.held ? 'contested' : full ? 'ours' : f.owner === 1 - mine ? 'pulling theirs down' : 'taking it'}`;
+    this.takeT.textContent = `${LETTERS[k]} · ${this.names?.[k] || ''}: ${f.held ? 'contested' : full ? 'ours' : f.owner === 1 - mine ? 'pulling theirs down' : 'taking it'}`;
     this.takeFill.style.width = `${Math.abs(f.take)}%`;
     this.takeFill.style.background = TEAMS[f.take < 0 ? 0 : 1].color;
   }

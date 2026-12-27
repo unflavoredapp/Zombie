@@ -120,7 +120,7 @@ export class GameCreator extends Panel {
     const mdl = el('span', 'set-label', modeRow, 'Mode');
     this.modeHint = el('span', 'set-hint', mdl, '');
     const modeSeg = el('div', 'set-seg', modeRow);
-    this.modeBtns = ['conquest', 'tdm', 'ffa'].map((id) => {
+    this.modeBtns = ['conquest', 'valley', 'tdm', 'ffa'].map((id) => {
       const m = MODES.find((o) => o.id === id);
       const b = button('seg-btn', modeSeg, `${m.name} ${m.short === 'FFA' ? '' : m.short}`.trim());
       b.addEventListener('click', () => {

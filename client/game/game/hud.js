@@ -1,5 +1,5 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
-import { AT, CQ, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
+import { AT, CQ, LETTERS, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, pvpInfo } from '../../../shared/pvp.js';
@@ -37,6 +37,7 @@ export const methods = {
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt);
+    this.valley?.update(this.time);
   },
 
   // the deploy screen of Conquest (ui/deploy.js): once the kill cam is done with us, and as we come in, before we have set foot anywhere
@@ -160,7 +161,7 @@ export const methods = {
     if (!was || mine === undefined || now.length !== was.length || this.match?.over) return;
     now.forEach((f, k) => {
       if (f.owner === was[k].owner) return;
-      const name = `${LETTERS[k]} · ${FLAG_NAMES[k]}`;
+      const name = `${LETTERS[k]} · ${this.world.front.flags[k].name}`;
       if (f.owner === mine) this.ui.notify(`${name} is ours`, 'toast', 3);
       else if (f.owner !== NOBODY) this.ui.notify(`${name} is theirs`, 'toast', 3);
       else if (was[k].owner === mine) this.ui.notify(`We are losing ${name}`, 'toast', 3);

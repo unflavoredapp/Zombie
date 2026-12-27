@@ -2,7 +2,7 @@
 import { AT } from '../../shared/conquest.js';
 import { readBreach } from './decode.js';
 import { writeSlot, C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
-import { MODE } from '../../shared/deathmatch.js';
+import { MODE, flagMode } from '../../shared/deathmatch.js';
 import { NIGHTFALL } from '../../shared/difficulty.js';
 import { CHARACTER_NONE } from '../../shared/characters.js';
 import { writeLook, readLook } from '../../shared/appearance.js';
@@ -167,7 +167,7 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, conquest: mode === MODE.CONQUEST, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, conquest: flagMode(mode), score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();

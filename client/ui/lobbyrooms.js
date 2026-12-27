@@ -1,7 +1,7 @@
 // The room list in the middle of the lobby (splash.js): every public game on the server, a row each, by kind. A click on a row goes in,
 // and the map it is on is shown beside the list (MapPreview) while the pointer or the focus is on it.
 import { PHASE } from '../../shared/constants.js';
-import { MODES, MODE, MAPS, mapOf } from '../../shared/deathmatch.js';
+import { MODES, MODE, flagMode, MAPS, mapOf } from '../../shared/deathmatch.js';
 import { FRONT_NAME } from '../../shared/conquest.js';
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
@@ -11,7 +11,7 @@ import brickPic from './art/map-brickworks.jpg';
 import frontPic from './art/map-front.jpg';
 
 const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
-const mapName = (g) => (g.mode === MODE.CONQUEST ? FRONT_NAME : MAPS[mapOf(g.seed)]);
+const mapName = (g) => (g.mode === MODE.VALLEY ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
 const ROWS = 12; // at least this many lines, so that the list keeps its shape
@@ -19,7 +19,7 @@ const KINDS = [
   ['', 'All rooms', () => true],
   ['tdm', 'Team', (g) => !g.mode],
   ['ffa', 'Free-for-all', (g) => g.mode === MODE.FFA],
-  ['conquest', 'Conquest', (g) => g.mode === MODE.CONQUEST],
+  ['conquest', 'Conquest', (g) => flagMode(g.mode)],
 ];
 
 export class RoomList {
@@ -105,7 +105,7 @@ export class MapPreview {
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    this.put(g.mode === MODE.CONQUEST ? frontPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
+    this.put(flagMode(g.mode) ? frontPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
   }
   idle() {
     this.put(MAP_PICS[this.turn], 'In rotation', MAPS[this.turn], 'The map changes every match');

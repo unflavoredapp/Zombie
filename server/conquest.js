@@ -6,7 +6,8 @@ import { SOUND, KILLER, ITEM } from '../shared/defs.js';
 import { PHASE } from '../shared/constants.js';
 import { PROJ } from '../shared/defs/projectiles.js';
 import { S2C, Writer } from '../shared/protocol.js';
-import { CQ, NOBODY, AT, FLAG_NAMES, LEVEL_GAP } from '../shared/conquest.js';
+import { CQ, NOBODY, AT, LEVEL_GAP } from '../shared/conquest.js';
+import { WORLD } from '../shared/acts.js';
 import { TEAMS, MODE } from '../shared/deathmatch.js';
 import { raycastWorld } from '../shared/collision.js';
 import { VSTATE, VEHICLES, vehicleGrid } from '../shared/vehicles.js';
@@ -22,7 +23,7 @@ const WRECK_LIES = 14; // s
 
 export class Conquest extends Deathmatch {
   constructor(game) {
-    super(game, MODE.CONQUEST);
+    super(game, game.startAct === WORLD.VALLEY ? MODE.VALLEY : MODE.CONQUEST);
     this.rules = { SIDE: CQ.SIDE, TIME: CQ.TIME, RESPAWN: CQ.RESPAWN };
     this.flags = [];
     this.rides = [];
@@ -303,7 +304,7 @@ export class Conquest extends Deathmatch {
           this.dirty = true;
           this.replay.did(p, WORTH.TAKE);
         }
-        g.log(`match: ${TEAMS[team].name} took ${FLAG_NAMES[k]}`);
+        g.log(`match: ${TEAMS[team].name} took ${g.world.front.flags[k].name}`);
       }
     });
   }

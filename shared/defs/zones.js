@@ -127,6 +127,14 @@ export const ZONE = uniqueIds('ZONE', {
   CV_ROARING: 115,
   CV_HADES: 116,
   YARD: 117, // Breaker's Yard (shared/arena.js)
+  // the big valley (shared/valley.js)
+  VL_TOWN: 118,
+  VL_METRO: 119,
+  VL_WORKS: 120,
+  VL_FIELD: 121,
+  VL_WIND: 122,
+  VL_NORTH: 123,
+  VL_SOUTH: 124,
 });
 export const MAINLAND_ZONES = [27, 69]; // the first and the last of the mainland's places
 export const AIRPORT_ZONES = [70, 90]; // ...and of the airport's
@@ -251,4 +259,11 @@ export const ZONE_NAMES = [
   'Roaring River',
   'Violet City',
   "Breaker's Yard",
+  'Kestrel City',
+  'Kestrel Metro',
+  'West Works',
+  'Kestrel Field',
+  'The Turbines',
+  'North Base',
+  'South Base',
 ];

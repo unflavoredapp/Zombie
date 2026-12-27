@@ -35,6 +35,7 @@ function setBadge(b, n) {
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
   { id: 'conquest', name: 'Conquest', sub: '24 v 24 · flags, cars and helicopters', pic: frontPic },
+  { id: 'valley', name: 'Kestrel Valley', sub: 'Test · 24 v 24 · the big map', pic: frontPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
 ];

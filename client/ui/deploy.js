@@ -5,7 +5,7 @@
 import { el, button } from './dom.js';
 import { MatchMap } from './matchmap.js';
 import { TEAMS } from '../../shared/deathmatch.js';
-import { AT, LETTERS, FLAG_NAMES } from '../../shared/conquest.js';
+import { AT, LETTERS } from '../../shared/conquest.js';
 
 const PAD = 14; // m round the battlefield
 
@@ -86,7 +86,7 @@ export class Deploy {
     flags.forEach((f, k) => {
       const now = d.front?.[k];
       const mine = now?.owner === d.side, hot = mine && now.held;
-      pin(`f${k}`, `flag ${mine ? 'mine' : now?.owner === 1 - d.side ? 'theirs' : ''}${hot ? ' hot' : ''}`, f.x, f.z, LETTERS[k], `${FLAG_NAMES[k]}: ${hot ? 'under attack' : mine ? 'yours' : 'not yours'}`, !mine || hot, () => this.pick(k));
+      pin(`f${k}`, `flag ${mine ? 'mine' : now?.owner === 1 - d.side ? 'theirs' : ''}${hot ? ' hot' : ''}`, f.x, f.z, LETTERS[k], `${f.name}: ${hot ? 'under attack' : mine ? 'yours' : 'not yours'}`, !mine || hot, () => this.pick(k));
     });
     for (const m of d.mates) pin(`m${m.id}`, `mate${m.hot ? ' hot' : ''}`, m.x, m.z, '', `${m.name.replace(/ \[BOT\]$/, '')}${m.hot ? ': in a firefight' : ''}`, m.hot, () => this.pick(AT.MATE, m.id));
     for (const [key, b] of this.list) if (!seen.has(key)) {

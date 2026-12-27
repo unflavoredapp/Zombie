@@ -4,6 +4,7 @@
 // the way they look, the wounded, the cars and helicopters; what is out of range and matters waits on the edge.
 // Minimap (minimap.js) hands its canvases over to this in a match and draws nothing else on them.
 import { COL } from '../../shared/collision.js';
+import { WATER_LEVEL } from '../../shared/constants.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 
 const SPAN = 260; // m: a side of the plan baked round you
@@ -23,6 +24,28 @@ export class MatchMap {
     this.g = this.cv.getContext('2d');
     this.at = null; // { world, x, z, y } the plan was drawn round
     this.range = 0;
+  }
+
+  // out on the hills of the big valley (shared/valley.js), not in its tunnels nor up in a tower?
+  hilly(world, x, z, y) {
+    return !!world.turbines && Math.abs(y - world.heightAt(x, z)) < 2.6;
+  }
+  // the lie of the land under the plan: hills shaded from the north-west, the river, the roads
+  land(world, x, z) {
+    const n = Math.min(360, this.cv.width), h = this.span / 2, step = this.span / n;
+    const cv = (this.landCv ||= document.createElement('canvas'));
+    cv.width = cv.height = n;
+    const g = cv.getContext('2d'), img = g.createImageData(n, n), d = img.data;
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 4) {
+      const wx = x - h + (i + 0.5) * step, wz = z - h + (j + 0.5) * step, a = world.heightAt(wx, wz);
+      const lit = Math.max(-1, Math.min(1, (a - world.heightAt(wx - 5, wz - 5)) / 4)), up = Math.min(1, Math.max(0, (a - world.arena.level) / 60));
+      let c = [30 + up * 34 + lit * 16, 40 + up * 26 + lit * 17, 36 + up * 24 + lit * 14];
+      if (a < WATER_LEVEL) c = [24, 62, 88];
+      else if (world.roadDistAt(wx, wz) < 2.4) c = world.roadKindAt(wx, wz) ? [92, 82, 62] : [98, 104, 108];
+      d[k] = c[0], d[k + 1] = c[1], d[k + 2] = c[2], d[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    this.g.drawImage(cv, 0, 0, this.cv.width, this.cv.width);
   }
 
   // the plan of the floor at height y, round (x, z)
@@ -47,12 +70,16 @@ export class MatchMap {
       g.lineTo(n, p);
     }
     g.stroke();
+    const hills = this.hilly(world, x, z, y);
+    this.at.hills = hills;
+    if (hills) this.land(world, x, z);
     const walls = [], cover = [], floors = [];
     const seen = new Set();
     for (const grid of world.colliderGrids) {
       for (const c of grid.query(x, z, h * 1.42, _near)) {
         if (seen.has(c) || c.flags & (COL.NOBLOCK | COL.TREE)) continue;
         seen.add(c);
+        if (hills) y = world.heightAt(c.x, c.z) + 0.15; // (over open country a wall is measured from its own foot)
         if (c.y1 > y - 0.9 && c.y1 < y + 0.35 && c.hx * c.hz > 6) floors.push(c); // what is stood on
         else if (c.y0 < y + 1.5 && c.y1 > y + 1.55) walls.push(c);
         else if (c.y0 < y + 0.8 && c.y1 > y + 0.5) cover.push(c);
@@ -89,7 +116,7 @@ export class MatchMap {
   draw(world, g, eg, n, size, d, dt) {
     const { x, z, yaw, y = 0 } = d.self;
     const w = this.at;
-    if (!w || w.world !== world || Math.abs(w.y - y) > FLOOR || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
+    if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
     const want = d.self.riding ? RIDE : world.front ? WALK : YARD;
     this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
     const range = Math.min(this.range, this.span * 0.7), a = this.at;

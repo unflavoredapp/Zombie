@@ -2,6 +2,7 @@
 // seed. The server and every client call this and get the same world.
 import { createArena } from './arena.js';
 import { createFront } from './front.js';
+import { createValley } from './valley.js'; // (the big one, still being tried out)
 import { WORLD } from './acts.js';
 
-export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.FRONT ? createFront(seed) : createArena(seed));
+export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.VALLEY ? createValley(seed) : act === WORLD.FRONT ? createFront(seed) : createArena(seed));

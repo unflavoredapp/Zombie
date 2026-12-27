@@ -27,7 +27,7 @@ import {
 import { C2S, S2C, SNAP, SELF, ACT, SALVAGE_FROM, WORN, WORN_DO, UNDO_NO, ENT, HOLD, CAR_ID, REJECT_REASON, LEFT_CODE, CHATF, PLF, PROGF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, readInput, writeBoard, qpos, dqpos, usePos, qangle8, qangle16, dqangle16, dqpitch } from '../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, perkIds } from '../shared/progress.js';
 import { worldFor } from '../shared/worlds.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct, isLateAct, isMatchAct } from '../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct, isLateAct, isMatchAct, isFrontAct } from '../shared/acts.js';
 import { fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../shared/felling.js';
 import { hitTree, treeBroken, treeCutMax, TREE_CUT_MIN, TREE_PIECE_MIN } from './trees.js';
 import { blowOf, BLOW } from '../shared/surfaces.js';
@@ -126,7 +126,7 @@ export class Game {
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
     this.bots = new Bots(this, opts.bots, opts.noBots);
-    this.startAct = opts.startAct === WORLD.FRONT ? WORLD.FRONT : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
+    this.startAct = isFrontAct(opts.startAct) ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -233,7 +233,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = this.startAct === WORLD.FRONT ? new Conquest(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = isFrontAct(this.startAct) ? new Conquest(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);

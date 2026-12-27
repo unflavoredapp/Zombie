@@ -6,7 +6,7 @@ import { MAPS, mapOf } from '../../shared/deathmatch.js';
 import { PHASE, MOON } from '../../shared/constants.js';
 import { LOOT_TABLES, NOTIFY, ZONE } from '../../shared/defs.js';
 import { S2C, ENT, Writer, usePos } from '../../shared/protocol.js';
-import { WORLD, MAINLAND_START, isPlaneAct, isLateAct } from '../../shared/acts.js';
+import { WORLD, MAINLAND_START, isPlaneAct, isLateAct, isFrontAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { clearLoadoutRun } from '../loadouts.js';
 import { worldFor } from '../../shared/worlds.js';
@@ -49,7 +49,7 @@ export const methods = {
     this.gather?.clear(); // (what was used up was of the world before this one)
     this.ringing?.clear();
     this.zm?.setWorld(); // (its grids and per-world caches)
-    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.FRONT ? ' (the battlefield)' : act === WORLD.ARENA ? ` (${MAPS[mapOf(seed)]})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
+    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : isFrontAct(act) ? ' (the battlefield)' : act === WORLD.ARENA ? ` (${MAPS[mapOf(seed)]})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
   },
 
   // Every playthrough gets a valley of its own: once a game has been played on this one, generate the next

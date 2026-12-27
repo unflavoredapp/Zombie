@@ -47,7 +47,7 @@ export function digUnder({ heightAt, field = null }) {
     return { name, hw, n, x: Array.from(x), z: Array.from(z) };
   });
   const gallery = { ...mid, hw: 6.4, hl: 15 }; // where the walkway widens, for the planes
-  const halls = [[STATION, 'station'], [HALL, 'hall'], ...(F?.rooms || [[bags, 'bags'], [plant, 'plant'], [shelter, 'shelter'], [gallery, 'gallery']])];
+  const halls = [...(F?.bare ? [] : [[STATION, 'station'], [HALL, 'hall']]), ...(F?.rooms || [[bags, 'bags'], [plant, 'plant'], [shelter, 'shelter'], [gallery, 'gallery']])];
   const boxes = [...halls.map(([b]) => b), ...(F?.cars || [])];
 
   // ---- the baked fields, as mine.js bakes them
@@ -90,7 +90,7 @@ export function digUnder({ heightAt, field = null }) {
     leg(p.x - p.dx * STUB, p.z - p.dz * STUB, LEVEL, p.x, p.z, LEVEL, MINE_R);
     leg(p.x, p.z, LEVEL, p.x + p.dx * FOOT, p.z + p.dz * FOOT, Y, MINE_R);
   }
-  leg(...foot(MOUTHS.station), Y, ...at(HALL, 0, 0), Y, MINE_R);
+  if (!F?.bare) leg(...foot(MOUTHS.station), Y, ...at(HALL, 0, 0), Y, MINE_R);
   for (const w of ways) for (let i = 0; i + 1 < w.n; i++) leg(w.x[i], w.z[i], Y, w.x[i + 1], w.z[i + 1], Y, w.hw);
   for (const b of boxes) {
     const [c, s] = [Math.cos(b.ry), Math.sin(b.ry)];
@@ -108,7 +108,8 @@ export function digUnder({ heightAt, field = null }) {
     const lz = s * (x - STATION.x) + c * (z - STATION.z);
     return lz < -21 ? 0 : lz < 24 ? smoothstep(3.95, 4.3, lx) : lz < 60 ? smoothstep(24, 27.5, lz) : 1;
   };
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+  // (bare: a level of somebody else's, with none of the airport's own in it - shared/valley.js)
+  if (!F?.bare) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const [x, z] = [ox + i * CELL, oz + j * CELL];
     const k = j * nx + i;
     if (Math.abs(fl[k] - Y) > 1e-3 || sd[k] > 1) continue; // (fl is of single floats: never quite Y)
@@ -143,7 +144,8 @@ export function digUnder({ heightAt, field = null }) {
 // What is down there, and the houses over the ways in. frames: [x, y, z, sx, sy, sz, ry, rz, kind] as minedress.js's,
 // drawn with the walls and solid only where a collider is put down beside them. kind (client/render/mine.js FRAME_TINT):
 // 1 rail, 2 sleeper, 3 yellow, 4 black tile, 5 white tile, 6 a lamp's tube, 7 sign blue, 8 steel, 9 concrete
-export function dressUnder({ mine, seed, kit }) {
+// bare: only the houses over the ways in
+export function dressUnder({ mine, seed, kit, bare = false }) {
   const { Builder, staticGrid } = kit;
   const rng = mulberry32(seed ^ 0x2b0c5);
   const sd = () => rng.int(0, 9999);
@@ -203,6 +205,7 @@ export function dressUnder({ mine, seed, kit }) {
       mine.frames.push([p.x + p.dx * e, y + 0.003, p.z + p.dz * e, MINE_R * 2, 0.02, 0.07, p.ry, 0, culvert ? 8 : 3]);
     }
   });
+  if (bare) return;
 
   // ---- the station: an island platform between two tracks, yellow along its edges, square columns down the middle
   {
