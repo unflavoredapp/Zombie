@@ -23,4 +23,5 @@ export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 export const NOBODY = 2; // a flag's owner, when neither team is
 export const FRONT_NAME = 'Hopkins Terminal';
 // where somebody asks to come back: a flag's number, BASE, or AUTO (the held flag nearest the fighting)
-export const AT = { BASE: 254, AUTO: 255 };
+// (MATE: beside somebody of ours who is alive, whose id goes with it)
+export const AT = { MATE: 253, BASE: 254, AUTO: 255 };

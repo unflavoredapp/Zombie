@@ -10,7 +10,8 @@ import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf } from '../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf } from '../shared/pvp.js';
+import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
 import { eyeHeight } from '../shared/playersim.js';
 import { createInventory } from './inventory.js';
@@ -77,7 +78,7 @@ export class Deathmatch {
   casts(p, role) {
     const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
     p.bot.role = role;
-    p.wish = { gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]) };
+    p.wish = { gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
   }
   enemies(p, q) {
     return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
@@ -102,9 +103,12 @@ export class Deathmatch {
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
     if (p.bot) p.bot.nades = 2;
-    const at = this.place(p);
-    s.x = at.x + (g.rng() - 0.5) * 0.8;
-    s.z = at.z + (g.rng() - 0.5) * 0.8;
+    p.tdm.fellT = undefined;
+    p.shock = null;
+    const at = p.tdm.at || this.place(p); // (at: shocked back up, where they lay)
+    const loose = p.tdm.at ? 0 : 0.8;
+    s.x = at.x + (g.rng() - 0.5) * loose;
+    s.z = at.z + (g.rng() - 0.5) * loose;
     s.y = at.y ?? g.world.arena.level;
     s.yaw = at.yaw;
     p.selfSync = p.invDirty = p.styleDirty = true;
@@ -118,10 +122,11 @@ export class Deathmatch {
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
+    const more = PERKS[kit.perk].ammo || 1;
     s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
     s.mags = [WEAPONS[c.gun].mag, WEAPONS[side].mag];
     s.ammo = AMMO_ITEMS.map(() => 0);
-    for (const w of [c.gun, side]) s.ammo[WEAPONS[w].ammo] += Math.max(15, WEAPONS[w].mag * 5);
+    for (const w of [c.gun, side]) s.ammo[WEAPONS[w].ammo] += Math.round(Math.max(15, WEAPONS[w].mag * 5) * more);
     s.fit = c.fit;
     s.slot = SLOT_PRIMARY;
     p.silenced = c.quiet ? 1 : 0;
@@ -167,6 +172,8 @@ export class Deathmatch {
     p.tdm.deaths++;
     p.tdm.multi = 0;
     p.respawnT = this.rules.RESPAWN;
+    p.tdm.fellT = this.g.time;
+    if (p.bot) p.bot.heal = 0;
     this.fell(p);
     if (this.over) return;
     this.dirty = true;
@@ -220,6 +227,7 @@ export class Deathmatch {
       if (p.team === undefined) this.enlist(p);
       if (p.alive && p.hp < p.maxHp && g.time - p.lastDamageT > TDM.REGEN_AFTER) p.hp = Math.min(p.maxHp, p.hp + TDM.REGEN * dt);
     }
+    this.medics(dt);
     this.level();
     if (this.dirty) this.tell();
   }
@@ -260,7 +268,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 8);
+    const w = new Writer(20 + list.length * 9);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -270,10 +278,11 @@ export class Deathmatch {
     w.u8(list.length);
     for (const p of list) {
       w.u16(p.id);
-      w.u8(p.team | (p.klass << 1));
+      w.u8(p.team | (p.klass << 1) | (isMedic(p) ? 128 : 0));
       w.u8(p.bot ? 0 : pvpInfo(p.pvp).level);
       w.u8(p.bot ? 0 : dashesOf(p.pvp));
       w.u16(Math.min(65535, p.tdm.deaths));
+      w.u8(p.bot ? (p.id * 7) % CARDS.length : allowed(p.wish, pvpInfo(p.pvp).level).card);
     }
     if (to) {
       to.session.conn.send(w.bytes());
@@ -287,7 +296,7 @@ export class Deathmatch {
   // Looks round and makes up its mind: the nearest enemy in sight, else where one was last, else a spot to go and look from
   think(p, bots) {
     this.hunt(p, bots);
-    this.roam(p);
+    if (!this.tend(p)) this.roam(p);
   }
   hunt(p, bots) {
     const g = this.g;
@@ -368,3 +377,4 @@ export class Deathmatch {
     b.ty = s.y;
   }
 }
+Object.assign(Deathmatch.prototype, medics);

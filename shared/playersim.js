@@ -17,6 +17,7 @@ import {
   WALK_SPEED,
   SPRINT_SPEED,
   CROUCH_SPEED,
+  MATCH_CROUCH_SPEED,
   ZOMBIE_PLAYER_SPEED,
   GRAVITY,
   JUMP_VELOCITY,
@@ -248,7 +249,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const sprint = stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, dt);
   const ran = s.sprinting; // (as of the last command)
   s.sprinting = sprint && moving ? 1 : 0;
-  const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm);
+  const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm, !!world.arena);
 
   if (s.stunT > 0) s.stunT -= dt;
   if (s.leapCd > 0) s.leapCd -= dt;
@@ -268,7 +269,10 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   } else {
     // jumping / zombie leap (not afloat: there is nothing to push off)
     if (!disabled && !face && !s.pulled && !s.downed && !swim && s.crouch !== PRONE) {
-      if (!(world.arena && !s.zombie && !s.burning && b & BTN.JUMP && fwd > 0 && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
+      // (in a match: at a sprint one goes over what is no higher than the hip without being asked)
+      const over = world.arena && !s.zombie && !s.burning && fwd > 0;
+      if (over && s.sprinting && s.onGround && !(b & BTN.JUMP)) vault(s, world, wx, wz, events, 1.05);
+      if (!(over && b & BTN.JUMP && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
     }
     if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
     else moveBody(s, world, swim, riding, carted, events, dt);
@@ -392,8 +396,8 @@ function stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, d
 }
 
 // the speed (m/s) they are trying to go at: their gait, then everything that slows it
-function paceOf(s, sprint, swim, wade, aiming, face, moving, pm) {
-  let wishSpeed = s.zombie ? ZOMBIE_PLAYER_SPEED : s.downed ? DOWN_CRAWL_SPEED : sprint ? SPRINT_SPEED * pm.sprint : s.crouch === PRONE ? PRONE_SPEED : s.crouch ? CROUCH_SPEED : WALK_SPEED;
+function paceOf(s, sprint, swim, wade, aiming, face, moving, pm, match = false) {
+  let wishSpeed = s.zombie ? ZOMBIE_PLAYER_SPEED : s.downed ? DOWN_CRAWL_SPEED : sprint ? SPRINT_SPEED * pm.sprint : s.crouch === PRONE ? PRONE_SPEED : s.crouch ? (match ? MATCH_CROUCH_SPEED : CROUCH_SPEED) : WALK_SPEED;
   if (swim) wishSpeed = s.downed ? SWIM_DOWNED : (sprint ? SWIM_FAST : SWIM_SPEED) * pm.swim;
   else if (wade > WADE_FROM) wishSpeed *= 1 - WADE_SLOW * Math.min(1, (wade - WADE_FROM) / (SWIM_DEPTH - WADE_FROM)); // wading in deeper
   if (aiming) wishSpeed *= 0.62;
@@ -523,13 +527,13 @@ function jumpOrLeap(s, b, pressed, sy, cy, events) {
 // their feet, with room to be on it. All of it is in the speed they are given: there is nothing more to keep or to send
 export const VAULT = { low: 0.5, high: 1.4, reach: 0.4, over: 0.14, speed: 3.6, cost: 5 };
 const _vault = { x: 0, y: 0, z: 0 };
-function vault(s, world, wx, wz, events) {
+function vault(s, world, wx, wz, events, high = VAULT.high) {
   const at = PLAYER_RADIUS + VAULT.reach;
   const x = s.x + wx * at;
   const z = s.z + wz * at;
   const top = groundAt(world, x, z, s.y + VAULT.high - STEP_HEIGHT, 0.05);
   const up = top - s.y;
-  if (up < VAULT.low || up > VAULT.high) return false;
+  if (up < VAULT.low || up > high) return false;
   const vy = Math.sqrt(2 * GRAVITY * (up + VAULT.over));
   if (s.vy >= vy - 0.4) return false; // (on the way up already, and far enough)
   // room for them on top, crouched at least; and nothing over their head on the way

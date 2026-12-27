@@ -48,7 +48,8 @@ const cm = (rad, D) => rad * D * 100;
   // the automatics, a magazine with the trigger held
   const bad = [];
   let said = '';
-  for (const g of guns.filter((x) => WEAPONS[x.id].auto)) {
+  // (not the full-auto shotgun: its magazine is over before the cone has opened as far as this asks)
+  for (const g of guns.filter((x) => WEAPONS[x.id].auto && WEAPONS[x.id].pellets === 1)) {
     const def = WEAPONS[g.id];
     for (const st of [AIM, HIP]) {
       const evs = fireString(tree, g.id, st, def.mag);
@@ -233,7 +234,7 @@ const cm = (rad, D) => rad * D * 100;
   };
   const bad = [];
   let worst = 0;
-  for (const g of guns.filter((x) => WEAPONS[x.id].auto)) {
+  for (const g of guns.filter((x) => WEAPONS[x.id].auto && WEAPONS[x.id].pellets === 1)) {
     for (const st of [AIM, HIP]) {
       for (const fps of [60, 30, 144]) {
         const r = through(g.id, st, fps);

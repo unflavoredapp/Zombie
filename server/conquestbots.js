@@ -24,6 +24,8 @@ const NOOK = [4, 15]; // ...and where somebody lies in wait by it
 
 const HOT = 17; // of a side of twenty-four at the flag the battle is about
 
+const KEEP = 8;
+
 const unit = (x, z) => {
   const l = Math.hypot(x, z) || 1;
   _w.x = x / l;
@@ -111,10 +113,11 @@ export const conquestBots = {
     this.flags.forEach((f, k) => {
       const [a, b] = near[k];
       const mid = Math.abs(Math.hypot(f.x - bases[0].x, f.z - bases[0].z) - Math.hypot(f.x - bases[1].x, f.z - bases[1].z));
-      const v = Math.min(a, b, 6) * 1.2 + (f.owner === NOBODY ? 1.5 : 0) + g.rng() * 2.5 - mid / 240 - (k === this.hot ? 5 : 0);
+      const v = Math.min(a, b, 6) * 1.2 + (f.owner === NOBODY ? 1.5 : 0) + g.rng() * 2.5 - mid / 240 - (k === this.hot ? 5 : 0) + Math.min(4, (g.time - (this.heat?.[k] ?? -300)) / 70); // (and the one longest left alone)
       if (v > bv) [bv, best] = [v, k];
     });
     this.hot = best;
+    (this.heat ||= [])[best] = g.time;
     this.hotT = g.time + 90 + g.rng() * 40;
     return best;
   },
@@ -139,7 +142,9 @@ export const conquestBots = {
       let v = d * (b.role === 'driver' || b.role === 'pilot' ? 0.3 : 1) + going[k] * 26 + g.rng() * 150;
       if (ours) v += lost ? -110 : 340 * (1 - stay) - 60 * stay;
       else if (b.role === 'flanker') v += Math.hypot(them.x - f.x, them.z - f.z) * 0.8 - d;
-      if (k === hot && going[k] < HOT && b.role !== 'camper') v -= (b.role === 'flanker' ? 120 : 660) + (ours ? 340 * (1 - stay) : 0) + going[k] * 26;
+      // (two always stay by one of theirs; and once the one they fight over is theirs and quiet, KEEP of them are enough on it)
+      if (ours && k !== hot && going[k] < 2 && d < 130) v -= 900;
+      if (k === hot && going[k] < (ours && !lost ? KEEP : HOT) && b.role !== 'camper') v -= (b.role === 'flanker' ? 120 : 660) + (ours ? 340 * (1 - stay) : 0) + going[k] * 26;
       if (v < bv) [bv, best] = [v, k];
     });
     b.flag = best;
@@ -219,6 +224,7 @@ export const conquestBots = {
       }
     }
     b.low = false;
+    if (this.tend(p)) return; // (a medic: to whoever has fallen by them)
     // through a wall that has just come down, all at once
     if (b.rush && !b.foe) {
       const r = b.rush;

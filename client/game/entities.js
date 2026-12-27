@@ -18,7 +18,7 @@ import { StructureBatch } from '../render/structbatch.js';
 import { createSupplyCrate } from '../render/models/misc.js';
 import { getTexture } from '../render/textures.js';
 import { rayNear } from './pickray.js';
-import { Samples } from './entities/samples.js';
+import { Samples, KEEP } from './entities/samples.js';
 import { methods as zombieMethods } from './entities/zombies.js';
 import { methods as survivorMethods } from './entities/survivors.js';
 import { methods as structureMethods } from './entities/structures.js';
@@ -116,6 +116,11 @@ export class Entities {
       yaw = dqangle16(q[3]);
       pitch = (((q[4] >> 8) << 24) >> 24) / 100; // (its steering, interpolated with the rest: game/vehicles.js)
     } else if (e.kind === ENT.HANDCAR) pitch = q[3] / HCAR_AT; // (a handcar's place on the line, interpolated as a pitch is: game/handcar.js)
+    if (e.kind === ENT.PLAYER && this.g.match) {
+      // (what they were like, for the kill cam)
+      (e.past ||= []).push([t, q.slice()]);
+      if (e.past.length > KEEP) e.past.shift();
+    }
     e.samples.push(t, dqpos(q[0]), dqpos(q[1]), dqpos(q[2]), yaw, pitch);
   }
 
@@ -133,7 +138,7 @@ export class Entities {
   }
 
   onCreate(e, t) {
-    e.samples = new Samples();
+    e.samples = new Samples(e.kind === ENT.PLAYER && this.g.world?.arena ? KEEP : undefined);
     this.pushSample(e, t);
     e.rx = dqpos(e.q[0]);
     e.ry = dqpos(e.q[1]);

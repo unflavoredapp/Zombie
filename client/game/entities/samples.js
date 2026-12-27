@@ -3,6 +3,7 @@
 import { SERVER_TICK_RATE } from '../../../shared/constants.js';
 
 const RING = 10;
+export const KEEP = 130; // ...and of somebody in a match, for the kill cam (killcam.js)
 const TAU = Math.PI * 2;
 
 function lerpAngle(a, b, t) {
@@ -13,14 +14,19 @@ function lerpAngle(a, b, t) {
 }
 
 export class Samples {
-  constructor() {
-    this.buf = new Float64Array(RING * 6);
+  constructor(ring = RING) {
+    this.ring = ring;
+    this.buf = new Float64Array(ring * 6);
     this.n = 0;
     this.head = 0; // index of oldest
   }
+  // the oldest tick there is
+  first() {
+    return this.n ? this.buf[this.head * 6] : Infinity;
+  }
   last() {
     if (!this.n) return -1;
-    return (this.head + this.n - 1) % RING;
+    return (this.head + this.n - 1) % this.ring;
   }
   push(t, x, y, z, yaw, pitch) {
     const li = this.last();
@@ -46,12 +52,12 @@ export class Samples {
   }
   _raw(t, x, y, z, yaw, pitch) {
     let idx;
-    if (this.n < RING) {
-      idx = (this.head + this.n) % RING;
+    if (this.n < this.ring) {
+      idx = (this.head + this.n) % this.ring;
       this.n++;
     } else {
       idx = this.head;
-      this.head = (this.head + 1) % RING;
+      this.head = (this.head + 1) % this.ring;
     }
     const o = idx * 6;
     this.buf[o] = t;
@@ -67,7 +73,7 @@ export class Samples {
     if (!this.n) return out;
     let prev = -1;
     for (let k = 0; k < this.n; k++) {
-      const i = (this.head + k) % RING;
+      const i = (this.head + k) % this.ring;
       if (b[i * 6] <= t) prev = i;
       else {
         if (prev < 0) {
@@ -104,18 +110,18 @@ export class Samples {
     if (!n) return out;
     let k = -1;
     for (let j = 0; j < n; j++) {
-      if (b[((this.head + j) % RING) * 6] <= t) k = j;
+      if (b[((this.head + j) % this.ring) * 6] <= t) k = j;
       else break;
     }
     if (k < 0 || k === n - 1) {
-      const p = ((this.head + Math.max(k, 0)) % RING) * 6;
+      const p = ((this.head + Math.max(k, 0)) % this.ring) * 6;
       out.x = b[p + 1];
       out.y = b[p + 2];
       out.z = b[p + 3];
       out.yaw = b[p + 4];
       out.pitch = b[p + 5];
       if (k > 0 && coast > 0) {
-        const q = ((this.head + k - 1) % RING) * 6;
+        const q = ((this.head + k - 1) % this.ring) * 6;
         const span = b[p] - b[q];
         if (span <= 2) {
           const dt = Math.min(t - b[p], coast);
@@ -134,10 +140,10 @@ export class Samples {
       }
       return out;
     }
-    const p = ((this.head + k) % RING) * 6;
-    const q = ((this.head + k + 1) % RING) * 6;
-    const pp = k > 0 ? ((this.head + k - 1) % RING) * 6 : -1;
-    const qq = k + 2 < n ? ((this.head + k + 2) % RING) * 6 : -1;
+    const p = ((this.head + k) % this.ring) * 6;
+    const q = ((this.head + k + 1) % this.ring) * 6;
+    const pp = k > 0 ? ((this.head + k - 1) % this.ring) * 6 : -1;
+    const qq = k + 2 < n ? ((this.head + k + 2) % this.ring) * 6 : -1;
     const t0 = b[p];
     const h = Math.max(1e-6, b[q] - t0);
     const s = (t - t0) / h;

@@ -4,7 +4,9 @@ import { el } from './dom.js';
 import { itemIcon } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
-import { GUNS, SIDEARMS, CAMOS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { cardArt } from './callcards.js';
+import { ITEM_DEFS } from '../../shared/defs.js';
 import { rankIcon } from './ranks.js';
 import { camoSwatch } from './armory.js';
 import './ux-match.css';
@@ -57,7 +59,13 @@ export class MatchHud {
     });
     this.dead = el('div', 'match-dead', this.root);
     this.by = el('div', 'match-by', this.dead);
+    this.kcCard = el('div', 'match-kc-card', this.dead);
     this.deadT = el('div', 'match-dead-t', this.dead);
+    // the kill cam's bars over and under the picture
+    this.kc = el('div', 'match-kc', this.root);
+    el('b', '', this.kc, 'Kill cam');
+    el('span', '', this.kc, 'Space to skip');
+    this.kc.hidden = true;
     const row = el('div', 'match-classes', this.dead);
     this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
@@ -68,12 +76,12 @@ export class MatchHud {
       return d;
     });
     const more = el('div', 'match-more', this.dead);
-    [this.sideT, this.camoT] = ['8', '9'].map((k) => {
+    [this.sideT, this.camoT, this.perkT] = ['9', 'C', 'V'].map((k) => {
       const d = el('div', '', more);
       el('span', 'kbd', d, k);
       return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
     });
-    this.sideT.sw.hidden = true;
+    this.sideT.sw.hidden = this.perkT.sw.hidden = true;
     const at = el('div', '', more);
     el('span', 'kbd', at, '0');
     this.atT = { row: at, t: el('span', '', at, '') };
@@ -86,7 +94,7 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
@@ -107,7 +115,7 @@ export class MatchHud {
     this._away(m.conquest && !m.over && alive ? area : null, here);
     this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
-    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -126,23 +134,36 @@ export class MatchHud {
     this.dead.hidden = alive || m.over;
     this.pops.hidden = !alive || m.over;
     this.by.hidden = !killer;
+    this.kc.hidden = !cam || m.over;
+    this.dead.classList.toggle('cam', !!cam);
+    document.body.classList.toggle('in-killcam', !!cam && !m.over);
+    this.kcCard.hidden = !killer;
     if (killer) {
       this.by.textContent = '';
-      el('span', '', this.by, 'Killed by ');
-      el('b', '', this.by, killer.name).style.color = killer.color;
-      if (killer.gun) el('i', 'match-ico', this.by).innerHTML = itemIcon(killer.gun);
+      el('span', '', this.by, 'Killed by');
+      if (killer.gun) {
+        el('i', 'match-ico', this.by).innerHTML = itemIcon(killer.gun);
+        el('span', '', this.by, `${ITEM_DEFS[killer.gun]?.name || ''}${killer.m > 1 ? ` · ${killer.m} m` : ''}`);
+      }
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
+      this.kcCard.innerHTML = cardArt(killer.card || 0);
+      this.kcCard.style.setProperty('--team', killer.color || '#ddd');
+      const who = el('div', 'match-kc-who', this.kcCard);
+      if (killer.level) el('i', 'match-kc-rank', who).innerHTML = rankIcon(killer.level, killer.dashes || 0);
+      el('b', '', who, killer.name.replace(/ \[BOT\]$/, ''));
+      el('span', '', who, killer.level ? rankName(killer.level) : 'Bot');
     }
-    this.deadT.textContent = back > 0 ? `Back in ${back}` : 'Coming in';
+    this.deadT.textContent = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
       c.classList.toggle('locked', GUNS[k].level > level);
     });
     this.sideT.t.textContent = `Sidearm: ${SIDEARMS[has.side].name}`;
     this.camoT.t.textContent = `Camo: ${CAMOS[has.camo].name}`;
+    this.perkT.t.textContent = `Perk: ${PERKS[has.perk].name}`;
     this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
     this.atT.row.hidden = !m.conquest;
-    this.atT.t.textContent = `Come back at: ${spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
+    this.atT.t.textContent = `Come back at: ${spawnAt === AT.MATE ? `beside ${mate.replace(/ \[BOT\]$/, '')}` : spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
     this.end.hidden = !m.over;
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';

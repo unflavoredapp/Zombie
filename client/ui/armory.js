@@ -3,10 +3,12 @@
 import { el, svgEl, button } from './dom.js';
 import { Panel } from './panel.js';
 import { itemIcon, glyph } from './icons.js';
+import { cardArt } from './callcards.js';
 import { rankIcon } from './ranks.js';
 import { SKINS } from '../../shared/defs/mods.js';
+import { ITEM } from '../../shared/defs.js';
 import { TEAMS } from '../../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, pvpInfo, rankName, nextOpen, opensAt, dashesOf } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf } from '../../shared/pvp.js';
 import { kitAt, setKit } from '../net/pvpkit.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
 
@@ -27,14 +29,17 @@ export class Armory extends Panel {
       ['gun', 'Gun', GUNS],
       ['side', 'Sidearm', SIDEARMS],
       ['camo', 'Camo', CAMOS],
+      ['perk', 'Perk', PERKS],
+      ['card', 'Calling card', CARDS],
     ].map(([key, title, list]) => {
       el('h3', 'arm-h', this.body, title);
       const grid = el('div', 'arm-grid ' + key, this.body);
       const cards = list.map((o, k) => {
         const b = button('arm-card', grid);
         const i = el('i', 'arm-ico', b);
-        if (key === 'camo') i.style.background = camoSwatch(o);
-        else i.innerHTML = itemIcon(o.gun);
+        if (key === 'card') i.innerHTML = cardArt(k);
+        else if (key === 'camo') i.style.background = camoSwatch(o);
+        else i.innerHTML = key === 'perk' ? itemIcon(o.medic ? ITEM.MEDKIT : ITEM.AMMO_762) : itemIcon(o.gun);
         el('b', '', b, o.name);
         el('span', '', b, o.blurb || '');
         const lock = el('em', 'arm-lock', b);

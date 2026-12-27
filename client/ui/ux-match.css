@@ -33,7 +33,8 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-pop.big { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ffc65a; }
 @keyframes match-pop { 0% { opacity: 0; transform: scale(1.35); } 7% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
 .stn-ui .match-by { display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--u)); margin-bottom: calc(6 * var(--u)); font-size: calc(22 * var(--u)); text-shadow: 0 0 3px #000, 0 2px 10px #000; }
-.stn-ui .match-by .match-ico { height: calc(26 * var(--u)); width: calc(80 * var(--u)); }
+.stn-ui .match-by .match-ico { height: calc(26 * var(--u)); width: calc(80 * var(--u)); display: grid; place-items: center; }
+.stn-ui .match-by .match-ico svg { max-height: 100%; width: 100%; }
 .stn-ui .match-head { color: #ff6a50; font-size: 0.75em; }
 /* both teams */
 .stn-ui .match-board { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; gap: calc(12 * var(--u)); }
@@ -81,3 +82,21 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 body.in-front .stn-ui .match-half { max-height: 74vh; overflow: hidden; }
 body.in-front .stn-ui .match-row { padding-top: calc(2.5 * var(--u)); padding-bottom: calc(2.5 * var(--u)); font-size: calc(14 * var(--u)); }
 body.in-front .stn-ui .match-pops { top: 62%; }
+
+/* the kill cam: bars over and under it, and the killer's calling card */
+.stn-ui .match-kc { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: calc(24 * var(--u)) calc(40 * var(--u)); border: solid #000; border-width: calc(76 * var(--u)) 0; font-size: calc(17 * var(--u)); pointer-events: none; }
+.stn-ui .match-kc[hidden] { display: none; }
+.stn-ui .match-kc b, .stn-ui .match-kc span { position: absolute; top: calc(-52 * var(--u)); }
+.stn-ui .match-kc b { left: calc(40 * var(--u)); font-size: calc(26 * var(--u)); color: #ffc65a; text-transform: uppercase; }
+.stn-ui .match-kc span { right: calc(40 * var(--u)); top: calc(-46 * var(--u)); color: #d8d4c6; }
+.stn-ui .match-kc-card { position: relative; width: calc(460 * var(--u)); height: calc(88 * var(--u)); margin: 0 auto calc(12 * var(--u)); overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.8); border-left: calc(6 * var(--u)) solid var(--team); }
+.stn-ui .match-kc-card[hidden] { display: none; }
+.stn-ui .match-kc-card > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stn-ui .match-kc-who { position: absolute; inset: auto 0 0 0; display: flex; align-items: center; gap: calc(10 * var(--u)); padding: calc(5 * var(--u)) calc(12 * var(--u)); background: linear-gradient(90deg, rgba(8, 10, 13, 0.88) 30%, rgba(8, 10, 13, 0.35)); font-size: calc(24 * var(--u)); }
+.stn-ui .match-kc-who span { margin-left: auto; font-size: calc(15 * var(--u)); color: #e6e1d3; }
+.stn-ui .match-kc-rank { height: calc(34 * var(--u)); width: calc(34 * var(--u)); }
+.stn-ui .match-kc-rank svg { height: 100%; width: 100%; }
+.stn-ui .match-dead.cam { bottom: calc(92 * var(--u)); }
+.stn-ui .match-dead.cam :is(.match-classes, .match-more) { display: none; }
+.stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
+body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }

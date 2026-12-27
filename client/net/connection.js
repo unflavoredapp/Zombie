@@ -1,4 +1,5 @@
 // WebSocket connection + binary message framing.
+import { AT } from '../../shared/conquest.js';
 import { readBreach } from './decode.js';
 import { writeSlot, C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
 import { MODE } from '../../shared/deathmatch.js';
@@ -169,7 +170,7 @@ export class Connection {
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
               const t = r.u8();
-              m.teams.set(id, { team: t & 1, klass: t >> 1, level: r.u8(), dashes: r.u8(), deaths: r.u16() });
+              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 63, medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), card: r.u8() });
             }
             this.match = m;
             break;
@@ -301,6 +302,13 @@ export class Connection {
       case ACT.SALVAGE:
         writeSlot(w, args[0]);
         w.u16(args[1]);
+        break;
+      case ACT.SPAWN_AT:
+        w.u8(args[0]);
+        if (args[0] === AT.MATE) w.u16(args[1]);
+        break;
+      case ACT.SHOCK:
+        w.u16(args[0]);
         break;
       case ACT.CLASS:
         for (const k of args) w.u8(k);

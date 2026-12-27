@@ -42,6 +42,19 @@ function build({ kit, seed }) {
   const j = new Builder(JUMBO.x, JUMBO.z, JUMBO.ry, LEVEL);
   j.zone = ZONE.AP_TERMINAL;
   buildJumbo(j, { rng });
+  // between check-in and the jet's nose, and before the lift: freight to get behind, taller than a man
+  for (const [x, z, sx, sz, mat] of [[506.4, -135.4, 2.6, 1.2, 'metal'], [507.6, -121.4, 1.2, 2.6, 'rust'], [512.6, -127.6, 1.2, 3, 'metal'], [503.2, -138.6, 1.2, 2, 'olive'], [504.4, -118.4, 2.2, 1.2, 'olive'], [521, -142.8, 0.5, 2.8, 'metal']]) {
+    sweep(x, z, 0, sx / 2 + 0.3, sz / 2 + 0.3, () => false);
+    new Builder(x, z, 0, LEVEL).box(0, 0.12, 0, sx, 2.05, sz, mat);
+  }
+  // the end of the rail tunnel: what came down of it
+  {
+    const e = new Builder(646, -93, Math.atan2(26, 12), LEVEL - DOWN);
+    e.zone = ZONE.AP_STATION;
+    for (const [lx, ly, lz, sx, sy, sz, ry, rz] of [[-1.6, -0.4, 0.6, 3.2, 1.5, 1.6, 0.4, 0], [1.4, -0.4, 0.2, 3, 2.1, 1.4, -0.3, 0], [0.1, 0.8, 1.1, 5.4, 1.5, 1.2, 0.1, 0], [-0.4, 1.5, -0.9, 3.8, 0.35, 2, 0.2, 0.35], [1.9, 0.1, -1.6, 1.3, 1, 1.2, 0.9, 0]]) e.box(lx, ly, lz, sx, sy, sz, 'concrete', { ry, rz });
+    for (const [lx, lz] of [[-1.8, -1.8], [0.6, -2.6], [2.2, -3.2]]) e.prop('debris', lx, lz, lx, { nocollide: true, ly: -0.4, seed: 1 });
+    e.light(0, 1.7, -5, 'lamp');
+  }
   // the stairs: nothing stands in front of them or in them (a post of the canopy, a wreck on the drive)
   for (const m of Object.values(FIELD_MOUTHS)) sweep(m.x + m.d[0] * 3, m.z + m.d[1] * 3, Math.atan2(m.d[0], m.d[1]), 2.9, 7.5, (p) => p.shape === 'cyl');
   // the lifts: a shaft of concrete outside the wall, a car of steel in it, its door to the hall
@@ -75,14 +88,16 @@ export function createFront(seed) {
   };
   const taken = [];
   // the open spot nearest to (x, z) with r m clear round it, and `apart` m from the ones given out before it
-  const near = (x, z, r, apart = 0) => {
+  // (sky: nothing hangs over it either, a wing or a roof: what is put down there would stand on top of that)
+  const open = (x, z, r) => !w.staticGrid.query(x, z, r + 0.5, _q).some((c) => !(c.flags & COL.NOBLOCK) && c.y1 > level + 0.6 && Math.hypot(Math.max(0, Math.abs((x - c.x) * c.c - (z - c.z) * c.s) - c.hx), Math.max(0, Math.abs((x - c.x) * c.s + (z - c.z) * c.c) - c.hz)) < r);
+  const near = (x, z, r, apart = 0, sky = false) => {
     for (let d = 0; d < 70; d += 1.5) {
       const n = Math.max(1, Math.round((d * 6.283) / 3));
       for (let k = 0; k < n; k++) {
         const a = (k / n) * 6.283;
         const px = Math.round((x + Math.sin(a) * d) * 4) / 4, pz = Math.round((z + Math.cos(a) * d) * 4) / 4;
         if (apart && taken.some((t) => Math.hypot(t.x - px, t.z - pz) < apart + (t.r || 0))) continue;
-        if (room(px, pz, r)) return { x: px, z: pz };
+        if (room(px, pz, r) && (!sky || open(px, pz, r))) return { x: px, z: pz };
       }
     }
     return { x, z };
@@ -116,6 +131,17 @@ export function createFront(seed) {
       });
       if (!barred && clear(x, z, ry, len, WALL)) box(x, z, ry, len, TALL, WALL, mat);
     };
+    // (first whatever stands along the line of a wall, so that it runs from side to side)
+    for (const d of BAYS) for (const side of [-1, 1]) {
+      const s = mid + d * side;
+      if (s < 5 || s > K.len - 5) continue;
+      const [x, z] = at(s, 0);
+      const c = Math.cos(across), n = Math.sin(across);
+      const inWay = new Set(w.props.filter((p) => Math.abs(p.y - level) < 2 && Math.abs((p.x - x) * n + (p.z - z) * c) < 1.1 && Math.abs((p.x - x) * c - (p.z - z) * n) < K.w / 2));
+      for (const q of [...w.staticGrid.query(x, z, K.w / 2 + 4, [])]) if (inWay.has(q.tag)) w.staticGrid.remove(q);
+      for (let i = w.props.length - 1; i >= 0; i--) if (inWay.has(w.props[i])) w.props.splice(i, 1);
+      for (let i = w.containers.length - 1; i >= 0; i--) if (Math.abs((w.containers[i].x - x) * n + (w.containers[i].z - z) * c) < 1.1 && Math.hypot(w.containers[i].x - x, w.containers[i].z - z) < K.w / 2) w.containers.splice(i, 1);
+    }
     BAYS.forEach((d, k) => {
       for (const side of [-1, 1]) {
         const s = mid + d * side;
@@ -133,7 +159,8 @@ export function createFront(seed) {
             from = null;
           }
         }
-        for (const g of gaps) box(...at(s, g), across, DOOR + 1.3, TALL - HEAD, WALL * 0.9, mat, HEAD);
+        // (over a doorway, only where there is wall either side of it to stand on)
+        for (const g of gaps) if ([-1, 1].every((e) => !room(...at(s, g + e * (DOOR / 2 + 0.55)), 0.05))) box(...at(s, g), across, DOOR + 1.3, TALL - HEAD, WALL * 0.9, mat, HEAD);
         // a side room off the bay behind it, open at one end
         if (k < BAYS.length - 1 && k % 2 === 0) wall(s + side * 3.4, 2.6 * side, 3.6, across + Math.PI / 2, 'plaster');
         // and low cover in the bay
@@ -169,13 +196,13 @@ export function createFront(seed) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const cars = [];
     for (const [vk, lx, lz] of PARK) {
-      const at = near(b.x + lx * c + lz * s, b.z - lx * s + lz * c, vk === VEH.HELI ? 6 : 2.8, vk === VEH.HELI ? 6 : 2.8);
+      const at = near(b.x + lx * c + lz * s, b.z - lx * s + lz * c, vk === VEH.HELI ? 6 : 2.8, vk === VEH.HELI ? 6 : 2.8, true);
       taken.push({ ...at, r: vk === VEH.HELI ? 6 : 2.5 });
       cars.push({ vk, ...at, yaw });
     }
     const spawns = [];
     for (let k = 0; k < CQ.SIDE; k++) {
-      const at = near(b.x + ((k % 8) - 3.5) * 2.4 * c + (9 + (k >> 3) * 3) * s, b.z - ((k % 8) - 3.5) * 2.4 * s + (9 + (k >> 3) * 3) * c, 0.8, 1.3);
+      const at = near(b.x + ((k % 8) - 3.5) * 2.4 * c + (9 + (k >> 3) * 3) * s, b.z - ((k % 8) - 3.5) * 2.4 * s + (9 + (k >> 3) * 3) * c, 0.8, 1.3, true);
       taken.push({ ...at, r: 0 });
       spawns.push({ ...at, yaw });
     }

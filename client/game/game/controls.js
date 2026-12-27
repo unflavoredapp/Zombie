@@ -89,8 +89,10 @@ export const methods = {
       return;
     }
     // the deathmatch: the class to come back as, picked while dead
+    if (this.killcam.on && code === 'Space') return void this.killcam.stop();
     if (this.match?.conquest && !this.self.alive && code === 'Digit0') return void this.nextSpawn();
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
+    if (this.match && !this.self.alive && (code === 'KeyC' || code === 'KeyV')) return void this.matchKey(code[3]);
     if (has('pledge') && !ui.isTyping()) {
       if (ui.pledgeOpen) this.togglePledge(false);
       else if (ui.pledge.view.open && !ui.pauseOpen) this.togglePledge(true);

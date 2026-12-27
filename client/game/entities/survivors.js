@@ -63,6 +63,15 @@ export const methods = {
 
   // Entities.update, once a frame. flashCands: the lit flashlights, for the two nearest to light the world
   survivorUpdate(e, dt, renderTick, time, camPos, flashCands) {
+    // (the kill cam: as they were at the moment it shows)
+    const past = this.g.killcam?.pastOf(e);
+    if (!past) return this.survivorDraw(e, dt, renderTick, time, camPos, flashCands);
+    const q = e.q;
+    e.q = past;
+    this.survivorDraw(e, dt, renderTick, time, camPos, flashCands);
+    e.q = q;
+  },
+  survivorDraw(e, dt, renderTick, time, camPos, flashCands) {
     const g = this.g;
     const tmp = this.tmp;
     e.samples.sample(renderTick, tmp);

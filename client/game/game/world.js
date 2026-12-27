@@ -192,6 +192,7 @@ export const methods = {
     this.ropes.setWorld(this.world);
     this.vehicles.setWorld(this.world);
     this.flags = this.world.front ? new FlagsView(this.scene, this.world) : null; // (Conquest's)
+    this.killcam.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);

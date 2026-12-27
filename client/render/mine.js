@@ -20,7 +20,7 @@ const LAMP = [13, 9.2, 5.4];
 // tint of the timbering by kind (world.mine.frames): timber, rail, sleeper
 // ...and of what is under the airport (shared/airport/underground.js): yellow, black tile, white tile, a lamp's tube,
 // the blue of its signs, steel
-const FRAME_TINT = [[0.5, 0.42, 0.34], [0.4, 0.2, 0.13], [0.62, 0.54, 0.44], [0.95, 0.68, 0.08], [0.07, 0.07, 0.08], [0.85, 0.85, 0.8], [1, 0.98, 0.9], [0.08, 0.2, 0.5], [0.55, 0.57, 0.6]];
+const FRAME_TINT = [[0.5, 0.42, 0.34], [0.4, 0.2, 0.13], [0.62, 0.54, 0.44], [0.95, 0.68, 0.08], [0.07, 0.07, 0.08], [0.85, 0.85, 0.8], [1, 0.98, 0.9], [0.08, 0.2, 0.5], [0.55, 0.57, 0.6], [0.4, 0.39, 0.37]];
 
 // smooth value noise on a lattice, 0..1 (the clinic's blotches too: render/clinic.js)
 export function noise3(x, y, z) {

@@ -8,7 +8,7 @@ import yardPic from './art/map-yard.jpg';
 import frontPic from './art/map-front.jpg';
 import brickPic from './art/map-brickworks.jpg';
 import valleyPic from './splash-still.jpg';
-import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS } from '../../shared/pvp.js';
+import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { rankIcon } from './ranks.js';
 import { Armory } from './armory.js';
 import { GAME } from '../../shared/brand.js';
@@ -502,7 +502,7 @@ export class Splash {
     const k = kitAt(lastProgress()?.pvp?.xp || 0);
     this.kitGun.innerHTML = itemIcon(GUNS[k.gun].gun);
     this.kitName.textContent = GUNS[k.gun].name;
-    this.kitSub.textContent = `${SIDEARMS[k.side].name} · ${CAMOS[k.camo].name}`;
+    this.kitSub.textContent = `${SIDEARMS[k.side].name} · ${CAMOS[k.camo].name} · ${PERKS[k.perk].name}`;
   }
 
   // the PvP rank's badge, on the card and the armory's button

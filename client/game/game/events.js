@@ -23,13 +23,16 @@ export const methods = {
           g.craftSoundT = g.time;
         }
         // (HORDE_HORN / DAWN / PLANE are always played 2D by the audio engine)
+        if (g.killcam.on) return; // (what goes on meanwhile is not heard over the replay)
         g.audio.play(snd, { x, y, z });
         if (snd === SOUND.MELEE_HIT) nkRemoteHit(g, x, y, z); // (a survivor's nunchucks come off what they struck)
       },
       shot(ev) {
+        if (g.killcam.note('shot', [{ ...ev }])) return;
         g.remoteShot(ev);
       },
       impact(kind, x, y, z, nx, ny, nz, own) {
+        if (g.killcam.note('impact', [kind, x, y, z, nx, ny, nz])) return;
         // what our own shot struck was shown as it was fired (predictPellet): this is the server saying so again
         if (!own && g.sameAsOwn(x, y, z)) return;
         // hits on ourselves are shown by the damage vignette, not particles in our face
@@ -39,13 +42,8 @@ export const methods = {
         if (kind === 1 || kind === 6) g.audio.play(SOUND.FLESH_HIT, { x, y, z, volume: 0.6 });
       },
       // a round into somebody: the body jerks with it, or goes down by it; and what comes out behind, by the round
-      wound(id, x, y, z, dx, dy, dz, weapon, flags) {
-        const { power } = caliberOf(weapon);
-        const e = id === g.myId ? null : g.entities.ents.get(id);
-        e?.view?.struck?.(dx, dz, power, y - e.ry, !!(flags & 1), !!(flags & 4));
-        if (id === g.myId) return g.vm.jolt?.(power);
-        g.effects.wound(x, y, z, dx, dy, dz, power, !!(flags & 1), !!(flags & 2), !!(flags & 4));
-        if (flags & 2 && !(flags & 1)) g.audio.play(SOUND.METAL_HIT ?? SOUND.FLESH_HIT, { x, y, z, volume: 0.35 });
+      wound(...a) {
+        if (!g.killcam.note('wound', a)) g.showWound(...a);
       },
       hitmark(flags) {
         g.ui.hitmarker(!!(flags & 1), !!(flags & 2));

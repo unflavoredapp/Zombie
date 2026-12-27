@@ -88,6 +88,8 @@ cls.u8(ACT.CLASS);
 cls.u8(3); // the shotgun, and what her level does not open yet
 cls.u8(2);
 cls.u8(6);
+cls.u8(0);
+cls.u8(0);
 g.onMessage(ann.session, cls.bytes().slice());
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });

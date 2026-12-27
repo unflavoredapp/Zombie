@@ -99,6 +99,11 @@ export class Conquest extends Deathmatch {
     const base = bases[p.team];
     let from = base;
     let ask = p.at ?? AT.AUTO;
+    if (ask === AT.MATE) {
+      const by = this.beside(p, g.players.get(p.atMate));
+      if (by) return by;
+      ask = AT.AUTO;
+    }
     if (p.bot) {
       // (most of them where it is nearest to the battle, conquestbots.js front; the rest anywhere, for the vehicles and the other flags)
       const h = flags[this.front()];
@@ -120,20 +125,52 @@ export class Conquest extends Deathmatch {
     for (const at of from.spawns) {
       let near = 40;
       let mates = 0;
+      let seen = false;
       for (const q of g.players.values()) {
         if (q === p || !q.alive) continue;
         const d = Math.hypot(q.state.x - at.x, q.state.z - at.z);
-        if (this.enemies(p, q)) near = Math.min(near, d);
-        else if (d < 1.4) mates++;
+        if (this.enemies(p, q)) {
+          near = Math.min(near, d);
+          // (somebody of theirs with a clear line to it, however far: nobody is put down in front of a gun)
+          if (d < 70 && d > 0.1 && !seen && Math.abs(q.state.y - (at.y ?? q.state.y)) < 3) {
+            const y = q.state.y + 1.5, dy = (at.y ?? g.world.arena.level) + 1.2 - y, l = Math.hypot(d, dy);
+            raycastWorld(g.world, q.state.x, y, q.state.z, (at.x - q.state.x) / l, dy / l, (at.z - q.state.z) / l, l, _sky);
+            seen = _sky.t < 0;
+          }
+        } else if (d < 1.4) mates++;
       }
-      const v = near - mates * 12 + g.rng() * 3;
+      const v = near - (seen ? 45 : 0) - mates * 12 + g.rng() * 3;
       if (v > bs) [bs, best] = [v, at];
     }
     return best;
   }
+  // a spot beside m, somebody of theirs who is alive and on foot: behind them, on their floor, with nothing between. null: there is none
+  beside(p, m) {
+    const g = this.g;
+    if (!m || m === p || !m.alive || m.team !== p.team || m.state.drive || m.state.pass) return null;
+    const s = m.state;
+    const under = g.mineNav.under(m);
+    for (let k = 0; k < 14; k++) {
+      const a = s.yaw + ((k & 1 ? 1 : -1) * (k >> 1) * Math.PI) / 7;
+      const r = 1.6 + (k % 3) * 0.5;
+      const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+      if (under ? g.world.mine.sdf(x, z) > -0.6 : g.nav.isBlocked(x, z)) continue;
+      const y = under ? g.world.mine.floorOf(x, z) : g.world.floorAt(x, z, s.y + 0.5);
+      if (Math.abs(y - s.y) > 0.6) continue;
+      raycastWorld(g.world, s.x, s.y + 1, s.z, Math.sin(a), 0, Math.cos(a), r + 0.3, _sky);
+      if (_sky.t < 0) return { x, z, y, yaw: s.yaw };
+    }
+    return null;
+  }
+  // a medic has brought one back: their fall costs nothing
+  raised(q) {
+    this.score[q.team] = Math.min(CQ.TICKETS, this.score[q.team] + 1);
+    this.dirty = true;
+  }
   // where a person wants to come back (ACT.SPAWN_AT)
-  spawnAt(p, k) {
+  spawnAt(p, k, id = 0) {
     p.at = k;
+    p.atMate = id;
   }
 
   // ---------------------------------------------------------------- what is counted

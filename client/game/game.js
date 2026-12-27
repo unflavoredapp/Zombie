@@ -1,5 +1,6 @@
 // Client game orchestrator: the Game builds every subsystem of a game in play (constructor) and runs its frame
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
+import { KillCam } from './killcam.js';
 import * as THREE from 'three';
 import { Lasers } from './lasers.js';
 import { PHASE, SLOT_PISTOL, SLOT_BUILD, INVENTORY_MAX } from '../../shared/constants.js';
@@ -174,6 +175,7 @@ export class Game {
     this.stripped = new Set(); // the trees and wrecks with nothing left to give today (harvest.js strippedKey)
     this.discoverT = 0;
     this.debugCam = null;
+    this.killcam = new KillCam(this);
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)
     this.nkVx = this.nkVz = 0; // (nunchucks: the eye's velocity last frame, and what their sounds remember)
     this.nkBtn = 0;
@@ -297,6 +299,8 @@ export class Game {
     this.sendCommands(dt, attacked);
     this.sendCrafts(dt);
     this.advanceClock(dt);
+    this.killcam.record();
+    this.killcam.update(dt);
     this.fair.update(dt, time); // (the ride clock of this frame: riders, ourselves included, are placed by it)
     this.ropes.update(dt);
     this.briefing?.visible && this.briefing.tell(this.botsHere());
@@ -332,7 +336,8 @@ export class Game {
     else this.localFlash = !!self.flashlight;
 
     // entities
-    this.entities.update(dt, this.renderTick, time, cine || this.inventory.spectate ? cam.position : rp);
+    this.entities.update(dt, this.renderTick, time, cine || this.killcam.on || this.inventory.spectate ? cam.position : rp);
+    this.killcam.bodies(dt, time);
     this.lasers.end();
     if (this.inventory.spectate) this.placeSpectateCamera(true); // (on the body as it was drawn this frame)
     if (cine) this.entities.hidePlayers(); // (they are in the car, or the plane: the cutscene draws them there)

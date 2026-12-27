@@ -1,6 +1,8 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
 import { AT, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
-import { GUNS, SIDEARMS, CAMOS, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
+import { PSTATUS } from './players.js';
+import { bindTag } from '../binds.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, MEDIC, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
 import { kit, setKit } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
@@ -22,13 +24,14 @@ export const methods = {
     const m = this.match;
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
+    this.watchFallen(m);
     if (m && !this.kitSent && m.teams.has(this.myId)) this.sendKit();
     if (m && this.self.alive && !this.faced) this.faceField();
     else if (!this.self.alive) this.faced = false;
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt);
   },
@@ -37,9 +40,9 @@ export const methods = {
   sendKit(change) {
     const k = (this.kitNow = change ? setKit(change) : kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo);
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card);
   },
-  // the keys of the death card: 1-7 a gun, 8 the next sidearm, 9 the next camo - of those that are open
+  // the keys of the death card: 1-8 a gun, 9 the next sidearm, C the next camo, V the next perk - of those that are open
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
   faceField() {
     const s = this.prediction.state;
@@ -57,12 +60,59 @@ export const methods = {
     this.input.yaw = best.yaw;
     this.input.pitch = 0;
   },
-  // [0] in Conquest: the next place to come back to - the best one, the base, each flag that is ours
+  farFrom(id) {
+    const e = this.entities.ents.get(id);
+    return e ? Math.round(Math.hypot(e.rx - this.renderPos.x, e.ry - this.renderPos.y, e.rz - this.renderPos.z)) : 0;
+  },
+  // how far off the nearest medic of ours is while we lie there and can still be brought back, or -1
+  medicBy() {
+    if (this.self.alive || !this.match || this.match.ffa || (this.deadFor || 0) > MEDIC.WINDOW) return -1;
+    let best = 30;
+    for (const [id, t] of this.match.teams) {
+      const e = t.medic && id !== this.myId && t.team === this.sideOf(this.myId) && this.players.get(id)?.status === PSTATUS.ALIVE && this.entities.ents.get(id);
+      if (e && Math.abs(e.ry - this.renderPos.y) < 2.5) best = Math.min(best, Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z));
+    }
+    return best < 30 ? Math.round(best) : -1;
+  },
+  // who has fallen of ours and since when: how long a medic has (server/medic.js)
+  watchFallen(m) {
+    const was = this.fallen || new Map();
+    this.fallen = new Map();
+    if (!m || m.ffa || m.over) return;
+    const mine = this.sideOf(this.myId);
+    for (const [id, p] of this.players) if (p.status === PSTATUS.DEAD && this.sideOf(id) === mine) this.fallen.set(id, was.get(id) ?? this.time);
+    this.medic = !!PERKS[this.kitNow?.perk]?.medic;
+    if (this.shocking && (this.time > this.shocking.t + MEDIC.CHARGE + 0.15 || !this.self.alive)) this.shocking = null;
+  },
+  // the paddles: the one of ours who lies nearest within reach. Sets lookTarget and the prompt, and returns true
+  lookAtFallen() {
+    if (!this.medic || !this.fallen?.size) return false;
+    let best = null, bd = MEDIC.REACH - 0.2;
+    for (const [id, t] of this.fallen) {
+      const e = id !== this.myId && this.time - t < MEDIC.WINDOW - 0.3 && this.entities.ents.get(id);
+      const d = e ? Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z) : 99;
+      if (d < bd && Math.abs(e.ry - this.renderPos.y) < 1.5) [bd, best] = [d, e];
+    }
+    if (!best) return false;
+    this.lookTarget = { shock: best.id };
+    const left = this.shocking ? Math.max(0, 1 - (this.time - this.shocking.t) / MEDIC.CHARGE) : 1;
+    this.prompt = this.shocking ? `Charging ${'▮'.repeat(Math.round((1 - left) * 8)).padEnd(8, '▯')} stay close` : `${bindTag('interact')} Shock ${this.name(best.id)} back up`;
+    return true;
+  },
+  // [0] in Conquest: the next place to come back to - the best one, the base, each flag that is ours, then beside one of ours who is up
+  // (the nearest few to where we fell)
   nextSpawn() {
     const mine = this.sideOf(this.myId);
-    const open = [AT.AUTO, AT.BASE, ...(this.conn.front || []).flatMap((f, k) => (f.owner === mine ? [k] : []))];
-    this.spawnAt = open[(open.indexOf(this.spawnAt ?? AT.AUTO) + 1) % open.length];
-    this.conn.action(ACT.SPAWN_AT, this.spawnAt);
+    const far = (id) => {
+      const e = this.entities.ents.get(id);
+      return e ? Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z) : 9999;
+    };
+    const bot = (id) => (/ \[BOT\]$/.test(this.players.get(id)?.name || '') ? 1 : 0);
+    const mates = [...this.players].filter(([id, p]) => id !== this.myId && p.status === PSTATUS.ALIVE && this.sideOf(id) === mine).map(([id]) => id).sort((a, b) => bot(a) - bot(b) || far(a) - far(b)).slice(0, 5);
+    const open = [[AT.AUTO], [AT.BASE], ...(this.conn.front || []).flatMap((f, k) => (f.owner === mine ? [[k]] : [])), ...mates.map((id) => [AT.MATE, id])];
+    const now = open.findIndex(([k, id]) => k === (this.spawnAt ?? AT.AUTO) && (k !== AT.MATE || id === this.spawnMate));
+    [this.spawnAt, this.spawnMate] = open[(now + 1) % open.length];
+    this.conn.action(ACT.SPAWN_AT, this.spawnAt, this.spawnMate);
     this.audio.playLocal('ui_click', { volume: 0.4 });
   },
   // a flag has changed hands (Connection.front)
@@ -88,8 +138,9 @@ export const methods = {
     const now = allowed(this.kitNow, level);
     if (n <= GUNS.length) {
       if (GUNS[n - 1].level <= level) this.sendKit({ gun: n - 1 });
-    } else if (n === 8) this.sendKit({ side: next(SIDEARMS, now.side) });
-    else if (n === 9) this.sendKit({ camo: next(CAMOS, now.camo) });
+    } else if (n === 9) this.sendKit({ side: next(SIDEARMS, now.side) });
+    else if (n === 'C') this.sendKit({ camo: next(CAMOS, now.camo) });
+    else if (n === 'V') this.sendKit({ perk: next(PERKS, now.perk) });
     this.audio.playLocal('ui_click', { volume: 0.4 });
   },
 
@@ -97,7 +148,8 @@ export const methods = {
   matchKill(killerId, victimId, gun, head) {
     if (victimId === this.myId) {
       this.streak = this.multi = 0;
-      this.killedBy = killerId && killerId !== this.myId ? { id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head } : null;
+      this.killedBy = killerId && killerId !== this.myId ? { id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
+      this.killcam.died(killerId);
       return;
     }
     if (killerId !== this.myId) return;

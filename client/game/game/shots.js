@@ -1,5 +1,6 @@
 // Game: shots as they are seen - somebody else's (EVT.SHOT), a flamethrower's stream, and our own, judged here as the
 // server will judge them so that what they strike shows at once.
+import { caliberOf } from '../../../shared/ballistics.js';
 import { pierce as passThrough } from '../../../shared/breach.js';
 import { surfaceOf, BLOW } from '../../../shared/surfaces.js';
 import * as THREE from 'three';
@@ -49,6 +50,15 @@ function handOf(ev, ahead, out) {
 }
 
 export const methods = {
+  // a round into somebody: shown now, or again by the kill cam
+  showWound(id, x, y, z, dx, dy, dz, weapon, flags) {
+    const { power } = caliberOf(weapon);
+    const e = id === this.myId ? null : this.entities.ents.get(id);
+    e?.view?.struck?.(dx, dz, power, y - e.ry, !!(flags & 1), !!(flags & 4));
+    if (id === this.myId && !this.killcam.on) return this.vm.jolt?.(power);
+    this.effects.wound(x, y, z, dx, dy, dz, power, !!(flags & 1), !!(flags & 2), !!(flags & 4));
+    if (flags & 2 && !(flags & 1)) this.audio.play(SOUND.METAL_HIT ?? SOUND.FLESH_HIT, { x, y, z, volume: 0.35 });
+  },
   remoteShot(ev) {
     if (ev.weapon === MOUNTED_GUN) return this.gun.remoteShot(ev); // (from its muzzle, not from the gunner's hands)
     const def = WEAPONS[ev.weapon];

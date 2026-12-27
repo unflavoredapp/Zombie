@@ -45,7 +45,7 @@
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
 //   69: walls that break (EVT.BREACH, S2C.BREACHES), the slide (s.slideT in SELF.SIM's second chunk), u16 match scores; Conquest (map 6): S2C.FRONT, ACT.SPAWN_AT, the helicopter (VEH.HELI), S2C.MATCH's first byte is the mode
 //   70: lying down: BTN.PRONE, a byte after s.slideT in SELF.SIM's second chunk, PSTAT.PRONE; EVT.WOUND
-//   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT
+//   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT; ACT.SHOCK, the perk and the calling card in ACT.CLASS, the card in S2C.MATCH, ACT.SPAWN_AT beside a teammate, S2C.MATCH says who is a medic
 export const PROTOCOL_VERSION = 71;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
@@ -164,8 +164,9 @@ export const ACT = uniqueIds('ACT', {
   SKIP: 36, // (nothing): skip the crossing's cutscene, once everyone connected has asked (PHASE.CROSSING, shared/acts.js)
   CAT_PUT: 37, // (nothing): the stray cat in this survivor's arms is set down (picking it up is ACT.INTERACT on it)
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
-  CLASS: 41, // u8 gun, u8 sidearm, u8 camo: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS)
-  SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest
+  CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
+  SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest. AT.MATE: then u16 whose side
+  SHOCK: 43, // u16 who: the medic's paddles on somebody of their side who has fallen (server/medic.js)
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)
 });

@@ -15,6 +15,11 @@ export const methods = {
     if (!t) return;
     if (t === 'gun') return this.gun.use();
     if (t === 'cat') return this.cat.put(); // (the cat in our arms)
+    if (t.shock) {
+      if (this.shocking) return;
+      this.shocking = { id: t.shock, t: this.time };
+      return void this.conn.action(ACT.SHOCK, t.shock);
+    }
     if (t.fair) return this.fair.interact(t);
     if (t.rope) return this.ropes.interact(t);
     if (t.handcar) return this.handcar.interact(t);

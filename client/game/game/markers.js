@@ -1,4 +1,5 @@
 // Game: the markers - on the compass, standing in the world, on the field map and the minimap - and the pings.
+import { MEDIC } from '../../../shared/pvp.js';
 import { CQ, LETTERS, LEVEL_GAP } from '../../../shared/conquest.js';
 import * as THREE from 'three';
 import { ZOMBIE_DEFS, ZTYPE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
@@ -218,6 +219,13 @@ export const methods = {
     }
     // a new player's walkthrough: the zombie coming for them, the tree or rock to hit (onboarding.js, last frame's)
     for (const m of this.onboarding.marks) wm.push(m);
+    // a medic sees who of ours lies there and can still be brought back, and for how long
+    if (this.medic && this.self.alive) for (const [id, t] of this.fallen || []) {
+      const e = this.entities.ents.get(id), left = MEDIC.WINDOW - (this.time - t);
+      if (!e || left < 0.5 || id === this.myId) continue;
+      const d = dist(e.rx, e.rz);
+      if (d < 40 && Math.abs(e.ry - rp.y) < 3 && this.project(e.rx, e.ry + 0.9, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: glyph('downed'), name: this.name(id), sub: `${Math.ceil(left)}s · ${Math.round(d)}m`, bar: left / MEDIC.WINDOW, cls: 'downed', scale: 1 });
+    }
     // Conquest's flags: a letter over each, in the colour of whoever has it, and how far
     if (this.world.front && this.conn.front) {
       this.conn.front.forEach((f, k) => {
@@ -226,6 +234,13 @@ export const methods = {
         const floor = at.y - rp.y > LEVEL_GAP ? ' ▲' : rp.y - at.y > LEVEL_GAP ? ' ▼' : '';
         if ((d > CQ.RADIUS || floor) && this.project(at.x, at.y + 3.6, at.z, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: LETTERS[k], name: '', sub: `${Math.round(d)}m${floor}`, cls: `o${f.owner}${f.held || (f.on[0] && f.owner !== 0) || (f.on[1] && f.owner !== 1) ? ' busy' : ''}`, scale: Math.max(0.7, 1 - d / 900) });
       });
+    }
+    // the kill cam: nothing but where we were
+    if (this.killcam.on) {
+      wm.length = cm.length = 0;
+      const at = this.killcam.body?.object.position;
+      if (at && this.project(at.x, at.y + 2.1, at.z, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: '', name: 'You', sub: '', bar: -1, cls: 'near', color: '#ffc65a', scale: 1.1 });
+      return;
     }
     // the car when it matters (finale, or carrying supplies back)
     if ((g.finale || h.objective?.anyCarried || g.suppliesDone) && dCar > 10 && this.project(car.x, car.y + 2.2, car.z, sc)) {

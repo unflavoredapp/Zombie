@@ -5,7 +5,7 @@
 import { ITEM } from './defs/itemdefs.js';
 import { FIT } from './defs/mods.js';
 
-export const PVP_XP = { KILL: 100, BOT: 50, HEAD: 25, WIN: 400, MATCH: 150, MULTI: 25 };
+export const PVP_XP = { KILL: 100, BOT: 50, HEAD: 25, WIN: 400, MATCH: 150, MULTI: 25, REVIVE: 60 };
 export const MULTI_S = 4; // s between two kills that still make a double, and so on up
 export const multiXp = (n) => PVP_XP.MULTI * Math.min(5, Math.max(0, n - 1)); // on top, for the nth of them
 export const PVP_CAP = 50;
@@ -46,10 +46,31 @@ export const CAMOS = [
   { name: 'Molten', item: ITEM.SKIN_MOLTEN, level: 20 },
   { name: 'Abyss', item: ITEM.SKIN_ABYSS, level: 25 },
 ];
-// kit: { gun, side, camo }, an index into each list. What of it this level may carry: the rest is the first of its list
+// what somebody is besides their gun
+export const PERKS = [
+  { name: 'Rifleman', blurb: 'No kit: half again the ammo', level: 1, ammo: 1.5 },
+  { name: 'Medic', blurb: 'A defibrillator: [E] over a fallen teammate', level: 1, medic: true },
+];
+// the strip under one's name, on the kill cam of whoever one has put down (drawn in client/ui/callcards.js, in this order)
+export const CARDS = [
+  { name: 'Plain Steel', level: 1 },
+  { name: 'Tracer', level: 1 },
+  { name: 'Red Line', level: 2 },
+  { name: 'Short Final', level: 3 },
+  { name: 'Keep Clear', level: 5 },
+  { name: 'Night Shift', level: 7 },
+  { name: 'Checkered', level: 10 },
+  { name: 'Still Beating', level: 13 },
+  { name: 'Flashpoint', level: 18 },
+  { name: 'High Command', level: 25 },
+];
+// the medic's paddles: s after a fall that somebody can still be brought back, m to them, s they take, s till they are ready again, the
+// health one gets up with, s nothing hurts them then; m a bot goes for it
+export const MEDIC = { WINDOW: 10, REACH: 2.4, CHARGE: 1, AGAIN: 1.5, HP: 60, GUARD: 1.2, SEEK: 26 };
+// kit: { gun, side, camo, perk, card }, an index into each list. What of it this level may carry: the rest is the first of its list
 export function allowed(kit, level) {
   const ok = (list, k) => (Number.isInteger(k) && list[k] && list[k].level <= level ? k : 0);
-  return { gun: ok(GUNS, kit?.gun), side: ok(SIDEARMS, kit?.side), camo: ok(CAMOS, kit?.camo) };
+  return { gun: ok(GUNS, kit?.gun), side: ok(SIDEARMS, kit?.side), camo: ok(CAMOS, kit?.camo), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card) };
 }
 // what reaching this level opens, by name
 export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);

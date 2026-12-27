@@ -111,7 +111,7 @@ export function digUnder({ heightAt, field = null }) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const [x, z] = [ox + i * CELL, oz + j * CELL];
     const k = j * nx + i;
-    if (fl[k] !== Y || sd[k] > 1) continue;
+    if (Math.abs(fl[k] - Y) > 1e-3 || sd[k] > 1) continue; // (fl is of single floats: never quite Y)
     const inBox = Math.hypot(x - STATION.x, z - STATION.z) < 40;
     let on = inBox;
     if (!on && x > 600) for (let q = 24; q < rail.n && !on; q += 2) on = Math.hypot(x - rail.x[q], z - rail.z[q]) < 5.2;
@@ -142,7 +142,7 @@ export function digUnder({ heightAt, field = null }) {
 
 // What is down there, and the houses over the ways in. frames: [x, y, z, sx, sy, sz, ry, rz, kind] as minedress.js's,
 // drawn with the walls and solid only where a collider is put down beside them. kind (client/render/mine.js FRAME_TINT):
-// 1 rail, 2 sleeper, 3 yellow, 4 black tile, 5 white tile, 6 a lamp's tube, 7 sign blue, 8 steel
+// 1 rail, 2 sleeper, 3 yellow, 4 black tile, 5 white tile, 6 a lamp's tube, 7 sign blue, 8 steel, 9 concrete
 export function dressUnder({ mine, seed, kit }) {
   const { Builder, staticGrid } = kit;
   const rng = mulberry32(seed ^ 0x2b0c5);
@@ -194,7 +194,14 @@ export function dressUnder({ mine, seed, kit }) {
     // (the first lamp, over the foot of the stairs, and one half way)
     const f = new Builder(p.x + p.dx * FOOT, p.z + p.dz * FOOT, p.ry, Y);
     f.light(0, 1.75, 0, 'lamp');
-    for (const lx of [-1.1, 1.1]) for (let s = 1; s < FOOT; s += 0.62) mine.frames.push([p.x + p.dx * s, p.y - s * STAIR + 0.02, p.z + p.dz * s, 1.5, 0.05, 0.12, p.ry, 0, lx > 0 && !culvert ? 3 : 8]);
+    // the steps: each a slab across the way, level, a line along its edge (what one walks on is the slope through the middle of them)
+    const tread = 0.62;
+    for (let s = 0.6; s < FOOT; s += tread) {
+      const y = p.y - s * STAIR;
+      mine.frames.push([p.x + p.dx * s, y - 0.17, p.z + p.dz * s, MINE_R * 2, 0.34, tread, p.ry, 0, culvert ? 8 : 9]);
+      const e = s + tread / 2 - 0.03;
+      mine.frames.push([p.x + p.dx * e, y + 0.003, p.z + p.dz * e, MINE_R * 2, 0.02, 0.07, p.ry, 0, culvert ? 8 : 3]);
+    }
   });
 
   // ---- the station: an island platform between two tracks, yellow along its edges, square columns down the middle

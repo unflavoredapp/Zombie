@@ -30,6 +30,12 @@ const LIES = ['suitcases', 'suitcases', 'paper_scatter', 'litter', 'glass_shards
 const BIG = new Set([ZONE.AP_TERMINAL, ZONE.AP_CONC_A, ZONE.AP_CONC_B, ZONE.AP_CONC_C, ZONE.AP_CONC_D]);
 
 export function dressRooms({ rng, kit, ck }) {
+  // is there a wall at (lx, lz) of builder b's frame, y m up it
+  const _on = [];
+  const onWall = (b, lx, y, lz) => {
+    const x = b.wx(lx, lz), z = b.wz(lx, lz);
+    return kit.staticGrid.query(x, z, 0.5, _on).some((c) => typeof c.tag === 'string' && c.y0 <= b.y0 + y && c.y1 >= b.y0 + y && footprintContains(c, x, z, 0.12));
+  };
   const { Builder, zoneOf } = kit;
   for (const R of ck.rooms) {
     const b = new Builder(R.x, R.z, R.ry, R.y);
@@ -56,6 +62,9 @@ export function dressRooms({ rng, kit, ck }) {
       if (!rng.chance(0.5)) continue;
       const cell = rng.pick(['xcode_a', 'xcode_b', 'rust_a', 'rust_b']);
       const face = off - 0.16;
+      // (on a wall: not across a window or a doorway in it)
+      const [px, pz] = w ? [side * off, s] : [s, side * off];
+      if ([-0.55, 0, 0.55].some((o) => [1.4, 2, 2.6].some((h) => !onWall(b, w ? px : px + o, h, w ? pz + o : pz)))) continue;
       if (w) ck.signAt(b, side * face, 2, s, side * PI / 2, 1.2, 1.2, cell, { grime: cell[0] === 'r' });
       else ck.signAt(b, s, 2, side * face, side > 0 ? 0 : PI, 1.2, 1.2, cell, { grime: cell[0] === 'r' });
     }

@@ -34,6 +34,16 @@ export function buildJumbo(b, { rng }) {
     b.box(0, CEIL - 0.08, (z0 + z1) / 2, HW * 2 - 0.5, 0.12, L, 'ceiling');
     b.roofSpan(0, (z0 + z1) / 2, HW, L / 2, CEIL, 1.6);
   }
+  // its open ends: at the nose, where it tore, and either side of the break - a rib right round, the skin bent off it here and there
+  for (const [z, bent] of [[NOSE, 1], [BREAK[0], 0], [BREAK[1], 0]]) {
+    b.box(0, 2.72, z, HW * 2 - 0.2, 0.85, 0.22, 'dark', seen);
+    b.box(0, 3.55, z, HW * 2 - 1.1, 0.85, 0.22, 'aircraft', seen);
+    b.box(0, 4.35, z, HW * 2 - 2.9, 0.8, 0.22, 'aircraft', seen);
+    b.box(0, 4.85, z, HW * 2 - 5.2, 0.4, 0.22, 'aircraft', seen);
+    for (const sx of [-1, 1]) b.box(sx * (HW - 0.06), 0.1, z, 0.34, 2.6, 0.26, 'dark', seen);
+    if (!bent) continue;
+    for (const [x, y, w, h, a, r] of [[-3.7, 1.4, 1.1, 1.2, 0.5, 0.2], [3.8, 0.7, 1.3, 1, -0.6, -0.3], [3.5, 2.3, 1, 0.9, -0.4, 0.5], [-2.4, 3.9, 1.5, 0.7, 0.2, 0.7], [1.2, 4.6, 1.8, 0.6, -0.1, -0.2]]) b.box(x, y, z - 0.45, w, h, 0.07, 'aircraft', { ry: a, rz: r, collide: false });
+  }
   // the bubble of the upper deck, behind the nose, and its windows
   for (const sx of [-1, 1]) {
     b.box(sx * 2.05, 5.0, -21, 0.14, 1.7, 17, 'aircraft', { rz: sx * 0.22, collide: false });
@@ -77,7 +87,7 @@ export function buildJumbo(b, { rng }) {
     hidden(b, sx * 13.6, 0.35, -8.4, 2, 2.2, 4.6);
     b.box(sx * 6, 4.2, 33.4, 9.6, 0.34, 3.4, 'aircraft', { ry: -sx * 0.5, collide: false });
   }
-  for (const [z0, len, r, y] of [[TAIL, 2.6, 3.35, 2.5], [TAIL + 2.6, 2.6, 2.85, 2.8], [TAIL + 5.2, 2.6, 2.25, 3.2], [TAIL + 7.8, 2.4, 1.5, 3.6], [TAIL + 10.2, 1.6, 0.75, 3.9]]) b.cyl(0, y - len / 2, z0 + len / 2, r, len, 'aircraft', { rz: Math.PI / 2, ry: Math.PI / 2, sides: 20, collide: false });
+  for (const [z0, len, r, y] of Array.from({ length: 13 }, (_, k) => [TAIL + k * 0.95, 1, 3.45 - 2.9 * (k / 12) ** 1.35, 2.45 + 1.6 * (k / 12) ** 1.2])) b.cyl(0, y - len / 2, z0 + len / 2, r, len, 'aircraft', { rz: Math.PI / 2, ry: Math.PI / 2, sides: 20, collide: false });
   b.box(0, 0, TAIL + 0.1, HW * 2, 3.4, 0.25, 'aircraft'); // the pressure bulkhead: the cabin's end
   hidden(b, 0, 0, TAIL + 2.6, 4.4, 4.4, 4.8);
   hidden(b, 0, 1.8, TAIL + 6.5, 2.8, 2.6, 3);
