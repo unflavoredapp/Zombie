@@ -410,6 +410,28 @@ try {
     if (Lk.nearestRoster(v) !== i) unlike.push(`${CHARACTERS[i].name} is nearest to ${Lk.nearestRoster(v)}`);
   }
   check('each of the ten, made in the wardrobe, wears the same parts and colours (and is most like themselves)', !unlike.length, unlike.slice(0, 6).join('; '));
+  // a round into somebody has to be seen in the body, whoever draws them (the hit once never got past the wrapper createSurvivor returns)
+  {
+    const s = C.createSurvivor(1, 3), st = { speed: 0, onGround: true, pitch: 0, time: 0 };
+    const step = (n, each) => {
+      for (let i = 0; i < n; i++) {
+        st.time += 1 / 60;
+        s._inst._seen = true;
+        s.update(1 / 60, st);
+        each?.();
+      }
+    };
+    step(90);
+    const at = () => Math.hypot(...[2, 3].map((b) => s._inst.out[b * 4]));
+    const rest = at();
+    let most = 0;
+    s.struck(0, 1, 1.1, 1.2, false, false);
+    step(20, () => (most = Math.max(most, Math.abs(at() - rest))));
+    step(60);
+    check('a rifle round rocks who it hits, and they come back from it', most > 0.12 && most < 0.6 && Math.abs(at() - rest) < 0.03, `${most.toFixed(3)} then ${(at() - rest).toFixed(3)}`);
+    console.log('   (rocked', most.toFixed(3), 'rad)');
+    s.dispose();
+  }
 } catch (e) {
   check('the models build', false, String(e && e.stack));
 }

@@ -319,12 +319,12 @@ class SurvivorInstance {
     const y = this.object.rotation.y, sy = Math.sin(y), cy = Math.cos(y);
     const f = -dx * sy - dz * cy, r = dx * cy - dz * sy; // the way it went, against the way they face: ahead, and to their right
     const side = Math.random() < 0.5 ? -1 : 1;
-    const j = this.jerk, k = Math.min(2.4, 0.6 + power * 0.55), high = clamp((up - 0.7) / 0.7, 0, 1);
+    const j = this.jerk, k = Math.min(3, 0.8 + power * 0.72), high = clamp((up - 0.7) / 0.7, 0, 1);
     j.vf += f * k * (1.6 + 2.6 * high);
     j.vr += r * k * 3;
     j.vt += side * k * 3.2 * high;
     j.vh += head ? f * k * 9 : f * k * 2.4;
-    j.k = Math.min(1, j.k + (0.16 + 0.12 * power) * (high < 0.35 ? 1.7 : 1)); // (the knees: most of all for one in the leg)
+    j.k = Math.min(1, j.k + (0.24 + 0.16 * power) * (high < 0.35 ? 1.7 : 1)); // (the knees: most of all for one in the leg)
     this.fell = { f, r, power, head, side, killed };
   }
   melee() {
@@ -395,12 +395,12 @@ class SurvivorInstance {
     this.pulseFire += dt;
     this.fireK *= Math.exp(-dt * 9);
     {
-      const j = this.jerk, c = Math.exp(-13 * dt);
+      const j = this.jerk, c = Math.exp(-9 * dt); // (slow enough to be seen: over in about a third of a second)
       for (const [a, v] of [['f', 'vf'], ['r', 'vr'], ['t', 'vt'], ['h', 'vh']]) {
-        j[v] = (j[v] - j[a] * 190 * dt) * c;
-        j[a] = clamp(j[a] + j[v] * dt, -0.75, 0.75);
+        j[v] = (j[v] - j[a] * 120 * dt) * c;
+        j[a] = clamp(j[a] + j[v] * dt, -0.5, 0.5);
       }
-      j.k *= Math.exp(-dt * 5.5);
+      j.k *= Math.exp(-dt * 4);
     }
     this.pulseMelee += dt;
     this.pulseThrow += dt;
@@ -1171,6 +1171,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     update: (dt, s) => sv.update(dt, s),
     setWeapon: (id) => sv.setWeapon(id),
     fire: () => sv.fire(),
+    struck: (...a) => sv.struck(...a), // a round into them
     melee: () => sv.melee(),
     nkSwing: (move) => sv.nkSwing(move),
     nkHit: (kind, power) => sv.nkHit(kind, power),
