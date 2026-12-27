@@ -8,7 +8,7 @@ import { ENT } from '../../shared/protocol.js';
 import { VEH, VSTATE, VEHICLES, COL_VEHICLE } from '../../shared/vehicles.js';
 
 const CRASH_FROM = 3; // m/s into something solid before it costs anything...
-const CRASH_DMG = { [VEH.CAR]: 1.5, [VEH.MOPED]: 1.2, [VEH.BIKE]: 0.8, [VEH.HELI]: 2.4, [VEH.DIRT]: 1, [VEH.ATV]: 1.1, [VEH.JET]: 4 }; // ...then this x (m/s over it)^2
+const CRASH_DMG = { [VEH.CAR]: 1.5, [VEH.MOPED]: 1.2, [VEH.BIKE]: 0.8, [VEH.HELI]: 2.4, [VEH.DIRT]: 1, [VEH.ATV]: 1.1, [VEH.JET]: 4, [VEH.GUNSHIP]: 2.2 }; // ...then this x (m/s over it)^2
 const CRASH_HURT_FROM = 11; // m/s: who is in a car is hurt by a crash from here...
 const CRASH_HURT = 4; // ...by this per m/s over it; a rider thrown: THROWN_HURT (contact.js) per m/s over the throw
 const SHELL = 0.5; // a car keeps the dead off who is in it while it has this share of its health; under it they get in

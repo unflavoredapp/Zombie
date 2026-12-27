@@ -1,0 +1,182 @@
+// The way about inside a tower of the big valley (shared/valley.js towers), for the bots: every floor of it as half-metre cells, the flights
+// of its stair and its lift between them. nav.js knows the ground alone; from the door of a tower on, this does.
+import { COL } from '../shared/collision.js';
+
+const S = 0.5; // m a cell
+const FAR = 1e9;
+const R = 0.36; // a body, with a little to spare
+const LIFT_COST = 26; // m of walking a ride is worth
+const KEEP = 20; // ways kept
+const NEXT = [[1, 0, S], [-1, 0, S], [0, 1, S], [0, -1, S], [1, 1, S * 1.42], [1, -1, S * 1.42], [-1, 1, S * 1.42], [-1, -1, S * 1.42]];
+const _q = [];
+
+export class TowerNav {
+  constructor(world, T) {
+    this.world = world;
+    this.T = T;
+    this.w = Math.floor((T.hw * 2) / S);
+    this.h = Math.floor((T.hd * 2) / S);
+    this.n = T.n + 1; // (and the roof)
+    this.per = this.w * this.h;
+    this.ways = new Map();
+    this.scan();
+  }
+  local(x, z) {
+    const { T } = this, dx = x - T.x, dz = z - T.z;
+    return [dx * T.c - dz * T.s, dx * T.s + dz * T.c];
+  }
+  world2(lx, lz) {
+    const { T } = this;
+    return [T.x + lx * T.c + lz * T.s, T.z - lx * T.s + lz * T.c];
+  }
+  has(x, z, pad = 0) {
+    const [lx, lz] = this.local(x, z);
+    return Math.abs(lx) < this.T.hw + pad && Math.abs(lz) < this.T.hd + pad;
+  }
+  scan() {
+    const { world, T } = this;
+    this.open = new Uint8Array(this.per * this.n);
+    for (let k = 0; k < this.n; k++) for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) this.look(world, T, k, i, j);
+    this.link();
+    this.ways.clear();
+  }
+  // may one stand in the cell? Nothing solid between the knee and the head, and a floor under it
+  look(world, T, k, i, j) {
+    const y = T.y0 + k * T.storey;
+    const [x, z] = this.world2(-T.hw + (i + 0.5) * S, -T.hd + (j + 0.5) * S);
+    let floor = false, clear = true;
+    for (const c of world.staticGrid.query(x, z, R + 0.1, _q)) {
+      if (c.flags & COL.NOBLOCK) continue;
+      const dx = x - c.x, dz = z - c.z;
+      const gap = c.hx === undefined ? Math.hypot(dx, dz) - c.r : Math.hypot(Math.max(0, Math.abs(dx * c.c - dz * c.s) - c.hx), Math.max(0, Math.abs(dx * c.s + dz * c.c) - c.hz));
+      if (gap <= 0 && Math.abs(c.y1 - y) < 0.12) floor = true;
+      if (gap < R && c.y1 > y + 0.44 && c.y0 < y + 1.7) clear = false;
+    }
+    this.open[k * this.per + j * this.w + i] = floor && clear ? 1 : 0;
+  }
+  // the cell nearest to local (lx, lz) on floor k one may stand in, -1: none
+  cell(k, lx, lz, reach = 4) {
+    const i0 = Math.floor((lx + this.T.hw) / S), j0 = Math.floor((lz + this.T.hd) / S);
+    let best = -1, bd = 1e9;
+    for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) {
+      const i = i0 + a, j = j0 + b, d = a * a + b * b;
+      if (i < 0 || j < 0 || i >= this.w || j >= this.h || d >= bd) continue;
+      const q = k * this.per + j * this.w + i;
+      if (this.open[q]) [bd, best] = [d, q];
+    }
+    return best;
+  }
+  link() {
+    const { T } = this;
+    this.stairs = T.flights.map((f, k) => [this.cell(k, f.x, f.z0), this.cell(k + 1, f.x, f.z1)]);
+    this.cars = Array.from({ length: this.n }, (_, k) => this.cell(k, T.lx, T.lz, 1));
+    this.up = new Map(); // cell -> [[cell, cost]]
+    const join = (a, b, cost) => {
+      if (a < 0 || b < 0) return;
+      for (const [p, q] of [[a, b], [b, a]]) (this.up.get(p) || this.up.set(p, []).get(p)).push([q, cost]);
+    };
+    for (const [a, b] of this.stairs) join(a, b, 6.5);
+    for (let a = 0; a < this.n; a++) for (let b = a + 1; b < this.n; b++) join(this.cars[a], this.cars[b], LIFT_COST);
+    // (the ways out of it on the ground: open cells on its rim)
+    this.doors = [];
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) if ((i === 0 || j === 0 || i === this.w - 1 || j === this.h - 1) && this.open[j * this.w + i]) this.doors.push(j * this.w + i);
+  }
+  // m from every cell to the nearest of `goals`
+  field(key, goals) {
+    let d = this.ways.get(key);
+    if (d) return d;
+    d = new Float32Array(this.per * this.n).fill(FAR);
+    // (rings of a quarter metre: near enough to in order)
+    const rings = [];
+    const add = (q, v) => ((rings[(v * 4) | 0] ||= []).push(q), (d[q] = v));
+    for (const q of goals) if (q >= 0) add(q, 0);
+    for (let r = 0; r < rings.length; r++) for (let n = 0; rings[r] && n < rings[r].length; n++) {
+      const p = rings[r][n], v = d[p];
+      if (((v * 4) | 0) < r) continue;
+      const k = (p / this.per) | 0, o = p - k * this.per, i = o % this.w, j = (o / this.w) | 0;
+      for (const [a, b, c] of NEXT) {
+        const x = i + a, y = j + b;
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
+        const q = p + b * this.w + a;
+        if (!this.open[q] || v + c >= d[q] || (a && b && !(this.open[p + a] && this.open[p + b * this.w]))) continue;
+        add(q, v + c);
+      }
+      for (const [q, c] of this.up.get(p) || []) if (v + c < d[q]) add(q, v + c);
+    }
+    if (this.ways.size >= KEEP) this.ways.delete(this.ways.keys().next().value);
+    this.ways.set(key, d);
+    return d;
+  }
+  floorOf(y) {
+    return Math.max(0, Math.min(this.n - 1, Math.round((y - this.T.y0) / this.T.storey)));
+  }
+  // Which way from (x, y, z) to (gx, gy, gz), or out of the door (out: true): out {x, z, m (how far it is), lift (the stop to ask for, -1)}, or null
+  dir(x, y, z, gx, gy, gz, leave, out) {
+    const { T } = this;
+    let d;
+    if (leave) d = this.field('out', this.doors);
+    else {
+      const [lx, lz] = this.local(gx, gz);
+      const g = this.cell(this.floorOf(gy), lx, lz, 5);
+      if (g < 0) return null;
+      d = this.field(g, [g]);
+    }
+    const [lx, lz] = this.local(x, z);
+    out.lift = -1;
+    const to = (ax, az, m) => {
+      const [wx, wz] = this.world2(ax, az), l = Math.hypot(wx - x, wz - z) || 1;
+      out.x = (wx - x) / l;
+      out.z = (wz - z) / l;
+      out.m = m;
+      return out;
+    };
+    // on a flight: on up it or down it, whichever way is the shorter
+    const k0 = Math.floor((y - T.y0 + 0.2) / T.storey), f = T.flights[k0];
+    if (f && Math.abs(lx - f.x) < 0.95 && lz > Math.min(f.z0, f.z1) + 0.3 && lz < Math.max(f.z0, f.z1) - 0.3 && y - T.y0 - k0 * T.storey > 0.15) {
+      const [a, b] = this.stairs[k0], up = d[b] < d[a];
+      return to(f.x, (up ? f.z1 : f.z0) + Math.sign(up ? f.z1 - f.z0 : f.z0 - f.z1) * 0.2, Math.min(d[a], d[b]));
+    }
+    const k = this.floorOf(y);
+    let p = this.cell(k, lx, lz, 3);
+    if (p < 0 || d[p] >= FAR) return null;
+    const m = d[p];
+    // in the car, and the way goes by it: the stop to ask for
+    if (p === this.cars[k] || (Math.abs(lx - T.lx) < 1 && Math.abs(lz - T.lz) < 1)) {
+      const c = this.cars[k];
+      for (let a = 0; a < this.n; a++) if (a !== k && this.cars[a] >= 0 && Math.abs(d[this.cars[a]] + LIFT_COST - d[c]) < 0.3) {
+        out.lift = a;
+        return to(T.lx, T.lz, m);
+      }
+    }
+    // a few cells on down the field, as far as it is straight
+    let q = p;
+    for (let n = 0; n < 3; n++) {
+      const kk = (q / this.per) | 0, o = q - kk * this.per, i = o % this.w, j = (o / this.w) | 0;
+      let best = -1, bv = d[q];
+      for (const [a, b] of NEXT) {
+        const u = i + a, v = j + b;
+        if (u < 0 || v < 0 || u >= this.w || v >= this.h) continue;
+        const e = q + b * this.w + a;
+        if (d[e] < bv && !(a && b && !(this.open[q + a] && this.open[q + b * this.w]))) [bv, best] = [d[e], e];
+      }
+      // (the next thing is a flight, or the car)
+      for (const [e] of this.up.get(q) || []) if (d[e] + 0.01 < bv && ((e / this.per) | 0) !== k) {
+        const s = this.stairs.findIndex(([a, b]) => (a === q && b === e) || (b === q && a === e));
+        if (s >= 0 && n === 0) {
+          const fl = T.flights[s];
+          return to(fl.x, (fl.z0 + fl.z1) / 2, m);
+        }
+        best = -1;
+      }
+      if (best < 0) break;
+      q = best;
+    }
+    const o = q % this.per;
+    return to(-T.hw + ((o % this.w) + 0.5) * S, -T.hd + (((o / this.w) | 0) + 0.5) * S, m);
+  }
+  // a wall of it has been holed
+  patch(x, z) {
+    if (!this.has(x, z, 1.5)) return;
+    this.scan();
+  }
+}

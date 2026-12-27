@@ -20,7 +20,7 @@ import { workMethods } from './vehicles/work.js';
 import { damageMethods } from './vehicles/damage.js';
 import { debugMethods } from './vehicles/debug.js';
 
-const SEATS = 4;
+const SEATS = 6;
 const QUEST_SEATS = VEHICLES[VEH.CAR].seats.length;
 const NOISE_EVERY = 1.3; // s between the engine's calls on the dead
 const START_FUEL = [0.12, 0.3]; // of a tank: what one that has just been fixed has in it
@@ -178,7 +178,7 @@ export class Vehicles {
       thr: 0,
       skidT: 0,
       wreckHp: 0,
-      seats: [0, 0, 0, 0],
+      seats: [0, 0, 0, 0, 0, 0],
       starter: !!opts.starter,
       quest: !!opts.quest,
       built: !!opts.built, // made at a workbench (Game.craft)
@@ -231,7 +231,7 @@ export class Vehicles {
     return p && p.alive && p.state.drive === e.id ? p : null;
   }
   empty(e) {
-    return !e.seats[0] && !e.seats[1] && !e.seats[2] && !e.seats[3];
+    return !e.seats.some(Boolean);
   }
 
   // what goes on the wire of it, kept as the snapshot wants it (snapshot.js quant)
@@ -293,10 +293,13 @@ export class Vehicles {
       }
       if (e.running !== was) g.sound(e.running ? SOUND.VEH_START : SOUND.VEH_STOP, e.x, e.y + 0.6, e.z, 45);
       if (e.skidT > 0) e.skidT -= SERVER_DT;
-      // the carried, in their seats
+      // the carried, in their seats (one of them, in a gunship, has the gun)
+      const P0 = VEHICLES[e.vk];
       for (let k = 1; k < SEATS; k++) {
         const q = e.seats[k] ? g.players.get(e.seats[k]) : null;
-        if (q) this.carry(q, e, k);
+        if (!q) continue;
+        this.carry(q, e, k);
+        if (P0.gunner === k && q.state.lastBtn & HORN) g.match?.chainGun?.(q, e);
       }
       if (!this.empty(e) || e.vx !== 0 || e.vz !== 0) {
         this.strike(e, p);
@@ -322,7 +325,10 @@ export class Vehicles {
       if (P.jet) {
         if (b & HORN) this.g.match?.cannon?.(p, e);
         if (b & BTN.ALT) this.g.match?.shootPod?.(p, e);
-      } else if (b & HORN) this.g.match?.shootPod?.(p, e);
+      } else {
+        if (b & HORN) this.g.match?.shootPod?.(p, e);
+        if (P.gunner && !e.seats[P.gunner] && b & BTN.ALT) this.g.match?.chainGun?.(p, e); // (alone in it, the pilot has the gun too)
+      }
       return;
     }
     const horn = b & HORN ? 1 : 0;

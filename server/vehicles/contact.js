@@ -18,11 +18,12 @@ const RAM = {
   [VEH.DIRT]: { dmg: 8, keep: 0.6, hurt: 10, hurtV: 2, throwAt: 11 },
   [VEH.ATV]: { dmg: 10, keep: 0.75, hurt: 8, hurtV: 1.6, throwAt: 0 },
   [VEH.JET]: { dmg: 40, keep: 1, hurt: 60, hurtV: 4, throwAt: 0 },
+  [VEH.GUNSHIP]: { dmg: 10, keep: 0.8, hurt: 20, hurtV: 2, throwAt: 0 },
   [VEH.HELI]: { dmg: 10, keep: 0.8, hurt: 20, hurtV: 2, throwAt: 0 },
 };
-const MASS = { [VEH.CAR]: 1200, [VEH.MOPED]: 170, [VEH.BIKE]: 95, [VEH.HELI]: 1600, [VEH.DIRT]: 190, [VEH.ATV]: 420, [VEH.JET]: 7000 }; // kg, with somebody on it: who gives way to whom
+const MASS = { [VEH.CAR]: 1200, [VEH.MOPED]: 170, [VEH.BIKE]: 95, [VEH.HELI]: 1600, [VEH.DIRT]: 190, [VEH.ATV]: 420, [VEH.JET]: 7000, [VEH.GUNSHIP]: 3000 }; // kg, with somebody on it: who gives way to whom
 // what of each stops a round, as slabs of its height (m over its wheels' ground): [from, to]
-const SHOT_BOX = { [VEH.CAR]: [[0.22, 0.93], [1.36, 1.47]], [VEH.MOPED]: [[0.15, 0.8]], [VEH.BIKE]: [[0.15, 0.75]], [VEH.HELI]: [[0.35, 0.95], [1.95, 2.3]], [VEH.DIRT]: [[0.15, 0.95]], [VEH.ATV]: [[0.15, 0.9]], [VEH.JET]: [[0.7, 2.3]] };
+const SHOT_BOX = { [VEH.CAR]: [[0.22, 0.93], [1.36, 1.47]], [VEH.MOPED]: [[0.15, 0.8]], [VEH.BIKE]: [[0.15, 0.75]], [VEH.HELI]: [[0.35, 0.95], [1.95, 2.3]], [VEH.DIRT]: [[0.15, 0.95]], [VEH.ATV]: [[0.15, 0.9]], [VEH.JET]: [[0.7, 2.3]], [VEH.GUNSHIP]: [[0.4, 2.3]] };
 // a ray against the box |x| <= hx, y0 <= y <= y1, |z| <= hz: where it enters (0: from inside), or -1
 function rayBox(ox, oy, oz, dx, dy, dz, hx, y0, y1, hz, maxT) {
   let t0 = 0, t1 = maxT;

@@ -104,7 +104,7 @@ export class VehicleClient {
     e.obj = model.group;
     g.scene.add(model.group);
     const P = VEHICLES[e.vk];
-    e.veh = { model, x: e.rx, y: e.ry, z: e.rz, yaw: dqangle16(e.q[3]), vf: 0, steer: 0, roll: 0, pitch: 0, lean: 0, tilt: 0, dy: 0, vy: 0, acc: 0, lastVf: 0, col: null, loop: null, state: -1, seats: [0, 0, 0, 0], skidT: 0, smokeT: 0, hornOn: false, idle: 0 };
+    e.veh = { model, x: e.rx, y: e.ry, z: e.rz, yaw: dqangle16(e.q[3]), vf: 0, steer: 0, roll: 0, pitch: 0, lean: 0, tilt: 0, dy: 0, vy: 0, acc: 0, lastVf: 0, col: null, loop: null, state: -1, seats: [0, 0, 0, 0, 0, 0], skidT: 0, smokeT: 0, hornOn: false, idle: 0 };
     e.veh.loop = P.pedal ? null : g.audio.createLoop?.(P.jet ? 'jet' : P.fly ? 'veh_heli' : e.vk === VEH.CAR ? 'veh_car' : 'veh_moped', e.rx, e.ry, e.rz) || null;
     if (e.veh.loop) e.veh.loop.setVolume(0);
     e.veh.horn = P.pedal || P.fly ? null : g.audio.createLoop?.('veh_horn', e.rx, e.ry, e.rz) || null;
@@ -134,8 +134,8 @@ export class VehicleClient {
       v.state = state;
       v.model.setState(state);
     }
-    const seats = [q[7] & 0x3fff, (q[7] >> 14) & 0x3fff, q[8] & 0x3fff, (q[8] >> 14) & 0x3fff];
-    for (let k = 0; k < 4; k++) {
+    const seats = [q[7] & 0x3fff, (q[7] >> 14) & 0x3fff, q[8] & 0x3fff, (q[8] >> 14) & 0x3fff, q[9] & 0x3fff, (q[9] >> 14) & 0x3fff];
+    for (let k = 0; k < 6; k++) {
       if (seats[k] === v.seats[k]) continue;
       const was = this.seats.get(v.seats[k]);
       if (was && was.e === e && was.k === k) this.seats.delete(v.seats[k]);
@@ -143,7 +143,7 @@ export class VehicleClient {
       if (seats[k]) this.seats.set(seats[k], { e, k });
     }
     // standing empty it is a box, exactly where the wire has it (the server's own box is there)
-    const empty = !seats[0] && !seats[1] && !seats[2] && !seats[3];
+    const empty = !seats.some(Boolean);
     const still = (q[4] & 255) === 0;
     const world = this.g.world;
     if (empty && still && world) {
@@ -174,7 +174,10 @@ export class VehicleClient {
   // ---------------------------------------------------------------- input
   // the buttons of this frame's commands, as a driver's: the fire button is the horn
   shape(buttons) {
-    if (!this.g.prediction.state.drive) return buttons;
+    const s = this.g.prediction.state;
+    // (at a gunship's gun: the trigger is that one's)
+    if (s.pass && this.mine && VEHICLES[this.mine.vk].gunner === s.passN) return buttons & BTN.ATTACK ? (buttons & ~(BTN.ATTACK | BTN.ALT)) | HORN : buttons & ~BTN.ALT;
+    if (!s.drive) return buttons;
     return buttons & BTN.ATTACK ? (buttons & ~BTN.ATTACK) | HORN : buttons;
   }
 
@@ -722,7 +725,7 @@ export class VehicleClient {
       const no = v.state !== VSTATE.OK || (who_ && g.isEnemy(who_)) || v.seats.slice(0, P.seats.length).every(Boolean);
       T.dead = !!no;
       if (no) g.lookTarget = null;
-      g.prompt = no ? '' : `${E} ${v.seats[0] ? `Get in with ${g.name(v.seats[0])}` : P.jet ? 'Fly the jet' : P.fly ? 'Fly the helicopter' : e.vk === VEH.DIRT ? 'Ride the dirt bike' : e.vk === VEH.ATV ? 'Ride the quad' : 'Drive the car'}`;
+      g.prompt = no ? '' : `${E} ${v.seats[0] ? `Get in with ${g.name(v.seats[0])}` : P.jet ? 'Fly the jet' : P.gunner ? 'Fly the gunship' : P.fly ? 'Fly the helicopter' : e.vk === VEH.DIRT ? 'Ride the dirt bike' : e.vk === VEH.ATV ? 'Ride the quad' : 'Drive the car'}`;
       return true;
     }
     if (v.state === VSTATE.WRECK) {

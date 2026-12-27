@@ -24,7 +24,7 @@ import { ROAD } from './layout.js';
 import { mulberry32, wrapAngle } from './rng.js';
 import { spendStamina, recoverStamina } from './stamina.js';
 
-export const VEH = { MOPED: 1, CAR: 2, BIKE: 3, HELI: 4, DIRT: 5, ATV: 6, JET: 7 }; // (the last three: a battlefield's only)
+export const VEH = { MOPED: 1, CAR: 2, BIKE: 3, HELI: 4, DIRT: 5, ATV: 6, JET: 7, GUNSHIP: 8 }; // (the last three: a battlefield's only)
 // what state one is in (two bits on the wire)
 export const VSTATE = {
   BROKEN: 0, // as found: it wants its parts (FIX)
@@ -70,9 +70,9 @@ export const VEHICLES = {
   // hovers. top, accel, brake: as a car's, through the air. climb / sink: m/s. turn: rad/s. ceiling: m over the field.
   // rotor: [z of its mast, the radius of its blades, their height]: what they would strike stops it as its body does
   [VEH.HELI]: {
-    name: 'Helicopter', fly: true, top: 27, accel: 9, brake: 9, rev: 9, climb: 7.5, sink: 7, turn: 1.35, ceiling: 75, wb: 2.4, lock: 0.5, lockTop: 0.5, steerRate: 2, grip: 6, hb: 1, roll: 0, coast: 0, drag: 0, off: 1, offTop: 1,
-    step: 0.3, h: 2.5, wade: 0.3, circles: [[-1.3, 1.05], [0.3, 1.15], [2.6, 0.5], [4.6, 0.5]], rotor: [0.1, 4.3, 2.75], half: 2.6, halfW: 1.15, tall: 2.3,
-    tank: 100, burn: 0, hp: 1100, seats: [[-0.42, 0.72, -0.75], [0.42, 0.72, -0.75], [-0.62, 0.72, 0.45], [0.62, 0.72, 0.45]], eye: 0.78, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
+    name: 'Transport', fly: true, top: 27, accel: 9, brake: 9, rev: 9, climb: 7.5, sink: 7, turn: 1.35, ceiling: 75, wb: 2.4, lock: 0.5, lockTop: 0.5, steerRate: 2, grip: 6, hb: 1, roll: 0, coast: 0, drag: 0, off: 1, offTop: 1,
+    step: 0.3, h: 2.5, wade: 0.3, circles: [[-2, 1.05], [-0.4, 1.15], [1.1, 1.1], [3.2, 0.5], [5.2, 0.5]], rotor: [0.1, 4.7, 2.95], half: 3.2, halfW: 1.15, tall: 2.3,
+    tank: 100, burn: 0, hp: 1100, seats: [[-0.42, 0.72, -1.4], [0.42, 0.72, -1.4], [-0.62, 0.72, 0.05], [0.62, 0.72, 0.05], [-0.62, 0.72, 0.98], [0.62, 0.72, 0.98]], eye: 0.78, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
   },
   // The dirt bike and the quad: quick off the road, and off the ground (air: they leave it over a crest - stepVehicle)
   [VEH.DIRT]: {
@@ -85,6 +85,13 @@ export const VEHICLES = {
     step: 0.45, h: 1.6, wade: 0.7, circles: [[-0.6, 0.56], [0.05, 0.5], [0.62, 0.56]], half: 1.08, halfW: 0.6, tall: 1.1,
     tank: 90, burn: 0, hp: 480, seats: [[0, 1.0, 0.24], [0, 1.03, 0.62]], eye: 0.62, noise: 0, idle: 0, throwAt: 13, shell: false, two: false,
   },
+  // The attack helicopter: two in it, one behind the other - the pilot at the back and higher, and in front whoever has the gun under
+  // its chin (gunner: that seat)
+  [VEH.GUNSHIP]: {
+    name: 'Gunship', fly: true, gunner: 1, top: 31, accel: 10, brake: 10, rev: 10, climb: 8, sink: 8, turn: 1.5, ceiling: 95, wb: 2.4, lock: 0.5, lockTop: 0.5, steerRate: 2, grip: 6, hb: 1, roll: 0, coast: 0, drag: 0, off: 1, offTop: 1,
+    step: 0.3, h: 2.6, wade: 0.3, circles: [[-2.2, 0.7], [-0.7, 0.8], [0.8, 0.9], [3, 0.5], [5.2, 0.5]], rotor: [0.2, 4.6, 3.15], half: 3, halfW: 0.8, tall: 2.5,
+    tank: 100, burn: 0, hp: 1400, seats: [[0, 1.42, -0.12], [0, 1.02, -1.62]], eye: 0.68, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
+  },
   // The fighter (stepJet flies it): it turns to where its pilot looks, at the rate its wings allow. top, cruise, slow, boost: m/s with
   // the throttle open, let be, shut, and lit; lift: what it needs to leave the ground
   [VEH.JET]: {
@@ -93,7 +100,7 @@ export const VEHICLES = {
     tank: 100, burn: 0, hp: 800, seats: [[0, 1.95, -2.95]], eye: 0.62, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
   },
 };
-export const VEH_NAMES = { [VEH.DIRT]: 'dirt bike', [VEH.ATV]: 'quad', [VEH.JET]: 'jet', [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle', [VEH.HELI]: 'helicopter' };
+export const VEH_NAMES = { [VEH.DIRT]: 'dirt bike', [VEH.ATV]: 'quad', [VEH.JET]: 'jet', [VEH.GUNSHIP]: 'gunship', [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle', [VEH.HELI]: 'helicopter' };
 
 // What a vehicle found broken wants before it runs: [item, count] slots, each put in whole (a bit per slot on the wire).
 export const FIX = {
@@ -104,6 +111,7 @@ export const FIX = {
   [VEH.DIRT]: [],
   [VEH.ATV]: [],
   [VEH.JET]: [],
+  [VEH.GUNSHIP]: [],
 };
 export const fixMask = (kind) => (1 << FIX[kind].length) - 1;
 // patching one up (damaged, or broken down): this for REPAIR_HP of its health back

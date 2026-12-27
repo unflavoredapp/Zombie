@@ -48,7 +48,7 @@
 //   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT; ACT.SHOCK, the perk and the calling card in ACT.CLASS, the card in S2C.MATCH, ACT.SPAWN_AT beside a teammate, S2C.MATCH says who is a medic
 //   72: what a gun is loaded with (shared/rounds.js): the last byte of ACT.CLASS, the high half of the card's byte in S2C.MATCH, a lit bit in the self status; a bot has a rank in S2C.MATCH; an admin's wallhack, aimbot and endless ammunition (bits 5-7 of SELF.RIDE's arms byte)
 //   73: the replays at a match's end (S2C.REPLAY, shared/replaywire.js); EVT.PAID; the leaderboard's stats are the matches' own
-export const PROTOCOL_VERSION = 73;
+export const PROTOCOL_VERSION = 74;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -794,7 +794,7 @@ export const HCF = { POS: 0, AT: 1, RIDER: 2 };
 export const HCAR_AT = 32;
 // VEHICLE fields. YAW: u16 (qangle16). MOVE: u16 - its speed along itself in 1/4 m/s (i8) and its steering in 1/100
 // rad (i8) above it. FLAGS: u16 (VFLAG). TANK: u16 - the fuel (0-255 of a tank) and its health (0-255) above it.
-// SEATS: 2 x u32 - who sits in seats 0-1 and 2-3, 14 bits each (0: nobody). The create record: u8 kind, u8 tint
+// SEATS: 3 x u32 - who sits in seats 0-1, 2-3 and 4-5, 14 bits each (0: nobody). The create record: u8 kind, u8 tint
 export const VF = { POS: 0, YAW: 1, MOVE: 2, FLAGS: 3, TANK: 4, SEATS: 5 };
 // vehicle flag bits: the low two its VSTATE, the next four the parts it still wants (a bit per FIX slot)
 export const VFLAG = { STATE: 3, NEED_SHIFT: 2, NEED: 15 << 2, LIGHTS: 64, HORN: 128, BRAKE: 256, THROTTLE: 512, SKID: 1024, STARTER: 2048, QUEST: 4096 };

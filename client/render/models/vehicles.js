@@ -9,6 +9,7 @@
 //   seats      [x, y (the hips), z] of each seat, in the body's frame (VEHICLES[kind].seats)
 // Everything is built once per look and shared: a model is a few groups of the same geometries.
 import { warMethods } from './vehicles-war.js';
+import { screens } from './cockpit.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBuilder, partsToGroup, getMaterial, makeRng } from '../materials.js';
@@ -824,6 +825,7 @@ export class VehicleModel {
     const m = this.vk === VEH.CAR ? this.body : this.fork || this.body;
     m.updateWorldMatrix(true, false);
     if (this.vk === VEH.JET) pos.set(0, 1.2, -6);
+    else if (this.vk === VEH.GUNSHIP) pos.set(0, 0.6, -3.6);
     else if (this.vk === VEH.HELI) pos.set(0, 0.45, -2.6);
     else if (this.vk === VEH.CAR) pos.set(0, 1.0, -2.36); // (between its two lamps and over them: the one light the scene gives it must not graze the road)
     else pos.set(0, 0.07, -0.16);
@@ -848,7 +850,8 @@ export const SEAT_POSE = {
   [VEH.DIRT]: [[1.5, 1.45, 0.42, 0.24, 0.1]],
   [VEH.ATV]: [[1.5, 1.45, 0.6, 0.12, 0], [1.5, 1.45, 0.8, 0.04, 0.1]],
   [VEH.JET]: [[1.5, 1.45, 0.2, -0.2, 0]],
-  [VEH.HELI]: [[1.5, 1.45, 0.3, 0.02, -0.15], [1.5, 1.45, 0.25, 0, -0.15], [1.5, 1.45, 0.25, 0, 0], [1.5, 1.45, 0.25, 0, 0]],
+  [VEH.HELI]: [[1.5, 1.45, 0.3, 0.02, -0.15], [1.5, 1.45, 0.25, 0, -0.15], [1.5, 1.45, 0.25, 0, 0], [1.5, 1.45, 0.25, 0, 0], [1.5, 1.45, 0.25, 0, 0], [1.5, 1.45, 0.25, 0, 0]],
+  [VEH.GUNSHIP]: [[1.5, 1.45, 0.22, 0, -0.15], [1.5, 1.45, 0.2, 0, -0.15]],
 };
 // where the ankle is from the ball of the foot, in the vehicle's frame: up, back
 export const ANKLE = [0.11, 0.1];
@@ -860,6 +863,7 @@ export const GRIP_HOLD = {
   [VEH.BIKE]: { finger: [0, -0.35, -1], palm: [0, -1, 0.3] },
   [VEH.DIRT]: { finger: [0, -0.35, -1], palm: [0, -1, 0.3] },
   [VEH.ATV]: { finger: [0, -0.35, -1], palm: [0, -1, 0.3] },
+  [VEH.GUNSHIP]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
   [VEH.JET]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
   [VEH.CAR]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
   [VEH.HELI]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
@@ -871,7 +875,7 @@ export const GRIP_HOLD = {
 function buildHeli(tint, burnt = false) {
   const col = burnt ? [0.05, 0.045, 0.04] : tint === 6 ? [0.17, 0.135, 0.08] : [0.075, 0.09, 0.06];
   const dark = burnt ? [0.03, 0.03, 0.03] : [0.05, 0.055, 0.06];
-  const b = new MeshBuilder(6100 + tint, { ao: false });
+  let b = new MeshBuilder(6100 + tint, { ao: false });
   // a utility helicopter after the big army ones: a deep nose under a framed windscreen, a cabin open at both sides, two engines on
   // its back, a long boom to a swept fin with the tailplane at its foot, on wheels
   const box8 = (t) => { const a = t * PI * 2, s = Math.sin(a), c = Math.cos(a); return [Math.sign(s) * Math.abs(s) ** 0.55, Math.sign(c) * Math.abs(c) ** 0.55]; };
@@ -911,13 +915,22 @@ function buildHeli(tint, burnt = false) {
   b.cylBetween('steel', [0, 1.55, 4.4], [0, 0.95, 4.7], 0.035, 0.03, 7, { c: dark });
   b.cyl('flat', 0.15, 0.15, 0.1, 12, { p: [0, 0.86, 4.72], r: X, c: RUBBER });
   b.cylBetween('steel', [0, 2.5, 0.1], [0, 2.78, 0.1], 0.08, 0.06, 10);
-  // the seats: two in front, the bench
+  // (the cabin of a troop carrier: the nose moved on and the tail back, for two rows of two behind the crew)
+  const long = b.build();
+  const warp = (z) => (z < -1 ? z - 0.65 : z < -0.4 ? z - 0.65 * ((-0.4 - z) / 0.6) : z > 0.9 ? z + 0.5 : z > 0.4 ? z + 0.5 * ((z - 0.4) / 0.5) : z);
+  for (const p of long) {
+    const a = p.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) a.setZ(i, warp(a.getZ(i)));
+    p.geometry.computeBoundingSphere();
+    p.geometry.computeBoundingBox();
+  }
+  b = new MeshBuilder(6150 + tint, { ao: false });
+  b.group({ p: [0, 0, -0.65] }, () => {
+  // the seats: two in front
   for (const sx of [-0.42, 0.42]) {
     b.box('flat', 0.46, 0.14, 0.46, { p: [sx, 0.55, -0.72], c: SEAT });
     b.box('flat', 0.44, 0.62, 0.08, { p: [sx, 0.94, -0.42], r: [0.12, 0, 0], c: SEAT });
   }
-  b.box('flat', 1.6, 0.14, 0.44, { p: [0, 0.55, 0.52], c: SEAT });
-  b.box('flat', 1.6, 0.6, 0.07, { p: [0, 0.94, 0.86], c: SEAT });
   // the panel ahead of the pilot, low enough to see over, and the two controls
   b.box('flat', 0.72, 0.2, 0.1, { p: [0, 0.84, -1.98], r: [-0.3, 0, 0], c: dark });
   b.box('flat', 0.22, 0.34, 0.12, { p: [0, 0.6, -1.98], c: dark });
@@ -926,6 +939,31 @@ function buildHeli(tint, burnt = false) {
   b.cylBetween('flat', [-0.42, 0.88, -1.14], [-0.42, 1.03, -1.12], 0.019, 0.017, 8, { c: BLACK });
   b.cylBetween('steel', [-0.74, 0.5, -0.55], [-0.74, 0.72, -0.95], 0.013, 0.013, 6);
   b.cylBetween('flat', [-0.74, 0.72, -0.95], [-0.74, 0.8, -1.08], 0.019, 0.019, 8, { c: BLACK });
+  // the panel's glare shield and the console between the crew, its switches, the overhead panel
+  b.box('flat', 1.5, 0.05, 0.34, { p: [0, 0.98, -2.02], r: [0.08, 0, 0], c: dark });
+  b.box('flat', 1.46, 0.3, 0.06, { p: [0, 0.82, -1.92], r: [-0.2, 0, 0], c: dark });
+  b.box('flat', 0.26, 0.2, 0.8, { p: [0, 0.54, -1.42], c: dark });
+  for (let k = 0; k < 24; k++) b.box('flat', 0.022, 0.012, 0.03, { p: [-0.09 + (k % 4) * 0.06, 0.645, -1.75 + ((k / 4) | 0) * 0.11], c: k % 7 === 0 ? [0.5, 0.1, 0.05] : [0.45, 0.45, 0.42] });
+  b.box('flat', 0.5, 0.06, 0.6, { p: [0, 1.98, -1.25], c: dark });
+  for (let k = 0; k < 20; k++) b.box('flat', 0.02, 0.02, 0.03, { p: [-0.18 + (k % 5) * 0.09, 1.945, -1.45 + ((k / 5) | 0) * 0.12], c: [0.45, 0.45, 0.42] });
+  });
+  // the troops': four of tube and webbing, belts on them, the padded roof, a lashed crate
+  for (const [x, z] of [[-0.62, 0.05], [0.62, 0.05], [-0.62, 0.98], [0.62, 0.98]]) {
+    const web = [0.3, 0.09, 0.05];
+    b.box('cloth', 0.44, 0.05, 0.42, { p: [x, 0.62, z + 0.02], c: web });
+    b.box('cloth', 0.42, 0.62, 0.04, { p: [x, 0.96, z + 0.26], r: [0.1, 0, 0], c: web });
+    for (const s of [-1, 1]) {
+      b.cylBetween('steel', [x + s * 0.21, 0.44, z - 0.18], [x + s * 0.21, 0.62, z - 0.18], 0.013, 0.013, 6);
+      b.cylBetween('steel', [x + s * 0.21, 0.44, z + 0.2], [x + s * 0.21, 1.42, z + 0.32], 0.014, 0.014, 6);
+      b.box('flat', 0.035, 0.5, 0.012, { p: [x + s * 0.11, 0.98, z + 0.235], r: [0.1, 0, 0], c: BLACK });
+    }
+    b.cylBetween('steel', [x - 0.21, 1.42, z + 0.32], [x + 0.21, 1.42, z + 0.32], 0.014, 0.014, 6);
+  }
+  for (let k = 0; k < 6; k++) b.box('cloth', 1.6, 0.03, 0.34, { p: [0, 1.985, -0.6 + k * 0.38], c: [0.16, 0.17, 0.14] });
+  for (let k = 0; k < 7; k++) b.box('steel', 1.7, 0.008, 0.02, { p: [0, 0.442, -0.75 + k * 0.32] });
+  b.cylBetween('steel', [-0.82, 1.9, -0.7], [-0.82, 1.9, 1.3], 0.012, 0.012, 6);
+  b.cylBetween('steel', [0.82, 1.9, -0.7], [0.82, 1.9, 1.3], 0.012, 0.012, 6);
+  const body = [...long, ...b.build()];
   const r = new MeshBuilder(6201, { ao: false });
   r.cyl('steel', 0.13, 0.15, 0.12, 10, {});
   for (let q = 0; q < 4; q++) r.group({ r: [0, (q * PI) / 2 + 0.4, 0] }, () => {
@@ -936,7 +974,7 @@ function buildHeli(tint, burnt = false) {
   const t = new MeshBuilder(6202, { ao: false });
   t.cyl('steel', 0.05, 0.05, 0.12, 8, { r: X });
   for (const s of [-1, 1]) t.box('flat', 0.02, 0.56, 0.09, { p: [0.05, s * 0.32, 0], c: [0.06, 0.06, 0.065] });
-  return { body: b.build(), rotor: r.build(), tail: t.build() };
+  return { body, rotor: r.build(), tail: t.build() };
 }
 let _disc = null;
 const heliMethods = {
@@ -947,13 +985,14 @@ const heliMethods = {
     this.live.add(shadows(partsToGroup(P.body, 'heli')));
     this.body.add(this.live);
     this.rotor = shadows(partsToGroup(P.rotor, 'rotor'));
-    this.rotor.position.set(0, 2.75, 0.1);
+    this.rotor.position.set(0, 2.95, 0.1);
+    this.live.add(screens([['pfd', 0.24, 0.21, -0.52, 0.84, -2.535, -0.2], ['map', 0.24, 0.21, -0.25, 0.84, -2.535, -0.2], ['eng', 0.24, 0.21, 0.25, 0.84, -2.535, -0.2], ['pfd', 0.24, 0.21, 0.52, 0.84, -2.535, -0.2]]));
     this.tail = shadows(partsToGroup(P.tail, 'tailrotor'));
-    this.tail.position.set(0.14, 2.75, 5.42);
+    this.tail.position.set(0.14, 2.75, 5.92);
     // (at speed the blades are a shimmer: a faint disc over them)
     _disc ||= new THREE.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
     this.disc = new THREE.Mesh(geo('helidisc', () => new THREE.RingGeometry(0.3, 4.28, 40).rotateX(-PI / 2)), _disc);
-    this.disc.position.set(0, 2.79, 0.1);
+    this.disc.position.set(0, 2.99, 0.1);
     this.disc.visible = false;
     this.live.add(this.rotor, this.tail, this.disc);
     const foot = (x, y, z) => {
@@ -962,12 +1001,12 @@ const heliMethods = {
       this.body.add(o);
       return o;
     };
-    for (const sx of [-0.42, 0.42]) this.feet.push([foot(sx - 0.12, 0.45, -1.32), foot(sx + 0.12, 0.45, -1.32)]);
-    for (const sx of [-0.62, 0.62]) this.feet.push([foot(sx - 0.1, 0.45, -0.06), foot(sx + 0.1, 0.45, -0.06)]);
+    for (const sx of [-0.42, 0.42]) this.feet.push([foot(sx - 0.12, 0.45, -1.97), foot(sx + 0.12, 0.45, -1.97)]);
+    for (const z of [0.05, 0.98]) for (const sx of [-0.62, 0.62]) this.feet.push([foot(sx - 0.1, 0.45, z - 0.5), foot(sx + 0.1, 0.45, z - 0.5)]);
     // left hand on the lever by the seat, right on the stick
-    this.grips[0].position.set(-0.74, 0.76, -1.01);
+    this.grips[0].position.set(-0.74, 0.76, -1.66);
     this.grips[0].rotation.set(-0.95, 0, PI);
-    this.grips[1].position.set(-0.42, 0.96, -1.13);
+    this.grips[1].position.set(-0.42, 0.96, -1.78);
     this.body.add(this.grips[0], this.grips[1]);
     this.power = 0;
   },

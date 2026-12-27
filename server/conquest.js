@@ -19,6 +19,7 @@ import { conquestBots } from './conquestbots.js';
 const LOOK = 4; // ticks between two counts of who stands on a flag
 const POD = { n: 14, every: 0.22, back: 1.1, radius: 4.2, damage: 150, speed: 62 }; // a helicopter's rockets: how many, s between two, s to load one
 const CANNON = { damage: 55, pellets: 1, range: 620, pierce: 1, headMul: 1.5, ammo: 3, auto: true, wind: false };
+const CHAIN = { damage: 48, pellets: 1, range: 420, pierce: 1, headMul: 1.5, ammo: 3, auto: true };
 const _sky = { t: -1, col: null, terrain: false };
 const WRECK_LIES = 14; // s
 
@@ -83,7 +84,7 @@ export class Conquest extends Deathmatch {
   park(r) {
     const P = VEHICLES[r.at.vk];
     r.t = r.left = 0;
-    r.e = this.g.vehicles.make(r.at.vk, r.at.x, r.at.z, r.at.yaw, { state: VSTATE.OK, need: 0, fuel: P.tank, hp: P.hp, tint: P.fly ? (r.team ? 6 : 1) : r.team });
+    r.e = this.g.vehicles.make(r.at.vk, r.at.x, r.at.z, r.at.yaw, { state: VSTATE.OK, need: 0, fuel: P.tank, hp: P.hp, tint: P.fly && !P.jet ? (r.team ? 6 : 1) : r.team });
     if (r.e) Object.assign(r.e, { side: r.team, pod: POD.n, podT: 0, stoodT: this.g.time });
   }
 
@@ -433,6 +434,17 @@ export class Conquest extends Deathmatch {
     const bend = (want, is) => is + Math.max(-0.14, Math.min(0.14, Math.atan2(Math.sin(want - is), Math.cos(want - is))));
     const yaw = bend(s.yaw, e.yaw), pitch = bend(s.pitch, Math.asin(e.vy / sp)), c = Math.cos(pitch);
     g.combat.fire(p, { weapon: ITEM.AT_RIFLE, def: CANNON, x: e.x - Math.sin(yaw) * c * 7, y: e.y + 1.5 + Math.sin(pitch) * 7, z: e.z - Math.cos(yaw) * c * 7, yaw, pitch, recoilPitch: 0, spread: 0.006, seed: (g.rng() * 65536) | 0 });
+  }
+
+  // the gun under a gunship's chin, turned to where whoever has it looks: not far behind it, and never up through the rotor
+  chainGun(p, e) {
+    const g = this.g;
+    if (this.over || g.time < (e.gunT || 0) || e.state !== VSTATE.OK) return;
+    e.gunT = g.time + 0.12;
+    const s = p.state, off = Math.atan2(Math.sin(s.yaw - e.yaw), Math.cos(s.yaw - e.yaw));
+    if (Math.abs(off) > 1.9) return;
+    const yaw = s.yaw, pitch = Math.max(-1.1, Math.min(0.16, s.pitch)), c = Math.cos(e.yaw), n = Math.sin(e.yaw);
+    g.combat.fire(p, { weapon: ITEM.AT_RIFLE, def: CHAIN, x: e.x - n * 2.9 - Math.sin(yaw) * 0.8, y: e.y + 0.55, z: e.z - c * 2.9 - Math.cos(yaw) * 0.8, yaw, pitch, recoilPitch: 0, spread: 0.011, seed: (g.rng() * 65536) | 0 });
   }
 
   // ---------------------------------------------------------------- the wire

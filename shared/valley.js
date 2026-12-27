@@ -143,54 +143,114 @@ const STOREY = 3.6, STEPS = 12, RUN = 0.36, T = 0.3, SLAB = 0.24;
 const CAR = 1.3; // half a lift's car (front.js)
 
 // A tower: w x d m, n storeys, its front at the builder's -Z. One core at the back - a stair whose flights change sides at each floor, and a
-// lift from the street to the roof - and round it open floors with a window every few strides: all of them glass to be shot out.
-function tower(b, { w, d, n, mat = 'concrete', rng, lifts }) {
+// lift that stops at every one - and before it, floors that are each laid out their own way: offices off a corridor, a floor of desks behind
+// low screens, flats, and gutted ones with a hole broken through to the floor under it. A window every few strides, to be shot out of.
+export const FLOOR = { LOBBY: 0, OFFICES: 1, DESKS: 2, FLATS: 3, GUTTED: 4 };
+function tower(b, { w, d, n, mat = 'concrete', rng, lifts, towers }) {
   const hw = w / 2, hd = d / 2, H = n * STOREY;
-  const L = STEPS * RUN, LANE = 1.7;
+  const L = STEPS * RUN, LANE = 1.7, PASS = 1.4;
   const cz = hd - T - 0.1; // the core's back
   const x0 = -hw + 1.2; // the stair's left side
-  const lx = x0 + LANE * 2 + 0.5 + CAR + 0.25, lz = cz - CAR - 0.25; // the lift
+  const lx = x0 + LANE * 2 + PASS + CAR + 0.25, lz = cz - CAR - 0.25; // the lift
+  const zA = cz - L - 1.1, zB = cz - 1.1; // the flights' ends: there is a landing at both
+  const xr = lx + CAR + 0.45, z1 = zA - 1.7; // the room beside the core; the corridor's other wall
+  const kinds = Array.from({ length: n }, (_, k) => (k === 0 ? FLOOR.LOBBY : 1 + ((k + rng.int(0, 1)) % 4)));
+  const hole = (k) => (k > 0 && k < n && kinds[k] === FLOOR.GUTTED ? [((k * 37) % 5) - 2 - 1.3, -hd + 2.6] : null);
   const win = (len, off = 0) => {
     const out = [];
     for (let s = 2.1 + off; s < len - 1.6; s += 3.1) out.push({ at: s, w: 2, y0: 0.95, y1: 2.75, glass: true });
     return out;
   };
+  const pier = (x) => -hw + 3.65 + 3.1 * Math.max(0, Math.round((x + hw - 3.65) / 3.1)); // (an inner wall meets the front between two windows)
   const door = (len) => [{ at: len / 2, w: 2.8, y0: 0, y1: 2.7 }, ...win(len).filter((o) => Math.abs(o.at - len / 2) > 2.6)];
   b.box(0, -1.2, 0, w + 0.6, 1.32, d + 0.6, 'concrete');
+  const IN = 0.14, dr = (at, dw = 1.3) => ({ at, w: dw, y0: 0, y1: 2.3 });
+  const put = (type, x, z, ry, y) => PROPS[type] && b.prop(type, x, z, ry, { ly: y, seed: rng.int(0, 99) });
   for (let f = 0; f < n; f++) {
-    const y = 0.12 + f * STOREY, h = STOREY - SLAB;
+    const y = 0.12 + f * STOREY, h = STOREY - SLAB, kind = kinds[f];
     b.wall(-hw, -hd, hw, -hd, h, T, mat, f ? win(w) : door(w), y);
-    b.wall(hw, hd, -hw, hd, h, T, mat, f ? win(w).filter((o) => o.at < w - (lx + hw) - 2.6) : [{ at: 3, w: 1.6, y0: 0, y1: 2.4 }], y);
+    b.wall(hw, hd, -hw, hd, h, T, mat, f ? win(w).filter((o) => o.at < hw - xr - 0.8) : [{ at: 3, w: 1.6, y0: 0, y1: 2.4 }], y);
     b.wall(-hw, hd, -hw, -hd, h, T, mat, win(d, 1).filter((o) => o.at > L + 1.6), y);
     b.wall(hw, -hd, hw, hd, h, T, mat, f ? win(d) : door(d), y);
-    // the floor over it, open above the flight that comes up through it
+    // the floor over it, open above the flight that comes up through it, and where the one above is broken through
     const k = f % 2, ox = x0 + k * LANE; // (that flight's side)
-    const zA = cz - L - 1.1, zB = cz - 1.1; // (the flights' ends: there is a landing at both)
-    const top = y + STOREY - SLAB, roof = f === n - 1;
+    const top = y + STOREY - SLAB;
     const s = (ax, az, bx, bz) => bx - ax > 0.02 && bz - az > 0.02 && b.box((ax + bx) / 2, top, (az + bz) / 2, bx - ax, SLAB, bz - az, 'concrete');
-    s(-hw, -hd, hw, zA);
+    const q0 = hole(f + 1);
+    if (q0) {
+      const [hx, hz] = q0;
+      s(-hw, -hd, hw, hz);
+      s(-hw, hz, hx, hz + 2.6);
+      s(hx + 2.6, hz, hw, hz + 2.6);
+      s(-hw, hz + 2.6, hw, zA);
+    } else s(-hw, -hd, hw, zA);
     s(-hw, zB, hw, hd);
     s(-hw, zA, ox, zB);
     s(ox + LANE, zA, hw, zB);
-    if (!roof) b.box(0, top - 0.03, 0, w - 0.7, 0.03, 0.01, 'ceiling', { collide: false });
-    // the flight: up away from the front, or back toward it
-    for (let q = 0; q < STEPS; q++) {
-      const rise = ((q + 1) * STOREY) / STEPS, z = k ? zB - (q + 0.5) * RUN : zA + (q + 0.5) * RUN;
-      b.box(ox + LANE / 2, y, z, LANE - 0.06, rise, RUN + 0.01, 'concrete');
-    }
-    // a rail along the drop, the lift's shaft, two columns, and somebody's things
+    // the flight: up away from the front, or back toward it. A rail along the drop
+    for (let q = 0; q < STEPS; q++) b.box(ox + LANE / 2, y, k ? zB - (q + 0.5) * RUN : zA + (q + 0.5) * RUN, LANE - 0.06, ((q + 1) * STOREY) / STEPS, RUN + 0.01, 'concrete');
     b.box(x0 + LANE * 2 + 0.06, y, (zA + zB) / 2, 0.08, 1, L, 'metal');
-    const open = f === 0;
-    if (open) {
-      for (const sx of [-1, 1]) b.box(lx + sx * (CAR + 0.125), y, lz, 0.25, h, CAR * 2 + 0.5, 'concrete');
-      b.box(lx, y, lz + CAR + 0.125, CAR * 2, h, 0.25, 'concrete');
-      b.box(lx, y + 2.45, lz - CAR - 0.1, CAR * 2, h - 2.45, 0.2, 'concrete');
-    } else b.box(lx, y, lz, CAR * 2 + 0.5, h, CAR * 2 + 0.5, 'concrete');
-    for (const sx of [-1, 1]) b.box(sx * hw * 0.42, y, -hd * 0.38, 0.5, h, 0.5, 'concrete');
-    if (f) for (let q = 0; q < 2; q++) b.prop(['office_desk', 'office_desk', 'filing_cabinet', 'couch', 'table'][rng.int(0, 4)], rng.range(-hw + 3, hw - 3), rng.range(-hd + 2.4, zA - 2.6), (rng.int(0, 3) * PI) / 2, { ly: y, seed: rng.int(0, 99) });
-    if (f % 2 === 0) b.light(0, y + 2.8, -hd * 0.3, 'lamp');
+    // the lift's shaft, open to each floor
+    for (const sx of [-1, 1]) b.box(lx + sx * (CAR + 0.125), y, lz, 0.25, h, CAR * 2 + 0.5, 'concrete');
+    b.box(lx, y, lz + CAR + 0.125, CAR * 2, h, 0.25, 'concrete');
+    b.box(lx, y + 2.45, lz - CAR - 0.1, CAR * 2, h - 2.45, 0.2, 'concrete');
+    // the room beside the core
+    if (xr < hw - 3) {
+      b.wall(xr, z1, xr, hd - T, h, IN, 'plaster', [dr(1.2)], y);
+      put(['bed_frame', 'couch', 'filing_cabinet', 'table'][rng.int(0, 3)], (xr + hw) / 2 + 1, hd - 2, 0, y);
+    }
+    const front = z1 + hd; // (how deep what is before the corridor is)
+    const px = [pier(-w / 6), pier(w / 6 + 1)];
+    if (kind === FLOOR.LOBBY) {
+      for (const sx of [-1, 1]) for (const z of [-hd * 0.62, z1 + 0.4]) b.box(sx * hw * 0.45, y, z, 0.6, h, 0.6, 'plaster');
+      b.box(hw * 0.12, y, z1 - 1.8, 3.6, 1.1, 0.7, 'planks');
+      b.box(-hw * 0.55, y, -hd * 0.3, 0.7, 0.55, 2.6, 'olive');
+      b.box(hw * 0.7, y, -hd * 0.25, 0.7, 1.15, 2.8, 'concrete');
+    } else if (kind === FLOOR.OFFICES) {
+      b.wall(-hw, z1, xr, z1, h, IN, 'plaster', [dr((px[0] + hw) / 2 - 0.4), dr((px[0] + px[1]) / 2 + hw)], y);
+      b.wall(px[0], -hd, px[0], z1, h, IN, 'plaster', [dr(front - 1.4)], y);
+      b.wall(px[1], -hd, px[1], z1, h, IN, 'plaster', [dr(1.6)], y);
+      for (const x of [(px[0] - hw) / 2, (px[0] + px[1]) / 2, (px[1] + hw) / 2]) {
+        put('office_desk', x, -hd + 2 + rng.range(0, 2.4), rng.int(0, 1) * PI, y);
+        if (rng.chance(0.6)) put('filing_cabinet', x + 1.2, z1 - 0.7, PI, y);
+      }
+    } else if (kind === FLOOR.DESKS) {
+      // low screens in rows: one crouches along them
+      for (let q = 0; q < 3; q++) {
+        const x = px[0] - 1.6 + q * 5.2;
+        if (x > hw - 2) continue;
+        b.box(x, y, -hd + front * 0.5, 0.1, 1.3, front - 4.4, 'planks');
+        for (const z of [-hd + front * 0.36, -hd + front * 0.66]) {
+          b.box(x, y, z, 3.1, 1.3, 0.1, 'planks');
+          put('office_desk', x + (q % 2 ? 1 : -1), z + 0.9, q % 2 ? PI / 2 : -PI / 2, y);
+        }
+      }
+      for (const sx of [-1, 1]) b.box(sx * hw * 0.5, y, z1, 0.5, h, 0.5, 'concrete');
+    } else if (kind === FLOOR.FLATS) {
+      const zm = -hd + front * 0.52;
+      b.wall(-hw, z1, xr, z1, h, IN, 'plaster', [dr(hw - 2.2), dr(hw + 1.6)], y);
+      b.wall(-0.4, -hd + 0.1, -0.4, z1, h, IN, 'plaster', [dr(front * 0.26)], y);
+      b.wall(-hw, zm, -0.4, zm, h, IN, 'plaster', [dr(hw - 2.4)], y);
+      b.wall(-0.4, zm, hw, zm, h, IN, 'plaster', [dr(2.6), dr(hw - 1.4)], y);
+      put('bed_frame', -hw + 2, -hd + 2, 0, y);
+      put('couch', hw * 0.5, -hd + 1.6, 0, y);
+      put('table', hw * 0.45, zm + 2, 0, y);
+      put('kitchen_counter', -hw * 0.5, z1 - 0.8, PI, y);
+    } else {
+      // gutted: what is left of its walls, heaps, the hole in its floor
+      b.wall(-hw, z1, px[0] + 0.6, z1, h, IN, 'brick', [dr(3, 2.2)], y);
+      b.wall(px[1], -hd + front * 0.45, px[1], z1, h, IN, 'brick', [], y);
+      b.box(-hw * 0.45, y, -hd * 0.1, 2.6, 0.9, 1.1, 'brick', { ry: 0.4 });
+      b.box(hw * 0.62, y, -hd * 0.45, 1.6, 1.3, 1.6, 'concrete', { ry: 0.7 });
+      b.box(hw * 0.1, y, z1 - 0.6, 2.2, 1.15, 0.5, 'planks');
+      const [hx, hz] = hole(f);
+      for (const [x, z, sx, sz] of [[hx + 1.3, hz - 0.12, 2.8, 0.2], [hx - 0.12, hz + 1.3, 0.2, 2.6]]) b.box(x, y, z, sx, 0.22, sz, 'concrete');
+    }
+    for (const sx of [-1, 1]) if (kind !== FLOOR.LOBBY && kind !== FLOOR.DESKS) b.box(sx * hw * 0.42 + 0.3, y, -hd * 0.42, 0.45, h, 0.45, 'concrete');
+    b.light(rng.range(-3, 3), y + 2.8, -hd * 0.45, 'lamp');
+    if (f % 2) b.light(lx - 2.4, y + 2.8, zA - 0.6, 'lamp');
   }
-  // the roof: a parapet to lie behind, the house the stair comes out of, the lift's
+  // the roof: a parapet to lie behind, the house the lift comes up in
   const y = 0.12 + H;
   for (const [x, z, sx, sz] of [[0, -hd + 0.15, w, 0.3], [0, hd - 0.15, w, 0.3], [-hw + 0.15, 0, 0.3, d], [hw - 0.15, 0, 0.3, d]]) b.box(x, y, z, sx, 1.05, sz, mat);
   for (const sx of [-1, 1]) b.box(lx + sx * (CAR + 0.125), y, lz, 0.25, 3.1, CAR * 2 + 0.5, 'concrete');
@@ -201,7 +261,11 @@ function tower(b, { w, d, n, mat = 'concrete', rng, lifts }) {
   b.roofSpan(0, 0, hw, hd, 0.12 + STOREY - SLAB, H - STOREY);
   b.clear(0, 0, Math.hypot(hw, hd) + 3);
   const dir = [-b.s, -b.c]; // (its door: toward the front)
-  lifts.push({ x: b.wx(lx, lz), z: b.wz(lx, lz), d: dir, ry: Math.atan2(dir[0], dir[1]), r: CAR, top: b.y0 + y, low: b.y0 + 0.12 });
+  const low = b.y0 + 0.12, stops = Array.from({ length: n + 1 }, (_, k) => low + k * STOREY);
+  const lift = { x: b.wx(lx, lz), z: b.wz(lx, lz), d: dir, ry: Math.atan2(dir[0], dir[1]), r: CAR, top: low + H, low, stops };
+  // (what the bots find their way through it by: server/towernav.js)
+  towers.push({ x: b.ox, z: b.oz, c: b.c, s: b.s, hw, hd, n, y0: low, storey: STOREY, lift, lx, lz, kinds, flights: Array.from({ length: n }, (_, k) => ({ x: x0 + (k % 2) * LANE + LANE / 2, z0: k % 2 ? zB + 0.45 : zA - 0.45, z1: k % 2 ? zA - 0.45 : zB + 0.45 })) });
+  lifts.push(lift);
 }
 
 // a wind turbine: a tower with a ladder up it, a deck round its top to lie on, the house of its generator. The blades are drawn, and turn (client)
@@ -257,7 +321,7 @@ export function createValley(seed) {
     b.zone = zone;
     return b;
   };
-  const lifts = [], out = { ladders: [], turbines: [] };
+  const lifts = [], towers = [], out = { ladders: [], turbines: [] };
 
   // ---- under the city: the metro, from both ends of the main street to a platform under the square, and a drain to the river's bank
   const M = {
@@ -304,7 +368,7 @@ export function createValley(seed) {
     [-8, -52, 0, 22, 18, 9, 'concrete'], [72, 58, PI, 20, 18, 12, 'concrete_pale'], [-8, 88, PI, 22, 18, 6, 'brick'], [118, -48, 0, 20, 18, 7, 'brick'],
     [-72, -50, 0, 20, 18, 5, 'brick'], [128, 66, PI, 22, 18, 8, 'concrete'], [76, -128, PI, 22, 18, 4, 'brick'], [-14, -124, PI, 20, 18, 7, 'concrete_pale'], [-76, 122, 0, 20, 18, 4, 'brick'], [80, 124, PI, 20, 18, 5, 'concrete'],
   ];
-  for (const [x, z, ry, w, d, n, mat] of TOWN) tower(at(x, z, ry, ZONE.VL_TOWN, LEVEL), { w, d, n, mat, rng, lifts });
+  for (const [x, z, ry, w, d, n, mat] of TOWN) tower(at(x, z, ry, ZONE.VL_TOWN, LEVEL), { w, d, n, mat, rng, lifts, towers });
   // its streets, and a pavement round every house of it
   const STREETS = [[-42, 0, 5, 150], [40, 0, 6, 150], [98, 0, 5, 150], [28, -90, 118, 5], [28, -10, 130, 6.5], [28, 104, 118, 5]];
   for (const [x, z, w, d] of [...TOWN.map(([x, z, , w, d]) => [x, z, w + 9, d + 9]), [2, 34, 58, 36], [68, 8, 40, 20]]) at(x, z, 0, ZONE.VL_TOWN, LEVEL).box(0, -0.5, 0, w, 0.6, d, 'concrete');
@@ -359,7 +423,7 @@ export function createValley(seed) {
       for (let k = 0; k < 5; k++) b.box(rng.range(-12, 12), 0.12, rng.range(-6, 10), rng.range(1.2, 2.8), rng.range(1, 1.9), rng.range(1.2, 2.2), ['metal', 'planks', 'olive'][k % 3]);
       b.light(0, 6, 0, 'lamp');
     }
-    tower(at(px - 104, pz - 40, 0, ZONE.VL_FIELD, y), { w: 13, d: 14, n: 5, mat: 'concrete_pale', rng, lifts });
+    tower(at(px - 104, pz - 40, 0, ZONE.VL_FIELD, y), { w: 13, d: 14, n: 5, mat: 'concrete_pale', rng, lifts, towers });
     const b = at(px, pz, 0, ZONE.VL_FIELD, y);
     if (PROPS.plane_wreck) b.prop('plane_wreck', 20, 26, 0.5, {});
     if (PROPS.light_plane) b.prop('light_plane', -30, 18, 2.2, {});
@@ -427,7 +491,7 @@ export function createValley(seed) {
     b.box(46, -0.3, -10, 15, 0.36, 176, 'concrete');
     for (let k = -4; k <= 4; k++) b.box(46, 0.06, -10 + k * 18, 0.5, 0.012, 7, 'plaster', { collide: false });
     for (let k = -11; k <= 8; k++) b.clear(46, k * 10, 16);
-    const cars = [[VEH.CAR, -18, -9], [VEH.CAR, -12, -9], [VEH.ATV, -7, -10], [VEH.ATV, -4, -10], [VEH.DIRT, -1.5, -10], [VEH.DIRT, 0.5, -10], [VEH.DIRT, 2.5, -10], [VEH.HELI, 14, -6], [VEH.HELI, -14, 6], [VEH.JET, 46, 50], [VEH.JET, 46, 66]].map(([vk, lx, lz]) => ({ vk, x: b.wx(lx, lz), z: b.wz(lx, lz), yaw }));
+    const cars = [[VEH.CAR, -18, -9], [VEH.CAR, -12, -9], [VEH.ATV, -7, -10], [VEH.ATV, -4, -10], [VEH.DIRT, -1.5, -10], [VEH.DIRT, 0.5, -10], [VEH.DIRT, 2.5, -10], [VEH.HELI, 13, -5], [VEH.GUNSHIP, -14, 6], [VEH.JET, 46, 50], [VEH.JET, 46, 66]].map(([vk, lx, lz]) => ({ vk, x: b.wx(lx, lz), z: b.wz(lx, lz), yaw }));
     const spawns = [];
     for (let k = 0; k < CQ.SIDE; k++) spawns.push({ x: b.wx(((k % 8) - 3.5) * 2.2, 13 + (k >> 3) * 1.6), z: b.wz(((k % 8) - 3.5) * 2.2, 13 + (k >> 3) * 1.6), yaw });
     return { x, z, yaw, cars, spawns, team };
@@ -463,13 +527,16 @@ export function createValley(seed) {
   };
   const Y = LEVEL - DOWN;
   const flags = [
-    ['West Works', -378, 96], ['Metro', 26, 34, true], ['City Square', 6, 8], ['Kestrel Field', 420, 132], ['The Turbines', 330, -388],
-  ].map(([name, x, z, under]) => {
-    const p = near(x, z, 1.4, under ? Y : undefined);
-    const f = { ...p, y: under ? Y : heightAt(p.x, p.z), under: !!under, name, spawns: [] };
+    ['West Works', -356, 110], ['Metro', 26, 34, true], ['The Tower', 72, 60, false, 3], ['Kestrel Field', 420, 82], ['The Turbines', 330, -388],
+  ].map(([name, x, z, under, floor]) => {
+    // (floor: up in the tower that stands there)
+    const T = floor ? towers.find((t) => Math.hypot(t.x - x, t.z - z) < 6) : null, at = T ? T.lift.stops[floor] : under ? Y : undefined;
+    const p = near(x, z, T ? 1 : 1.4, at);
+    const f = { ...p, y: at ?? heightAt(p.x, p.z), under: !!under, name, spawns: [], tower: T ? towers.indexOf(T) : -1 };
     for (let k = 0; k < 90 && f.spawns.length < 12; k++) {
       const a = k * 2.4, d = 3 + (k % 7) * 1.1, sx = f.x + Math.sin(a) * d, sz = f.z + Math.cos(a) * d;
-      const y = under ? Y : heightAt(sx, sz);
+      const y = at ?? heightAt(sx, sz);
+      if (T && (Math.abs((sx - T.x) * T.c - (sz - T.z) * T.s) > T.hw - 0.8 || Math.abs((sx - T.x) * T.s + (sz - T.z) * T.c) > T.hd - 0.8)) continue;
       if ((under && mine.sdf(sx, sz) > -0.9) || !room(sx, sz, 0.5, y) || Math.abs(y - f.y) > 2.2 || f.spawns.some((q) => Math.hypot(q.x - sx, q.z - sz) < 1.2)) continue;
       f.spawns.push({ x: sx, z: sz, y, yaw: Math.atan2(sx - f.x, sz - f.z) });
     }
@@ -490,6 +557,7 @@ export function createValley(seed) {
     heights: G.heights, roadDist, roadKind, heightAt, floorAt, mine,
     arena: { hx: HALF, hz: HALF, map: 0, name: 'Kestrel Valley', spawns: bases.map((b) => b.spawns), posts: flags, level: LEVEL, front: true },
     front: { flags, bases, area: AREA, lifts },
+    towers,
     ladders: out.ladders, turbines: out.turbines, wires,
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt, roadKindAt, rayTerrain, isDeepWater: (x, z) => heightAt(x, z) < WATER_LEVEL - 0.95,

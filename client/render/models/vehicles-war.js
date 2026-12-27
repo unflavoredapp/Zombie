@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { VEH, VSTATE } from '../../../shared/vehicles.js';
 import { MeshBuilder, partsToGroup } from '../materials.js';
+import { screens } from './cockpit.js';
 
 const PI = Math.PI;
 const X = [0, 0, PI / 2]; // a cylinder laid across
@@ -236,19 +237,104 @@ function buildJet(side, burnt) {
   return { body: b.build() };
 }
 
+// ---------------------------------------------------------------- the gunship
+// An attack helicopter after the famous one: narrow, two glazed steps one behind the other, a gun under its chin and a turret of eyes on
+// its nose, engines out on its shoulders, stub wings with missiles and pods, a tail wheel. side: whose
+function buildGunship(side, burnt) {
+  const col = char(burnt, side ? [0.17, 0.135, 0.08] : [0.07, 0.085, 0.058]), dark = char(burnt, [0.035, 0.038, 0.04]), mark = char(burnt, SIDE[side]);
+  const b = new MeshBuilder(7900 + side, { ao: false });
+  const box8 = (t) => { const a = t * PI * 2, s = Math.sin(a), c = Math.cos(a); return [Math.sign(s) * Math.abs(s) ** 0.5, Math.sign(c) * Math.abs(c) ** 0.5]; };
+  // the body: under the cockpits, then up behind them and back to the boom
+  b.loft('paint', [{ z: -3.0, w: 0.5, h: 0.5, y: 0.86 }, { z: -2.6, w: 0.86, h: 0.66, y: 0.88 }, { z: -1.2, w: 1.0, h: 0.82, y: 0.86 }, { z: 0.3, w: 1.08, h: 1.0, y: 0.96 }], box8, 20, { c: col });
+  b.loft('paint', [{ z: 0.28, w: 1.06, h: 1.7, y: 1.32 }, { z: 1.4, w: 1.1, h: 1.6, y: 1.34 }, { z: 2.3, w: 0.8, h: 1.0, y: 1.5 }, { z: 3.2, w: 0.46, h: 0.56, y: 1.6 }, { z: 5.2, w: 0.28, h: 0.36, y: 1.66 }], box8, 20, { c: col });
+  for (const s of [-1, 1]) {
+    b.loft('paint', [{ z: -2.2, x: s * 0.58, w: 0.22, h: 0.3, y: 0.72 }, { z: -1.0, x: s * 0.62, w: 0.36, h: 0.5, y: 0.7 }, { z: 0.6, x: s * 0.6, w: 0.34, h: 0.46, y: 0.68 }], box8, 14, { c: col }); // the bays along its cheeks
+    // an engine out on each shoulder, its three-barrelled exhaust turned up and out
+    b.loft('paint', [{ z: 0.1, x: s * 0.86, w: 0.44, h: 0.42, y: 1.98 }, { z: 0.5, x: s * 0.9, w: 0.62, h: 0.62, y: 1.98 }, { z: 1.7, x: s * 0.86, w: 0.56, h: 0.58, y: 1.96 }], box8, 16, { c: col });
+    b.cyl('flat', 0.16, 0.16, 0.03, 14, { p: [s * 0.86, 1.98, 0.09], r: [PI / 2, 0, 0], c: char(burnt, [0.01, 0.01, 0.012]) });
+    for (let k = 0; k < 3; k++) b.cylBetween('steel', [s * 0.86, 1.98, 1.66 + k * 0.02], [s * (1.04 + k * 0.04), 2.02 + k * 0.1, 2.12 - k * 0.1], 0.09, 0.1, 10, { c: dark });
+    // the wing, a pod and a rack of four on it
+    b.box('paint', 1.25, 0.1, 0.62, { p: [s * 1.1, 1.18, 0.82], r: [0, 0, -s * 0.05], c: col });
+    b.cyl('paint', 0.2, 0.2, 1.25, 16, { p: [s * 1.08, 0.86, 0.72], r: [PI / 2, 0, 0], c: col });
+    for (let k = 0; k < 7; k++) b.cyl('flat', 0.035, 0.035, 0.02, 8, { p: [s * 1.08 + (k ? Math.cos(k * 1.047) * 0.11 : 0), 0.86 + (k ? Math.sin(k * 1.047) * 0.11 : 0), 0.085], r: [PI / 2, 0, 0], c: char(burnt, [0.3, 0.06, 0.03]) });
+    b.box('steel', 0.07, 0.34, 0.5, { p: [s * 1.56, 1.0, 0.78], c: dark });
+    for (const [x, y] of [[-0.12, 0.98], [0.12, 0.98], [-0.12, 0.74], [0.12, 0.74]]) {
+      b.cyl('paint', 0.075, 0.075, 1.15, 10, { p: [s * 1.56 + x, y, 0.74], r: [PI / 2, 0, 0], c: char(burnt, [0.12, 0.13, 0.1]) });
+      b.sphere('flat', 0.073, 10, 6, { p: [s * 1.56 + x, y, 0.165], c: char(burnt, [0.02, 0.05, 0.06]) });
+    }
+    b.box('paint', 0.012, 0.16, 0.5, { p: [s * 0.565, 1.6, 0.95], c: mark });
+    // the main wheels, forward, on trailing legs
+    b.cylBetween('steel', [s * 0.5, 0.62, -0.95], [s * 0.86, 0.3, -0.6], 0.055, 0.05, 8, { c: dark });
+    b.cyl('flat', 0.29, 0.29, 0.2, 18, { p: [s * 0.95, 0.29, -0.56], r: X, c: RUBBER });
+    b.cyl('steel', 0.13, 0.13, 0.21, 12, { p: [s * 0.95, 0.29, -0.56], r: X });
+    // the canopy's frame: flat panes in two steps
+    const rail = [[0.4, 1.2, -2.5], [0.42, 1.72, -1.95], [0.42, 1.74, -1.1], [0.44, 2.14, -0.62], [0.44, 2.16, 0.24]];
+    for (let k = 0; k + 1 < rail.length; k++) b.cylBetween('paint', [s * rail[k][0], rail[k][1], rail[k][2]], [s * rail[k + 1][0], rail[k + 1][1], rail[k + 1][2]], 0.026, 0.026, 6, { c: col });
+    for (const [z, y] of [[-1.1, 1.74], [0.24, 2.16], [-1.95, 1.72]]) b.cylBetween('paint', [s * 0.42, y, z], [s * 0.48, 1.22, z], 0.026, 0.026, 6, { c: col });
+    b.cylBetween('paint', [s * 0.4, 1.2, -2.5], [s * 0.49, 1.24, 0.24], 0.03, 0.03, 6, { c: col });
+  }
+  for (const [y, z] of [[1.2, -2.5], [1.72, -1.95], [1.74, -1.1], [2.14, -0.62], [2.16, 0.24]]) b.cylBetween('paint', [-0.43, y, z], [0.43, y, z], 0.026, 0.026, 6, { c: col });
+  // the turret of eyes on the nose, the gun under the chin
+  b.cyl('paint', 0.2, 0.2, 0.56, 16, { p: [0, 0.98, -3.1], r: X, c: dark });
+  for (const s of [-1, 1]) b.cyl('chrome', 0.075, 0.075, 0.02, 14, { p: [s * 0.15, 1.0, -3.3], r: [PI / 2, 0, 0], c: char(burnt, [0.1, 0.16, 0.2]) });
+  b.cyl('paint', 0.11, 0.13, 0.22, 14, { p: [0, 1.24, -2.98], c: dark });
+  b.cyl('steel', 0.17, 0.2, 0.16, 14, { p: [0, 0.48, -2.0], c: dark });
+  b.box('steel', 0.2, 0.16, 0.6, { p: [0, 0.36, -2.05], c: dark });
+  b.cylBetween('steel', [0, 0.36, -2.3], [0, 0.34, -3.6], 0.035, 0.03, 10, { c: dark });
+  b.cylBetween('steel', [0, 0.34, -3.5], [0, 0.34, -3.72], 0.048, 0.048, 10, { c: dark });
+  // the doghouse and the mast, with the round radome over it
+  b.loft('paint', [{ z: -0.05, w: 0.5, h: 0.4, y: 2.22 }, { z: 0.5, w: 0.74, h: 0.62, y: 2.3 }, { z: 1.5, w: 0.5, h: 0.4, y: 2.2 }, { z: 2.3, w: 0.2, h: 0.2, y: 2.0 }], box8, 16, { c: col });
+  b.cylBetween('steel', [0, 2.5, 0.2], [0, 3.35, 0.2], 0.085, 0.07, 10, { c: dark });
+  b.lathe('paint', [[0.01, 0.17], [0.26, 0.14], [0.42, 0.02], [0.4, -0.1], [0.14, -0.17], [0.01, -0.17]], 18, { p: [0, 3.5, 0.2], c: col });
+  // the tail: the fin swept back, the slab at its foot, the wheel
+  b.box('paint', 0.12, 1.5, 0.56, { p: [0, 2.3, 5.4], r: [0.5, 0, 0], c: col });
+  b.box('paint', 0.125, 0.22, 0.56, { p: [0, 2.92, 5.74], r: [0.5, 0, 0], c: mark });
+  b.box('paint', 2.4, 0.06, 0.44, { p: [0, 1.52, 5.35], c: col });
+  b.cylBetween('steel', [0, 1.5, 4.9], [0, 0.72, 5.3], 0.04, 0.035, 8, { c: dark });
+  b.cyl('flat', 0.17, 0.17, 0.12, 14, { p: [0, 0.6, 5.34], r: X, c: RUBBER });
+  // ---- inside: a tub and a seat each, the panels, the sticks
+  for (const [y, z] of [[1.42, -0.12], [1.02, -1.62]]) {
+    b.box('flat', 0.72, 0.05, 1.2, { p: [0, y - 0.34, z - 0.3], c: dark });
+    b.box('cloth', 0.44, 0.12, 0.44, { p: [0, y - 0.16, z + 0.02], c: char(burnt, [0.1, 0.11, 0.08]) });
+    b.box('cloth', 0.42, 0.72, 0.09, { p: [0, y + 0.24, z + 0.3], r: [0.14, 0, 0], c: char(burnt, [0.1, 0.11, 0.08]) });
+    for (const s of [-1, 1]) {
+      b.box('flat', 0.13, 0.16, 0.8, { p: [s * 0.36, y - 0.1, z - 0.2], c: dark });
+      for (let k = 0; k < 10; k++) b.box('flat', 0.022, 0.014, 0.03, { p: [s * 0.36 + (k % 2 ? 0.03 : -0.03), y - 0.014, z - 0.5 + ((k / 2) | 0) * 0.11], c: k % 5 ? [0.45, 0.45, 0.42] : [0.55, 0.12, 0.05] });
+    }
+    b.box('flat', 0.74, 0.32, 0.08, { p: [0, y + 0.16, z - 0.74], r: [-0.22, 0, 0], c: dark });
+    b.box('flat', 0.78, 0.04, 0.26, { p: [0, y + 0.33, z - 0.82], c: dark });
+    b.cylBetween('steel', [0, y - 0.3, z - 0.42], [0, y + 0.02, z - 0.36], 0.013, 0.013, 6);
+    b.cylBetween('flat', [0, y + 0.02, z - 0.36], [0, y + 0.16, z - 0.34], 0.02, 0.018, 8, { c: BLACK });
+  }
+  // (between the two, a bulkhead of glass and frame)
+  b.box('paint', 0.8, 0.4, 0.05, { p: [0, 1.2, -1.02], c: dark });
+  const r = new MeshBuilder(7950, { ao: false });
+  r.cyl('steel', 0.15, 0.17, 0.14, 12, {});
+  for (let q = 0; q < 4; q++) r.group({ r: [0, (q * PI) / 2 + (q % 2 ? 0.08 : -0.08), 0] }, () => {
+    r.box('steel', 0.13, 0.05, 0.6, { p: [0, 0.02, 0.35], c: dark });
+    r.box('flat', 0.27, 0.03, 3.7, { p: [0, 0.02, 2.45], r: [0, 0, 0.06], c: [0.05, 0.05, 0.055] });
+    r.box('flat', 0.2, 0.03, 0.34, { p: [0.07, 0.02, 4.42], r: [0, 0.35, 0.06], c: [0.05, 0.05, 0.055] });
+  });
+  const t = new MeshBuilder(7960, { ao: false });
+  t.cyl('steel', 0.06, 0.06, 0.14, 8, { r: X });
+  for (const a of [0.45, 1.05]) for (const s of [0, PI]) t.group({ r: [a + s, 0, 0] }, () => t.box('flat', 0.02, 0.62, 0.11, { p: [0.05, 0.36, 0], c: [0.05, 0.05, 0.055] }));
+  return { body: b.build(), rotor: r.build(), tail: t.build() };
+}
+
 const cache = new Map();
 const partsOf = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
 const shadows = (g) => (g.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true)), g);
 let _glass = null, _flame = null;
+const glass = () => (_glass ||= new THREE.MeshLambertMaterial({ color: 0x9fb4bd, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
 
 export const warMethods = {
   isWar() {
-    return this.vk === VEH.DIRT || this.vk === VEH.ATV || this.vk === VEH.JET;
+    return this.vk === VEH.DIRT || this.vk === VEH.ATV || this.vk === VEH.JET || this.vk === VEH.GUNSHIP;
   },
   makeWar(WheelSet) {
     const side = this.tint === 1 || this.tint === 6 ? 1 : 0;
     this.side = side;
-    const make = this.vk === VEH.DIRT ? buildDirt : this.vk === VEH.ATV ? buildAtv : buildJet;
+    const make = this.vk === VEH.DIRT ? buildDirt : this.vk === VEH.ATV ? buildAtv : this.vk === VEH.GUNSHIP ? buildGunship : buildJet;
     this.mkWar = (burnt) => partsOf(`${this.vk}:${side}:${burnt ? 1 : 0}`, () => make(side, burnt));
     const P = this.mkWar(false);
     this.sets = [];
@@ -262,6 +348,7 @@ export const warMethods = {
       return o;
     };
     if (this.vk === VEH.JET) return this.makeJet(foot);
+    if (this.vk === VEH.GUNSHIP) return this.makeGunship(P, foot);
     const dirt = this.vk === VEH.DIRT, D = dirt ? DIRT : ATV;
     this.wr = D.wr;
     const fork = (this.fork = new THREE.Group());
@@ -303,7 +390,40 @@ export const warMethods = {
     this.grips[1].position.set(gx, gy, gz);
     fork.add(this.grips[0], this.grips[1]);
   },
+  makeGunship(P, foot) {
+    glass();
+    const pane = (pts) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((k) => pts[k]), 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, _glass);
+      this.live.add(m);
+    };
+    const L = [[1.2, -2.5], [1.72, -1.95], [1.74, -1.1], [2.14, -0.62], [2.16, 0.24]];
+    for (let k = 0; k < 4; k++) pane([[-0.42, ...L[k]], [0.42, ...L[k]], [0.42, ...L[k + 1]], [-0.42, ...L[k + 1]]]);
+    for (const s of [-1, 1]) {
+      pane([[s * 0.4, 1.2, -2.5], [s * 0.42, 1.72, -1.95], [s * 0.42, 1.74, -1.1], [s * 0.48, 1.22, -1.1]]);
+      pane([[s * 0.42, 1.74, -1.1], [s * 0.44, 2.14, -0.62], [s * 0.48, 1.22, -0.62], [s * 0.48, 1.22, -1.1]]);
+      pane([[s * 0.44, 2.14, -0.62], [s * 0.44, 2.16, 0.24], [s * 0.48, 1.24, 0.24], [s * 0.48, 1.22, -0.62]]);
+    }
+    for (const [y, z] of [[1.42, -0.12], [1.02, -1.62]]) this.live.add(screens([[y > 1.2 ? 'pfd' : 'wpn', 0.26, 0.23, -0.17, y + 0.17, z - 0.688, -0.22], ['map', 0.26, 0.23, 0.17, y + 0.17, z - 0.688, -0.22]]));
+    this.rotor = shadows(partsToGroup(P.rotor, 'rotor'));
+    this.rotor.position.set(0, 3.15, 0.2);
+    this.tail = shadows(partsToGroup(P.tail, 'tailrotor'));
+    this.tail.position.set(0.16, 2.75, 5.68);
+    this.disc = new THREE.Mesh(new THREE.RingGeometry(0.3, 4.55, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    this.disc.position.set(0, 3.18, 0.2);
+    this.disc.visible = false;
+    this.live.add(this.rotor, this.tail, this.disc);
+    this.feet.push([foot(-0.12, 1.12, -0.72), foot(0.12, 1.12, -0.72)], [foot(-0.12, 0.72, -2.2), foot(0.12, 0.72, -2.2)]);
+    this.grips[0].position.set(-0.3, 1.42, -0.42);
+    this.grips[0].rotation.set(-0.95, 0, PI);
+    this.grips[1].position.set(0, 1.52, -0.465);
+    this.body.add(this.grips[0], this.grips[1]);
+    this.power = 0;
+  },
   makeJet(foot) {
+    glass();
     _glass ||= new THREE.MeshLambertMaterial({ color: 0x9fb4bd, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
     _flame ||= new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
     const can = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, PI * 2, 0, PI / 2), _glass);
