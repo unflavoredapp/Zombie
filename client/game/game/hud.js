@@ -13,6 +13,8 @@ import { ROLE, GUARD, DRAG } from '../../../shared/roles.js';
 import { HEAL_ITEMS } from './inventory.js';
 import { updateMeters } from '../hudmeters.js';
 
+const MULTI_S = 4; // s between two kills that still make a double
+
 export const methods = {
   // the deathmatch's score, clock and class cards (ui/match.js)
   updateMatch(dt) {
@@ -22,7 +24,21 @@ export const methods = {
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen });
+  },
+
+  // the kill feed says who (Game events killfeed): a kill of ours goes up under the crosshair, and who had us is on the death card
+  matchKill(killerId, victimId, gun, head) {
+    if (victimId === this.myId) {
+      this.streak = this.multi = 0;
+      this.killedBy = killerId && killerId !== this.myId ? { id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head } : null;
+      return;
+    }
+    if (killerId !== this.myId) return;
+    this.multi = this.time - (this.lastKill ?? -99) < MULTI_S ? (this.multi || 0) + 1 : 1;
+    this.lastKill = this.time;
+    this.streak = (this.streak || 0) + 1;
+    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { head, multi: this.multi, streak: this.streak });
   },
 
   updateHud(dt, s, aiming, wdef) {

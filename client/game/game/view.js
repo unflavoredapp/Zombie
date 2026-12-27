@@ -31,6 +31,8 @@ const _beamAt = new THREE.Vector3();
 const _nkAcc = new THREE.Vector3();
 const _nkQ = new THREE.Quaternion();
 
+const _deadRay = { t: -1, col: null, terrain: false };
+
 export const methods = {
   // The first-person arms and weapons. Baking their two 1024 px atlases holds the main thread for ~0.3 s, so it is
   // done in the shader warm-up behind the splash (warmViews), after the backdrop is on screen, or on the join if
@@ -143,7 +145,8 @@ export const methods = {
         cam.rotation.y += nk.kick.y;
         cam.rotation.z += nk.kick.z;
       }
-    } else {
+    } else if (this.match) this.matchDeathCam(dt);
+    else {
       // death cam: slumped on the ground looking up
       cam.position.set(rp.x, rp.y + 0.35, rp.z);
       cam.rotation.set(0.9, this.input.yaw, 0.4);
@@ -270,6 +273,24 @@ export const methods = {
     }
   },
 
+  // the deathmatch's: up over where we fell and a step back (as far as there is room), turning to whoever did it
+  matchDeathCam(dt) {
+    const cam = this.camera;
+    const rp = this.renderPos;
+    const e = this.killedBy && this.entities.ents.get(this.killedBy.id);
+    if (e) {
+      const want = Math.atan2(rp.x - e.rx, rp.z - e.rz);
+      const d = Math.atan2(Math.sin(want - this.input.yaw), Math.cos(want - this.input.yaw));
+      this.input.yaw += d * Math.min(1, dt * 7); // (and that is the way we were looking, until we are back)
+    }
+    const yaw = this.input.yaw;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw);
+    raycastWorld(this.world, rp.x, rp.y + 1.7, rp.z, bx, 0, bz, 2.4, _deadRay);
+    const back = Math.max(0, (_deadRay.t >= 0 ? _deadRay.t : 2.4) - 0.3);
+    cam.position.set(rp.x + bx * back, rp.y + 1.9, rp.z + bz * back);
+    cam.rotation.set(-0.12, yaw, 0);
+  },
+
   // what the post passes are told of us this frame: hurt, low, turned, down or dead (render/renderer.js)
   updatePost(dt, time, s) {
     const self = this.self;
@@ -282,7 +303,7 @@ export const methods = {
       damage: this.damageFx,
       lowHealth,
       infected: self.zombie ? 1 : 0,
-      dead: self.alive ? (s.downed ? 0.35 : 0) : 1,
+      dead: self.alive ? (s.downed ? 0.35 : 0) : this.match ? 0.3 : 1,
       exposure: this.env.exposure * (self.zombie ? 1.6 : 1),
       rays: this.env.rays,
       beam: this.beamState(),

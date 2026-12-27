@@ -2,7 +2,17 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-## Who it's for
+## Two modes
+
+Since December 2026 the game leads with **PvP**: a fast team shooter, six a side, that the big button on the title screen
+starts. **Zombies**, the co-op campaign everything below is about, is the second mode. They share the guns, the movement and
+the accounts, and nothing earned in one is spent in the other.
+
+What PvP is for: **a fight within ten seconds of pressing Play.** So: no menu between the button and the yard, bots in every
+empty place, three seconds to respawn, matches under ten minutes, and nobody stronger for having played longer. A feature
+that slows the way in, or sells an edge, does not belong in it.
+
+## Who it's for (Zombies)
 
 **A group of friends, together on voice, seeing how far they can get through the whole campaign.**
 
@@ -25,7 +35,7 @@ Every feature should make at least one of these stronger and none of them weaker
 ## Not this game
 
 - **Base building or crafting for its own sake.** If it takes longer to build than the night it saves, it is too much.
-- **PvP** as a goal in itself, in the campaign. (The team deathmatch in Breaker's Yard is a mode of its own, asked for by the owner; nothing in it feeds the campaign.)
+- **PvP** inside the campaign: it has its own mode.
 - **Solo grind** or progress that only pays off over many sessions apart from the group.
 - **Side games** that pull the group out of the run (card games, markets, rides) and do not feed the objectives.
 

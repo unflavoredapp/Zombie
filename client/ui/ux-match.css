@@ -19,11 +19,28 @@
 .stn-ui .match-class .kbd { position: absolute; left: calc(6 * var(--u)); top: calc(6 * var(--u)); }
 .stn-ui .match-ico { height: calc(34 * var(--u)); width: calc(104 * var(--u)); display: grid; place-items: center; }
 .stn-ui .match-ico svg { max-width: 100%; max-height: 100%; }
-.stn-ui .match-end { position: absolute; left: 0; right: 0; top: 30%; padding: calc(26 * var(--u)) 0; text-align: center; background: linear-gradient(90deg, transparent, rgba(6, 6, 7, 0.86) 25%, rgba(6, 6, 7, 0.86) 75%, transparent); }
-.stn-ui .match-end-t { font-size: calc(72 * var(--u)); line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
+.stn-ui .match-end { position: absolute; left: 0; right: 0; top: 11%; padding: calc(12 * var(--u)) 0; text-align: center; background: linear-gradient(90deg, transparent, rgba(6, 6, 7, 0.86) 25%, rgba(6, 6, 7, 0.86) 75%, transparent); }
+.stn-ui .match-end-t { font-size: calc(54 * var(--u)); line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
 .stn-ui .match-end-s { margin-top: calc(10 * var(--u)); font-size: calc(17 * var(--u)); }
 /* what is the campaign's, out of the way */
-body.in-match .stn-ui .clock, body.in-match .stn-ui .objective, body.in-match .stn-ui .obj, body.in-match .stn-ui .coach, body.in-match .stn-ui .tonight, body.in-match .stn-ui .compass, body.in-match .ach-toast { display: none !important; }
+body.in-match .stn-ui .clock, body.in-match .stn-ui .objective, body.in-match .stn-ui .obj, body.in-match .stn-ui .coach, body.in-match .stn-ui .tonight, body.in-match .stn-ui .compass, body.in-match .stn-ui .hud-team, body.in-match .stn-ui .v-counts, body.in-match .stn-ui .pls-scr, body.in-match .stn-ui .keyhint, body.in-match .stn-ui .kf-row:nth-last-child(n + 6), body.in-match .ach-toast { display: none !important; }
 /* names over heads, in the color of their team whatever their health */
 body.in-match .stn-ui .wmk.k-mate { opacity: 1; }
 body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.8); }
+/* our kills, under the crosshair */
+.stn-ui .match-pops { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); display: grid; justify-items: center; gap: calc(4 * var(--u)); }
+.stn-ui .match-pop { font-size: calc(17 * var(--u)); white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 6px #000; animation: match-pop 2.2s both; }
+.stn-ui .match-pop.big { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ffc65a; }
+@keyframes match-pop { 0% { opacity: 0; transform: scale(1.35); } 7% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.stn-ui .match-by { display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--u)); margin-bottom: calc(6 * var(--u)); font-size: calc(22 * var(--u)); text-shadow: 0 0 3px #000, 0 2px 10px #000; }
+.stn-ui .match-by .match-ico { height: calc(26 * var(--u)); width: calc(80 * var(--u)); }
+.stn-ui .match-head { color: #ff6a50; font-size: 0.75em; }
+/* both teams */
+.stn-ui .match-board { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; gap: calc(12 * var(--u)); }
+.stn-ui .match-half { width: calc(410 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); background: rgba(9, 9, 10, 0.86); border-top: 3px solid var(--team); }
+.stn-ui .match-row { display: grid; grid-template-columns: 1fr repeat(3, calc(60 * var(--u))); align-items: center; padding: calc(6 * var(--u)) calc(8 * var(--u)); font-size: calc(16 * var(--u)); font-variant-numeric: tabular-nums; }
+.stn-ui .match-row > :not(.match-r-n) { text-align: right; }
+.stn-ui .match-r-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stn-ui .match-row.head { font-size: calc(12 * var(--u)); opacity: 0.9; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+.stn-ui .match-row.head .match-r-n { font-size: calc(18 * var(--u)); font-weight: 700; color: var(--team); }
+.stn-ui .match-row.me { background: rgba(255, 198, 90, 0.16); color: #ffd98a; font-weight: 700; }

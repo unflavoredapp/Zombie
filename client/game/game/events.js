@@ -59,6 +59,7 @@ export const methods = {
         const killer = kk === KILLER.PLAYER ? g.name(killerId) : kk === KILLER.ZOMBIE ? ZOMBIE_DEFS[killerId]?.name || 'Zombie' : sunKill ? 'The sun' : flags & 4 ? 'The water' : flags & 8 ? 'Undead Deer' : 'The world'; // (flags 4: drowned; 8: an undead deer's charge)
         const victim = victimId & 0x8000 ? ZOMBIE_DEFS[victimId & 0xff]?.name || 'Zombie' : g.name(victimId);
         g.ui.killfeed({ killer, victim, weaponItem: weapon, headshot: !!(flags & 1), killerZombie: kk === KILLER.ZOMBIE || !!(flags & 8) || (kk === KILLER.PLAYER && g.players.get(killerId)?.status === PSTATUS.ZOMBIE), victimPlayer: !(victimId & 0x8000), tint: g.match && [g.teamColor(kk === KILLER.PLAYER ? killerId : 0), g.teamColor(victimId)], mine: killerId === g.myId || victimId === g.myId });
+        if (g.match) g.matchKill(kk === KILLER.PLAYER ? killerId : 0, victimId, weapon, !!(flags & 1));
         if (sunKill) g.ui.notify(`${victim.startsWith('The ') ? victim : 'The ' + victim} burned in the sun, and what it carried with it. Kill a boss before sunrise to loot it.`, 'toast', 7);
       },
       notify(msg, arg) {

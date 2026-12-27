@@ -103,7 +103,7 @@ export const methods = {
       return;
     }
     // a click with the player list held up keeps it there, with the pointer free to pick someone out of it
-    if (ui.rosterOpen && !ui.rosterPinned && this.input.locked && (has('fire') || has('aim'))) {
+    if (ui.rosterOpen && !ui.rosterPinned && !this.match && this.input.locked && (has('fire') || has('aim'))) {
       this.pinRoster(true);
       return;
     }

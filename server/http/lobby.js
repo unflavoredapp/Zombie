@@ -72,6 +72,7 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
 
   // makes a game: { name, host, inviteOnly, maxPlayers, difficulty, map, guestId } -> its info, code included.
   // difficulty is ember, nightfall or blackout (shared/difficulty.js). Left off, it is Nightfall, which plays as the valley always has.
+  // quick with map 5: the busiest public match with a place in it, or a new one (Rooms.quickMatch).
   // map: 1 (the island, and left off) or 2: every run begins on the mainland (acts.js MAINLAND_START), for whoever has
   // beaten map 1 - signed in, their account; a guest, their browser's id (guestId, posted as a JOIN carries it).
   app.post('/api/games', (res, req) => {
@@ -99,6 +100,7 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         Promise.resolve(user)
           .then(async (u) => {
             if (startAct === 2 && !mayPlayMap2(u) && !(await stats.map1Cleared(u ? { userId: u.id } : { guestKey: idKey(o.guestId) }))) return { error: MAP1_FIRST, status: 403 };
+            if (o.quick === true && startAct === 5) return lobby.quickMatch({ ip });
             return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct, bots: o.bots }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
           })
           .then(async (made) => {

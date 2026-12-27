@@ -223,6 +223,16 @@ try {
 
   // ---- guessing codes gets nowhere
   {
+    const P = await server({});
+    const run = await P.client('', 'Ann');
+    // Play PvP: a match of its own, never a run of the campaign, and the next press goes to the same one
+    const m1 = await P.post({ map: 5, quick: true });
+    const m2 = await P.post({ map: 5, quick: true });
+    check('Play PvP makes a public match of twelve, and the next press finds it', m1.status === 201 && m1.body.map === 5 && m1.body.max === 12 && !m1.body.inviteOnly && m1.body.code !== run.room.code && m2.body.code === m1.body.code, JSON.stringify([m1, m2]));
+    const p = await P.client(m1.body.code, 'Pia');
+    check('...which can be joined by its code, while a zombie quick join stays out of it', p.id && p.room?.code === m1.body.code && (await P.client('', 'Zed')).room?.code === run.room.code, JSON.stringify(p.room));
+  }
+  {
     const T = await server({}); // (a fresh allowance: this address used up the first server's making games above)
     const h = await T.post({ name: 'Hidden', inviteOnly: true });
     let misses = 0;

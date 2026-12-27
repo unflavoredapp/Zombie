@@ -377,7 +377,7 @@ export const methods = {
     this.tellStyles(p);
     this.match?.tell(p);
     p.greeted =this.allow(this.greets, 2 * this.maxPlayers, GREET_EVERY);
-    if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the survivors.`);
+    if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the ${this.match ? 'match' : 'survivors'}.`);
     this.playersDirty = true;
     this.globalDirty = true;
     this.log(`join ${p.name} (${this.humanSeats()}/${this.maxPlayers})`);

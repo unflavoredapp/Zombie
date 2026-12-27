@@ -321,6 +321,37 @@
   display: none;
 }
 
+/* Zombies: the second mode, under Play PvP - as wide, and quieter */
+.stn-ui .layer-menu .splash .sp-zed {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  width: 100%;
+  height: auto;
+  margin-top: var(--sp-gap);
+  padding: 0.6em 0.95em;
+  text-align: left;
+}
+.stn-ui .layer-menu .splash .sp-zed-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25em;
+  min-width: 0;
+}
+.stn-ui .layer-menu .splash .sp-zed-t {
+  font-size: 1.35em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.stn-ui .layer-menu .splash .sp-zed-sub {
+  font: 0.8em / 1.2 var(--f-mono);
+  text-transform: none;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  white-space: normal;
+}
+
 /* Browse games and Create game: two, side by side under the big button (three on an invitation's page) */
 .stn-ui .layer-menu .splash .sp-alt {
   display: grid;

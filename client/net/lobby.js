@@ -55,3 +55,6 @@ export const gameInfo = (code) => call(`/api/games/${encodeURIComponent(code)}`)
 
 // makes a game: { name, host, inviteOnly, maxPlayers, difficulty } -> its info, code included
 export const createGame = (opts) => post('/api/games', opts, 8000);
+
+// Play: the public match with the most people and a place in it, or a new one -> its info
+export const quickMatch = () => post('/api/games', { map: 5, quick: true }, 8000);

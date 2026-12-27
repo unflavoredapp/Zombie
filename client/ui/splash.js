@@ -1,12 +1,12 @@
-// The title screen and the way into a game: a name, then Quick join (the busiest public game with a seat, or a new
-// one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
+// The title screen and the way into a game: a name, then Play PvP (a public match with a place in it, or a new one:
+// lobby.js quickMatch), Zombies (a quick join into the campaign: the busiest public game with a seat, or a new one), Browse games or Create game (games.js). A page opened from a game's invite link (?game=CODE, lobby.js) is
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
-import { PHASE, MAX_PLAYERS } from '../../shared/constants.js';
+import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
 import { glyph } from './icons.js';
 import { loadRecord } from './records.js';
-import { GameBrowser, GameCreator, phaseText, seatsText, difficultyText } from './games.js';
-import { linkedCode, gameInfo, listGames, getLeaderboard } from '../net/lobby.js';
+import { GameBrowser, GameCreator, gameText, seatsText } from './games.js';
+import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../net/lobby.js';
 import { serverPath } from '../net/api.js';
 import { accountState, onAccountChange, refreshAccount } from '../net/account.js';
 import { playingFriends, unreadCount, onSocialChange } from '../net/friends.js';
@@ -21,12 +21,12 @@ function setBadge(b, n) {
 }
 
 // what the game asks of the player: on every splash, whichever tagline is drawn under it
-const GOAL = 'Scavenge by day. Board up by night. Fix the car. Get out.';
+const GOAL = 'Six against six. Three seconds to respawn. First team to 75.';
 const TAGLINES = [
-  'Your car died on Route 9. The dark is coming.',
-  'Nobody is coming to save you.',
-  'Wherever you are at sundown is where you make your stand.',
-  'Every night there are more of them.',
+  'Two crews. One yard. Nobody shares.',
+  'Bots fill every empty place, so there is always a fight.',
+  'Watch the gaps in the hull.',
+  'Tired of people? The dead are still out there.',
 ];
 
 export class Splash {
@@ -50,7 +50,7 @@ export class Splash {
     // at any zoom; when it all cannot fit, the page scrolls down.
     const page = (this.page = el('div', 'sp-page', root));
     const top = el('div', 'sp-top', page);
-    this.credit = el('div', 'sp-kicker', top, `Co-op survival horror · 1–${MAX_PLAYERS} players`);
+    this.credit = el('div', 'sp-kicker', top, `6v6 shooter · co-op zombies`);
     const tools = el('div', 'sp-tools', top);
     const tile = (parent, icon, text, fn, cls = '') => {
       const b = button('btn btn-ghost sp-tile' + (cls ? ' ' + cls : ''), parent);
@@ -117,7 +117,7 @@ export class Splash {
     this.joinBtn = el('button', 'btn btn-blood sp-joinbtn', form);
     this.joinBtn.type = 'submit';
     const jt = el('span', 'sp-jb-text', this.joinBtn);
-    this.joinTxt = el('span', 'sp-jb-t', jt, 'Quick join');
+    this.joinTxt = el('span', 'sp-jb-t', jt, 'Play PvP');
     this.joinSub = el('span', 'sp-jb-sub', jt, '');
     svgEl('i', 'btn-ico sp-go', this.joinBtn, glyph('arrowRight'));
     // "as <name> playing <survivor>": the name is typed right there (signed in, it is the account's, and opens it);
@@ -155,8 +155,16 @@ export class Splash {
     form.appendChild(this.character.note);
 
     // the other ways in
+    // (Zombies, the second mode: a row of its own, saying what it is)
+    const zed = (this.zedBtn = button('btn btn-ghost sp-zed', main));
+    svgEl('i', 'btn-ico', zed, glyph('claw'));
+    const zt = el('span', 'sp-zed-text', zed);
+    el('span', 'sp-zed-t', zt, 'Zombies');
+    el('span', 'sp-zed-sub', zt, 'Co-op survival: scavenge, hold the night, escape');
+    svgEl('i', 'btn-ico sp-go', zed, glyph('arrowRight'));
+    zed.addEventListener('click', () => this.join(''));
     const alt = el('div', 'sp-alt', main);
-    this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.join(''));
+    this.quickAlt = tile(alt, 'bolt', 'Play PvP', () => this.playPvp());
     this.browseBtn = tile(alt, 'search', 'Browse games', () => this.browser.show());
     this.browseN = el('b', 'sp-count', this.browseBtn, '');
     tile(alt, 'plus', 'Create game', () => this.creator.show());
@@ -343,12 +351,29 @@ export class Splash {
   }
 
   _join() {
-    this.join(this.invited ? this.code : '');
+    if (this.invited) this.join(this.code);
+    else this.playPvp();
+  }
+
+  // the big button: the server finds a match with a place in it, or starts one, and we go in by its code
+  async playPvp() {
+    if (this.joining || this.finding) return;
+    this.finding = true;
+    this.err.hidden = true;
+    this._syncBtn();
+    try {
+      const g = await quickMatch();
+      this.finding = false;
+      if (!this.root.hidden) this.join(g.code);
+    } catch (err) {
+      this.finding = false;
+      this.setError(err.message || 'No match could be found');
+    }
   }
 
   // code: the game to go into; '' for a quick join
   join(code) {
-    if (this.joining) return;
+    if (this.joining || this.finding) return;
     if (code && code === this.code && this.game?.full) return;
     const name = this.playerName();
     if (!accountState().user) lsSet('stn.name', name); // (the guest name: an account's own is not one to keep)
@@ -366,11 +391,11 @@ export class Splash {
 
   _syncBtn() {
     const full = this.invited && !!this.game?.full;
-    this.joinBtn.disabled = this.joining || full;
-    this.joinTxt.textContent = this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
-    // (what the big button does: Lobby.quick takes the busiest public game with a seat, or makes one)
-    this.joinSub.textContent = this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : 'Busiest game with a free seat, or a new one';
-    this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is the quick join)
+    this.joinBtn.disabled = this.joining || this.finding || full;
+    this.zedBtn.disabled = this.joining || this.finding;
+    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Play PvP' : full ? 'Game full' : 'Join game';
+    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : '6v6 team deathmatch, bots included';
+    this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
 
   // the Friends button (signed in only) says how many of them are in a game, and counts the messages nobody has read
@@ -403,7 +428,7 @@ export class Splash {
     if (this.gone) {
       this.invKicker.textContent = 'Your invitation';
       this.invName.textContent = 'That game has ended';
-      this.invMeta.textContent = 'Quick join, or find another under Browse games.';
+      this.invMeta.textContent = 'Play PvP, or find another under Browse games.';
     } else if (!g) {
       this.invKicker.textContent = 'You are invited to';
       this.invName.textContent = this.offline ? 'A game on this server' : 'Finding the game…';
@@ -411,7 +436,7 @@ export class Splash {
     } else {
       this.invKicker.textContent = 'You are invited to';
       this.invName.textContent = g.name;
-      const parts = [`${seatsText(g)} survivors`, difficultyText(g.difficulty), phaseText(g.phase, g.day)];
+      const parts = [`${seatsText(g)} players`, gameText(g)];
       if (g.inviteOnly) parts.push('Invite only');
       this.invMeta.textContent = g.full ? `Full · ${seatsText(g)} · a seat may free up, or pick another game` : parts.join(' · ');
     }
@@ -447,9 +472,8 @@ export class Splash {
       if (this.root.hidden) return;
       this.offline = false;
       this.creator.setLimits(lobby.maxPlayers, lobby.defaultPlayers);
-      this.credit.textContent = `Co-op survival horror · 1–${lobby.maxPlayers} players`;
       const n = lobby.games;
-      this.statusTxt.textContent = n ? `${n} game${n === 1 ? '' : 's'} running · ${lobby.players} survivor${lobby.players === 1 ? '' : 's'} online` : 'No games running · start one';
+      this.statusTxt.textContent = n ? `${n} game${n === 1 ? '' : 's'} running · ${lobby.players} player${lobby.players === 1 ? '' : 's'} online` : 'No games running · start one';
       this.status.className = 'sp-status online' + (this.invited && this.game?.phase === PHASE.NIGHT ? ' night' : '');
       // (the public games, the ones Browse lists)
       const open = Array.isArray(lobby.list) ? lobby.list.length : 0;

@@ -19,11 +19,13 @@ try {
   await sleep(3500);
   const shot = (n) => p.screenshot({ path: join(String(args.out), `${n}.png`) });
   const press = (t) => p.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((q) => q.offsetParent && q.textContent.trim().toLowerCase() === x).pop(); b?.click(); return !!b; }, t);
-  for (const t of ['create game', 'pvp 6v6', 'create & join']) {
-    if (!(await press(t))) throw new Error(`no button "${t}"`);
-    await sleep(700);
-    if (t === 'pvp 6v6') await shot('menu');
-  }
+  await sleep(9000); // (the yard behind the menu)
+  await shot('menu');
+  await press('create game');
+  await sleep(700);
+  await shot('create');
+  await press('cancel');
+  await p.evaluate(() => document.querySelector('.sp-joinbtn').click());
   for (let i = 0; i < 160 && (await p.evaluate(() => window.__game?.state !== 'playing')); i++) await sleep(400);
   await p.evaluate(() => { const g = window.__game; g.input.locked = true; g.input.requestLock = () => {}; g.ui.showPause?.(false); });
   await sleep(1500);
@@ -47,9 +49,21 @@ try {
     await shot(`fight${k + 1}`);
     await sleep(900);
   }
-  await p.evaluate(() => window.__game.conn.chat('/kill'));
-  for (let i = 0; i < 40 && (await p.evaluate(() => window.__game.self.alive)); i++) await sleep(100);
-  await sleep(300);
+  await p.evaluate(() => window.__game.ui.setRosterOpen(true));
+  await sleep(500);
+  await shot('board');
+  await p.evaluate(() => {
+    // (what kills of ours say, without having to make them)
+    const g = window.__game;
+    g.ui.setRosterOpen(false);
+    const foes = [...g.players.keys()].filter((id) => g.isEnemy(id));
+    g.matchKill(g.myId, foes[0], 1, false);
+    g.matchKill(g.myId, foes[1], 1, true);
+  });
+  await sleep(350);
+  await shot('kills');
+  for (let i = 0; i < 400 && (await p.evaluate(() => window.__game.self.alive)); i++) await sleep(150);
+  await sleep(900);
   await shot('dead');
   await sleep(3500);
   // (how the end looks; the end itself is scripts/test-deathmatch.js's)

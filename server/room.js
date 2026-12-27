@@ -123,6 +123,7 @@ export class Room {
   get title() {
     if (this.name) return this.name;
     const who = this.host || this.st.lead || this.first;
+    if (this.startAct === 5) return who ? `${who}'s match` : 'Open match';
     return who ? `${who}'s game` : 'Open game';
   }
   // every socket a seat: no more can come in (attach)

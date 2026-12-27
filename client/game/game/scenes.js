@@ -55,7 +55,13 @@ export const methods = {
     const cam = this.camera;
     if (this.tour?.world !== this.world) this.tour = new MenuTour(this.world, !this.tour);
     let cut = 0;
-    if (this.tour.ready) cut = this.tour.update(dt, cam);
+    const yard = this.world.arena;
+    if (yard) {
+      // the yard: a slow way round it, from over its wall, looking down on the hull
+      this.menuAngle += dt * 0.035;
+      cam.position.set(Math.sin(this.menuAngle) * 25, yard.level + 7.5, Math.cos(this.menuAngle) * 17);
+      cam.lookAt(0, yard.level + 1.5, 0);
+    } else if (this.tour.ready) cut = this.tour.update(dt, cam);
     else {
       this.menuAngle += dt * 0.04;
       const car = this.world.car;
@@ -66,7 +72,7 @@ export const methods = {
     this.ui.splash.setCut(cut);
     this.highlight.reset(); // (no outline left over from the game just left)
     const weather = this.weather.update(dt, null, this.time, cam.position);
-    this.env.update(dt, 0.49, cam.position, this.time, weather);
+    this.env.update(dt, yard ? 0.43 : 0.49, cam.position, this.time, weather);
     this.staticWorld.update(cam.position, this.env.fogVisibility + 40);
     this.terrain?.userData.update?.(cam.position, this.env.fogVisibility + 40);
     this.bridge?.update(cam.position, this.env.fogVisibility + 40);

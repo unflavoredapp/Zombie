@@ -9,6 +9,8 @@
 // link gets you in). Either way its code is the way in. An invite-only game's code is long enough not to be found by
 // guessing, and an address that keeps asking for codes that are not there is told every code is not there for a
 // while (find).
+import { WORLD } from '../shared/acts.js';
+import { TDM } from '../shared/deathmatch.js';
 import { botsOf } from './botcount.js';
 import { Worker } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
@@ -181,7 +183,7 @@ export class Lobby {
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
   create({ name = '', host = '', inviteOnly = false, maxPlayers = this.maxPlayers, difficulty, startAct = 1, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
-    const seats = this.seatsFor(maxPlayers);
+    const seats = this.seatsFor(startAct === WORLD.ARENA ? TDM.SIDE * 2 : maxPlayers); // (a match has two teams' worth, whatever was asked)
     const room = new Room(this, {
       code: code || this.newCode(inviteOnly ? PRIVATE_CODE : PUBLIC_CODE),
       name: cleanTitle(name, 28),
@@ -189,7 +191,7 @@ export class Lobby {
       inviteOnly: !!inviteOnly,
       maxPlayers: seats,
       difficulty,
-      startAct: quick ? 1 : startAct, // (a quick join is always the island)
+      startAct: quick && startAct !== WORLD.ARENA ? 1 : startAct, // (a quick join is the island, or a deathmatch: quickMatch)
       bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
       maker,
@@ -216,11 +218,17 @@ export class Lobby {
   quick() {
     return this.quickPick() || (this.cluster ? null : this.create({ quick: true }).room) || null;
   }
-  quickPick() {
+  // The Play button's (lobby.js POST /api/games, quick): a public match with a place in it, or a new one. Nobody's one game at
+  // a time is spent on it (maker), but an address can still only make so many
+  async quickMatch({ ip = '' } = {}) {
+    const room = this.quickPick(WORLD.ARENA);
+    return room ? { room } : this.make({ startAct: WORLD.ARENA, quick: true }, { ip });
+  }
+  quickPick(act = WORLD.ISLAND) {
     let best = null;
     let bestKey = -1;
     for (const room of this.rooms.values()) {
-      if (room.inviteOnly || room.startAct !== 1 || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
+      if (room.inviteOnly || room.startAct !== act || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
       const ending = room.st.phase === PHASE.GAMEOVER || room.st.phase === PHASE.VICTORY;
       const key = (ending ? 0 : 1000) + room.open;
       if (key > bestKey) {

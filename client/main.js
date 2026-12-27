@@ -1,4 +1,5 @@
 // Client bootstrap: wires the UI, audio engine, renderer and game together and runs the frame loop.
+import { WORLD } from '../shared/acts.js';
 import './render/globals.js'; // must run before any material is created (global fog + shared uniforms)
 import { GameRenderer } from './render/renderer.js';
 import { comfort, REDUCED_FLASH } from './render/comfort.js';
@@ -397,14 +398,17 @@ async function preload() {
   try {
     // the valley of the game Join is likeliest to go into: the invited one, or the one a quick join would pick
     const code = linkedCode();
-    const seed = code ? (await gameInfo(code)).seed : (await listGames()).list.find((g) => !g.full)?.seed;
+    // (no invitation: Play PvP's yard, which is the same one whatever the seed but for its rust)
+    const to = code ? await gameInfo(code) : (await listGames()).list.find((g) => !g.full && g.map === WORLD.ARENA);
+    const act = code ? to.map : WORLD.ARENA;
+    const seed = to?.seed;
     await painted;
-    if (seed && game.state === 'menu') game.loadWorldSoon(seed);
-    else if (!game.world && !game.building) game.loadWorldSoon(1337); // (none running yet: a backdrop, and the join builds its own)
+    if (seed && game.state === 'menu') game.loadWorldSoon(seed, act);
+    else if (!game.world && !game.building) game.loadWorldSoon(1337, WORLD.ARENA); // (none running yet: a backdrop, and the join builds its own)
   } catch {
     // server offline: the UI shows it; build a placeholder world so the menu has a backdrop
     await painted;
-    if (!game.world && !game.building) game.loadWorldSoon(1337);
+    if (!game.world && !game.building) game.loadWorldSoon(1337, WORLD.ARENA);
   }
 }
 preload();
