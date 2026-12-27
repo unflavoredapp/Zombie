@@ -202,10 +202,20 @@ export function dressUnder({ mine, seed, kit }) {
       frame(S, sx * 3.85, 0.02, 1, 0.5, 0.05, 43, 3);
       for (const dx of [5.05, 6.45]) frame(S, sx * dx, -BED + 0.07, 1, 0.09, 0.14, 45, 1);
       for (let z = -21; z <= 23; z += 1.1) frame(S, sx * 5.75, -BED + 0.02, z, 2.3, 0.07, 0.25, 2);
-      // the wall across each track: white tile, a black band down it, AIRPORT in yellow
-      frame(S, sx * (S.hw - 0.05), 1.75, 0, 0.06, 0.75, 52, 4);
+      // the wall across each track: white tile, a black band down it, AIRPORT in yellow. Only where there is a wall: where a way
+      // leaves the station the band stops either side of its mouth (it hung across the openings, halving them)
+      const solidAt = (lz) => [-0.3, 0, 0.3].every((o) => mine.sdf(...at(S, sx * (S.hw + 0.45), lz + o)) > 0.2);
+      for (let lz = -26, from = null; lz <= 26.01; lz += 0.25) {
+        const wallHere = lz < 26 && solidAt(lz);
+        if (wallHere) from ??= lz;
+        else if (from !== null) {
+          if (lz - from > 0.5) frame(S, sx * (S.hw - 0.05), 1.75, (from + lz) / 2, 0.06, 0.75, lz - from, 4);
+          from = null;
+        }
+      }
       const wall = { x: S.x, z: S.z, ry: S.ry + PI / 2 };
-      for (const lz of [-20, -10, 0, 10, 20]) words(wall, 'AIRPORT', -lz, 1.5, sx * (S.hw - 0.12), 0.5, 3, sx < 0 ? 1 : -1);
+      const room = (lz) => [-1.6, -0.8, 0, 0.8, 1.6].every((o) => solidAt(lz + o));
+      for (const lz of [-20, -10, 0, 10, 20]) if (room(lz)) words(wall, 'AIRPORT', -lz, 1.5, sx * (S.hw - 0.12), 0.5, 3, sx < 0 ? 1 : -1);
     }
     for (let z = -20; z <= 20; z += 8) {
       frame(S, 0, 1.5, z, 0.7, 3, 0.7, 5);

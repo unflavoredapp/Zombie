@@ -135,8 +135,9 @@ export class Deathmatch {
     this.fresh(p);
   }
   // just in, and nothing done with it yet: they may still change their mind
-  fresh(p) {
-    if (p.alive && p.tdm && this.g.time - (p.tdm.bornT ?? -99) < 6 && !((p.tdm.shotT ?? -99) >= p.tdm.bornT)) this.equip(p);
+  // (first: the first they ask for as they come in, however long their map took to load)
+  fresh(p, first = false) {
+    if (p.alive && p.tdm && (first || this.g.time - (p.tdm.bornT ?? -99) < 6) && !((p.tdm.shotT ?? -99) >= p.tdm.bornT)) this.equip(p);
   }
   place(p) {
     const g = this.g;
@@ -248,9 +249,10 @@ export class Deathmatch {
 
   // what to come back with. (Just in: at once)
   pick(p, kit) {
+    const first = !p.wish;
     p.wish = kit;
     if (!p.alive && p.tdm) p.klass = allowed(kit, pvpInfo(p.pvp).level).gun;
-    this.fresh(p);
+    this.fresh(p, first);
     this.tell(p);
   }
 
