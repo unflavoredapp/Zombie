@@ -1,7 +1,7 @@
 // A survivor (a player's avatar): the model of a roster survivor or a custom one, alive and turned (getSurvivorRig),
 // and the instance that poses it - walking, crouching, seated, swimming, holding and using what it holds, carrying a
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
-import { fitWorld, dressPack } from '../fittings.js';
+import { fitWorld, dressPack, tinted } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
 import { isLookKey } from '../../../../shared/appearance.js';
@@ -268,6 +268,12 @@ class SurvivorInstance {
         this.stockZ = wm ? Math.max(0, wm.geometry.boundingBox.max.z) : 0;
       }
     }
+  }
+
+  // the deathmatch: the whole of them in their team's color (0: their own)
+  setTeam(color) {
+    this.plainMat ||= this.mesh.material;
+    this.mesh.material = color ? tinted(this.plainMat, color, 1.15) : this.plainMat;
   }
 
   // how their gear looks (S2C.STYLE): what is on the gun in their hands, and which pack is on their back, in what dye
@@ -1010,6 +1016,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     throwAnim: () => sv.throwAnim(),
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
+    setTeam: (color) => sv.setTeam(color),
     setStyle: (fit, skin, pack, dye) => sv.setStyle(fit, skin, pack, dye),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)
     headWorld: (out) => sv.bones[HEAD].getWorldPosition(out),

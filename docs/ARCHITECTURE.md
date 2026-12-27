@@ -774,6 +774,16 @@ two passages cross in plan. `isLateAct(act)` gives it the late start; it ends at
 - Drawn by `client/render/cave.js`; the torch's throw shrinks with depth (`Lights.reach`, `updateSurroundings`).
 - `scripts/test-cave.js` plays it; `scripts/cave-shots.js` takes pictures. `/map4`, and `/rope <1-5>` for an admin.
 
+## Map 5: Breaker's Yard, the team deathmatch
+
+A mode of its own beside the campaign, picked under Create game ("PvP 6v6"): six a side, bots in every seat no person is
+in, first to `TDM.KILLS`. `shared/arena.js` lays the yard out (the same turned by half a turn, so neither end is better),
+`shared/deathmatch.js` holds the rules, teams and classes, `server/deathmatch.js` runs it (`Game.match`, null in the
+campaign) and thinks for the bots, `client/ui/match.js` draws the score, the class cards and the end. Nothing crosses over
+to the campaign: no zombies, cats or deer, no loot, no XP, and the packs survivors keep are left alone. An admin does not
+start in god mode here. Everybody has their name over them in their team's color; the other team's only while in sight
+(`inSight`), and never on the minimap. `scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it.
+
 ## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps
 
 - **Tiers** (`shared/defs/tiers.js`): `TIER_OF` puts gear in six, by colour wherever it is named; `PACK_TOTAL` is every backpack's

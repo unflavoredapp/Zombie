@@ -1,0 +1,274 @@
+// The team deathmatch in Breaker's Yard (map 5: shared/arena.js, shared/deathmatch.js). Two teams of six, bots in every place no
+// one has taken; a kill is a point, the dead are back in three seconds, and the first team to TDM.KILLS - or the one ahead when
+// the clock runs out - has it. Then a short break, and the next match.
+// It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, no
+// XP or record comes of it, and the backpack a survivor keeps (packs.js) stays where it was.
+import { ITEM, WEAPONS, AMMO_ITEMS, SOUND } from '../shared/defs.js';
+import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
+import { WORLD } from '../shared/acts.js';
+import { S2C, ACT, Writer } from '../shared/protocol.js';
+import { TDM, TEAMS, CLASSES, CAMO_OF } from '../shared/deathmatch.js';
+import { eyeHeight } from '../shared/playersim.js';
+import { createInventory } from './inventory.js';
+
+// what may be done here with the hands: everything else belongs to the campaign
+const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PING, ACT.HOLD_END]);
+
+export class Deathmatch {
+  constructor(game) {
+    this.g = game;
+    this.score = [0, 0];
+    this.over = 0; // s of the break left (0: a match is on)
+    this.won = -1;
+    this.dirty = true;
+  }
+  static on(game) {
+    return game.act === WORLD.ARENA;
+  }
+  may(act) {
+    return MAY.has(act);
+  }
+
+  begin() {
+    this.score = [0, 0];
+    this.over = 0;
+    this.won = -1;
+    this.dirty = true;
+    this.g.timeLeft = TDM.TIME;
+    this.g.globalDirty = true;
+  }
+
+  side(t, people = false) {
+    let n = 0;
+    for (const p of this.g.players.values()) if (p.team === t && !(people && p.bot)) n++;
+    return n;
+  }
+  // the team with fewer people on it; for a bot, the one with fewer of anybody
+  enlist(p) {
+    const n = [this.side(0, !p.bot), this.side(1, !p.bot)];
+    p.team = n[1] < n[0] ? 1 : 0;
+    p.klass = p.bot ? Math.floor(this.g.rng() * CLASSES.length) : 0;
+    p.tdm = { deaths: 0, guard: 0 };
+    this.dirty = true;
+  }
+  enemies(p, q) {
+    return p !== q && p.team !== undefined && q.team !== undefined && p.team !== q.team;
+  }
+  safe(p) {
+    return this.over > 0 || (p.tdm && this.g.time < p.tdm.guard);
+  }
+
+  // a body, kitted out, at its own end - or away from it when the other team is standing there
+  spawn(p) {
+    const g = this.g;
+    if (p.team === undefined) this.enlist(p);
+    const s = p.state;
+    const c = CLASSES[p.klass] || CLASSES[0];
+    p.maxHp = p.hp = PLAYER_MAX_HP;
+    p.armor = p.armorMax = p.armorItem = p.backpackItem = 0;
+    p.inv = createInventory();
+    p.inv[0] = { item: ITEM.GRENADE, count: 2 };
+    s.weapons = [c.gun, ITEM.PISTOL, ITEM.KNIFE, 0, 0];
+    s.mags = [WEAPONS[c.gun].mag, WEAPONS[ITEM.PISTOL].mag];
+    s.ammo = AMMO_ITEMS.map(() => 0);
+    for (const w of [c.gun, ITEM.PISTOL]) s.ammo[WEAPONS[w].ammo] += WEAPONS[w].mag * 5;
+    s.fit = c.fit;
+    s.slot = SLOT_PRIMARY;
+    p.silenced = c.quiet ? 1 : 0;
+    p.paint = [CAMO_OF[p.team], CAMO_OF[p.team]];
+    p.tdm.guard = g.time + TDM.GUARD;
+    const at = this.place(p);
+    s.x = at.x + (g.rng() - 0.5) * 0.8;
+    s.z = at.z + (g.rng() - 0.5) * 0.8;
+    s.y = g.world.arena.level;
+    s.yaw = at.yaw;
+    p.selfSync = p.invDirty = p.styleDirty = true;
+    g.fillHistory(p);
+    g.syncThrow(p);
+  }
+  place(p) {
+    const g = this.g;
+    const { spawns } = g.world.arena;
+    let best = null;
+    let bs = -Infinity;
+    for (const end of [0, 1]) for (const at of spawns[end]) {
+      let near = 60;
+      let mates = 0;
+      for (const q of g.players.values()) {
+        if (q === p || !q.alive) continue;
+        const d = Math.hypot(q.state.x - at.x, q.state.z - at.z);
+        if (q.team !== p.team) near = Math.min(near, d);
+        else if (d < 1.6) mates++;
+      }
+      // (their own end, unless somebody is waiting in it)
+      const v = Math.min(near, 24) + (end === p.team ? 9 : 0) - mates * 6 + g.rng() * 2;
+      if (v > bs) [bs, best] = [v, at];
+    }
+    return best;
+  }
+
+  // p is dead. by: whoever did it, if anybody
+  died(p, by) {
+    if (!p.tdm) return;
+    p.tdm.deaths++;
+    p.respawnT = TDM.RESPAWN;
+    if (this.over) return;
+    if (by && this.enemies(p, by)) this.score[by.team]++;
+    this.dirty = true;
+    const t = this.score.findIndex((n) => n >= TDM.KILLS);
+    if (t >= 0) this.end(t);
+  }
+  end(t) {
+    this.won = t;
+    this.over = TDM.BREAK;
+    this.dirty = true;
+    this.g.sound(SOUND.DAWN, 0, 0, 0, 0);
+    this.g.log(`deathmatch: ${t < 0 ? 'a draw' : TEAMS[t].name} ${this.score.join('-')}`);
+  }
+
+  update(dt) {
+    const g = this.g;
+    if (g.phase !== PHASE.DAY) return;
+    if (this.over > 0) {
+      this.over -= dt;
+      if (this.over <= 0) {
+        this.begin();
+        for (const p of g.players.values()) {
+          p.kills = p.zkills = 0;
+          p.tdm = { deaths: 0, guard: 0 };
+          g.spawnHuman(p);
+        }
+        g.playersDirty = true;
+      }
+    } else {
+      const was = Math.ceil(g.timeLeft);
+      g.timeLeft -= dt;
+      if (Math.ceil(g.timeLeft) !== was && was % 5 === 0) g.globalDirty = true;
+      if (g.timeLeft <= 0) {
+        g.timeLeft = 0;
+        this.end(this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1);
+      }
+    }
+    for (const p of g.players.values()) {
+      if (p.team === undefined) this.enlist(p);
+      if (p.alive && p.hp < p.maxHp && g.time - p.lastDamageT > TDM.REGEN_AFTER) p.hp = Math.min(p.maxHp, p.hp + TDM.REGEN * dt);
+    }
+    this.level();
+    if (this.dirty) this.tell();
+  }
+  // people changing the count: one crosses over when a team is two up on the other (the last to come, once they are dead)
+  level() {
+    const n = [this.side(0, true), this.side(1, true)];
+    if (Math.abs(n[0] - n[1]) < 2) return;
+    const from = n[0] > n[1] ? 0 : 1;
+    const p = [...this.g.players.values()].reverse().find((q) => !q.bot && q.team === from && !q.alive);
+    if (p) {
+      p.team = 1 - from;
+      this.dirty = true;
+    }
+  }
+  // how many bots each team is short of its six
+  want() {
+    return [0, 1].map((t) => Math.max(0, TDM.SIDE - this.side(t, true)));
+  }
+
+  pick(p, k) {
+    if (CLASSES[k]) {
+      p.klass = k;
+      this.dirty = true;
+      this.tell(p);
+    }
+  }
+
+  // the score and who is on which side (S2C.MATCH), to everyone or to one
+  tell(to = null) {
+    const g = this.g;
+    const list = [...g.players.values()].filter((p) => p.team !== undefined);
+    const w = new Writer(16 + list.length * 6);
+    w.u8(S2C.MATCH);
+    w.u8(Math.min(255, this.score[0]));
+    w.u8(Math.min(255, this.score[1]));
+    w.u8(this.over > 0 ? 1 : 0);
+    w.u8(this.won < 0 ? 255 : this.won);
+    w.u8(list.length);
+    for (const p of list) {
+      w.u16(p.id);
+      w.u8(p.team | (p.klass << 1));
+      w.u16(Math.min(65535, p.tdm.deaths));
+    }
+    if (to) return void to.session.conn.send(w.bytes());
+    this.dirty = false;
+    g.broadcast(w.bytes());
+  }
+
+  // ---------------------------------------------------------------- the bots (server/bots.js play moves their hands and feet)
+  // Looks round and makes up its mind: the nearest enemy in sight, else where one was last, else a spot to go and look from
+  think(p, bots) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const eye = s.y + eyeHeight(s);
+    let foe = null;
+    let fd = 60;
+    if (!this.over) for (const q of g.players.values()) {
+      if (!q.alive || !this.enemies(p, q) || this.safe(q)) continue;
+      const dx = q.state.x - s.x;
+      const dz = q.state.z - s.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= fd) continue;
+      // (it has no eyes in its back: past a few strides it sees what is ahead of it, or who is shooting)
+      const ahead = (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / (d || 1);
+      if (d > 5 && ahead < 0.25 && g.time - (q.tdm.shotT ?? -9) > 0.6 && b.foe !== q.id) continue;
+      if (!bots.clear(s.x, eye, s.z, q.state.x, q.state.y + (q.state.crouch ? 0.8 : 1.3), q.state.z)) continue;
+      foe = q;
+      fd = d;
+    }
+    // (a moment to see them before the first shot)
+    if (foe && b.foe !== foe.id) b.seenT = g.time + 0.28 + g.rng() * 0.3;
+    b.foe = foe ? foe.id : 0;
+    b.sees = !!foe && g.time > (b.seenT || 0);
+    b.pack = 0;
+    b.face = b.swing = null;
+    b.slot = 255;
+    b.job = null;
+    b.tu = false;
+    b.run = !foe;
+    if (foe) {
+      b.last = { x: foe.state.x, z: foe.state.z, t: g.time };
+      // it keeps moving while it shoots: closer if it is far, and from side to side
+      if (g.time > (b.dodgeT || 0)) {
+        b.dodgeT = g.time + 0.5 + g.rng() * 0.9;
+        const a = Math.atan2(foe.state.x - s.x, foe.state.z - s.z) + (g.rng() < 0.5 ? 1 : -1) * (fd > 14 ? 0.7 : 1.5);
+        b.tx = s.x + Math.sin(a) * 3.5;
+        b.tz = s.z + Math.cos(a) * 3.5;
+        b.go = g.rng() < 0.85 && !g.nav.isBlocked(b.tx, b.tz);
+      }
+      return;
+    }
+    if (b.last && g.time - b.last.t < 5) {
+      b.go = true;
+      b.tx = b.last.x;
+      b.tz = b.last.z;
+      if (Math.hypot(b.tx - s.x, b.tz - s.z) < 2) b.last = null;
+    } else if (!b.post || Math.hypot(b.post.x - s.x, b.post.z - s.z) < 2.2 || g.time > b.postT) {
+      // the next spot: rather toward the other end than back to its own, and not the one it came from
+      const { posts, hx } = g.world.arena;
+      const out = p.team ? -1 : 1;
+      let bv = -Infinity;
+      let next = posts[0];
+      for (const q of posts) {
+        const d = Math.hypot(q.x - s.x, q.z - s.z);
+        const v = g.rng() * 14 + ((q.x * out) / hx) * 6 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
+        if (v > bv) [bv, next] = [v, q];
+      }
+      b.post = next;
+      b.postT = g.time + 12;
+    }
+    if (!b.last) {
+      b.go = true;
+      b.tx = b.post.x;
+      b.tz = b.post.z;
+    }
+    b.ty = s.y;
+  }
+}

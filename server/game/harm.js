@@ -2,6 +2,7 @@
 // glass, Second Chance), going down and bleeding out, being revived, dying (killPlayer: what they carried goes on
 // the ground, and they rise as one of the dead), and being on fire (PLAYER_FIRE: setAlight, updateFire, putOut,
 // dousing). A turned player is hurt here too.
+import { TDM } from '../../shared/deathmatch.js';
 import { BOT_HURT } from '../botcount.js';
 import { PHASE, SLOT_PISTOL, DOWN_TIME, REVIVE_HP, SLOT_RADIO } from '../../shared/constants.js';
 import { ITEM_DEFS, ZTYPE, SOUND, EVT, NOTIFY, KILLER, PLAYER_FIRE } from '../../shared/defs.js';
@@ -71,7 +72,7 @@ export const methods = {
     return best;
   },
   damagePlayer(p, amount, src) {
-    if (!p.alive || amount <= 0 || this.safe(p)) return; // (dropped and held, or back and not playing yet: nothing hurts them)
+    if (!p.alive || amount <= 0 || this.safe(p) || this.match?.safe(p)) return; // (dropped and held, or back and not playing yet: nothing hurts them)
     if ((this.godMode || p.god || p.state.god) && !p.zombie) {
       // (testing: the survivor takes nothing - the car they sit in still takes what was meant for them)
       if (src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) this.vehicles.shield(p, amount * this.diff.hurt);
@@ -80,8 +81,9 @@ export const methods = {
     if (this.phase !== PHASE.DAY && this.phase !== PHASE.NIGHT) return;
     // The dead, a fall, the lake. Not a player's own bomb: that should do what the player threw it to do.
     if (!p.zombie && src && (src.kind === KILLER.ZOMBIE || src.kind === KILLER.WORLD)) amount *= this.diff.hurt;
-    if (!p.zombie) amount *= playerMods(p).hurt;
-    if (p.bot) amount *= BOT_HURT; // (nobody ducks for them)
+    if (!p.zombie && !this.match) amount *= playerMods(p).hurt;
+    if (p.bot && !this.match) amount *= BOT_HURT;
+    if (this.match && src?.kind === KILLER.PLAYER && this.players.get(src.id)?.bot) amount *= TDM.BOT_HIT; // (nobody ducks for them)
     // in a vehicle (vehicles.js): a car takes what the dead meant for who is in it, while it still has its glass
     if (!p.zombie && src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && !((amount = this.vehicles.shield(p, amount)) > 0)) return;
     if (p.downed) {
@@ -110,7 +112,7 @@ export const methods = {
     p.lastDamageT = this.time;
     p.lastSrc = src;
     // Second Chance (a keystone perk): once a night the blow that would have put them down leaves them standing
-    if (p.hp <= 0 && !p.zombie && !p.lastChance && playerMods(p).secondChance) {
+    if (p.hp <= 0 && !p.zombie && !this.match && !p.lastChance && playerMods(p).secondChance) {
       p.lastChance = true;
       p.hp = 1;
       this.sendChat(p, 0, CHATF.SYSTEM, 'Second Chance: you are still standing. Get clear.');
@@ -129,7 +131,7 @@ export const methods = {
     );
     if (this.rng() < 0.5) this.sound(p.zombie ? SOUND.ZOMBIE_PAIN : SOUND.PLAYER_HURT, s.x, s.y + 1.5, s.z, 30, p.id);
     if (p.hp <= 0) {
-      if (!p.zombie && this.standing() > 1) this.goDown(p);
+      if (!p.zombie && !this.match && this.standing() > 1) this.goDown(p);
       else this.killPlayer(p, src);
     }
   },
@@ -199,11 +201,16 @@ export const methods = {
       const k = this.players.get(src.id);
       if (k) {
         k.kills++;
-        if (p.zombie) this.credit([k], 'kills'); // a turned player put down. (A survivor killed by one is on nobody's record)
+        if (p.zombie && !this.match) this.credit([k], 'kills'); // a turned player put down. (A survivor killed by one is on nobody's record)
       }
     }
     this.killfeed(src.kind || KILLER.WORLD, src.kind === KILLER.PLAYER ? src.id : src.ztype ?? 0, p.id, src.weapon || 0, (src.headshot ? 1 : 0) | (p.zombie ? 2 : 0) | (src.drown ? 4 : 0) | (src.deer ? 8 : 0));
-    if (!p.zombie) {
+    if (this.match) {
+      s.weapons = [0, 0, 0, 0, 0];
+      p.flashlight = false;
+      this.sound(SOUND.PLAYER_DEATH, s.x, s.y + 1, s.z, 60);
+      this.match.died(p, src.kind === KILLER.PLAYER ? this.players.get(src.id) : null);
+    } else if (!p.zombie) {
       this.nightStats.deaths++;
       this.packs.keep(p); // (their backpack stays theirs: server/packs.js)
       this.dropAll(p);

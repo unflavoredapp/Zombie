@@ -1,0 +1,29 @@
+/* the deathmatch (ui/match.js) */
+.stn-ui .match { position: absolute; inset: 0; pointer-events: none; z-index: 5; color: var(--bone); }
+.stn-ui .match[hidden], .stn-ui .match [hidden] { display: none; }
+.stn-ui .match-bar { position: absolute; left: 50%; top: calc(14 * var(--u)); transform: translateX(-50%); display: flex; align-items: stretch; gap: calc(6 * var(--u)); }
+.stn-ui .match-side { width: calc(230 * var(--u)); padding: calc(7 * var(--u)) calc(12 * var(--u)); display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: calc(5 * var(--u)); background: rgba(9, 9, 10, 0.72); border-bottom: 2px solid var(--team); }
+.stn-ui .match-side.s1 { direction: rtl; }
+.stn-ui .match-name { font-size: calc(13 * var(--u)); letter-spacing: 0.06em; color: var(--team); white-space: nowrap; }
+.stn-ui .match-n { font-size: calc(28 * var(--u)); line-height: 1; font-weight: 700; }
+.stn-ui .match-track { grid-column: 1 / -1; height: calc(4 * var(--u)); background: rgba(255, 255, 255, 0.12); }
+.stn-ui .match-fill { display: block; height: 100%; background: var(--team); transition: width 0.25s; }
+.stn-ui .match-time { min-width: calc(86 * var(--u)); display: grid; place-items: center; font-size: calc(24 * var(--u)); font-variant-numeric: tabular-nums; background: rgba(9, 9, 10, 0.72); }
+.stn-ui .match-time.low { color: #ff6a50; }
+.stn-ui .match-dead { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); text-align: center; }
+.stn-ui .match-dead-t { font-size: calc(26 * var(--u)); margin-bottom: calc(12 * var(--u)); text-shadow: 0 2px 10px #000; }
+.stn-ui .match-classes { display: flex; gap: calc(8 * var(--u)); }
+.stn-ui .match-class { position: relative; width: calc(158 * var(--u)); padding: calc(12 * var(--u)) calc(10 * var(--u)); display: grid; justify-items: center; gap: calc(4 * var(--u)); background: rgba(9, 9, 10, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); font-size: calc(12 * var(--u)); }
+.stn-ui .match-class.on { border-color: #ffc65a; background: rgba(58, 42, 14, 0.85); }
+.stn-ui .match-class b { font-size: calc(16 * var(--u)); }
+.stn-ui .match-class .kbd { position: absolute; left: calc(6 * var(--u)); top: calc(6 * var(--u)); }
+.stn-ui .match-ico { height: calc(34 * var(--u)); width: calc(104 * var(--u)); display: grid; place-items: center; }
+.stn-ui .match-ico svg { max-width: 100%; max-height: 100%; }
+.stn-ui .match-end { position: absolute; left: 0; right: 0; top: 30%; padding: calc(26 * var(--u)) 0; text-align: center; background: linear-gradient(90deg, transparent, rgba(6, 6, 7, 0.86) 25%, rgba(6, 6, 7, 0.86) 75%, transparent); }
+.stn-ui .match-end-t { font-size: calc(72 * var(--u)); line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
+.stn-ui .match-end-s { margin-top: calc(10 * var(--u)); font-size: calc(17 * var(--u)); }
+/* what is the campaign's, out of the way */
+body.in-match .stn-ui .clock, body.in-match .stn-ui .objective, body.in-match .stn-ui .obj, body.in-match .stn-ui .coach, body.in-match .stn-ui .tonight, body.in-match .stn-ui .compass, body.in-match .ach-toast { display: none !important; }
+/* names over heads, in the color of their team whatever their health */
+body.in-match .stn-ui .wmk.k-mate { opacity: 1; }
+body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.8); }

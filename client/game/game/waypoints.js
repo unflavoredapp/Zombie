@@ -75,7 +75,7 @@ export const methods = {
     // discovery of places
     this.discoverT -= dt;
     // (a drift of the mine runs under places it does not come up in)
-    if (this.discoverT <= 0 && self.alive && !cine && !s.zombie && !this.world.mine?.under(rp.x, rp.y + 0.3, rp.z)) {
+    if (this.discoverT <= 0 && !this.world.arena && self.alive && !cine && !s.zombie && !this.world.mine?.under(rp.x, rp.y + 0.3, rp.z)) {
       this.discoverT = 0.5;
       for (const z of this.world.zones) {
         if (this.discovered.has(z.id)) continue;

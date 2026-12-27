@@ -49,7 +49,7 @@ export class Room {
     this.difficulty = difficultyOf(difficulty).id; // Ember, Nightfall or Blackout (a quick join, and a save from before this, is Nightfall)
     // the map every run of it begins on: 1 the island, 2 the mainland (acts.js MAINLAND_START). A game that starts on
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
-    this.startAct = startAct === 2 || startAct === 3 || startAct === 4 ? startAct : 1;
+    this.startAct = startAct === 2 || startAct === 3 || startAct === 4 || startAct === 5 ? startAct : 1;
     this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;
@@ -92,7 +92,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements && this.startAct !== 5, bestiary: !!lobby.bestiary, packs: !!lobby.packs };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;

@@ -185,14 +185,17 @@ export const methods = {
     const self = this.self;
     const cam = this.camera;
     const g = this.global;
-    const cycle = this.debugCycle ?? cine?.cycle ?? Environment.cycleFor(g.phase, g.timeLeft, g.day, g.phaseLen);
+    const cycle = this.debugCycle ?? cine?.cycle ?? (this.world.arena ? 0.36 : undefined) ?? // (the yard: a low sun off the sea, all match)
+      Environment.cycleFor(g.phase, g.timeLeft, g.day, g.phaseLen);
     if (!g.finale) this.global.timeLeft = Math.max(0, g.timeLeft - dt);
     else if (!g.escapeStalled) this.global.escapeT = Math.max(0, g.escapeT - dt); // a stalled warm-up stands still
+    if (this.world.arena) this.weather.force ||= { fog: 0.6, wind: 0.35, rain: 0, bolts: 0, cloud: 0.35, noBolts: true, arena: true }; // (the yard has one weather)
+    else if (this.weather.force?.arena) this.weather.force = null;
     const weather = this.weather.update(dt, g, time, cam.position);
     if (weather.kind !== this.weatherKind) {
       this.weatherKind = weather.kind;
       const say = WEATHER_TOAST[weather.kind];
-      if (say && time - (this.weatherToastT ?? -1e9) > 45 && self.alive) {
+      if (say && !this.world.arena && time - (this.weatherToastT ?? -1e9) > 45 && self.alive) {
         this.weatherToastT = time;
         this.ui.notify(say, 'toast', 3.5);
       }

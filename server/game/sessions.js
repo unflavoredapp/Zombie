@@ -119,6 +119,7 @@ export const methods = {
     this.tellFriendCodes(p);
     this.tellLooks(p);
     this.tellStyles(p);
+    this.match?.tell(p);
     this.bestiary.join(p);
     this.cards.join(p); // (their collection, decks, asks and a match or trade of theirs: sent again)
     this.loadouts.join(p);
@@ -374,6 +375,7 @@ export const methods = {
     this.tellFriendCodes(p);
     this.tellLooks(p);
     this.tellStyles(p);
+    this.match?.tell(p);
     p.greeted =this.allow(this.greets, 2 * this.maxPlayers, GREET_EVERY);
     if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the survivors.`);
     this.playersDirty = true;
@@ -555,13 +557,14 @@ export const methods = {
 
   // Nobody is left but the bots: they go too, and the game waits for its next player (server/bots.js musters them again)
   dismissBots() {
-    for (const p of [...this.players.values()]) {
-      this.releaseHolds(p);
-      this.players.delete(p.id);
-      this.nav.removeField(p.id);
-      this.nav.removeField(-1000 - p.id);
-      this.removeEntity(p);
-    }
+    for (const p of [...this.players.values()]) this.dismissBot(p);
+  },
+  dismissBot(p) {
+    this.releaseHolds(p);
+    this.players.delete(p.id);
+    this.nav.removeField(p.id);
+    this.nav.removeField(-1000 - p.id);
+    this.removeEntity(p);
     this.playersDirty = true;
   },
 
@@ -574,7 +577,7 @@ export const methods = {
     this.pledges.leave(p);
     this.parkKit(p); // (they take their starting kit along: only what they found beyond it is dropped)
     this.packs.leave(p);
-    this.dropAll(p);
+    if (!this.match) this.dropAll(p);
     this.players.delete(p.id);
     this.records.leave(p.rec);
     this.nav.removeField(p.id);

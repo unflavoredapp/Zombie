@@ -53,6 +53,7 @@ import { Fair } from './fair.js';
 import { Handcars } from './handcar.js';
 import { Ropes } from './ropes.js';
 import { Packs } from './packs.js';
+import { Deathmatch } from './deathmatch.js';
 import { Vehicles } from './vehicles.js';
 import { Power } from './power.js';
 import { Roles } from './roles.js';
@@ -132,7 +133,7 @@ export class Game {
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
     this.bots = new Bots(this, opts.bots);
-    this.startAct = isLateAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
+    this.startAct = isLateAct(opts.startAct) || opts.startAct === WORLD.ARENA ? opts.startAct : WORLD.ISLAND;
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -226,7 +227,7 @@ export class Game {
     this.fair = new Fair(this); // the Tri-County Fair: its generator and who is on its rides
     this.ropes = 0; // the cave's shafts with a rope down them, a bit each
     this.roping = new Ropes(this);
-    this.packs = new Packs(this, opts.packs); // the backpacks survivors keep (opts.packs: where they go, the network thread)
+    this.packs = new Packs(this, this.startAct === WORLD.ARENA ? null : opts.packs); // the backpacks survivors keep (opts.packs: where they go, the network thread)
     this.handcars = new Handcars(this); // the handcars on the railway: where they are on the line, who rides them
     this.vehicles = new Vehicles(this); // the mopeds, cars and bicycles of the mainland (vehicles.js)
     this.power = new Power(this); // the buildable generator and its floodlights
@@ -244,6 +245,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
+    this.match = this.startAct === WORLD.ARENA ? new Deathmatch(this) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);
   }
@@ -582,19 +584,21 @@ export class Game {
     ts.mark(T_INPUTS);
     this.updatePhase(dt);
     this.pledges.update(dt);
-    this.updateSupplyHelp(dt);
+    if (!this.match) this.updateSupplyHelp(dt);
     this.roles.update(dt);
-    this.cemetery.update(dt);
+    if (!this.match) this.cemetery.update(dt);
     ts.mark(T_PHASE);
     this.updatePlayers(dt);
     this.followSpectators();
     for (const p of this.players.values()) p.firePresses = 0; // (each counted this tick: updateFire)
     this.gun.update(dt);
     ts.mark(T_PLAYERS);
-    this.zm.update(dt);
+    if (!this.match) this.zm.update(dt); // (a deathmatch has no dead, cats or deer walking in on it)
     ts.mark(T_ZOMBIES);
-    this.cm.update(dt);
-    this.dm.update(dt);
+    if (!this.match) {
+      this.cm.update(dt);
+      this.dm.update(dt);
+    }
     ts.mark(T_CATS);
     this.combat.updateProjectiles(dt);
     this.combat.updateAreas(dt);

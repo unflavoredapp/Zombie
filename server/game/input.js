@@ -187,6 +187,10 @@ export const methods = {
     if (act === ACT.WAYPOINT) return this.setWaypoint(p, r);
     if (act === ACT.SKIP) return this.skipCrossing(p);
     if (this.phase === PHASE.CROSSING) return; // (nobody acts while the cutscene plays)
+    if (this.match) {
+      if (act === ACT.CLASS) return this.match.pick(p, r.u8());
+      if (!this.match.may(act)) return;
+    }
     if (!p.alive) return;
     if (p.zombie && act !== ACT.FLASHLIGHT && act !== ACT.PING) return;
     if (p.downed && act !== ACT.FLASHLIGHT && act !== ACT.PING && act !== ACT.HOLD_END && act !== ACT.USE_ITEM) return;

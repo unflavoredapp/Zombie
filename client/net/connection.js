@@ -27,6 +27,7 @@ export class Connection {
     this.accounts = new Map(); // player id -> the account they are signed in to, for friend requests and the friend star (S2C.FRIENDS; '' = a guest)
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
     this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit } (S2C.STYLE)
+    this.match = null; // the deathmatch: { score, over, won (-1: nobody), teams: id -> { team, klass, deaths } } (S2C.MATCH)
     this.held = null; // messages waiting for release() (hold)
   }
 
@@ -91,7 +92,7 @@ export class Connection {
             if (r.left) room.difficulty = r.str();
             if (r.left) {
               const act = r.u8();
-              room.startAct = act === 2 || act === 3 || act === 4 ? act : 1;
+              room.startAct = act === 2 || act === 3 || act === 4 || act === 5 ? act : 1;
             }
             this.room = room;
             break;
@@ -155,6 +156,17 @@ export class Connection {
               ids.push(id);
             }
             this.h.looks?.(ids);
+            break;
+          }
+          case S2C.MATCH: {
+            const m = { score: [r.u8(), r.u8()], over: !!r.u8(), won: r.u8(), teams: new Map() };
+            if (m.won === 255) m.won = -1;
+            for (let n = r.u8(); n > 0; n--) {
+              const id = r.u16();
+              const t = r.u8();
+              m.teams.set(id, { team: t & 1, klass: t >> 1, deaths: r.u16() });
+            }
+            this.match = m;
             break;
           }
           case S2C.STYLE:

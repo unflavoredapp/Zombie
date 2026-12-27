@@ -12,6 +12,7 @@ import { badge, setBadge, initial } from './mapmarks.js';
 import { itemIcon, glyph } from './icons.js';
 import { MAP_PPM, mapX, mapY } from './mapcanvas.js';
 
+const YARD_RANGE = 36; // ...in the deathmatch's yard, which is all of 54 m long
 const RANGE = 70; // m from you to the rim
 const RIM = 9; // px: a pinned marker sits this far inside the rim
 const LABEL_IN = 0.82; // a place's name shows while it is inside this much of the radius
@@ -115,6 +116,7 @@ export class Minimap {
     const world = screen.world;
     if (!map) return;
     const { x, z, yaw } = d.self;
+    const range = world.arena ? YARD_RANGE : RANGE;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const n = this.cv.width;
@@ -122,7 +124,7 @@ export class Minimap {
     if (key !== this.drawn) {
       this.drawn = key;
       const g = this.g;
-      const k = n / (2 * RANGE) / MAP_PPM;
+      const k = n / (2 * range) / MAP_PPM;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#3a2f22'; // past the edge of the survey
       g.fillRect(0, 0, n, n);
@@ -135,7 +137,7 @@ export class Minimap {
     }
 
     // world -> px from the middle of the disc
-    const ppm = this.size / (2 * RANGE);
+    const ppm = this.size / (2 * range);
     const r = this.size / 2;
     const at = (wx, wz) => {
       const dx = wx - x;
@@ -228,7 +230,7 @@ export class Minimap {
     if (d.waypoint) put(d.waypoint.x, d.waypoint.z, 'way', glyph('flag'), true, true);
     for (const cr of d.crates) put(cr.x, cr.z, 'crate', glyph('hazard'), true);
     for (const p of d.pings) put(p.x, p.z, 'ping p' + p.kind, glyph('ping'), true);
-    put(d.car.x, d.car.z, 'car', glyph(W.glyph), true, true);
+    if (!world.arena) put(d.car.x, d.car.z, 'car', glyph(W.glyph), true, true);
     for (const m of d.mates) {
       const down = m.status === 'downed';
       put(m.x, m.z, down ? 'down' : 'mate', down ? glyph('downed') : initial(m.name), true, down);

@@ -236,6 +236,7 @@ export const methods = {
   },
 
   checkAllDead() {
+    if (this.match) return;
     if (this.phase !== PHASE.DAY && this.phase !== PHASE.NIGHT) return;
     if (this.players.size === 0) return;
     for (const p of this.players.values()) if (p.alive && !p.zombie && !p.downed) return;
@@ -307,6 +308,7 @@ export const methods = {
   },
 
   updatePhase(dt) {
+    if (this.match) return this.match.update(dt);
     if (this.phase === PHASE.GAMEOVER || this.phase === PHASE.VICTORY) {
       if (this.takeoffHold) return; // (/takeoff hold: look-dev)
       this.restartT -= dt;

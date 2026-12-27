@@ -119,6 +119,7 @@ export class Zombies {
   // ---------------------------------------------------------------- spawning
   spawn(type, x, z, opts = {}) {
     const g = this.g;
+    if (g.match) return null; // (none of the dead in a deathmatch)
     type = this.rollMother(type, opts); // (one walker in twenty is a Mother: specials/mother.js)
     const def = ZOMBIE_DEFS[type];
     if (!def) return null;

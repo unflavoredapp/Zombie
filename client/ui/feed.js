@@ -40,12 +40,14 @@ export class Killfeed {
     const row = el('div', 'kf-row');
     if (e.killerZombie) row.classList.add('kz');
     if (e.victimPlayer) row.classList.add('vp');
-    if (e.killer) el('span', 'kf-k', row, e.killer);
+    // (tint: the deathmatch's two teams, [the killer's, the victim's])
+    if (e.killer) el('span', 'kf-k', row, e.killer).style.color = e.tint?.[0] || '';
     const w = el('span', 'kf-w', row);
     if (e.weaponItem) w.innerHTML = itemIcon(e.weaponItem);
     else w.innerHTML = glyph(e.killerZombie ? 'claw' : 'skull');
     if (e.headshot) svgEl('span', 'kf-hs', row, glyph('headshot'));
-    el('span', 'kf-v', row, e.victim || '');
+    el('span', 'kf-v', row, e.victim || '').style.color = e.tint?.[1] || '';
+    if (e.tint) row.style.borderColor = e.mine ? '#e8dcc0' : 'transparent';
     this.root.appendChild(row);
     trim(this.root);
     setTimeout(() => {

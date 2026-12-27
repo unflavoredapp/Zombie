@@ -71,6 +71,7 @@ export class Packs {
 
   // the network thread's answer: what they came with (busy: it is with them in another game)
   arrived(tok, data, busy) {
+    if (!this.post) return; // (a deathmatch: it stays where it is)
     for (const p of this.g.players.values()) {
       if (!p.rec || p.rec.tok !== tok || p.packIn) continue;
       if (busy) {

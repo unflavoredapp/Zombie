@@ -83,6 +83,7 @@ export class Onboarding {
   update(dt) {
     const g = this.game;
     this.marks.length = 0;
+    if (g.world?.arena) return void (this.active = this.tip = null); // (the walkthrough is the campaign's)
     if (this.tip) this.tipAge += dt;
     if (this.nice) this.niceAge += dt;
     if (this.active) this.age += dt;

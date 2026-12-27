@@ -344,7 +344,7 @@ export class Markers {
     }
     return m;
   }
-  // list: [{kind, x, y (screen px), icon, name, sub, bar (0..1 or -1), cls, scale}]
+  // list: [{kind, x, y (screen px), icon, name, color (of the name: a team's), sub, bar (0..1 or -1), cls, scale}]
   update(list) {
     let n = 0;
     for (const it of list) {
@@ -355,6 +355,7 @@ export class Markers {
       if (k.cls !== cls) m.e.className = k.cls = cls;
       if (k.icon !== it.icon) m.ico.innerHTML = k.icon = it.icon || '';
       if (k.name !== it.name) m.name.textContent = k.name = it.name || '';
+      if (k.color !== it.color) m.name.style.color = k.color = it.color || '';
       if (k.sub !== it.sub) m.sub.textContent = k.sub = it.sub || '';
       if (k.bar !== bar) {
         k.bar = bar;

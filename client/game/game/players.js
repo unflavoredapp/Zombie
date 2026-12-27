@@ -1,4 +1,5 @@
 // Game: the other players - the player list, their looks, chat, our XP, and what the HUD says about the team.
+import { TEAMS } from '../../../shared/deathmatch.js';
 import { ZONE_NAMES } from '../../../shared/defs.js';
 import { ENT, PFLAG, CHATF, PLF, PROGF, dqpos } from '../../../shared/protocol.js';
 import { characterFor, defaultCharacter } from '../../../shared/characters.js';
@@ -15,6 +16,20 @@ const STATUS_NAMES = ['alive', 'zombie', 'dead', 'downed'];
 const statusName = (status) => STATUS_NAMES[status] || 'alive';
 
 export const methods = {
+  // is player id on the other side of the deathmatch we are in (Game.match)?
+  // the color of player id's team, '' for nobody's
+  teamColor(id) {
+    return TEAMS[this.match?.teams.get(id)?.team]?.color || '';
+  },
+
+  isEnemy(id) {
+    const m = this.match;
+    if (!m || id === this.myId) return false;
+    const a = m.teams.get(this.myId);
+    const b = m.teams.get(id);
+    return !!a && !!b && a.team !== b.team;
+  },
+
   onChat(id, flags, text) {
     if (flags & CHATF.SYSTEM) {
       this.ui.addChat('', text, { system: true });
@@ -134,7 +149,7 @@ export const methods = {
     if (was?.loaded && p.loaded && p.kept) {
       const before = levelOf(was.xp);
       const now = levelOf(xp);
-      if (now > before) {
+      if (now > before && !this.world?.arena) {
         this.ui.notify(`LEVEL ${now}`, 'big', 3.5);
         this.ui.notify(picksEarned(now) > picksEarned(before) ? `A perk point to spend: Perks (${bindLabel('perks')})` : 'Keep going: more XP, more perk points.', 'sub', 3.5);
         if (picksEarned(now) > picksEarned(before)) this.onboarding.levelUp(); // (the first time: a card with the perks key)
@@ -151,7 +166,7 @@ export const methods = {
     const from = this.inventory.spectate ? this.camera.position : rp;
     const out = [];
     for (const [id, p] of this.players) {
-      if (id === this.myId) continue;
+      if (id === this.myId || this.isEnemy(id)) continue;
       const status = statusName(p.status);
       const e = turned ? null : this.entities.ents.get(id);
       const hp = e && status === 'alive' ? e.q[7] / 255 : -1;

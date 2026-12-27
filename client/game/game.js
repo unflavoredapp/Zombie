@@ -46,6 +46,11 @@ import { PING_LIFE } from './game/markers.js';
 import { touchMode } from './touchmode.js';
 
 export class Game {
+  // the deathmatch we are in, as the server tells it (Connection.match); null: the campaign
+  get match() {
+    return this.world?.arena ? this.conn.match : null;
+  }
+
   constructor({ renderer, ui, audio, settings }) {
     this.renderer = renderer;
     this.ui = ui;

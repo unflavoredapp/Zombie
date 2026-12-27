@@ -23,6 +23,10 @@ export function renderMapCanvas(world) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = MAP_PX;
   const g = cv.getContext('2d');
+  if (world.arena) {
+    drawYard(g, world);
+    return cv;
+  }
   if (world.cave) {
     drawCave(g, world);
     return cv;
@@ -239,6 +243,27 @@ function drawWorkings(g, world) {
     g.moveTo(mapX(p.x - p.dz * 4.5), mapY(p.z + p.dx * 4.5));
     g.lineTo(mapX(p.x + p.dz * 4.5), mapY(p.z - p.dx * 4.5));
     g.stroke();
+  }
+}
+
+// Breaker's Yard (map 5): the ground inside its fence, and everything in it that stops a body, darker the higher it stands
+function drawYard(g, world) {
+  const A = world.arena;
+  const S = MAP_PPM;
+  g.fillStyle = '#5a5345';
+  g.fillRect(0, 0, MAP_PX, MAP_PX);
+  g.fillStyle = '#b9a985';
+  g.fillRect(mapX(-A.hx), mapY(-A.hz), A.hx * 2 * S, A.hz * 2 * S);
+  for (const p of world.parts) {
+    if (p.shape === 'cone' || p.y - p.sy / 2 > A.level + 1.4 || p.sy < 0.5 || Math.abs(p.x) > A.hx + 1 || Math.abs(p.z) > A.hz + 1) continue;
+    g.save();
+    g.translate(mapX(p.x), mapY(p.z));
+    g.rotate(-p.ry);
+    g.fillStyle = p.y + p.sy / 2 > A.level + 1.8 ? '#2f2620' : '#75644a';
+    const w = Math.max(2, p.sx * S);
+    const h = Math.max(2, p.sz * S);
+    g.fillRect(-w / 2, -h / 2, w, h);
+    g.restore();
   }
 }
 

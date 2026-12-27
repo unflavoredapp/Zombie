@@ -57,6 +57,8 @@ const _near = [];
 const _way = { x: 0, z: 0, cost: 0 };
 const _ray = { t: -1, col: null, terrain: false };
 
+const freshBot = () => ({ seq: 0, foe: 0, foeT: 0, tx: 0, tz: 0, go: false, run: false, side: 0, sideT: 0, still: 0, lostT: 0, lx: 0, lz: 0, burst: 0, err: 0, errT: 0, pitch: 0, mate: 0, healT: 0, ty: 0, tu: false, job: null, skip: new Map(), at0: 0, hp0: 0, since: 0, swing: null, slot: 255, face: null, route: null, awayT: 0, kept: false });
+
 export class Bots {
   constructor(game, want) {
     this.g = game;
@@ -72,8 +74,9 @@ export class Bots {
 
   // Once a tick, before the commands are run
   update() {
-    if (!this.want) return;
     const g = this.g;
+    if (g.match) return this.fight();
+    if (!this.want) return;
     if (g.phase !== PHASE.DAY && g.phase !== PHASE.NIGHT) return;
     if (g.tick % SERVER_TICK_RATE === 0) this.muster();
     const bots = this.list();
@@ -88,20 +91,58 @@ export class Bots {
     bots.forEach((p, k) => this.play(p, k));
   }
 
+  // the deathmatch (deathmatch.js): each team made up to its six, and every one of them playing to win
+  fight() {
+    const g = this.g;
+    if (g.phase !== PHASE.DAY || !g.humanSeats()) return;
+    if (g.tick % SERVER_TICK_RATE === 0) {
+      const want = g.match.want();
+      for (const t of [0, 1]) {
+        const have = [...g.players.values()].filter((p) => p.bot && p.team === t);
+        for (let n = have.length; n < want[t]; n++) this.recruit(t);
+        for (const p of have.slice(want[t])) g.dismissBot(p);
+      }
+    }
+    let k = 0;
+    for (const p of [...g.players.values()]) if (p.bot) {
+      if (p.alive) {
+        for (const slot of [SLOT_PRIMARY, SLOT_PISTOL]) {
+          const w = WEAPONS[p.state.weapons[slot]];
+          if (w) p.state.ammo[w.ammo] = Math.max(p.state.ammo[w.ammo], w.mag * 2);
+        }
+      }
+      this.play(p, k++);
+    }
+  }
+
+  // one more of them, in a game that has an id to spare (null: none)
+  recruit(team) {
+    const g = this.g;
+    const taken = new Set([...g.players.values()].map((p) => p.name));
+    const name = NAMES.map((s) => `${s} [BOT]`).find((s) => !taken.has(s)) || `Bot ${g.nextId}`;
+    const session = { conn: NOBODY, player: null, ip: '', msgCount: 0, msgWindow: 0 };
+    const p = g.createPlayer(session, name);
+    if (!p) return null; // (no id left: tried again in a second)
+    session.player = p;
+    p.bot = freshBot();
+    p.xpLoaded = true;
+    if (team !== undefined) {
+      g.match.enlist(p);
+      p.team = team;
+      g.spawnHuman(p);
+      g.playersDirty = true;
+    }
+    return p;
+  }
+
   // as many of them as the game was made with, once somebody is playing
   muster() {
     const g = this.g;
     if (!g.humanSeats()) return;
     const have = this.list();
     for (let n = have.length; n < this.want; n++) {
-      const taken = new Set([...g.players.values()].map((p) => p.name));
-      const name = NAMES.map((s) => `${s} [BOT]`).find((s) => !taken.has(s)) || `Bot ${g.nextId}`;
-      const session = { conn: NOBODY, player: null, ip: '', msgCount: 0, msgWindow: 0 };
-      const p = g.createPlayer(session, name);
-      if (!p) return; // (no id left: tried again in a second)
-      session.player = p;
-      p.bot = { seq: 0, foe: 0, foeT: 0, tx: 0, tz: 0, go: false, run: false, side: 0, sideT: 0, still: 0, lostT: 0, lx: 0, lz: 0, burst: 0, err: 0, errT: 0, pitch: 0, mate: 0, healT: 0, ty: 0, tu: false, job: null, skip: new Map(), at0: 0, hp0: 0, since: 0, swing: null, slot: 255, face: null, route: null, awayT: 0, kept: false };
-      p.xpLoaded = true;
+      const p = this.recruit();
+      if (!p) return;
       g.spawnHuman(p, undefined, true);
       this.arm(p);
       g.log(`bot ${p.name} joined`);
@@ -169,7 +210,7 @@ export class Bots {
     if ((g.tick + k) % THINK === 0) this.look(p, k);
     const eye = s.y + eyeHeight(s);
     let foe = b.foe ? g.ents[b.foe] : null;
-    if (foe && (foe.dead || foe.removed)) foe = null;
+    if (foe && (foe.dead || foe.removed || (g.match && !foe.alive))) foe = null;
 
     // ---- which way it faces: what it shoots at, else the way it walks
     const want = b.go ? this.way(p, b.tx, b.tz, b.ty) : null;
@@ -184,11 +225,11 @@ export class Bots {
       // (its hand is not perfect: off by a little that wanders, worse at a run and far off)
       if (g.time > b.errT) {
         b.errT = g.time + 0.35 + g.rng() * 0.5;
-        b.err = (g.rng() - 0.5) * (0.055 + (Math.hypot(s.vx, s.vz) > 3 ? 0.05 : 0));
+        b.err = (g.rng() - 0.5) * (g.match ? 2.4 : 1) * (0.055 + (Math.hypot(s.vx, s.vz) > 3 ? 0.05 : 0));
         b.pitch = (g.rng() - 0.5) * 0.05;
       }
       yaw = Math.atan2(-dx, -dz) + b.err;
-      const h = (foe.def?.height || 1.8) * (foe.crawl ? 0.25 : 0.66);
+      const h = (foe.def?.height || (foe.state?.crouch ? 1.25 : 1.8)) * (foe.crawl ? 0.25 : 0.66);
       pitch = Math.atan2(foe.y + h - eye, d) + b.pitch;
       aimed = Math.abs(wrapAngle(yaw - s.yaw)) < 0.09;
     } else if (swing) {
@@ -207,7 +248,7 @@ export class Bots {
     let btn = 0;
     let mx = want ? want.x : 0;
     let mz = want ? want.z : 0;
-    if (foe && !p.downed) {
+    if (foe && !p.downed && !g.match) {
       const dx = s.x - foe.x;
       const dz = s.z - foe.z;
       const d = Math.hypot(dx, dz) || 1;
@@ -281,6 +322,7 @@ export class Bots {
   // Looks round and makes up its mind: what it shoots at, where it goes
   look(p, k) {
     const g = this.g;
+    if (g.match) return g.match.think(p, this);
     const b = p.bot;
     const s = p.state;
     const eye = s.y + eyeHeight(s);

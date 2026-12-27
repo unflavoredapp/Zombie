@@ -737,6 +737,8 @@ export class ViewModel {
       this.optic = fitView(cur, s.fit | 0, s.skin | 0);
     }
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 14));
+    const lit = cur?.fittings?.dot?.userData.lit;
+    if (lit) for (const m of lit) m.visible = this.adsT > 0.6; // (from the hip it would float about on whatever is behind it)
     this.fov = VM_FOV + (((isGun && cur.cfg.adsFov) || VM_FOV) - VM_FOV) * this.adsT;
     this.sprintT += ((wantSprint && (!this.act || this.act.type === 'draw') ? 1 : 0) - this.sprintT) * (1 - Math.exp(-dt * 9));
     this.crouchT += ((s.crouch ? 1 : 0) - this.crouchT) * k;

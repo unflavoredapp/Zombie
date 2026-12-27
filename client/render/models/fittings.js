@@ -176,10 +176,13 @@ function redDot(view) {
   glass.position.z = -0.009;
   g.add(glass);
   if (view) {
-    // the dot, on the glass, and nothing else
+    // the dot, on the glass, and nothing else: lit only while it is aimed through (ViewWeapon.update)
+    g.userData.lit = [];
     for (const [q, m, z] of [[s.halo, s.haloMat, -0.0075], [s.point, s.red, -0.007]]) {
       const p = new THREE.Mesh(q, m);
       p.position.z = z;
+      p.visible = false;
+      g.userData.lit.push(p);
       g.add(p);
     }
   }

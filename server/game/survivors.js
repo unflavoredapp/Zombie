@@ -155,11 +155,12 @@ export const methods = {
     for (const [item, n] of kit.items) addItem(p.inv, item, n);
     s.ammo = AMMO_ITEMS.map((_, i) => (i === AMMO.P9 ? kit.ammo : 0));
     p.kit = kit; // what they were handed: it goes with them if they leave the game (parkKit)
-    this.loadouts.apply(p);
+    if (!this.match) this.loadouts.apply(p);
     this.packs.give(p);
     p.styleDirty = true;
     p.invDirty = true;
     this.fillHistory(p);
+    this.match?.spawn(p);
     this.playersDirty = true;
   },
 
@@ -233,7 +234,8 @@ export const methods = {
       if (!p.alive) {
         if (p.respawnT > 0) {
           p.respawnT -= dt;
-          if (p.respawnT <= 0 && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) {
+          if (p.respawnT <= 0 && this.match) this.spawnHuman(p);
+          else if (p.respawnT <= 0 && (this.phase === PHASE.DAY || this.phase === PHASE.NIGHT)) {
             this.spawnPlayerZombie(p);
             this.checkAllDead();
           }

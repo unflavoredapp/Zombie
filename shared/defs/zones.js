@@ -126,6 +126,7 @@ export const ZONE = uniqueIds('ZONE', {
   CV_CRYSTAL: 114,
   CV_ROARING: 115,
   CV_HADES: 116,
+  YARD: 117, // Breaker's Yard (shared/arena.js)
 });
 export const MAINLAND_ZONES = [27, 69]; // the first and the last of the mainland's places
 export const AIRPORT_ZONES = [70, 90]; // ...and of the airport's
@@ -249,4 +250,5 @@ export const ZONE_NAMES = [
   'Crystal Cave',
   'Roaring River',
   'Violet City',
+  "Breaker's Yard",
 ];

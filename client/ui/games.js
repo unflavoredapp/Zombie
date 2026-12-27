@@ -157,6 +157,7 @@ export class GameCreator extends Panel {
       [2, 'Map 2'],
       [3, 'Map 3: Airport'],
       [4, 'Map 4: Cave'],
+      [5, 'PvP 6v6'],
     ].map(([map, label]) => {
       const b = button('seg-btn', mapSeg, label);
       b.addEventListener('click', () => {
@@ -175,7 +176,7 @@ export class GameCreator extends Panel {
     el('span', 'set-hint', sl, 'the most that can be in it at once');
     this.seatSeg = el('div', 'set-seg', seatRow);
 
-    const botRow = el('div', 'set-row', this.body);
+    const botRow = (this.botRow = el('div', 'set-row', this.body));
     const bl = el('span', 'set-label', botRow, 'Bots');
     this.botHint = el('span', 'set-hint', bl, '');
     const botSeg = el('div', 'set-seg', botRow);
@@ -259,8 +260,9 @@ export class GameCreator extends Panel {
       b.classList.toggle('on', map === this.map);
       b.disabled = map === 2 && !open2;
     }
-    this.mapHint.textContent = this.map === 4 ? 'Mammoth Cave: 5.8 km of it. Shafts to rope down, rivers to dive, and four things that live nowhere else' : this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
+    this.mapHint.textContent = this.map === 5 ? "Team deathmatch in Breaker's Yard: six against six, first team to 75 kills. No zombies, and bots fill every empty place" : this.map === 4 ? 'Mammoth Cave: 5.8 km of it. Shafts to rope down, rivers to dive, and four things that live nowhere else' : this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';
     for (const [n, b] of this.botBtns) b.classList.toggle('on', n === this.bots);
+    this.botRow.hidden = this.map === 5; // (it makes its own teams up)
     this.botHint.textContent = this.map === 4 && this.bots < 12 ? 'the cave is huge and the horde fills it: 12 is what it is made for' : this.map === 4 ? 'a dozen, because the cave is too big for a few: they hold the dark while you scavenge' : this.bots ? 'survivors who fight beside you. They take no seat, and the horde grows with them' : 'only the people who join';
     for (const [only, b] of this.whoBtns) b.classList.toggle('on', only === this.inviteOnly);
     this.whoHint.textContent = this.inviteOnly ? 'only people you send the link to' : 'listed under Browse games for anybody';

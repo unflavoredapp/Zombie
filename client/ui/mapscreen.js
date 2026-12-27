@@ -246,7 +246,7 @@ export class MapScreen {
     this.world = world;
     // the mainland has a plane where the island has a car (game/act.js: Game sets the act before the world)
     const plane = !!world.car?.plane;
-    this.titleName.textContent = world.cave ? 'Mammoth Cave' : plane ? 'The Calder Coast' : 'Harlan Valley';
+    this.titleName.textContent = world.arena ? "Breaker's Yard" : world.cave ? 'Mammoth Cave' : plane ? 'The Calder Coast' : 'Harlan Valley';
     this.carH.t.textContent = W.The;
     for (const k of this.carKeys || []) {
       setBadge(k.b, 'car', glyph(W.glyph));
@@ -498,7 +498,7 @@ export class MapScreen {
     for (const h of d.helped || []) put(h.x, h.z, 'part', itemIcon(h.item), ITEM_DEFS[h.item].name + (h.exact ? '' : ' · round here?'));
     for (const c of d.crates) put(c.x, c.z, 'crate', glyph('hazard'), 'Supply drop');
     for (const p of d.pings) put(p.x, p.z, 'ping p' + p.kind, glyph('ping'), `${PING_WORD[p.kind] || 'Ping'} · ${p.name}`);
-    put(d.car.x, d.car.z, 'car', glyph(W.glyph), W.thing === 'car' ? 'Car' : W.thing === 'plane' ? 'Plane' : 'Rockfall');
+    if (!d.arena) put(d.car.x, d.car.z, 'car', glyph(W.glyph), W.thing === 'car' ? 'Car' : W.thing === 'plane' ? 'Plane' : 'Rockfall');
     for (const m of d.mates) {
       const down = m.status === 'downed';
       put(m.x, m.z, down ? 'down' : 'mate', down ? glyph('downed') : initial(m.name), down ? `${m.name} · DOWN` : m.name);
@@ -545,7 +545,7 @@ export class MapScreen {
     const { x: sx, z: sz } = d.self;
     const want = [];
     for (const m of team.mates) if (m.kind === 'down') want.push(m);
-    want.push({ kind: 'car', icon: glyph(W.glyph), x: d.car.x, z: d.car.z, title: W.thing === 'car' ? 'Car' : W.thing === 'plane' ? 'Plane' : 'Rockfall' });
+    if (!d.arena) want.push({ kind: 'car', icon: glyph(W.glyph), x: d.car.x, z: d.car.z, title: W.thing === 'car' ? 'Car' : W.thing === 'plane' ? 'Plane' : 'Rockfall' });
     if (!this.follow) want.push({ kind: 'you', icon: glyph('arrowUp'), x: sx, z: sz, title: 'You', me: true });
     if (d.waypoint) want.push({ kind: 'way', icon: glyph('flag'), x: d.waypoint.x, z: d.waypoint.z, title: 'Waypoint' });
     for (const m of team.mates) if (m.kind !== 'down') want.push({ ...m, title: m.name });

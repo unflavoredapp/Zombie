@@ -49,7 +49,7 @@ export const methods = {
     this.gather?.clear(); // (what was used up was of the world before this one)
     this.ringing?.clear();
     this.zm?.setWorld(); // (its grids and per-world caches)
-    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
+    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.ARENA ? " (Breaker's Yard)" : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
   },
 
   // Every playthrough gets a valley of its own: once a game has been played on this one, generate the next
@@ -141,7 +141,9 @@ export const methods = {
     if (mainland) this.checkpoint = { day: this.day, used: 0, unlocked: 0, kits: [] }; // (for dayLen: the long first day)
     this.timeLeft = this.dayLen;
     this.unlocked = 0;
-    this.populate();
+    if (this.match) this.supplies = [0, 0, 0, 0, 0];
+    else this.populate();
+    this.match?.begin();
     for (const p of this.players.values()) {
       p.kills = p.zkills = p.deaths = 0; // the scoreboard counts this run only: whoever stayed on from the last one starts level
       p.xpBase = this.xpOf(p); // ...and so does the end screen's XP: the last run's is on their record now
@@ -166,7 +168,7 @@ export const methods = {
     this.playersDirty = true;
     this.track.start();
     this.ach.start();
-    this.pledges.begin(); // (after the spawns: everybody here is in the window)
+    if (!this.match) this.pledges.begin(); // (after the spawns: everybody here is in the window)
     this.log('new game started');
   },
 

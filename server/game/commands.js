@@ -89,6 +89,7 @@ export const methods = {
       p.state.noclip = p.noclip ? 1 : 0;
       return;
     }
+    if (this.match) return; // (a deathmatch: an admin can be shot like anybody else, unless they ask for it)
     p.powersArmed = true;
     this.setAdminPower(p, 'god', true);
     this.setAdminPower(p, 'noclip', true);

@@ -91,9 +91,9 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         if (!o || typeof o !== 'object') return json(res, 400, { error: 'Bad request' });
         const difficulty = chosenDifficulty(o.difficulty);
         if (!difficulty) return json(res, 400, { error: 'Pick easy, standard, or hard.' });
-        if (o.map !== undefined && ![1, 2, 3, 4].includes(o.map)) return json(res, 400, { error: 'Pick map 1, 2, 3 or 4.' });
+        if (o.map !== undefined && ![1, 2, 3, 4, 5].includes(o.map)) return json(res, 400, { error: 'Pick map 1 to 5.' });
         if (o.bots !== undefined && !BOT_CHOICES.includes(o.bots)) return json(res, 400, { error: 'Pick 4, 5, 6 or 12 bots, or none.' });
-        const startAct = o.map === 2 || o.map === 3 || o.map === 4 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
+        const startAct = o.map === 2 || o.map === 3 || o.map === 4 || o.map === 5 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
         // who it is made by, for their one game at a time: the account signed in, else the address
         const user = token ? auth.userForToken(token).catch(() => null) : null;
         Promise.resolve(user)

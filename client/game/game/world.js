@@ -202,7 +202,7 @@ export const methods = {
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
     const t3 = performance.now();
     yield;
-    this.foliage = this.world.cave ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave || this.world.arena ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);

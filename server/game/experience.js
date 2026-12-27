@@ -94,7 +94,7 @@ export const methods = {
   },
   // n XP already scaled, for `src`
   creditXp(p, src, n) {
-    if (n <= 0) return;
+    if (n <= 0 || this.match) return; // (a deathmatch earns nothing for the campaign)
     const was = this.levelOf(p);
     p.xpRun[src] = (p.xpRun[src] || 0) + n;
     this.records.bump(p.rec, 'xp', n);
@@ -165,6 +165,7 @@ export const methods = {
   // One more of `stat` on the record of each of these players (stats.js). A record is credited once however many
   // of its sessions are among them (one browser, two tabs), and a player without one gets nothing.
   credit(players, stat) {
+    if (this.match) return; // (nor does a deathmatch count on the leaderboard)
     const done = new Set();
     for (const p of players) {
       if (!p.rec || done.has(p.rec)) continue;

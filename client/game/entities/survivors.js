@@ -9,6 +9,7 @@ import { onRopeAt } from '../../../shared/ropes.js';
 import { afloatAt } from '../../../shared/swim.js';
 import { defaultCharacter } from '../../../shared/characters.js';
 import { createSurvivor } from '../../render/models/characters.js';
+import { TEAMS } from '../../../shared/deathmatch.js';
 import { tinted, CAN } from '../../render/models/fittings.js';
 import { nkSounds } from '../nunchaku.js';
 
@@ -110,6 +111,14 @@ export const methods = {
       e.packOn = pack;
       v.setBackpack?.(pack);
     }
+    // the deathmatch: everyone in their team's color, so that nobody is mistaken for the other side
+    const mt = g.match?.teams.get(e.id);
+    const tint = mt ? TEAMS[mt.team].tint : 0;
+    if (tint !== (e.teamTint || 0) || (tint && e.tinted !== v)) {
+      e.teamTint = tint;
+      e.tinted = v;
+      v.setTeam?.(tint);
+    }
     const grips = g.gun.gunner === e.id; // at the mounted gun: both hands on it, their own weapon put away
     // afloat in the lake or a pond (shared/swim.js): swimming, the weapon put away; in with a splash from a jump
     const afloat = !dead && !zombie && !carted && e.seatK === 0 && afloatAt(g.world, e.rx, e.ry, e.rz);
@@ -186,14 +195,14 @@ export const methods = {
       const cp = Math.cos(e.rpitch);
       _v2.set(-Math.sin(e.ryaw) * cp, Math.sin(e.rpitch), -Math.cos(e.ryaw) * cp);
       e.cone.position.copy(_v);
-      const tint = LENSES[st?.lens] || 0;
-      if (tint !== (e.coneTint || 0)) {
-        e.coneTint = tint;
+      const beam = LENSES[st?.lens] || 0;
+      if (beam !== (e.coneTint || 0)) {
+        e.coneTint = beam;
         e.conePlain ||= e.cone.material;
-        e.cone.material = tint ? tinted(e.conePlain, tint) : e.conePlain;
+        e.cone.material = beam ? tinted(e.conePlain, beam) : e.conePlain;
       }
       e.cone.lookAt(_v.x + _v2.x, _v.y + _v2.y, _v.z + _v2.z);
-      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), color: tint, d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
+      flashCands.push({ pos: _v.clone(), dir: _v2.clone(), color: beam, d: (e.rx - camPos.x) ** 2 + (e.rz - camPos.z) ** 2 });
     }
     // footsteps
     if (!dead && e.speed > 1 && Math.abs(e.vy) < 1.5) {

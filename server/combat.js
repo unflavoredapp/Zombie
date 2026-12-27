@@ -127,6 +127,10 @@ export class Combat {
   // targets a player can damage (friendly fire off)
   forTargets(p, fn) {
     const g = this.g;
+    if (g.match) {
+      for (const h of g.players.values()) if (h.alive && g.match.enemies(p, h)) fn(h, true);
+      return;
+    }
     if (p.zombie) {
       for (const h of g.players.values()) if (h.alive && !h.zombie && h !== p) fn(h, true);
       return;
@@ -149,6 +153,11 @@ export class Combat {
     const g = this.g;
     const def = ev.def || WEAPONS[ev.weapon]; // (ev.def: a gun that is no item brings its own row, the mounted gun)
     if (!def) return;
+    if (p.tdm) {
+      if (g.match.over > 0) return;
+      p.tdm.shotT = g.time;
+      p.tdm.guard = 0; // (whoever shoots is fair game)
+    }
     g.track?.shot(p, ev.weapon);
     g.ach?.shot(p, ev.weapon);
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
@@ -779,8 +788,9 @@ export class Combat {
       if (opts.owner?.kind === ENT.PLAYER) g.ach?.blast(opts.owner, opts.weapon, kills);
       g.dm.blast(x, y, z, radius, opts.zombies, opts.owner, opts.weapon);
       for (const h of g.players.values()) {
-        if (!h.alive || !h.zombie || !opts.owner) continue;
+        if (!h.alive || !opts.owner || (g.match ? !g.match.enemies(opts.owner, h) : !h.zombie)) continue;
         const d = Math.hypot(h.state.x - x, h.state.z - z);
+        if (g.match && !g.zm.clearLine(x, y + 0.4, z, h.state.x, h.state.y + 1, h.state.z)) continue; // (a wall is cover from it)
         if (d < radius) {
           g.damagePlayer(h, opts.zombies * (1 - d / radius), { kind: KILLER.PLAYER, id: opts.owner.id, weapon: opts.weapon || 0, x, z });
           marks |= 8 | (h.alive ? 0 : 2);

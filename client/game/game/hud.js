@@ -6,6 +6,7 @@ import { ENT } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
 import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
+import { MatchHud } from '../../ui/match.js';
 import { crosshairGap } from '../aimview.js';
 import { perkMods } from '../../../shared/progress.js';
 import { ROLE, GUARD, DRAG } from '../../../shared/roles.js';
@@ -13,6 +14,17 @@ import { HEAL_ITEMS } from './inventory.js';
 import { updateMeters } from '../hudmeters.js';
 
 export const methods = {
+  // the deathmatch's score, clock and class cards (ui/match.js)
+  updateMatch(dt) {
+    const m = this.match;
+    if (!m && !this.matchHud) return;
+    this.matchHud ||= new MatchHud(this.ui.hud.root);
+    this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
+    let best = null;
+    if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best });
+  },
+
   updateHud(dt, s, aiming, wdef) {
     const self = this.self;
     const g = this.global;
@@ -78,7 +90,8 @@ export const methods = {
     h.tonight = this.tonight(g);
     const boss = g.bossId ? this.entities.ents.get(g.bossId) : null;
     h.boss = boss ? { name: ZOMBIE_DEFS[boss.ztype].name, hp: boss.q[5] / 255 } : null;
-    h.prompt = h.shove >= 0 ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
+    this.updateMatch(dt);
+    h.prompt = h.shove >= 0 || this.match ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
     // dynamic crosshair
     // the ticks stand on the edge of the cone the next round is drawn from (shotSpread, as the server draws it), at
     // this field of view: what is inside them can be struck, what is outside cannot

@@ -203,14 +203,14 @@ export const methods = {
     for (const e of this.entities.ents.values()) {
       const zdef = e.kind === ENT.ZOMBIE ? ZOMBIE_DEFS[e.ztype] : null;
       const deer = e.kind === ENT.DEER; // (hunted through the same path as the dead are shot: shared/deer.js)
-      if (zdef || deer ? e.dead : e.kind !== ENT.PLAYER || e.id === (own ? this.myId : ev.shooter) || (e.q[5] & (PFLAG.ZOMBIE | PFLAG.DEAD)) !== PFLAG.ZOMBIE) continue;
+      if (zdef || deer ? e.dead : e.kind !== ENT.PLAYER || e.id === (own ? this.myId : ev.shooter) || (e.q[5] & PFLAG.DEAD ? true : !(e.q[5] & PFLAG.ZOMBIE) && !this.isEnemy(e.id))) continue;
       // (first by how far the ray passes from it: most of them are nowhere near)
       const rx = e.rx - ev.x;
       const ry = e.ry + 0.8 - ev.y;
       const rz = e.rz - ev.z;
       const along = rx * dx + ry * dy + rz * dz;
       if (along < -1 || along > wallT + 2 || rx * rx + ry * ry + rz * rz - along * along > 16) continue;
-      const hb = deer ? deerHitbox(e.ryaw, e.q[4]) : zdef ? zombieHitbox(zdef, e.ryaw, e.q[7], e.q[4] === ZANIM.AIRBORNE, difficultyOf(this.room?.difficulty).aim, e.perched) : playerHitbox(true, !!(e.q[5] & PFLAG.CROUCH));
+      const hb = deer ? deerHitbox(e.ryaw, e.q[4]) : zdef ? zombieHitbox(zdef, e.ryaw, e.q[7], e.q[4] === ZANIM.AIRBORNE, difficultyOf(this.room?.difficulty).aim, e.perched) : playerHitbox(!!(e.q[5] & PFLAG.ZOMBIE), !!(e.q[5] & PFLAG.CROUCH));
       _hbPos.x = e.rx;
       _hbPos.y = e.ry;
       _hbPos.z = e.rz;

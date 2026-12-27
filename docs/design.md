@@ -25,7 +25,7 @@ Every feature should make at least one of these stronger and none of them weaker
 ## Not this game
 
 - **Base building or crafting for its own sake.** If it takes longer to build than the night it saves, it is too much.
-- **PvP** as a goal in itself.
+- **PvP** as a goal in itself, in the campaign. (The team deathmatch in Breaker's Yard is a mode of its own, asked for by the owner; nothing in it feeds the campaign.)
 - **Solo grind** or progress that only pays off over many sessions apart from the group.
 - **Side games** that pull the group out of the run (card games, markets, rides) and do not feed the objectives.
 

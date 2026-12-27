@@ -82,6 +82,18 @@ export const methods = {
     return g.help >= SUPPLY_HELP.PING || !!(g.scouted & (1 << k));
   },
 
+  // is any of somebody (their head, or their chest) in the open from where the camera is?
+  inSight(e) {
+    const c = this.camera.position;
+    for (const up of [1.6, 1.0]) {
+      const dx = e.rx - c.x, dy = e.ry + up - c.y, dz = e.rz - c.z;
+      const l = Math.hypot(dx, dy, dz) || 1;
+      raycastWorld(this.world, c.x, c.y, c.z, dx / l, dy / l, dz / l, l, _ray);
+      if (_ray.t < 0 || _ray.t >= l - 0.3) return true;
+    }
+    return false;
+  },
+
   buildMarkers(h, rp) {
     const g = this.global;
     const cm = h.compassMarks || (h.compassMarks = []);
@@ -92,7 +104,7 @@ export const methods = {
     const car = this.world.car;
     const dCar = dist(car.x, car.z);
     const carIcon = glyph(W.glyph);
-    cm.push({ kind: 'car', bearing: bearing(car.x - rp.x, car.z - rp.z), icon: carIcon, label: dCar > 6 ? `${Math.round(dCar)}m` : '', pinEdge: g.finale, cls: g.finale ? 'urgent' : '' });
+    if (!this.world.arena) cm.push({ kind: 'car', bearing: bearing(car.x - rp.x, car.z - rp.z), icon: carIcon, label: dCar > 6 ? `${Math.round(dCar)}m` : '', pinEdge: g.finale, cls: g.finale ? 'urgent' : '' });
     // rumoured supply places still missing something (one already taken from its hiding place is no reason to go there)
     const done = (i) => g.supplies[i] >= SUPPLY_NEED[i];
     const hintSeen = new Set();
@@ -154,6 +166,11 @@ export const methods = {
         const dead = !!(e.q[5] & PFLAG.DEAD);
         if (zombie || dead) continue;
         const d = dist(e.rx, e.rz);
+        if (this.isEnemy(e.id)) {
+          // the deathmatch: the other team's names are up too, in their color, but never through a wall
+          if (this.inSight(e) && this.project(e.rx, e.ry + 2.15, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: '', name: this.name(e.id), sub: '', bar: e.q[7] / 255, cls: 'foe', color: this.teamColor(e.id), scale: Math.max(0.8, 1.1 - d / 300) });
+          continue;
+        }
         const name = this.name(e.id);
         // health rides in every player's entity record (field 7, 0..255); a downed survivor has none left to show,
         // and one who has turned is not told which of the living is the weakest
@@ -175,6 +192,7 @@ export const methods = {
             sub: e.downed ? `DOWN · ${this.downedLine(e, d, near)}` : d > 15 ? `${Math.round(d)}m` : looked && roles.length ? roles.map((r) => r.name).join(' · ') : '',
             bar: hp >= 0 && (hp < 1 || near || looked) ? hp : -1,
             cls: e.downed ? 'downed' : near ? 'near' : '',
+            color: this.teamColor(e.id),
             scale: Math.max(0.75, 1.1 - d / 300),
           });
         }
@@ -245,6 +263,7 @@ export const methods = {
       if (e.kind === ENT.PLAYER) {
         if (e.q[5] & PFLAG.DEAD) continue;
         if (e.q[5] & PFLAG.ZOMBIE) near(e) && enemies.push({ id: e.id, x: e.rx, z: e.rz, big: false });
+        else if (this.isEnemy(e.id)) continue; // (the deathmatch: the other team is not on our map)
         else mates.push({ x: e.rx, z: e.rz, name: this.name(e.id), status: e.downed ? 'downed' : 'alive' });
       } else if (e.kind === ENT.ZOMBIE) {
         if (!e.dead && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: e.ztype === ZTYPE.TANK || !!ZOMBIE_DEFS[e.ztype]?.boss });
@@ -258,8 +277,9 @@ export const methods = {
       parts: this.looseParts(),
       self: { x: this.renderPos.x, z: this.renderPos.z, yaw: this.input.yaw },
       mates,
-      enemies,
+      enemies: this.world.arena ? [] : enemies,
       car: this.world.car,
+      arena: !!this.world.arena,
       pings: this.pings,
       crates,
       benches: g.benches,
