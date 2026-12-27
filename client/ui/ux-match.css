@@ -100,3 +100,6 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .match-dead.cam :is(.match-classes, .match-more) { display: none; }
 .stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
 body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
+.stn-ui .match-by { width: fit-content; margin-inline: auto; padding: calc(4 * var(--u)) calc(16 * var(--u)); background: rgba(8, 10, 13, 0.78); }
+.stn-ui .match-by .match-ico { flex: none; color: #fff; position: static; margin: 0; align-self: center; height: calc(24 * var(--u)); }
+.stn-ui .match-dead-t, .stn-ui .match-more { width: fit-content; margin-inline: auto; padding: calc(3 * var(--u)) calc(14 * var(--u)); background: rgba(8, 10, 13, 0.7); }

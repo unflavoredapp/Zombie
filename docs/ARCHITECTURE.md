@@ -2299,3 +2299,11 @@ half of what is on screen is not animated at all.
 - **Filming it** (`scripts/clip/nunchaku-film.js`, `nunchaku-reel.js`): the page's clock and the game's (`/step`,
   an admin command: the room worker runs a tick only when asked while it is held) are both stepped, a frame at a
   time, and `Game.debugCam` with `body: true` draws our own survivor for a camera outside the eye.
+
+## Conquest's map and what goes with it
+
+- `shared/airport/field.js` says what of the airport is fought over: flags, bases, the ground outside which one has left the battle, the stairs, the lifts and the level under the terminal. `shared/airport/jumbo.js` builds the jet, `shared/front.js` puts it all down (`build`, called from `airport.js`).
+- Lifts: `server/lifts.js` moves whoever is in the car, `client/game/lifts.js` draws it (`EVT.LIFT`). To the bots a lift is one more portal between the two levels (`server/minenav.js`).
+- Lying down, vaulting: `shared/playersim.js`. What a round does against a vest: `shared/ballistics.js`.
+- The medic (`PERKS` in `shared/pvp.js`): `server/medic.js`, `ACT.SHOCK`. Coming back beside a teammate: `Conquest.beside`, `AT.MATE`. Tested by `scripts/test-medic.js`.
+- The kill cam (`client/game/killcam.js`) is made of what the client already has: longer sample rings for people in a match, and the shots and wounds kept as they came. While it runs `Game.renderTick` is a moment of the past. The calling cards are `CARDS` in `shared/pvp.js`, drawn in `client/ui/callcards.js`.
