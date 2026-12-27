@@ -50,7 +50,7 @@ export const methods = {
     this.gather?.clear(); // (what was used up was of the world before this one)
     this.ringing?.clear();
     this.zm?.setWorld(); // (its grids and per-world caches)
-    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.ARENA ? ` (${MAPS[mapOf(seed)]})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
+    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.FRONT ? ' (the battlefield)' : act === WORLD.ARENA ? ` (${MAPS[mapOf(seed)]})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
   },
 
   // Every playthrough gets a valley of its own: once a game has been played on this one, generate the next
@@ -59,7 +59,9 @@ export const methods = {
   // ended on the other map, that map is built again even where the seed is pinned.
   rollWorld(act = this.startAct) {
     if (this.match && this.worldPlayed) {
-      this.setWorld(this.match.nextSeed(), act); // (the maps take turns)
+      const next = this.match.nextSeed();
+      if (next === this.seed && act === this.act) return; // (Conquest's one battlefield: as it stands)
+      this.setWorld(next, act); // (the maps take turns)
       this.tellWorld();
       return;
     }
@@ -92,6 +94,7 @@ export const methods = {
   },
 
   clearWorld() {
+    this.breaches?.reset(); // (a match's walls whole again)
     this.vehicles.clear(); // (their boxes out of the world, and nobody in one)
     for (const p of this.players.values()) p.state.drive = p.state.driveK = p.state.pass = p.state.passN = 0;
     for (const e of [...this.all]) if (e.kind !== ENT.PLAYER) this.removeEntity(e);

@@ -135,7 +135,7 @@ export const methods = {
     } else if (self.alive) {
       if (inVeh) cam.position.set(this.vehicles.eye.x, this.vehicles.eye.y - this.quake * 0.03 * shakeK, this.vehicles.eye.z); // (carried: the seat's eye)
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY + this.ropes.bob, rp.z);
-      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll;
+      const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
       cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
       // nunchucks: the view goes with the strikes - a sprung nod, turn and roll from the moves and from what they hit
       // (ViewModel's rig, as of last frame). "Weapon look sway" off leaves the view still
@@ -182,6 +182,29 @@ export const methods = {
     return true;
   },
 
+  // The sights are never quite still: down them the aim drifts in a slow figure of eight, wider on the move, out of breath, hurt
+  // or with a long gun, narrower crouched. It is the aim itself that moves (the look the commands send), so a round goes where
+  // the dot is. The sprint key holds the breath for a few seconds, and then it is let out. Off with "Weapon look sway"
+  aimSway(dt, s, buttons, aiming, wdef) {
+    const w = (this.swayAim ||= { k: 0, x: 0, y: 0, t: 0, breath: 1, gasp: 0 });
+    const hold = aiming && !!(buttons & BTN.SPRINT) && w.breath > 0 && !w.gasp;
+    if (hold) w.breath -= dt / 3.2;
+    else w.breath = Math.min(1, w.breath + dt / 4);
+    if (hold && w.breath <= 0) w.gasp = 2.2;
+    w.gasp = Math.max(0, w.gasp - dt);
+    this.holdingBreath = hold;
+    const sp = Math.hypot(s.vx, s.vz);
+    const to = !aiming || !wdef || this.settings.weaponSway === false ? 0 : (wdef.damage >= 100 ? 0.0052 : wdef.slot === 1 ? 0.0032 : 0.0036) * (s.crouch ? 0.5 : 1) * (1 + Math.min(1, sp / 2.8) * 1.1) * (s.onGround ? 1 : 2) * (s.stamina < 25 ? 1.6 : 1) * (this.self.hp < 35 ? 1.35 : 1) * (hold ? 0.08 : w.gasp > 0 ? 1.9 : 1);
+    w.k += (to - w.k) * Math.min(1, dt * (hold ? 7 : 3.5));
+    w.t += dt * (w.gasp > 0 ? 1.7 : 1);
+    const x = w.k * (Math.sin(w.t * 0.95) + 0.35 * Math.sin(w.t * 2.3 + 1));
+    const y = w.k * 0.75 * (Math.sin(w.t * 1.9 + 0.6) + 0.3 * Math.sin(w.t * 3.1));
+    this.input.yaw += x - w.x;
+    this.input.pitch += y - w.y;
+    w.x = x;
+    w.y = y;
+  },
+
   // Aiming down the sights: the field of view eases in to the gun's zoom (out a little at a sprint), and the look
   // sensitivity follows it. -> whether we are aiming
   updateZoom(dt, s, buttons, cine, wdef, swim) {
@@ -190,7 +213,7 @@ export const methods = {
     // ADS zoom
     const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
-    const targetFov = aiming ? baseFov * (ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.sprinting ? baseFov * 1.06 : baseFov;
+    const targetFov = aiming ? baseFov * (ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * Math.min(1, dt * 12);
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
@@ -201,6 +224,7 @@ export const methods = {
     this.aimT += ((aiming ? 1 : 0) - this.aimT) * Math.min(1, dt * 12);
     if (!aiming && this.aimT < 0.001) this.aimT = 0;
     const zoom = this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
+    this.aimSway(dt, s, buttons, aiming, wdef);
     this.input.sensitivity = (this.settings.sensitivity || 1) * zoom * (1 + (AIM_SENS * (this.settings.aimSensitivity || 1) - 1) * this.aimT);
     return aiming;
   },

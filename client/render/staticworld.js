@@ -2,6 +2,7 @@
 // merged per spatial chunk and per material -> a handful of draw calls, frustum + distance culled.
 // Shadow maps take no notice of materials, so they are not drawn from the meshes the player sees but from
 // "casters": one or two more meshes per chunk that cover all of its materials at once (same vertices, never seen).
+import { breachOf, BLOWN } from '../../shared/breach.js';
 import * as THREE from 'three';
 import { getMaterial } from './materials.js';
 import { staticSurface } from './surfaceshading.js';
@@ -258,6 +259,7 @@ export class StaticWorld {
       }
       add(x, z, mat, tpl, new THREE.Matrix4().makeTranslation(lx, ly, lz).premultiply(m));
     };
+    const holed = new Set(world.arena ? breachOf(world).walls.map((w) => w.part) : []); // (a match's walls can be blown open: game/breaches.js)
     for (let pi = 0; pi < world.parts.length; pi++) {
       const part = world.parts[pi];
       if (part.hidden) continue; // (a solid the city's kit draws in its own way: citykit.js)
@@ -276,7 +278,7 @@ export class StaticWorld {
       const mat = staticSurface(getMaterial(part.mat) || getMaterial('planks'));
       const upright = part.shape === 'box' && !glass && !part.rx && !part.rz;
       const h = Math.abs(Math.sin(part.x * 12.9898 + part.z * 78.233 + part.y * 37.719) * 43758.5453);
-      add(part.x, part.z, mat, makeTpl(g, !!mat.vertexColors), m, paint.get(pi), upright ? [Math.cos(part.ry || 0), -Math.sin(part.ry || 0)] : null, glass ? [(h % 1) * 2, ((h * 7.13) % 1) * 2] : null, 0, glass ? part : null);
+      add(part.x, part.z, mat, makeTpl(g, !!mat.vertexColors), m, paint.get(pi), upright ? [Math.cos(part.ry || 0), -Math.sin(part.ry || 0)] : null, glass ? [(h % 1) * 2, ((h * 7.13) % 1) * 2] : null, 0, glass || holed.has(part) ? part : null);
       g.dispose();
       if (glass) {
         const trimMat = getMaterial(world.parts[pi - 1]?.mat === 'clapboard' ? 'sash' : 'trim');
@@ -327,7 +329,7 @@ export class StaticWorld {
     for (const pr of world.props) {
       if (pr.live) continue; // (drawn by the game itself: the car the team came in, the plane - they change, and a cutscene moves them)
       const tier = propTier(pr);
-      const key = liftable(pr) ? pr : null;
+      const key = liftable(pr) || (world.arena && BLOWN.has(pr.type)) ? pr : null;
       let obj;
       try {
         obj = createProp(pr.type, pr.seed);

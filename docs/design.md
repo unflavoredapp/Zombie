@@ -5,7 +5,7 @@ Read this before you add or grow a feature. Building a feature is cheap; decidin
 ## Two modes
 
 Since December 2026 the game leads with **PvP**: a fast team shooter, six a side, that the big button on the title screen
-starts. **Zombies**, the co-op campaign everything below is about, is the second mode. They share the guns, the movement and
+starts, and **Conquest**, twenty-four a side over the airport with cars and helicopters. **Zombies**, the co-op campaign everything below is about, is the second mode. They share the guns, the movement and
 the accounts, and nothing earned in one is spent in the other.
 
 What PvP is for: **a fight within ten seconds of pressing Play.** So: no menu between the button and the yard, bots in every

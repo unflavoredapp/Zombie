@@ -65,6 +65,11 @@ export const methods = {
       notify(msg, arg) {
         g.onNotify(msg, arg);
       },
+      breach(seq, e) {
+        if (seq !== g.conn.breaches.length) return; // (told already, with all the rest)
+        g.conn.breaches.push(e);
+        g.breaches.sync(false);
+      },
       explosion(x, y, z, radius, kind) {
         g.rockets.burst(x, y, z); // (a grenade of ours that went off: it is not drawn flying on)
         g.effects.explosion(x, y, z, radius, kind);

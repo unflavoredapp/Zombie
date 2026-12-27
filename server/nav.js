@@ -309,6 +309,34 @@ export class Nav {
     }
   }
 
+  // Static walls taken out of the world and others put in their place (a hole blown in one: server/breach.js): the cells round
+  // them worked out again from what stands there now
+  patch(gone, added) {
+    const cells = new Set();
+    for (const c of gone) {
+      this.solid.delete(c);
+      this.walls.delete(c);
+      this._raster(c, (k) => cells.add(k), NEAR_WALL + 0.5);
+    }
+    for (const c of added) this._raster(c, (k) => cells.add(k), NEAR_WALL + 0.5);
+    for (const k of cells) this.blocked[k] = this.edge[k] = this.nearWall[k] = 0;
+    const again = new Set();
+    for (const c of [...gone, ...added]) for (const o of this.world.staticGrid.query(c.x, c.z, c.r + 5, [])) again.add(o);
+    for (const c of again) {
+      if (c.flags & COL.NOBLOCK) continue;
+      const gy = this.world.floorAt(c.x, c.z, c.y1);
+      if ((c.type === BOX && c.y1 - c.y0 < SLAB && !(c.flags & COL.TREE)) || c.y0 > gy + HEADROOM || c.y1 <= gy + STEP_HEIGHT) continue;
+      const thin = c.type === BOX && Math.min(c.hx, c.hz) < 0.2;
+      this._raster(c, (k) => cells.has(k) && (this.blocked[k] = 1), c.flags & COL.TREE ? 0.05 : thin ? 0.06 : 0.25);
+      this.walls.add(c);
+      if (c.flags & COL.TREE) continue;
+      this.solid.add(c);
+      this._cutEdges(c);
+      this._raster(c, (k) => cells.has(k) && (this.nearWall[k] = 1), NEAR_WALL);
+    }
+    this.structVer++; // (every field over it is made again)
+  }
+
   // cut every cell-to-cell step (center to center) that passes through collider c
   _cutEdges(c) {
     const r = c.r + 1.5;

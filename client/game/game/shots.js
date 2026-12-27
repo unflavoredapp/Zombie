@@ -1,5 +1,7 @@
 // Game: shots as they are seen - somebody else's (EVT.SHOT), a flamethrower's stream, and our own, judged here as the
 // server will judge them so that what they strike shows at once.
+import { pierce as passThrough } from '../../../shared/breach.js';
+import { surfaceOf, BLOW } from '../../../shared/surfaces.js';
 import * as THREE from 'three';
 import { comfort } from '../../render/comfort.js';
 import { WEAPONS, ZOMBIE_DEFS, SOUND, ZANIM, IMPACT, greenBlood } from '../../../shared/defs.js';
@@ -193,7 +195,7 @@ export const methods = {
   // Returns how far the pellet flies before something stops it, -1 if nothing does.
   // own: false for somebody else's pellet (EVT.SHOT): the server tells of the bodies it struck, so only what it
   // does to the world is shown - the hole it leaves, where no body stood in its way.
-  predictPellet(ev, def, i, dx, dy, dz, own = true) {
+  predictPellet(ev, def, i, dx, dy, dz, own = true, past = 0) {
     const wall = _ray.t;
     const wallT = wall >= 0 ? wall : def.range;
     const col = _ray.col;
@@ -215,7 +217,7 @@ export const methods = {
       _hbPos.y = e.ry;
       _hbPos.z = e.rz;
       const t = rayHitbox(_hbPos, hb, ev.x, ev.y, ev.z, dx, dy, dz, wallT);
-      if (t >= 0) hits.push({ t, e });
+      if (t >= past) hits.push({ t, e });
     }
     hits.sort((a, b) => a.t - b.t);
     const pierce = def.pierce || 1;
@@ -232,6 +234,16 @@ export const methods = {
     // the same impact, a round trip later, is dropped (sameAsOwn).
     this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range); // (a round with no weapon named is the mounted gun's)
     if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
+    // (in a match, on through a thin or a soft wall, as the server has it: out of its other side in a puff, and on to what is behind)
+    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def) : null;
+    if (o) {
+      const from = o.t;
+      const x = ev.x + dx * from, y = ev.y + dy * from, z = ev.z + dz * from;
+      this.impacts.fx.strike(surfaceOf(col, false, ''), BLOW.SHOT, x, y, z, dx, dy, dz, dx, dy, dz, 0.25);
+      raycastWorld(this.world, x, y, z, dx, dy, dz, Math.max(0.1, def.range - from), _ray);
+      if (_ray.t >= 0) _ray.t += from;
+      return this.predictPellet(ev, def, i, dx, dy, dz, own, from);
+    }
     return wall;
   },
 

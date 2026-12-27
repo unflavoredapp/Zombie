@@ -434,6 +434,7 @@ export const LOOPS = {
   // the vehicles of the mainland (synth-vehicle.js; game/vehicles.js plays each by its revs): a car's engine is the
   // crossing's, a moped's a two-stroke buzz; a horn held down
   veh_car: { bank: 'loop_car', ref: 5, max: 110, roll: 1.0, vol: 0.7, wet: 0.12, cap: 3, jit: 0 },
+  veh_heli: { bank: 'loop_heli', ref: 14, max: 260, roll: 1.0, vol: 0.85, wet: 0.12, cap: 2, jit: 0 },
   veh_moped: { bank: 'loop_moped', ref: 4, max: 90, roll: 1.0, vol: 0.6, wet: 0.1, cap: 3, jit: 0 },
   veh_horn: { bank: 'loop_horn', ref: 6, max: 150, roll: 1.0, vol: 0.8, wet: 0.16, cap: 2, jit: 0 },
   // a building burning in Port Calder (the mainland's world.lights 'fire'): a fire's roar, carrying down the street

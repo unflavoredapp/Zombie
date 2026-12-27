@@ -79,7 +79,7 @@ export const vitalsMethods = {
     this.vehKmh = el('span', 'veh-kmh', vr, '0');
     el('span', 'veh-unit', vr, 'km/h');
     const vf = (this.vehFuelG = el('span', 'veh-g', vr));
-    el('span', 'veh-l', vf, 'FUEL');
+    this.vehFuelL = el('span', 'veh-l', vf, 'FUEL');
     this.vehFuel = el('i', '', el('span', 'veh-bar', vf));
     const vb = (this.vehHpG = el('span', 'veh-g', vr));
     el('span', 'veh-l', vb, 'BODY');
@@ -124,7 +124,10 @@ export const vitalsMethods = {
       this.vehRow.hidden = !veh;
     }
     if (veh) {
-      if (c.vehName !== veh.name) this.vehName.textContent = c.vehName = veh.name;
+      if (c.vehName !== veh.name) {
+        this.vehName.textContent = c.vehName = veh.name;
+        this.vehFuelL.textContent = veh.pod ? 'ROCKETS' : 'FUEL';
+      }
       if (c.vehKmh !== veh.kmh) this.vehKmh.textContent = String((c.vehKmh = veh.kmh));
       const fq = veh.tank ? Math.round(clamp(veh.fuel, 0, 1) * 100) : -1;
       if (c.vehFuel !== fq) {

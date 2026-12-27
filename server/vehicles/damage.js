@@ -1,13 +1,14 @@
 // The damage a vehicle takes, server side (laid onto Vehicles, server/vehicles.js: called on it as this.name(...)):
 // blows, crashes, blasts and rounds; broken down by enough of it, burnt out by more; what of a blow meant for who is
 // in it the car takes instead (shield, onKnock); the river taking one away.
+import { rammed, PROP } from '../../shared/breach.js';
 import { NOISE } from '../../shared/constants.js';
 import { SOUND, NOTIFY, KILLER, VEH_OFFS, IMPACT } from '../../shared/defs.js';
 import { ENT } from '../../shared/protocol.js';
 import { VEH, VSTATE, VEHICLES, COL_VEHICLE } from '../../shared/vehicles.js';
 
 const CRASH_FROM = 3; // m/s into something solid before it costs anything...
-const CRASH_DMG = { [VEH.CAR]: 1.5, [VEH.MOPED]: 1.2, [VEH.BIKE]: 0.8 }; // ...then this x (m/s over it)^2
+const CRASH_DMG = { [VEH.CAR]: 1.5, [VEH.MOPED]: 1.2, [VEH.BIKE]: 0.8, [VEH.HELI]: 2.4 }; // ...then this x (m/s over it)^2
 const CRASH_HURT_FROM = 11; // m/s: who is in a car is hurt by a crash from here...
 const CRASH_HURT = 4; // ...by this per m/s over it; a rider thrown: THROWN_HURT (contact.js) per m/s over the throw
 const SHELL = 0.5; // a car keeps the dead off who is in it while it has this share of its health; under it they get in
@@ -35,6 +36,7 @@ export const damageMethods = {
     e.hp -= amount;
     if (shell && e.hp <= P.hp * SHELL) g.sound(SOUND.VEH_GLASS, e.x, e.y + 1, e.z, 50);
     if (e.hp > 0) return;
+    if (g.match?.blown) return g.match.blown(e);
     e.hp = 0;
     e.state = VSTATE.DEAD;
     e.wreckHp = P.hp * WRECK_POOL;
@@ -68,7 +70,29 @@ export const damageMethods = {
   // 'veh_crash' from a driver's command (or from one rolling on empty): it struck something solid at v m/s
   crashEvent(p, ev) {
     const e = this.g.ents[ev.id];
-    if (e && e.kind === ENT.VEHICLE && !e.removed) this.crash(e, ev.v, ev.col);
+    if (!e || e.kind !== ENT.VEHICLE || e.removed) return;
+    if (this.ram(e, p, ev)) return;
+    this.crash(e, ev.v, ev.col);
+  },
+  // through it, in a match, when it is going fast enough for what it is: a wall, a row of seats. It keeps most of its speed (e has
+  // what it was doing before this tick's commands), and pays for it
+  ram(e, p, ev) {
+    const g = this.g;
+    if (!g.breaches || !ev.col || VEHICLES[e.vk].fly) return false;
+    const v = Math.hypot(e.vx, e.vz);
+    const s = p.state;
+    const fx = -Math.sin(s.dyaw), fz = -Math.cos(s.dyaw);
+    const half = VEHICLES[e.vk].half;
+    const en = rammed(g.world, ev.col, s.x + fx * half, s.y, s.z + fz * half, v);
+    if (!en) return false;
+    g.breaches.doOne(en, p);
+    const wall = !(en.i & PROP);
+    s.vx = e.vx * (wall ? 0.72 : 0.88);
+    s.vz = e.vz * (wall ? 0.72 : 0.88);
+    p.selfSync = true;
+    this.damage(e, wall ? 55 : 14);
+    g.sound(SOUND.VEH_CRASH, e.x, e.y + 0.6, e.z, 110);
+    return true;
   },
   crash(e, v, col) {
     const g = this.g;
@@ -148,16 +172,18 @@ export const damageMethods = {
   },
 
   // a blast at (x, y, z)
-  blast(x, y, z, radius, amount) {
-    for (const e of this.list) {
+  blast(x, y, z, radius, amount, by = null) {
+    for (const e of [...this.list]) {
+      if (e.removed || (by && this.g.match?.mayHurt && Math.hypot(e.x - x, e.z - z) < radius + 3 && !this.g.match.mayHurt(e, by))) continue;
       const d = Math.hypot(e.x - x, e.z - z) - VEHICLES[e.vk].half * 0.6;
       if (d < radius && Math.abs(e.y - y) < radius + 2) this.damage(e, amount * (1 - Math.max(0, d) / radius));
     }
   },
 
   // a bullet stopped by the box of one standing empty (Combat.fire)
-  shot(col, dmg) {
+  shot(col, dmg, by = null) {
     const e = this.g.ents[col.id];
+    if (e && this.g.match?.mayHurt && !this.g.match.mayHurt(e, by)) return;
     if (e && e.kind === ENT.VEHICLE) this.damage(e, dmg * 0.35);
   },
 };

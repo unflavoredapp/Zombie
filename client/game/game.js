@@ -201,6 +201,8 @@ export class Game {
       chat: (id, flags, text) => this.onChat(id, flags, text),
       players: (r) => this.onPlayers(r),
       looks: (ids) => this.onLooks(ids),
+      breaches: () => this.breaches?.sync(),
+      front: (now, was) => this.onFront(now, was), // (Conquest's flags)
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),
       cards: (m) => this.cards.onMessage(m), // (Dead Hand: game/cards.js)

@@ -795,6 +795,25 @@ their gun: `stage.js` `stand`, the loadout and the way to the next rank) and Roo
 
 `scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it (`--seed 4`: the Brickworks; `--mode ffa`).
 
+## Map 6: Conquest
+
+Two teams of 24 over five flags in the airport of map 3 (`shared/conquest.js`, `shared/front.js`): three inside its concourses, two in the
+tunnels under them. Every death costs a ticket, and so does holding fewer flags. `server/conquest.js` extends the deathmatch;
+`S2C.FRONT` says how the flags stand.
+
+- **The bots.** `server/conquestbots.js` decides (each has a role: assault, rusher, flanker, support, sniper, camper, driver, pilot) and
+  `server/bothands.js` plays it, for every match: late to see, aim that lags and wanders, sprays close and taps far. They walk by
+  `server/routes.js`, one field for each flag, base and way down, shared by all; the tunnels are `minenav.js`'s.
+- **The helicopter** is a kind of vehicle (`VEH.HELI`, `stepHeli` in `shared/vehicles.js`), predicted as a car is. A car or a helicopter
+  destroyed in a match goes up with whoever is in it (`Conquest.blown`) and its base has another after a while.
+- **Holes.** `shared/breach.js`, for every match: `pierce` (a round through a thin or soft wall, on both ends alike) and `breach` (a wall
+  replaced by what is left round a hole; a crate gone). `server/breach.js` keeps the log, patches the bots' ways and tells everybody
+  (`EVT.BREACH`, `S2C.BREACHES`); `client/game/breaches.js` draws it. A car at speed goes through too (`Vehicles.ram`).
+- **Movement.** The slide is `s.slideT` (`shared/playersim.js` stepSlide), in every mode; the sharper start and stop (`QUICK`) only in a
+  match. Aim sway moves the aim itself (`view.js` aimSway), so rounds go where the sight is.
+
+`scripts/test-conquest.js` holds all this; `scripts/front-shots.js` takes its pictures.
+
 ## Gear: tiers, great packs, what goes on a gun, and what a survivor keeps
 
 - **Tiers** (`shared/defs/tiers.js`): `TIER_OF` puts gear in six, by colour wherever it is named; `PACK_TOTAL` is every backpack's

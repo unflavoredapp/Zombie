@@ -1,5 +1,7 @@
 // WebSocket connection + binary message framing.
+import { readBreach } from './decode.js';
 import { writeSlot, C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
+import { MODE } from '../../shared/deathmatch.js';
 import { NIGHTFALL } from '../../shared/difficulty.js';
 import { CHARACTER_NONE } from '../../shared/characters.js';
 import { writeLook, readLook } from '../../shared/appearance.js';
@@ -27,6 +29,8 @@ export class Connection {
     this.accounts = new Map(); // player id -> the account they are signed in to, for friend requests and the friend star (S2C.FRIENDS; '' = a guest)
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
     this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit } (S2C.STYLE)
+    this.breaches = []; // what has been blown open in the match, in order (shared/breach.js)
+    this.front = null; // Conquest's flags: [{ owner, held (both sides on it), on: [first, second], take: -100..100 }]
     this.match = null; // the deathmatch: { ffa, score, over, won (a team, or in a free-for-all an id; -1: nobody), teams: id -> { team, klass (their gun), level (0: a bot), dashes (of six: shared/pvp.js), deaths } } (S2C.MATCH)
     this.held = null; // messages waiting for release() (hold)
   }
@@ -159,7 +163,8 @@ export class Connection {
             break;
           }
           case S2C.MATCH: {
-            const m = { ffa: !!r.u8(), score: [r.u8(), r.u8()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const mode = r.u8();
+            const m = { mode, ffa: mode === MODE.FFA, conquest: mode === MODE.CONQUEST, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
@@ -167,6 +172,22 @@ export class Connection {
               m.teams.set(id, { team: t & 1, klass: t >> 1, level: r.u8(), dashes: r.u8(), deaths: r.u16() });
             }
             this.match = m;
+            break;
+          }
+          case S2C.BREACHES: {
+            this.breaches = Array.from({ length: r.u16() }, () => readBreach(r));
+            this.h.breaches?.(true);
+            break;
+          }
+          case S2C.FRONT: {
+            const f = [];
+            for (let n = r.u8(); n > 0; n--) {
+              const b = r.u8();
+              f.push({ owner: b & 3, held: !!(b & 4), on: [!!(b & 8), !!(b & 16)], take: r.u8() - 100 });
+            }
+            const was = this.front;
+            this.front = f;
+            this.h.front?.(f, was);
             break;
           }
           case S2C.STYLE:

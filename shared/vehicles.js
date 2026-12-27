@@ -24,7 +24,7 @@ import { ROAD } from './layout.js';
 import { mulberry32, wrapAngle } from './rng.js';
 import { spendStamina, recoverStamina } from './stamina.js';
 
-export const VEH = { MOPED: 1, CAR: 2, BIKE: 3 };
+export const VEH = { MOPED: 1, CAR: 2, BIKE: 3, HELI: 4 };
 // what state one is in (two bits on the wire)
 export const VSTATE = {
   BROKEN: 0, // as found: it wants its parts (FIX)
@@ -66,14 +66,23 @@ export const VEHICLES = {
     step: 0.22, h: 1.6, wade: 0.35, circles: [[-0.44, 0.29], [-0.02, 0.27], [0.4, 0.29]], half: 0.85, halfW: 0.25, tall: 1.0,
     tank: 0, burn: 0, hp: 150, seats: [[0, 0.99, 0.3]], eye: 0.58, noise: 0, idle: 0, throwAt: 6, shell: false, two: true, pedal: true,
   },
+  // Conquest's helicopter (stepHeli flies it): W / S ahead and back, A / D turn, Space up, crouch down, hands off the keys it
+  // hovers. top, accel, brake: as a car's, through the air. climb / sink: m/s. turn: rad/s. ceiling: m over the field.
+  // rotor: [z of its mast, the radius of its blades, their height]: what they would strike stops it as its body does
+  [VEH.HELI]: {
+    name: 'Helicopter', fly: true, top: 27, accel: 9, brake: 9, rev: 9, climb: 7.5, sink: 7, turn: 1.35, ceiling: 75, wb: 2.4, lock: 0.5, lockTop: 0.5, steerRate: 2, grip: 6, hb: 1, roll: 0, coast: 0, drag: 0, off: 1, offTop: 1,
+    step: 0.3, h: 2.5, wade: 0.3, circles: [[-1.3, 1.05], [0.3, 1.15], [2.6, 0.5], [4.6, 0.5]], rotor: [0.1, 4.3, 2.75], half: 2.6, halfW: 1.15, tall: 2.3,
+    tank: 100, burn: 0, hp: 1100, seats: [[-0.42, 0.72, -0.75], [0.42, 0.72, -0.75], [-0.62, 0.72, 0.45], [0.62, 0.72, 0.45]], eye: 0.78, noise: 0, idle: 0, throwAt: 0, shell: false, two: false,
+  },
 };
-export const VEH_NAMES = { [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle' };
+export const VEH_NAMES = { [VEH.MOPED]: 'moped', [VEH.CAR]: 'car', [VEH.BIKE]: 'bicycle', [VEH.HELI]: 'helicopter' };
 
 // What a vehicle found broken wants before it runs: [item, count] slots, each put in whole (a bit per slot on the wire).
 export const FIX = {
   [VEH.MOPED]: [[ITEM.SCRAP, 4], [ITEM.TAPE, 1], [ITEM.BATTERY, 1]],
   [VEH.CAR]: [[ITEM.SCRAP, 8], [ITEM.TAPE, 2], [ITEM.BATTERY, 2], [ITEM.GUNPARTS, 1]],
   [VEH.BIKE]: [[ITEM.SCRAP, 2], [ITEM.TAPE, 1]],
+  [VEH.HELI]: [],
 };
 export const fixMask = (kind) => (1 << FIX[kind].length) - 1;
 // patching one up (damaged, or broken down): this for REPAIR_HP of its health back
@@ -151,6 +160,7 @@ export function vehicleGrid(world) {
   g = { parked: new ColliderGrid(world.half + 20, 8), doors: new ColliderGrid(world.half + 20, 8) };
   grids.set(world, g);
   world.colliderGrids.push(g.parked);
+  if (world.front) return g; // (the battlefield: a car goes wherever it fits, and through what it can break - server/breach.js)
   for (const o of world.openings || []) {
     const c = makeBox(o.x, o.z, (o.y || 0) - 0.5, (o.y || 0) + (o.h || 2.2), (o.w || 1.3) + 0.5, 0.5, o.ry || 0, COL.NOBLOCK | COL.NOBULLET | COL_DOORWAY);
     // (an opening without a height of its own stands on the ground there)
@@ -428,11 +438,116 @@ export function stepVehicle(v, thr, turn, hb, hard, world, dt, events) {
   return impact;
 }
 
+// ---------------------------------------------------------------- the helicopter
+// The same v as stepVehicle's, and vy. thr: ahead / back, turn: right / left, lift: up / down (0: it holds its height).
+// It leans into what it does (the client draws that from its speed): here it is an upright body in the air. With the engine out
+// it comes down, turning. Returns how hard it struck something, as stepVehicle does.
+export function stepHeli(v, thr, turn, lift, world, dt, events) {
+  const P = VEHICLES[v.vk];
+  const grid = vehicleGrid(world);
+  const floor = wheelGround(world, v.x, v.z, v.y, P.step);
+  const down = v.y <= floor + 0.02; // on its skids
+  const live = v.run && v.fuel > 0;
+  // the pedals: it takes a moment to start and to stop turning (v.steer: how fast, -1..1)
+  const want = live ? (down ? 0 : turn) : 1;
+  v.steer += (want - v.steer) * Math.min(1, 5 * dt);
+  if (Math.abs(v.steer) < 1e-4) v.steer = 0;
+  v.yaw = turnedYaw(v.yaw - v.steer * P.turn * dt);
+  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+  let vf = v.vx * fx + v.vz * fz;
+  let vl = v.vx * -fz + v.vz * fx;
+  if (down) {
+    vf -= vf * Math.min(1, 6 * dt);
+    vl -= vl * Math.min(1, 6 * dt);
+  } else {
+    const to = live ? (thr > 0 ? P.top : thr < 0 ? -P.rev : 0) : vf;
+    const most = (thr && live ? P.accel : P.brake * 0.55) * dt;
+    const d = to - vf;
+    vf += d > most ? most : d < -most ? -most : d;
+    vl -= vl * Math.min(1, 1.6 * dt); // (it slides out of its turns)
+  }
+  v.vx = fx * vf - fz * vl;
+  v.vz = fz * vf + fx * vl;
+  const up = live ? (lift > 0 ? P.climb : lift < 0 ? -P.sink : 0) : -13;
+  const top = (world.arena ? world.arena.level : world.heightAt(v.x, v.z)) + P.ceiling;
+  v.vy += (up - v.vy) * Math.min(1, (live ? 2.2 : 0.9) * dt);
+  if (v.y > top && v.vy > 0) v.vy = 0;
+  const ox = v.x, oz = v.z;
+  v.x += v.vx * dt;
+  v.z += v.vz * dt;
+  let impact = 0;
+  let struck = null;
+  const hit = (nx, nz, c) => {
+    const vn = v.vx * nx + v.vz * nz;
+    if (vn >= 0) return;
+    if (-vn > impact) {
+      impact = -vn;
+      struck = c;
+    }
+    v.vx -= nx * vn * 1.25;
+    v.vz -= nz * vn * 1.25;
+  };
+  const n = P.circles.length;
+  for (let iter = 0; iter < 3; iter++) {
+    let moved = false;
+    for (let ci = 0; ci <= n; ci++) {
+      const blades = ci === n;
+      const o = blades ? P.rotor[0] : P.circles[ci][0];
+      const r = blades ? P.rotor[1] : P.circles[ci][1];
+      const y0 = blades ? v.y + P.rotor[2] - 0.15 : v.y + P.step;
+      const y1 = blades ? v.y + P.rotor[2] + 0.15 : v.y + P.h;
+      let px = v.x - fx * o;
+      let pz = v.z - fz * o;
+      for (let gi = 0; gi < 3; gi++) {
+        const list = (gi === 0 ? world.staticGrid : gi === 1 ? world.structGrid : grid.parked).query(px, pz, r + 0.1, _q);
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          if (c.flags & COL.NOBLOCK || (gi === 2 && c.id === v.id) || c.y1 <= y0 || c.y0 >= y1) continue;
+          if (!pushCircle(c, px, pz, r, _push)) continue;
+          v.x += _push.x - px;
+          v.z += _push.z - pz;
+          px = _push.x;
+          pz = _push.z;
+          moved = true;
+          hit(_push.nx, _push.nz, c);
+        }
+      }
+    }
+    if (!moved) break;
+    if (iter === 2) {
+      v.x = ox;
+      v.z = oz;
+      v.vx = v.vz = 0;
+    }
+  }
+  const lim = world.half - 12;
+  if (v.x < -lim || v.x > lim) {
+    v.x = v.x < 0 ? -lim : lim;
+    v.vx = 0;
+  }
+  if (v.z < -lim || v.z > lim) {
+    v.z = v.z < 0 ? -lim : lim;
+    v.vz = 0;
+  }
+  v.y += v.vy * dt;
+  const g = wheelGround(world, v.x, v.z, Math.max(v.y, floor), P.step);
+  if (v.y <= g) {
+    if (-v.vy > 5.2 && -v.vy > impact) {
+      impact = live ? -v.vy : 40; // (one that falls out of the sky does not fly again)
+      struck = null;
+    }
+    v.y = g;
+    v.vy = 0;
+  }
+  if (impact > 2.2 && events) events.push({ type: 'veh_crash', id: v.id, v: impact, col: struck });
+  return impact;
+}
+
 // ---------------------------------------------------------------- in the player simulation
 // The start of a command for a survivor at the wheel (s.drive). Returns true while the vehicle still has them,
 // having moved it on with them; false once they are off it as of this command (thrown by a crash, pulled off, down).
 // A 'veh_off' event says where it was left: { x, y, z, yaw, vx, vz, steer, fuel, id }.
-const _v = { vk: 0, id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, steer: 0, fuel: 0, run: true };
+const _v = { vk: 0, id: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, steer: 0, fuel: 0, run: true };
 const PEDAL_COST = 0.6; // standing on the pedals costs this share of what a sprint does: a bicycle never tires its rider faster than running would
 export const CROWD_SLOW = 3.2; // m/s: slower than this a vehicle pushes at the dead in its way (faster, it knocks them down)
 // (what is left of its speed after a command with 1, 2, 3 or more of them on its nose: 0.75, 0.5, 0.3 a server tick)
@@ -453,6 +568,22 @@ export function driveStep(s, b, world, events, dt) {
   _v.run = !s.ddead;
   const thr = (b & BTN.FWD ? 1 : 0) - (b & BTN.BACK ? 1 : 0);
   const turn = (b & BTN.RIGHT ? 1 : 0) - (b & BTN.LEFT ? 1 : 0);
+  if (P.fly) {
+    recoverStamina(s, dt);
+    _v.vy = s.vy;
+    stepHeli(_v, thr, turn, (b & BTN.JUMP ? 1 : 0) - (b & BTN.CROUCH ? 1 : 0), world, dt, events);
+    s.x = _v.x;
+    s.y = _v.y;
+    s.z = _v.z;
+    s.vx = _v.vx;
+    s.vy = _v.vy;
+    s.vz = _v.vz;
+    s.dyaw = _v.yaw;
+    s.dsteer = _v.steer;
+    s.onGround = 1;
+    s.crouch = s.sprinting = 0;
+    return true;
+  }
   let hard = false;
   if (P.pedal) {
     // standing on the pedals costs what sprinting does; easing along, the breath comes back

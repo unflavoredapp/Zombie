@@ -259,6 +259,30 @@ export class StrikeFx {
     }
   }
 
+  // A wall holed or a prop blown apart (client/game/breaches.js): lumps and splinters of it all over the opening, out both ways,
+  // and a bank of its dust that hangs a while. hw, hh: half the opening's width and height; (nx, nz): through the wall
+  collapse(surf, x, y, z, hw, hh, nx, nz) {
+    const A = this.fx.alpha;
+    const rn = (a, b) => a + Math.random() * (b - a);
+    const c = DUST[surf];
+    const bits = bitsFor(surf).bits || 'grit';
+    const at = () => {
+      const l = rn(-hw, hw);
+      return nx || nz ? [x - nz * l, y + rn(-hh, hh), z + nx * l] : [x + l, y + rn(-hh, hh), z + rn(-hw, hw)];
+    };
+    for (let i = 0; i < 46; i++) {
+      const [px, py, pz] = at();
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const v = rn(1.5, 7) * side;
+      this.chips.add(bits, px, py, pz, nx * v + rn(-2, 2), rn(0.5, 4.5), nz * v + rn(-2, 2), Math.random() < 0.35 ? rn(4, 7) : rn(1.5, 3.5), rn(0.7, 1.2));
+    }
+    for (let i = 0; i < 14; i++) {
+      const [px, py, pz] = at();
+      const v = rn(-2.2, 2.2);
+      A.emit(px, py, pz, nx * v + rn(-0.7, 0.7), rn(0, 0.9), nz * v + rn(-0.7, 0.7), rn(1.8, 3.6), 0.6, rn(2, 3.2), c[0], c[1], c[2], 0.5, c[0], c[1], c[2], 0, -0.06, 1.5, TEX.SMOKE + LIT, rn(-0.5, 0.5));
+    }
+  }
+
   // a pane going: shards thrown out of it both ways, to fall and lie under where it was. corners: its four (12 numbers)
   shatter(corners, nx, ny, nz, dx, dy, dz, n = 26) {
     const r = (a, b) => a + Math.random() * (b - a);

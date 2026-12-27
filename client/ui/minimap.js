@@ -13,6 +13,7 @@ import { itemIcon, glyph } from './icons.js';
 import { MAP_PPM, mapX, mapY } from './mapcanvas.js';
 
 const YARD_RANGE = 36; // ...in the deathmatch's yard, which is all of 54 m long
+const FRONT_RANGE = 110; // ...and over the battlefield, with cars and flags to find
 const RANGE = 70; // m from you to the rim
 const RIM = 9; // px: a pinned marker sits this far inside the rim
 const LABEL_IN = 0.82; // a place's name shows while it is inside this much of the radius
@@ -116,7 +117,7 @@ export class Minimap {
     const world = screen.world;
     if (!map) return;
     const { x, z, yaw } = d.self;
-    const range = world.arena ? YARD_RANGE : RANGE;
+    const range = world.front ? FRONT_RANGE : world.arena ? YARD_RANGE : RANGE;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const n = this.cv.width;
@@ -223,8 +224,9 @@ export class Minimap {
       perPlace.set(rm.zone, n + 1);
       put(zn.x + 8 + n * 6, zn.z + 4, 'schem tab', itemIcon(rm.item), false);
     }
+    for (const f of d.flags || []) put(f.x, f.z, `flag o${f.owner}`, f.letter, true, true);
     for (const b of d.benches) put(b.x, b.z, 'bench', glyph('wrench'), false);
-    for (const v of d.vehicles || []) if (!v.mine) put(v.x, v.z, 'veh', v.kind === 2 ? glyph('car') : itemIcon(v.kind === 1 ? ITEM.MOPED_KIT : ITEM.BIKE_KIT), true);
+    for (const v of d.vehicles || []) if (!v.mine) put(v.x, v.z, 'veh', v.kind === 4 ? '✕' : v.kind === 2 ? glyph('car') : itemIcon(v.kind === 1 ? ITEM.MOPED_KIT : ITEM.BIKE_KIT), !world.front);
     for (const p of d.parts) put(p.x, p.z, 'part', itemIcon(p.item), true);
     for (const t of d.teamWays) put(t.x, t.z, 'teamway', glyph('flag'), true);
     if (d.waypoint) put(d.waypoint.x, d.waypoint.z, 'way', glyph('flag'), true, true);
@@ -233,7 +235,7 @@ export class Minimap {
     if (!world.arena) put(d.car.x, d.car.z, 'car', glyph(W.glyph), true, true);
     for (const m of d.mates) {
       const down = m.status === 'downed';
-      put(m.x, m.z, down ? 'down' : 'mate', down ? glyph('downed') : initial(m.name), true, down);
+      put(m.x, m.z, down ? 'down' : 'mate', down ? glyph('downed') : initial(m.name), !world.front, down); // (forty-eight on the battlefield: only who is near)
     }
     // spread the pins on the rim: in order round it, each at least a pin's width from the next (and from the N, which
     // stays where north is)

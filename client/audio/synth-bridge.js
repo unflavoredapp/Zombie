@@ -34,6 +34,26 @@ export function loopCar(sr, rng) {
   return finishLoop(out, sr, X, 0.8);
 }
 
+// Conquest's helicopter: the slap of its blades, eleven to the second, over the turbine's whine
+function loopHeli(sr, rng) {
+  const L = 2;
+  const X = 0.15;
+  const n = Math.ceil((L + X) * sr);
+  const slap = new Biquad().lp(sr, 260, 0.9);
+  const air = new Biquad().bp(sr, 700, 0.7);
+  const br = new Brown(rng);
+  const pk = new Pink(rng);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const ph = (t * 11) % 1;
+    const hit = Math.exp(-ph * 9) * (1 - Math.exp(-ph * 90)) * ((t * 11) % 2 < 1 ? 1 : 0.86);
+    out[i] = slap.run(br.next() * 1.4 + pk.next() * 0.8) * (0.15 + 1.5 * hit) + Math.sin(TAU * 62 * t) * 0.5 * hit + air.run(pk.next()) * (0.12 + 0.4 * hit) + 0.03 * Math.sin(TAU * 1240 * t) + 0.02 * Math.sin(TAU * 1865 * t);
+  }
+  softclip(out, 1.6);
+  return finishLoop(out, sr, X, 0.85);
+}
+
 // a tyre over a joint in the deck: two knocks an axle apart, the plate ringing dully under them
 function deckThump(sr, rng) {
   const out = alloc(sr, 0.5);
@@ -110,6 +130,7 @@ function bridgeFall(sr, rng) {
 
 export const BRIDGE_DEFS = [
   { bank: 'loop_car', n: 1, sr: LO, gen: loopCar, group: 'late' },
+  { bank: 'loop_heli', n: 1, sr: LO, gen: loopHeli, group: 'late' },
   { bank: 'deck_thump', n: 3, sr: LO, gen: deckThump, group: 'late' },
   { bank: 'bridge_groan', n: 1, sr: MID, gen: bridgeGroan, group: 'late' },
   { bank: 'bridge_fall', n: 1, sr: MID, gen: bridgeFall, group: 'late' },

@@ -3,6 +3,7 @@
 import { el } from './dom.js';
 import { itemIcon } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
+import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
 import { GUNS, SIDEARMS, CAMOS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
 import { rankIcon } from './ranks.js';
 import { camoSwatch } from './armory.js';
@@ -29,6 +30,17 @@ export class MatchHud {
     this.badge = el('i', 'match-badge', bar); // our rank, and how far it is to the next
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
+    // Conquest: how the five flags stand under the score, and the one we are standing on
+    this.flags = el('div', 'match-flags', this.root);
+    this.pips = LETTERS.map((t) => {
+      const p = el('div', 'match-flag', this.flags);
+      const fill = el('i', '', p);
+      el('b', '', p, t);
+      return { p, fill };
+    });
+    this.taking = el('div', 'match-taking', this.root);
+    this.takeT = el('span', '', this.taking);
+    this.takeFill = el('i', '', el('div', 'match-take-bar', this.taking));
     // what a kill of ours says, one over the other, under the crosshair
     this.pops = el('div', 'match-pops', this.root);
     // both teams, best first: held up with the player list's key, and at the end
@@ -60,6 +72,9 @@ export class MatchHud {
       return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
     });
     this.sideT.sw.hidden = true;
+    const at = el('div', '', more);
+    el('span', 'kbd', at, '0');
+    this.atT = { row: at, t: el('span', '', at, '') };
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
     this.endS = el('div', 'match-end-s', this.end);
@@ -69,25 +84,27 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, spots, here, spawnAt }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
       document.body.classList.toggle('in-match', on);
     }
+    document.body.classList.toggle('in-front', !!m?.conquest);
     if (!on) return;
     // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
     let rival = null;
     if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
-    const goal = m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
+    const goal = m.conquest ? CQ.TICKETS : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
     const has = allowed(kit, level);
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
     this._board(m, me, mine, players, board || m.over); // (every frame: it has a key of its own)
-    const back = Math.max(0, Math.ceil(TDM.RESPAWN - dead));
-    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, xp, mine, best?.name, best?.kills, killer?.name].join();
+    this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
+    const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
+    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -121,12 +138,43 @@ export class MatchHud {
     this.sideT.t.textContent = `Sidearm: ${SIDEARMS[has.side].name}`;
     this.camoT.t.textContent = `Camo: ${CAMOS[has.camo].name}`;
     this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
+    this.atT.row.hidden = !m.conquest;
+    this.atT.t.textContent = `Come back at: ${spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
     this.end.hidden = !m.over;
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';
       this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
       this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
     }
+  }
+
+  _front(front, mine, spots, here, alive) {
+    if (this.flags.hidden === !!front) this.flags.hidden = !front;
+    let on = null;
+    front?.forEach((f, k) => {
+      const { p, fill } = this.pips[k];
+      const side = f.take < 0 ? 0 : 1;
+      const key = `${f.owner}|${f.take}|${f.held}|${mine}`;
+      if (this.pips[k].key !== key) {
+        this.pips[k].key = key;
+        p.style.setProperty('--team', f.owner === NOBODY ? '#c9c4b4' : TEAMS[f.owner].color);
+        p.classList.toggle('none', f.owner === NOBODY);
+        p.classList.toggle('held', f.held);
+        fill.style.background = TEAMS[side].color;
+        fill.style.height = `${Math.abs(f.take)}%`;
+      }
+      if (alive && spots && Math.hypot(spots[k].x - here.x, spots[k].z - here.z) < CQ.RADIUS && Math.abs(spots[k].y - here.y) < LEVEL_GAP) on = [f, k];
+    });
+    const key = on ? `${on[1]}|${on[0].take}|${on[0].held}|${on[0].owner}` : '';
+    if (key === this.takeKey) return;
+    this.takeKey = key;
+    this.taking.hidden = !on;
+    if (!on) return;
+    const [f, k] = on;
+    const full = f.owner === mine && Math.abs(f.take) === 100;
+    this.takeT.textContent = `${LETTERS[k]} · ${FLAG_NAMES[k]}: ${f.held ? 'contested' : full ? 'ours' : f.owner === 1 - mine ? 'pulling theirs down' : 'taking it'}`;
+    this.takeFill.style.width = `${Math.abs(f.take)}%`;
+    this.takeFill.style.background = TEAMS[f.take < 0 ? 0 : 1].color;
   }
 
   // a kill of ours: who, and what it makes it (several at once, a run of them without dying)

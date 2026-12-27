@@ -296,8 +296,8 @@ const wipe = (game) => {
     check('/api/progress says who has beaten map 1', p1.status === 200 && p1.body.map1 === false && p2.status === 200 && p2.body.map1 === true, JSON.stringify([p1.body?.map1, p2.body?.map1]));
     const no = await post('/api/games', { name: 'Nope', host: 'New', difficulty: 'nightfall', map: 2, guestId: newId });
     check('a map 2 game is not made for a player who has not beaten map 1', no.status === 403 && /map 1/.test(no.body?.error), JSON.stringify(no));
-    const bad = await post('/api/games', { name: 'Odd', host: 'Vet', map: 5, guestId: doneId });
-    check('...nor a map 5', bad.status === 400, JSON.stringify(bad));
+    const bad = await post('/api/games', { name: 'Odd', host: 'Vet', map: 9, guestId: doneId });
+    check('...nor a map 9', bad.status === 400, JSON.stringify(bad));
     const made = await post('/api/games', { name: 'Mainland', host: 'Vet', difficulty: 'nightfall', map: 2, guestId: doneId });
     check('...and is for one who has', made.status === 201 && made.body?.map === 2 && !!made.body.code, JSON.stringify(made));
     const code = made.body?.code;

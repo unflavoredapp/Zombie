@@ -496,6 +496,7 @@ export class MapScreen {
     for (const p of d.parts) put(p.x, p.z, 'part', itemIcon(p.item), ITEM_DEFS[p.item].name);
     // (a team that has found nothing yet: the rumour narrowed to round here, then the spot itself)
     for (const h of d.helped || []) put(h.x, h.z, 'part', itemIcon(h.item), ITEM_DEFS[h.item].name + (h.exact ? '' : ' · round here?'));
+    for (const f of d.flags || []) put(f.x, f.z, `flag o${f.owner}`, f.letter, f.name);
     for (const c of d.crates) put(c.x, c.z, 'crate', glyph('hazard'), 'Supply drop');
     for (const p of d.pings) put(p.x, p.z, 'ping p' + p.kind, glyph('ping'), `${PING_WORD[p.kind] || 'Ping'} · ${p.name}`);
     if (!d.arena) put(d.car.x, d.car.z, 'car', glyph(W.glyph), W.thing === 'car' ? 'Car' : W.thing === 'plane' ? 'Plane' : 'Rockfall');

@@ -29,7 +29,7 @@ export function drawMainland(g, world, S, mapX, mapY) {
   drawToIsland(g, world, S, mapY);
   // the legend, in the south-west corner of the sea where the picture has it
   drawLegend(g, PX);
-  drawTitle(g, PX, world.kind === 3 ? 'CLEVELAND HOPKINS' : 'THE CALDER COAST');
+  drawTitle(g, PX, world.kind === 3 || world.front ? 'CLEVELAND HOPKINS' : 'THE CALDER COAST');
   drawSheet(g, world, S);
 }
 

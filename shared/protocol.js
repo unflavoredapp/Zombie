@@ -43,7 +43,8 @@
 //       mask and the admin's spectate target; PFLAG.SPECTATE hides an admin who is watching someone else
 //   63: NOTIFY.RUN_PLAN, NOTIFY.SHOT_HORDE and NOTIFY.DAY_SURPRISE
 //   64: act 3, the airport (S2C.WELCOME, WORLD_RESET and ROOM say it), and its places' zone ids 70-90
-export const PROTOCOL_VERSION = 68;
+//   69: walls that break (EVT.BREACH, S2C.BREACHES), the slide (s.slideT in SELF.SIM's second chunk), u16 match scores; Conquest (map 6): S2C.FRONT, ACT.SPAWN_AT, the helicopter (VEH.HELI), S2C.MATCH's first byte is the mode
+export const PROTOCOL_VERSION = 69;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -99,7 +100,9 @@ export const S2C = uniqueIds('S2C', {
   //           again whenever a ping changes; a game of roster survivors sends none. An older client ignores it.
   CARDS: 15, // Dead Hand, to this player alone: u8 CARDMSG, str json (see writeCards)
   STYLE: 17, // u8 count, then per player u16 id, u8 lens, dye, pack worn, paint on the primary, on the pistol (items, 0: none), u8 s.fit | silencers on those two << 4
-  MATCH: 18, // the deathmatch (server/deathmatch.js): u8 score, u8 score, u8 over, u8 won (255: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
+  MATCH: 18, // the deathmatch (server/deathmatch.js): u8 mode, u16 score, u16 score, u8 over, u16 won (65535: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
+  BREACHES: 20, // a match's walls holed and cover blown away so far, in order (shared/breach.js): u16 count, then of each u16 what (PROP bit: a prop) and, of a wall, i16 along it (cm), i16 height (cm), u8 half the hole (1/20 m)
+  FRONT: 19, // Conquest's flags (server/conquest.js): u8 count, then of each u8 owner (2: nobody) | both sides on it 4 | the first on it 8 | the second 16, u8 how far it is taken + 100 (-100 the first team's, 100 the second's)
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
 });
 export const ROOMF = { INVITE_ONLY: 1 };
@@ -160,6 +163,7 @@ export const ACT = uniqueIds('ACT', {
   CAT_PUT: 37, // (nothing): the stray cat in this survivor's arms is set down (picking it up is ACT.INTERACT on it)
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
   CLASS: 41, // u8 gun, u8 sidearm, u8 camo: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS)
+  SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)
 });

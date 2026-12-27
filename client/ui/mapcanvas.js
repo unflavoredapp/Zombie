@@ -23,7 +23,7 @@ export function renderMapCanvas(world) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = MAP_PX;
   const g = cv.getContext('2d');
-  if (world.arena) {
+  if (world.arena && !world.front) {
     drawYard(g, world);
     return cv;
   }

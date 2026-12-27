@@ -1,4 +1,5 @@
 // Snapshot / message decoding. Pure JS (no DOM, no three.js) so it also runs in Node test bots.
+import { PROP } from '../../shared/breach.js';
 import { ENT, SNAP, SELF, PFLAG, UPOS, UEXT, UEXT_ABS, dqpos, dqangle16, dqangle8, dqpitch, unpackLookYaw, unpackLookPitch } from '../../shared/protocol.js';
 import { CMDS_PER_PACKET, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_DOWNED, SERVER_DT, PIN_FACE } from '../../shared/constants.js';
 import { EVT, AMMO_ITEMS, PROJ } from '../../shared/defs.js';
@@ -158,6 +159,7 @@ export function readSelf(r, out, flags) {
     out.downed = f & 128 ? 1 : 0;
     out.stamina = r.f32();
     out.staminaDelay = r.f32();
+    out.slideT = r.f32();
   }
   if (mask & 4) {
     out.slot = r.u8();
@@ -390,6 +392,11 @@ export function readEvents(r, handler, flags, ents) {
       case EVT.NOTIFY:
         handler.notify(r.u8(), r.u16());
         break;
+      case EVT.BREACH: {
+        const seq = r.u16();
+        handler.breach(seq, readBreach(r));
+        break;
+      }
       case EVT.EXPLOSION:
         handler.explosion(dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16()), r.u8() / 10, r.u8());
         break;
@@ -514,3 +521,9 @@ export function readEvents(r, handler, flags, ents) {
 }
 
 export { dqpos, dqangle16, dqangle8, dqpitch };
+
+// an entry of what a match has had blown open (server/breach.js put)
+export function readBreach(r) {
+  const i = r.u16();
+  return i & PROP ? { i } : { i, along: r.i16(), y: r.i16(), r: r.u8() };
+}

@@ -6,7 +6,9 @@
 import { ITEM } from './defs.js';
 
 // Which map a world is (world.kind), which is also the number of the act played on it
-export const WORLD = { ISLAND: 1, MAINLAND: 2, AIRPORT: 3, CAVE: 4, ARENA: 5 };
+export const WORLD = { ISLAND: 1, MAINLAND: 2, AIRPORT: 3, CAVE: 4, ARENA: 5, FRONT: 6 };
+// The maps people play matches on (server/deathmatch.js, server/conquest.js): nothing of the campaign's is on them
+export const isMatchAct = (act) => act === WORLD.ARENA || act === WORLD.FRONT;
 // The airport (map 3) is played as the mainland is: the same loop with a plane. Everything that is the plane's, the
 // long days and the late nights asks this, and only what is the mainland's own (its bridgehead) asks for WORLD.MAINLAND
 export const isPlaneAct = (act) => act === WORLD.MAINLAND || act === WORLD.AIRPORT;

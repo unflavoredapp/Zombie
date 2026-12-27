@@ -55,7 +55,7 @@ export const methods = {
     const cam = this.camera;
     if (this.tour?.world !== this.world) this.tour = new MenuTour(this.world, !this.tour);
     let cut = 0;
-    const yard = this.world.arena;
+    const yard = this.world.front ? null : this.world.arena;
     if (yard) {
       // the yard: a slow way round it, from over its wall, looking down on the hull
       this.menuAngle += dt * 0.035;

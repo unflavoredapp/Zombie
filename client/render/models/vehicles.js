@@ -427,7 +427,8 @@ export class VehicleModel {
     this.feet = []; // per seat: [left, right] Object3Ds where the ball of each foot rests (a pedal, the footboard, the floor)
     this.wr = 0.3;
     const L = lampMats();
-    if (vk === VEH.CAR) this.makeCar(L);
+    if (vk === VEH.HELI) this.makeHeli();
+    else if (vk === VEH.CAR) this.makeCar(L);
     else this.makeTwo(L, vk === VEH.MOPED);
     this.setState(VSTATE.OK);
     this.setLamps(false, false);
@@ -685,7 +686,8 @@ export class VehicleModel {
     const found = state === VSTATE.BROKEN;
     const wreck = state === VSTATE.WRECK;
     const down = state === VSTATE.DEAD;
-    if (this.vk === VEH.CAR) {
+    if (this.vk === VEH.HELI) this.heliState(state);
+    else if (this.vk === VEH.CAR) {
       // as found and broken down: the bonnet up, a front tyre flat (and that corner down); burnt out: black, no glass,
       // on four flat tyres
       const v = wreck ? 2 : found || down ? 1 : 0;
@@ -818,7 +820,8 @@ export class VehicleModel {
   lampWorld(pos, dir) {
     const m = this.vk === VEH.CAR ? this.body : this.fork || this.body;
     m.updateWorldMatrix(true, false);
-    if (this.vk === VEH.CAR) pos.set(0, 1.0, -2.36); // (between its two lamps and over them: the one light the scene gives it must not graze the road)
+    if (this.vk === VEH.HELI) pos.set(0, 0.45, -2.6);
+    else if (this.vk === VEH.CAR) pos.set(0, 1.0, -2.36); // (between its two lamps and over them: the one light the scene gives it must not graze the road)
     else pos.set(0, 0.07, -0.16);
     pos.applyMatrix4(m.matrixWorld);
     dir.set(0, this.vk === VEH.CAR ? -0.12 : -0.3, -1).transformDirection(m.matrixWorld);
@@ -838,6 +841,7 @@ export const SEAT_POSE = {
   [VEH.MOPED]: [[1.5, 1.45, 0.3, 0.06, 0], [1.5, 1.45, 0.75, 0.04, 0.25]],
   [VEH.CAR]: [[1.5, 1.45, 0.32, -0.12, -0.25], [1.5, 1.45, 0.25, -0.12, -0.25], [1.5, 1.45, 0.25, -0.05, 0], [1.5, 1.45, 0.25, -0.05, 0]],
   [VEH.BIKE]: [[1.5, 1.45, 0.1, 0.2, 0.1]],
+  [VEH.HELI]: [[1.5, 1.45, 0.3, 0.02, -0.15], [1.5, 1.45, 0.25, 0, -0.15], [1.5, 1.45, 0.25, 0, 0], [1.5, 1.45, 0.25, 0, 0]],
 };
 // where the ankle is from the ball of the foot, in the vehicle's frame: up, back
 export const ANKLE = [0.11, 0.1];
@@ -848,4 +852,136 @@ export const GRIP_HOLD = {
   [VEH.MOPED]: { finger: [0, -0.35, -1], palm: [0, -1, 0.3] },
   [VEH.BIKE]: { finger: [0, -0.35, -1], palm: [0, -1, 0.3] },
   [VEH.CAR]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
+  [VEH.HELI]: { finger: [0, 0, -1], palm: [-1, 0, 0] },
 };
+
+// ---------------------------------------------------------------- the helicopter (Conquest: shared/vehicles.js VEH.HELI)
+// A light four-seater with its doors off: a round glass nose, a bench behind the two front seats, a thin boom, skids, and a
+// rocket pod either side. Its rotor and its tail rotor are parts of their own (this.rotor, this.tail: spin).
+function buildHeli(tint, burnt = false) {
+  const col = burnt ? [0.05, 0.045, 0.04] : PAINTS[tint].map((c) => c * 0.8 + 0.02);
+  const dark = burnt ? [0.03, 0.03, 0.03] : [0.05, 0.055, 0.06];
+  const b = new MeshBuilder(6100 + tint, { ao: false });
+  // the floor, the belly rounding down under it, the sill round the nose
+  b.box('flat', 1.9, 0.07, 2.75, { p: [0, 0.4, -0.35], c: dark });
+  b.box('paint', 1.7, 0.14, 2.6, { p: [0, 0.3, -0.3], c: col });
+  b.box('paint', 1.3, 0.1, 0.9, { p: [0, 0.4, -2.05], r: [0.12, 0, 0], c: col });
+  b.box('paint', 1.24, 0.34, 0.07, { p: [0, 0.6, -2.42], r: [-0.35, 0, 0], c: col });
+  for (const sx of [-1, 1]) {
+    b.beam('paint', [sx * 0.63, 0.58, -2.4], [sx * 0.93, 0.58, -1.55], 0.07, 0.36, { c: col });
+    b.box('paint', 0.07, 0.2, 0.5, { p: [sx * 0.95, 0.52, -1.35], c: col });
+    b.box('paint', 0.07, 0.16, 0.4, { p: [sx * 0.95, 0.5, -0.12], c: col });
+    // the frame round the glass, and the posts between the doors
+    b.cylBetween('paint', [sx * 0.6, 0.78, -2.46], [sx * 0.52, 1.75, -1.72], 0.022, 0.022, 6, { c: dark });
+    b.cylBetween('paint', [sx * 0.52, 1.75, -1.72], [sx * 0.6, 2.05, -1.05], 0.024, 0.024, 6, { c: dark });
+    b.cylBetween('paint', [sx * 0.94, 0.62, -1.55], [sx * 0.8, 2.06, -1.0], 0.026, 0.026, 6, { c: dark });
+    b.cylBetween('paint', [sx * 0.94, 0.58, -0.12], [sx * 0.82, 2.06, -0.12], 0.034, 0.034, 6, { c: col });
+    b.cylBetween('paint', [sx * 0.94, 0.45, 1.0], [sx * 0.8, 2.06, 0.95], 0.045, 0.045, 6, { c: col });
+  }
+  b.cylBetween('paint', [-0.52, 1.75, -1.72], [0.52, 1.75, -1.72], 0.02, 0.02, 6, { c: dark });
+  // the roof, the engine's hump on it and behind the bench, the exhaust
+  b.box('paint', 1.7, 0.09, 2.1, { p: [0, 2.09, -0.05], c: col });
+  b.box('paint', 0.95, 0.3, 1.7, { p: [0, 2.27, 0.35], c: col });
+  b.box('paint', 1.72, 1.45, 0.1, { p: [0, 1.3, 1.05], c: col });
+  b.box('paint', 1.3, 1.2, 0.7, { p: [0, 1.42, 1.42], c: col });
+  b.box('paint', 0.8, 0.8, 0.6, { p: [0, 1.6, 1.95], c: col });
+  b.cylBetween('steel', [0, 1.9, 1.7], [0, 2.02, 2.42], 0.13, 0.16, 10, { c: [0.12, 0.11, 0.1] });
+  // the boom, the fin and the tailplane
+  b.cylBetween('paint', [0, 1.62, 1.9], [0, 1.78, 5.0], 0.23, 0.1, 10, { c: col });
+  b.box('paint', 0.05, 1.15, 0.5, { p: [0, 2.05, 5.0], r: [0.25, 0, 0], c: col });
+  b.box('paint', 1.5, 0.04, 0.38, { p: [0, 1.78, 4.4], c: col });
+  // the mast
+  b.cylBetween('steel', [0, 2.3, 0.1], [0, 2.78, 0.1], 0.06, 0.05, 8);
+  // the skids on their struts
+  for (const sx of [-1, 1]) {
+    b.cylBetween('steel', [sx * 1.02, 0.05, -1.7], [sx * 1.02, 0.05, 1.5], 0.045, 0.045, 8, { c: dark });
+    b.cylBetween('steel', [sx * 1.02, 0.05, -1.7], [sx * 1.02, 0.2, -1.95], 0.045, 0.03, 8, { c: dark });
+    for (const z of [-0.95, 0.75]) b.cylBetween('steel', [sx * 1.02, 0.06, z], [sx * 0.7, 0.34, z], 0.032, 0.036, 6, { c: dark });
+    // a pod of rockets on a stub, under the back door
+    b.box('steel', 0.4, 0.05, 0.14, { p: [sx * 1.05, 0.62, 0.95], c: dark });
+    b.cyl('paint', 0.13, 0.13, 0.95, 12, { p: [sx * 1.24, 0.52, 0.85], r: [PI / 2, 0, 0], c: dark });
+    for (let k = 0; k < 6; k++) b.cyl('flat', 0.028, 0.028, 0.02, 6, { p: [sx * 1.24 + Math.cos(k * 1.047) * 0.075, 0.52 + Math.sin(k * 1.047) * 0.075, 0.37], r: [PI / 2, 0, 0], c: [0.4, 0.09, 0.05] });
+  }
+  // the seats: two in front, the bench
+  for (const sx of [-0.42, 0.42]) {
+    b.box('flat', 0.46, 0.14, 0.46, { p: [sx, 0.55, -0.72], c: SEAT });
+    b.box('flat', 0.44, 0.62, 0.08, { p: [sx, 0.94, -0.42], r: [0.12, 0, 0], c: SEAT });
+  }
+  b.box('flat', 1.6, 0.14, 0.44, { p: [0, 0.55, 0.52], c: SEAT });
+  b.box('flat', 1.6, 0.6, 0.07, { p: [0, 0.94, 0.86], c: SEAT });
+  // the panel ahead of the pilot, low enough to see over, and the two controls
+  b.box('flat', 0.72, 0.2, 0.1, { p: [0, 0.84, -1.98], r: [-0.3, 0, 0], c: dark });
+  b.box('flat', 0.22, 0.34, 0.12, { p: [0, 0.6, -1.98], c: dark });
+  for (const [x, y] of [[-0.25, 0.88], [-0.085, 0.88], [0.085, 0.88], [0.25, 0.88]]) b.cyl('flat', 0.055, 0.055, 0.012, 12, { p: [x, y - 0.03, -1.925], r: [PI / 2 - 0.3, 0, 0], c: [0.3, 0.42, 0.34] });
+  b.cylBetween('steel', [-0.42, 0.42, -1.2], [-0.42, 0.88, -1.14], 0.013, 0.013, 6);
+  b.cylBetween('flat', [-0.42, 0.88, -1.14], [-0.42, 1.03, -1.12], 0.019, 0.017, 8, { c: BLACK });
+  b.cylBetween('steel', [-0.74, 0.5, -0.55], [-0.74, 0.72, -0.95], 0.013, 0.013, 6);
+  b.cylBetween('flat', [-0.74, 0.72, -0.95], [-0.74, 0.8, -1.08], 0.019, 0.019, 8, { c: BLACK });
+  const r = new MeshBuilder(6201, { ao: false });
+  r.cyl('steel', 0.13, 0.15, 0.12, 10, {});
+  for (const s of [-1, 1]) {
+    r.box('steel', 0.12, 0.05, 0.6, { p: [0, 0.02, s * 0.35], c: dark });
+    r.box('flat', 0.24, 0.03, 3.75, { p: [0, 0.02, s * 2.45], r: [0, 0, s * 0.06], c: [0.06, 0.06, 0.065] });
+    r.box('flat', 0.245, 0.034, 0.2, { p: [0, 0.02, s * 4.1], r: [0, 0, s * 0.06], c: [0.6, 0.48, 0.1] });
+  }
+  const t = new MeshBuilder(6202, { ao: false });
+  t.cyl('steel', 0.05, 0.05, 0.12, 8, { r: X });
+  for (const s of [-1, 1]) t.box('flat', 0.02, 0.56, 0.09, { p: [0.05, s * 0.32, 0], c: [0.06, 0.06, 0.065] });
+  return { body: b.build(), rotor: r.build(), tail: t.build() };
+}
+let _disc = null;
+const heliMethods = {
+  makeHeli() {
+    const P = partsOf(`heli:${this.tint}`, () => buildHeli(this.tint));
+    this.sets = [];
+    this.live = new THREE.Group();
+    this.live.add(shadows(partsToGroup(P.body, 'heli')));
+    this.body.add(this.live);
+    this.rotor = shadows(partsToGroup(P.rotor, 'rotor'));
+    this.rotor.position.set(0, 2.75, 0.1);
+    this.tail = shadows(partsToGroup(P.tail, 'tailrotor'));
+    this.tail.position.set(0.12, 1.85, 5.02);
+    // (at speed the blades are a shimmer: a faint disc over them)
+    _disc ||= new THREE.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+    this.disc = new THREE.Mesh(geo('helidisc', () => new THREE.RingGeometry(0.3, 4.28, 40).rotateX(-PI / 2)), _disc);
+    this.disc.position.set(0, 2.79, 0.1);
+    this.disc.visible = false;
+    this.live.add(this.rotor, this.tail, this.disc);
+    const foot = (x, y, z) => {
+      const o = new THREE.Object3D();
+      o.position.set(x, y, z);
+      this.body.add(o);
+      return o;
+    };
+    for (const sx of [-0.42, 0.42]) this.feet.push([foot(sx - 0.12, 0.45, -1.32), foot(sx + 0.12, 0.45, -1.32)]);
+    for (const sx of [-0.62, 0.62]) this.feet.push([foot(sx - 0.1, 0.45, -0.06), foot(sx + 0.1, 0.45, -0.06)]);
+    // left hand on the lever by the seat, right on the stick
+    this.grips[0].position.set(-0.74, 0.76, -1.01);
+    this.grips[0].rotation.set(-0.95, 0, PI);
+    this.grips[1].position.set(-0.42, 0.96, -1.13);
+    this.body.add(this.grips[0], this.grips[1]);
+    this.power = 0;
+  },
+  // the rotor's turning: on, or running down
+  spin(dt, on) {
+    this.power += ((on ? 1 : 0) - this.power) * Math.min(1, dt * (on ? 1.1 : 0.5));
+    this.rotor.rotation.y += this.power * 34 * dt;
+    this.tail.rotation.x += this.power * 60 * dt;
+    this.disc.visible = this.power > 0.45;
+  },
+  heliState(state) {
+    const wreck = state === VSTATE.WRECK;
+    if (wreck && !this.burnt) {
+      const P = partsOf('heli:burnt', () => buildHeli(0, true));
+      this.burnt = new THREE.Group();
+      this.burnt.add(shadows(partsToGroup(P.body, 'heli')));
+      this.burnt.rotation.z = 0.32;
+      this.burnt.position.y = -0.12;
+      this.body.add(this.burnt);
+    }
+    if (this.burnt) this.burnt.visible = wreck;
+    this.live.visible = !wreck;
+    this.sag = [0, 0, 0];
+  },
+};
+Object.assign(VehicleModel.prototype, heliMethods);

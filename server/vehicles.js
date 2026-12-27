@@ -11,7 +11,7 @@ import { SERVER_DT, CMD_DT, INTERACT_REACH, INTERACT_SLACK, PLAYER_RADIUS, PLAYE
 import { SOUND, NOTIFY, HEARD, ITEM, KILLER, VEH_NO, VEH_OFFS, SCHEM_BIT } from '../shared/defs.js';
 import { ENT, VACT, VFLAG, qpos, dqpos, qangle16, dqangle16 } from '../shared/protocol.js';
 import { WORLD, isPlaneAct } from '../shared/acts.js';
-import { VEH, VSTATE, VEHICLES, fixMask, QUEST_FUEL, QUEST_HP, HORN, stepVehicle, seatAt, seatFeet, vehicleSpots, starterSpots, questCar, vehicleGrid, parkedCollider } from '../shared/vehicles.js';
+import { VEH, VSTATE, VEHICLES, fixMask, QUEST_FUEL, QUEST_HP, HORN, stepVehicle, stepHeli, seatAt, seatFeet, vehicleSpots, starterSpots, questCar, vehicleGrid, parkedCollider } from '../shared/vehicles.js';
 import { COL, resolveBody, groundAt, pushCircle } from '../shared/collision.js';
 import { mulberry32 } from '../shared/rng.js';
 import { withRng, addMethods, interactReady, boardBlocked } from './entkit.js';
@@ -163,8 +163,10 @@ export class Vehicles {
       z,
       yaw,
       vx: 0,
+      vy: 0, // (a helicopter's)
       vz: 0,
       vf: 0,
+      air: false, // a helicopter off the ground with nobody flying it: it is on its way down
       steer: 0,
       fuel: opts.fuel ?? P.tank * (START_FUEL[0] + this.rng() * (START_FUEL[1] - START_FUEL[0])),
       hp: opts.hp ?? P.hp * (0.55 + this.rng() * 0.3),
@@ -237,7 +239,7 @@ export class Vehicles {
     const P = VEHICLES[e.vk];
     e.vf = -e.vx * Math.sin(e.yaw) - e.vz * Math.cos(e.yaw);
     e.flags = e.state | (e.need << VFLAG.NEED_SHIFT) | (e.lights ? VFLAG.LIGHTS : 0) | (e.horn ? VFLAG.HORN : 0) | (e.brake ? VFLAG.BRAKE : 0) | (e.thr ? VFLAG.THROTTLE : 0) | (e.skidT > 0 ? VFLAG.SKID : 0) | (e.starter ? VFLAG.STARTER : 0) | (e.quest ? VFLAG.QUEST : 0);
-    e.fuelQ = P.tank ? e.fuel / P.tank : 0;
+    e.fuelQ = P.fly ? Math.max(0, e.pod || 0) / 14 : P.tank ? e.fuel / P.tank : 0;
     e.hpQ = e.state === VSTATE.WRECK ? 0 : Math.max(0, e.hp) / P.hp;
   }
 
@@ -315,6 +317,11 @@ export class Vehicles {
     const b = s.lastBtn;
     e.thr = b & BTN.FWD ? 1 : 0;
     e.brake = b & (BTN.BACK | BTN.JUMP) ? 1 : 0;
+    if (P.fly) {
+      e.running = e.state === VSTATE.OK;
+      if (b & HORN) this.g.match?.shootPod?.(p, e);
+      return;
+    }
     const horn = b & HORN ? 1 : 0;
     if (horn && !e.horn) {
       if (P.pedal) g.sound(SOUND.BIKE_BELL, e.x, e.y + 1, e.z, 40);
@@ -333,6 +340,7 @@ export class Vehicles {
   coast(e) {
     e.thr = e.horn = 0;
     e.running = false;
+    if (e.air) return this.fall(e);
     if (e.vx !== 0 || e.vz !== 0) {
       e.run = false;
       e.brake = this.empty(e) ? 1 : 0;
@@ -343,6 +351,18 @@ export class Vehicles {
       if (e.removed) return;
       if (Math.hypot(e.vx, e.vz) < 0.15) this.rest(e);
     } else if (!e.col && this.empty(e)) this.rest(e);
+  }
+
+  // a helicopter with nobody flying it, or shot down, comes down as it can (stepHeli with the engine out)
+  fall(e) {
+    e.run = false;
+    _ev.length = 0;
+    for (let k = 0; k < 3; k++) stepHeli(e, 0, 0, 0, this.g.world, CMD_DT, _ev);
+    if (e.vy === 0 && Math.hypot(e.vx, e.vz) < 0.4) {
+      e.air = false;
+      this.rest(e);
+    }
+    for (const ev of _ev) if (ev.type === 'veh_crash') this.crash(e, ev.v, ev.col);
   }
 
   // the engine, to the dead, every NOISE_EVERY s while it runs: louder the harder it is worked
@@ -409,6 +429,7 @@ export class Vehicles {
     const s = p.state;
     if (s.drive !== e.id) return;
     this.follow(e, s);
+    if (VEHICLES[e.vk].fly) e.air = true;
     s.drive = s.driveK = 0;
     s.vx = s.vz = 0;
   }
@@ -420,6 +441,7 @@ export class Vehicles {
     e.z = s.z;
     e.vx = s.vx;
     e.vz = s.vz;
+    e.vy = VEHICLES[e.vk].fly ? s.vy : 0;
     e.yaw = s.dyaw;
     e.steer = s.dsteer;
     e.fuel = s.dfuel;
@@ -487,7 +509,8 @@ export class Vehicles {
       s.z = e.z;
       s.vx = e.vx;
       s.vz = e.vz;
-      s.vy = 0;
+      s.vy = e.vy || 0;
+      e.air = false;
       s.dyaw = e.yaw;
       s.dsteer = e.steer;
       s.dfuel = e.fuel;
@@ -539,6 +562,7 @@ export class Vehicles {
       best = { x, y, z };
       break;
     }
+    if (!best && P.fly && e.y > g.world.heightAt(e.x, e.z) + 2.5) best = { x: e.x + side * c * first, y: e.y - 1.9, z: e.z - side * sn * first }; // (out of the door, in the air)
     if (!best) best = { x: e.x, y: e.y + P.tall + 0.05, z: e.z }; // (walled in on every side: onto it)
     s.x = best.x;
     s.y = best.y;
@@ -581,6 +605,7 @@ export class Vehicles {
     if (e.state === VSTATE.BROKEN) return g.notify(NOTIFY.VEH_NEED, VEH_NO.BROKEN, p.id);
     if (e.state === VSTATE.WRECK) return g.notify(NOTIFY.VEH_NEED, VEH_NO.WRECK, p.id);
     if (!this.near(p, e, Math.hypot(e.vx, e.vz) * 0.3)) return;
+    if (g.match?.mayBoard && !g.match.mayBoard(p, e)) return;
     const k = this.freeSeat(e);
     if (k < 0) return g.notify(NOTIFY.VEH_NEED, VEH_NO.SEATS, p.id);
     if (g.gun.ent && g.gun.ent.gunner === p.id) g.gun.ent.gunner = 0;

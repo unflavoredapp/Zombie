@@ -230,6 +230,7 @@ export class Environment {
     for (const k of COLOR_KEYS) this.cur[k] = new THREE.Color();
     this.night = 0;
     this.cycle = 0.46;
+    this.bright = 1; // x the exposure: a battlefield is lit to be seen across (Game.updateSurroundings)
     this.sunHeight = 0;
     this.fogVisibility = 200;
     this.lightDir = new THREE.Vector3(0, 1, 0);
@@ -384,7 +385,7 @@ export class Environment {
     u.uFog.value.copy(c.fog);
     this.fog.density = c.fogD;
     this.fogVisibility = Math.sqrt(3) / c.fogD; // ~95% fogged
-    this.exposure = c.exposure;
+    this.exposure = c.exposure * this.bright;
     this.sky.position.copy(camPos);
 
     // global haze: valley mist + glow towards the key light

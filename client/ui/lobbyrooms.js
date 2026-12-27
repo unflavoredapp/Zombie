@@ -1,25 +1,29 @@
 // The room list in the middle of the lobby (splash.js): every public game on the server, a row each, by kind. A click on a row goes in,
 // and the map it is on is shown beside the list (MapPreview) while the pointer or the focus is on it.
 import { PHASE } from '../../shared/constants.js';
-import { MODES, MAPS, mapOf } from '../../shared/deathmatch.js';
+import { MODES, MODE, MAPS, mapOf } from '../../shared/deathmatch.js';
+import { FRONT_NAME } from '../../shared/conquest.js';
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
-import { PVP, phaseText, difficultyText, seatsText } from './games.js';
+import { isPvp, phaseText, difficultyText, seatsText } from './games.js';
 import { lastProgress } from '../net/progress.js';
 import yardPic from './art/map-yard.jpg';
 import brickPic from './art/map-brickworks.jpg';
+import frontPic from './art/map-front.jpg';
 import valleyPic from './splash-still.jpg';
 
 const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
+const mapName = (g) => (g.mode === MODE.CONQUEST ? FRONT_NAME : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
 const ROWS = 12; // at least this many lines, so that the list keeps its shape
 const ZOMBIE_MAPS = { 1: 'Island', 2: 'Mainland', 3: 'Airport', 4: 'Mammoth Cave' };
 const KINDS = [
   ['', 'All rooms', () => true],
-  ['tdm', 'Team', (g) => g.map === PVP && !g.mode],
-  ['ffa', 'Free-for-all', (g) => g.map === PVP && g.mode === 1],
-  ['zom', 'Zombies', (g) => g.map !== PVP],
+  ['tdm', 'Team', (g) => isPvp(g.map) && !g.mode],
+  ['ffa', 'Free-for-all', (g) => isPvp(g.map) && g.mode === MODE.FFA],
+  ['conquest', 'Conquest', (g) => g.mode === MODE.CONQUEST],
+  ['zom', 'Zombies', (g) => !isPvp(g.map)],
 ];
 
 export class RoomList {
@@ -61,7 +65,7 @@ export class RoomList {
 
   render() {
     const pick = KINDS.find(([id]) => id === this.kind)[2];
-    const list = this.games.filter(pick).sort((a, b) => (b.map === PVP) - (a.map === PVP) || b.players - a.players);
+    const list = this.games.filter(pick).sort((a, b) => isPvp(b.map) - isPvp(a.map) || b.players - a.players);
     const key = JSON.stringify([this.kind, this.offline, list.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.day, g.seed, g.mode]), !!lastProgress()?.map1]);
     if (key === this.key) return;
     this.key = key;
@@ -69,7 +73,7 @@ export class RoomList {
     const had = document.activeElement?.dataset?.code;
     this.body.textContent = '';
     list.forEach((g, i) => {
-      const pvp = g.map === PVP;
+      const pvp = isPvp(g.map);
       const locked = g.map === 2 && !lastProgress()?.map1;
       const r = button('lby-tr' + (pvp ? ' pvp' : ' zom'), this.body);
       r.dataset.code = g.code;
@@ -78,7 +82,7 @@ export class RoomList {
       el('span', '', r, String(i + 1).padStart(3, '0'));
       el('span', 'lby-name', r, g.name);
       el('span', 'lby-mode', r, pvp ? MODES[g.mode | 0].name : 'Zombies');
-      el('span', '', r, pvp ? MAPS[mapOf(g.seed)] : ZOMBIE_MAPS[g.map] || 'Island');
+      el('span', '', r, pvp ? mapName(g) : ZOMBIE_MAPS[g.map] || 'Island');
       el('span', '', r, seatsText(g));
       el('span', 'lby-state', r, g.full ? 'Full' : locked ? 'Locked' : pvp ? (g.phase === PHASE.DAY ? 'Playing' : 'Waiting') : phaseText(g.phase, g.day));
       r.addEventListener('click', () => this.splash.join(g.code));
@@ -107,8 +111,8 @@ export class MapPreview {
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    const pvp = g.map === PVP;
-    this.put(pvp ? MAP_PICS[mapOf(g.seed)] : valleyPic, g.name, pvp ? MAPS[mapOf(g.seed)] : ZOMBIE_MAPS[g.map] || 'Island', pvp ? `${MODES[g.mode | 0].name} · ${seatsText(g)} players` : `Zombies · ${difficultyText(g.difficulty)} · ${seatsText(g)} players`);
+    const pvp = isPvp(g.map);
+    this.put(pvp ? (g.mode === MODE.CONQUEST ? frontPic : MAP_PICS[mapOf(g.seed)]) : valleyPic, g.name, pvp ? mapName(g) : ZOMBIE_MAPS[g.map] || 'Island', pvp ? `${MODES[g.mode | 0].name} · ${seatsText(g)} players` : `Zombies · ${difficultyText(g.difficulty)} · ${seatsText(g)} players`);
   }
   idle() {
     this.put(MAP_PICS[this.turn], 'In rotation', MAPS[this.turn], 'The map changes every match');

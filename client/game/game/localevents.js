@@ -74,6 +74,11 @@ export const methods = {
           a.playLocal('hit', { volume: 0.3 + 0.25 * ev.v, rate: 0.75 });
           this.shakeView(0.05);
           break;
+        case 'slide':
+          a.playLocal('land', { volume: 0.55, rate: 0.7 });
+          a.footstep?.('gravel', undefined, undefined, undefined, 1, { run: true });
+          this.shakeView(0.05);
+          break;
         case 'land':
           a.playLocal('land'); // the view's dip comes with every landing, see updateCamera (game/view.js)
           break;

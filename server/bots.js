@@ -7,6 +7,7 @@
 // What it does, in this order: gets a teammate who is down back up; shoots what comes near; patches itself up; keeps
 // with the survivor it follows, or does the day's work it has been dealt (server/botjobs.js: parts, searching, building).
 // They follow different people as far as there are people, and stand spread round them.
+import { playMatch } from './bothands.js';
 import { SERVER_TICK_RATE, CMD_RATE, BTN, PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../shared/constants.js';
 import { ENT } from '../shared/protocol.js';
 import { ITEM, ZTYPE, WEAPONS } from '../shared/defs.js';
@@ -17,7 +18,7 @@ import { BotJobs, longWay } from './botjobs.js';
 import { botsOf } from './botcount.js';
 import { countItem, addItem } from './inventory.js';
 
-const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus'];
+const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus', 'Ivan', 'Tess', 'Rook', 'Abel', 'Kira', 'Moss', 'Dale', 'Yuri', 'Faye', 'Bram', 'Cass', 'Dov', 'Esme', 'Finn', 'Greer', 'Hale', 'Iris', 'Jude', 'Kemp', 'Lars', 'Mina', 'Nash', 'Orla', 'Pike', 'Quinn', 'Rhea', 'Saul', 'Tova', 'Vic', 'Wren', 'Xan', 'Yara', 'Zeke', 'Bea'];
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const THINK = 5; // ticks between two looks round (each bot on its own beat)
 const SIGHT = 34; // how far off one of the dead is shot at...
@@ -208,6 +209,11 @@ export class Bots {
     const down = g.mineNav;
     p.under = !!down && down.under(p);
     if ((g.tick + k) % THINK === 0) this.look(p, k);
+    if (s.drive && g.match?.steer) {
+      const h = g.match.steer(p); // (at the controls of something: conquestbots.js)
+      return this.send(p, h.btn, h.yaw, h.pitch, 255);
+    }
+    if (g.match) return playMatch(this, p);
     const eye = s.y + eyeHeight(s);
     let foe = b.foe ? g.ents[b.foe] : null;
     if (foe && (foe.dead || foe.removed || (g.match && !foe.alive))) foe = null;
@@ -309,6 +315,14 @@ export class Bots {
       } else if (w && !w.melee && !foe && s.mags[s.slot] < w.mag * 0.6) btn |= BTN.RELOAD;
       if (w && !w.melee && s.mags[s.slot] === 0) btn |= BTN.RELOAD;
     }
+    this.send(p, btn, face, pitch, slot);
+  }
+
+  // a tick's commands of it
+  send(p, btn, face, pitch, slot) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
     for (let i = 0; i < CMDS; i++) {
       b.seq = (b.seq + 1) & 0xffff;
       // (a press is let go within the tick: the next one counts again)
@@ -488,6 +502,8 @@ export class Bots {
     let dz = tz - s.z;
     let d = Math.hypot(dx, dz);
     if (d < 0.4) return null;
+    const known = g.match?.way?.(p); // (Conquest: the ways to its flags are worked out already)
+    if (known) return known;
     // (the cave: along its passages, and only as far as it can go dry. Past water it follows by catching up: catchUp)
     const cave = g.world.cave;
     if (cave) {

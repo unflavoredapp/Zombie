@@ -22,6 +22,7 @@ export function createPlayerState() {
     exhausted: 0,
     staminaDelay: 0,
     sprinting: 0,
+    slideT: 0, // s left of a slide (playersim.js); under 0, until the next one
     // weapons
     slot: SLOT_MELEE,
     weapons: [0, ITEM.PISTOL, ITEM.KNIFE, 0, 0],
@@ -88,7 +89,7 @@ export function createPlayerState() {
 // Every field of the state that takes part in the simulation and is a plain number (the arrays - weapons, mags,
 // ammo - are copied and compared element by element besides)
 const SIM_FIELDS = [
-  'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'onGround', 'crouch', 'stamina', 'exhausted', 'staminaDelay', 'sprinting',
+  'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'onGround', 'crouch', 'stamina', 'exhausted', 'staminaDelay', 'sprinting', 'slideT',
   'slot', 'throwCount', 'switchT', 'cooldown', 'reloadT', 'recoil',
   'zombie', 'leapCd', 'pulled', 'pullX', 'pullY', 'pullZ', 'pinned', 'shove', 'burning', 'stunT', 'ears', 'downed', 'using',
   'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'rope', 'fit', 'hmg', 'pet', 'drag',
@@ -116,7 +117,7 @@ export function samePlayerState(a, b) {
 
 // Rounds every float of the state to float32, which is how the server puts it on the wire: after the server has
 // snapped its state and the client has taken it over, both simulate on from bit-identical numbers.
-const SIM_FLOATS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'stamina', 'staminaDelay', 'switchT', 'cooldown', 'reloadT', 'recoil', 'leapCd', 'stunT', 'ears', 'shove', 'pullX', 'pullY', 'pullZ', 'cartS', 'cartV', 'dyaw', 'dsteer', 'dfuel'];
+const SIM_FLOATS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'stamina', 'staminaDelay', 'slideT', 'switchT', 'cooldown', 'reloadT', 'recoil', 'leapCd', 'stunT', 'ears', 'shove', 'pullX', 'pullY', 'pullZ', 'cartS', 'cartV', 'dyaw', 'dsteer', 'dfuel'];
 export function snapPlayerState(s) {
   for (const k of SIM_FLOATS) s[k] = Math.fround(s[k]);
   return s;
@@ -145,6 +146,7 @@ export function hashPlayerState(s) {
   mix((s.onGround ? 1 : 0) | (s.crouch ? 2 : 0) | (s.exhausted ? 4 : 0) | (s.sprinting ? 8 : 0) | (s.zombie ? 16 : 0) | (s.pulled ? 32 : 0) | (s.pinned ? 64 : 0) | (s.downed ? 128 : 0) | (s.using ? 256 : 0) | (s.burning ? 512 : 0));
   mix(Math.round(s.stamina * 64));
   mix(Math.round(s.staminaDelay * 512));
+  if (s.slideT) mix(Math.round(s.slideT * 512));
   mix(s.slot | (s.mags[0] << 8) | (s.mags[1] << 16) | (s.throwCount << 24));
   for (let i = 0; i < WEAPON_SLOTS; i++) mix(s.weapons[i]);
   for (let i = 0; i < AMMO_ITEMS.length; i++) mix(s.ammo[i]);

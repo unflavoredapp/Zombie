@@ -1,4 +1,5 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
+import { AT, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
 import { GUNS, SIDEARMS, CAMOS, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
 import { kit, setKit } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
@@ -22,10 +23,13 @@ export const methods = {
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
     if (m && !this.kitSent && m.teams.has(this.myId)) this.sendKit();
+    if (m && this.self.alive && !this.faced) this.faceField();
+    else if (!this.self.alive) this.faced = false;
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO });
+    this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
@@ -35,6 +39,44 @@ export const methods = {
     this.conn.action(ACT.CLASS, k.gun, k.side, k.camo);
   },
   // the keys of the death card: 1-7 a gun, 8 the next sidearm, 9 the next camo - of those that are open
+  // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
+  faceField() {
+    const s = this.prediction.state;
+    const A = this.world?.arena;
+    if (!A) return;
+    let best = null;
+    let bd = 2.5;
+    for (const at of [...A.spawns.flat(), ...(this.world.front?.flags.flatMap((f) => f.spawns) || [])]) {
+      const d = Math.hypot(at.x - s.x, at.z - s.z);
+      if (d < bd) [bd, best] = [d, at];
+    }
+    if (!best) return void (this.faceT = (this.faceT || 0) + 1) > 90 && (this.faced = true, this.faceT = 0);
+    this.faced = true;
+    this.faceT = 0;
+    this.input.yaw = best.yaw;
+    this.input.pitch = 0;
+  },
+  // [0] in Conquest: the next place to come back to - the best one, the base, each flag that is ours
+  nextSpawn() {
+    const mine = this.sideOf(this.myId);
+    const open = [AT.AUTO, AT.BASE, ...(this.conn.front || []).flatMap((f, k) => (f.owner === mine ? [k] : []))];
+    this.spawnAt = open[(open.indexOf(this.spawnAt ?? AT.AUTO) + 1) % open.length];
+    this.conn.action(ACT.SPAWN_AT, this.spawnAt);
+    this.audio.playLocal('ui_click', { volume: 0.4 });
+  },
+  // a flag has changed hands (Connection.front)
+  onFront(now, was) {
+    const mine = this.sideOf(this.myId);
+    if (!was || mine === undefined || now.length !== was.length || this.match?.over) return;
+    now.forEach((f, k) => {
+      if (f.owner === was[k].owner) return;
+      const name = `${LETTERS[k]} · ${FLAG_NAMES[k]}`;
+      if (f.owner === mine) this.ui.notify(`${name} is ours`, 'toast', 3);
+      else if (f.owner !== NOBODY) this.ui.notify(`${name} is theirs`, 'toast', 3);
+      else if (was[k].owner === mine) this.ui.notify(`We are losing ${name}`, 'toast', 3);
+      if (f.owner !== NOBODY) this.audio.playLocal(f.owner === mine ? 'kill_ding' : 'notify', { volume: 0.6 });
+    });
+  },
   matchKey(n) {
     const { level } = pvpInfo(this.pvpXp);
     const next = (list, k) => {
@@ -131,7 +173,7 @@ export const methods = {
     const boss = g.bossId ? this.entities.ents.get(g.bossId) : null;
     h.boss = boss ? { name: ZOMBIE_DEFS[boss.ztype].name, hp: boss.q[5] / 255 } : null;
     this.updateMatch(dt);
-    h.prompt = h.shove >= 0 || this.match ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
+    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
     // dynamic crosshair
     // the ticks stand on the edge of the cone the next round is drawn from (shotSpread, as the server draws it), at
     // this field of view: what is inside them can be struck, what is outside cannot

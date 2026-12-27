@@ -1,4 +1,5 @@
 // Combat: lag-compensated hitscan, melee, thrown/lobbed projectiles, explosions, damage areas.
+import { pierce, POWER } from '../shared/breach.js';
 import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
 import { LEG_ZONE, LEG_BODY_DAMAGE, STUMBLE_TIME, INTERP_DELAY } from '../shared/constants.js';
 import {
@@ -198,14 +199,31 @@ export class Combat {
       const dx = _dirs[i * 3];
       const dy = _dirs[i * 3 + 1];
       const dz = _dirs[i * 3 + 2];
-      const wallT = this.pelletWall(p, def, ox, oy, oz, dx, dy, dz);
-      const wallHit = _ray.t >= 0;
-      const wallCol = _ray.col;
-      const wallTerrain = _ray.terrain;
+      let wallT = this.pelletWall(p, def, ox, oy, oz, dx, dy, dz);
+      let wallHit = _ray.t >= 0;
+      let wallCol = _ray.col;
+      let wallTerrain = _ray.terrain;
       this.pelletHits(p, t, ox, oy, oz, dx, dy, dz, wallT, tmp);
+      // (in a match: on through a thin or a soft wall that stopped it, with what is left of it. Who is behind is struck from the
+      // same line, so as if from here: only as far as the next thing in the way)
+      let through = 1;
+      if (g.match && wallHit && !wallTerrain && _hits.length === 0) {
+        const o = pierce(g.world, ox, oy, oz, dx, dy, dz, wallT, wallCol, def);
+        if (o) {
+          this.pelletStrikesWorld(p, def, i, ox, oy, oz, dx, dy, dz, wallT, wallCol, wallTerrain);
+          const from = o.t;
+          through = o.keep;
+          raycastWorld(g.world, ox + dx * from, oy + dy * from, oz + dz * from, dx, dy, dz, Math.max(0.1, def.range - from), _ray);
+          wallHit = _ray.t >= 0;
+          wallT = wallHit ? from + _ray.t : def.range;
+          wallCol = _ray.col;
+          wallTerrain = _ray.terrain;
+          this.pelletHits(p, t, ox, oy, oz, dx, dy, dz, wallT, tmp);
+        }
+      }
       const maxPierce = Math.max(1, (def.pierce || 1) + (le.pierce || 0));
       let pierced = 0;
-      let dmg = def.damage * le.damage;
+      let dmg = def.damage * le.damage * through;
       for (const h of _hits) {
         if (pierced >= maxPierce) break;
         let d = dmg;
@@ -243,7 +261,7 @@ export class Combat {
         pierced++;
         dmg *= 0.7;
       }
-      if (_hits.length === 0 && wallHit) this.pelletStrikesWorld(def, i, ox, oy, oz, dx, dy, dz, wallT, wallCol, wallTerrain);
+      if (_hits.length === 0 && wallHit) this.pelletStrikesWorld(p, def, i, ox, oy, oz, dx, dy, dz, wallT, wallCol, wallTerrain);
     }
     if (hitFlags) {
       g.track?.hit(p, ev.weapon, hitFlags & 1);
@@ -302,7 +320,7 @@ export class Combat {
 
   // Pellet i of a shot struck nobody and hit the world wallT m on (col: what it struck; terrain: the ground): a tree
   // takes the round, a vehicle standing empty too, and it leaves the impact of what it struck (a few of a blast's)
-  pelletStrikesWorld(def, i, ox, oy, oz, dx, dy, dz, wallT, col, terrain) {
+  pelletStrikesWorld(p, def, i, ox, oy, oz, dx, dy, dz, wallT, col, terrain) {
     const g = this.g;
     const hx = ox + dx * wallT;
     const hy = oy + dy * wallT;
@@ -318,7 +336,8 @@ export class Combat {
         const sd = STRUCT_DEFS[g.ents[col.id]?.stype];
         kind = sd?.metal ? IMPACT.METAL : sd?.stone ? IMPACT.SPARK : IMPACT.WOOD;
       } else kind = IMPACT.SPARK;
-      if (col.flags & COL_VEHICLE) g.vehicles.shot(col, def.damage); // a vehicle standing empty takes the round
+      if (g.breaches && col.tag?.type) g.breaches.shot(col, def.damage, p);
+      if (col.flags & COL_VEHICLE) g.vehicles.shot(col, def.damage, p); // a vehicle standing empty takes the round
     }
     // only a few impacts for shotgun spreads to save bandwidth
     if (def.pellets === 1 || i % 3 === 0) g.impact(kind, hx, hy, hz, -dx, -dy, -dz);
@@ -758,9 +777,10 @@ export class Combat {
       { x, z, r: 260 },
     );
     g.sound(SOUND.EXPLOSION, x, y, z, 260);
+    if (g.breaches) g.breaches.blast(x, y, z, opts.weapon === ITEM.RPG ? POWER.ROCKET : POWER.GRENADE, opts.owner);
     g.blastWrecks(x, y, z, radius);
     g.blastTrees(x, y, z, radius);
-    if (g.vehicles.list.length) g.vehicles.blast(x, y, z, radius, opts.structures || opts.zombies || 0);
+    if (g.vehicles.list.length) g.vehicles.blast(x, y, z, radius, (opts.structures || opts.zombies || 0) * (g.match ? 3 : 1), opts.owner);
     if (opts.humans) {
       for (const h of g.players.values()) {
         if (!h.alive || h.zombie) continue;
@@ -1092,7 +1112,7 @@ export class Combat {
     const px = ox + dx * back;
     const pz = oz + dz * back;
     const py = Math.max(oy + dy * back, g.world.floorAt(px, pz, oy));
-    this.explode(px, py + 0.2, pz, WEAPONS[ITEM.RPG].rocket.radius, { zombies: WEAPONS[ITEM.RPG].damage, kind: 0, owner, weapon: ITEM.RPG, mark: true });
+    this.explode(px, py + 0.2, pz, e.charge?.radius ?? WEAPONS[ITEM.RPG].rocket.radius, { zombies: e.charge?.damage ?? WEAPONS[ITEM.RPG].damage, kind: 0, owner, weapon: ITEM.RPG, mark: true });
     return true;
   }
 

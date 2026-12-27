@@ -126,6 +126,7 @@ export const methods = {
             c.u8((s.onGround ? 1 : 0) | (s.crouch ? 2 : 0) | (s.exhausted ? 4 : 0) | (s.zombie ? 8 : 0) | (s.pulled ? 16 : 0) | (s.pinned ? 32 : 0) | (s.sprinting ? 64 : 0) | (s.downed ? 128 : 0));
             c.f32(s.stamina);
             c.f32(s.staminaDelay);
+            c.f32(s.slideT);
             break;
           case 2:
             c.u8(s.slot);

@@ -5,6 +5,7 @@ import { CAMO_OF } from '../../shared/deathmatch.js';
 import { getStage } from './stage.js';
 import { CAN } from '../render/models/fittings.js';
 import yardPic from './art/map-yard.jpg';
+import frontPic from './art/map-front.jpg';
 import brickPic from './art/map-brickworks.jpg';
 import valleyPic from './splash-still.jpg';
 import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS } from '../../shared/pvp.js';
@@ -35,6 +36,7 @@ function setBadge(b, n) {
 
 // what the big button goes into: a match of either kind (shared/deathmatch.js MODES), or the campaign
 const TILES = [
+  { id: 'conquest', name: 'Conquest', sub: '24 v 24 · flags, cars and helicopters', pic: frontPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
   { id: 'zom', name: 'Zombies', sub: 'Co-op · scavenge, hold the night, escape', pic: valleyPic },
@@ -116,7 +118,7 @@ export class Splash {
     // what to play: a picture each
     const tiles = (this.modes = el('div', 'lby-tiles', colPlay));
     const kept = lsGet('stn.mode', '');
-    this.mode = TILES.some((t) => t.id === kept) ? kept : 'tdm';
+    this.mode = TILES.some((t) => t.id === kept) ? kept : 'conquest';
     this.modeBtns = TILES.map((t) => {
       const b = button('lby-tile', tiles);
       const img = el('img', '', b);

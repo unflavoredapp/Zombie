@@ -2,6 +2,7 @@
 // (Create game). Both are panels (panel.js: the settings panel's card) and close the same ways: the cross, Esc, or a
 // click outside the card. The lobby itself is client/net/lobby.js.
 import { MODES } from '../../shared/deathmatch.js';
+import { isMatchAct } from '../../shared/acts.js';
 import { PHASE, MAX_PLAYERS } from '../../shared/constants.js';
 import { DIFFICULTIES, NIGHTFALL, difficultyLabel } from '../../shared/difficulty.js';
 import { el, svgEl, button } from './dom.js';
@@ -23,7 +24,8 @@ export function phaseText(phase, day) {
 }
 // what a game in a list, or an invitation, is: a match, or a run at its day
 export const PVP = 5; // (the map that is the matches: shared/acts.js WORLD.ARENA)
-export const gameText = (g) => (g.map === PVP ? `PvP · ${MODES[g.mode | 0].name}` : `Zombies · ${MAP_NAMES[g.map] || 'Island'} · ${difficultyText(g.difficulty)} · ${phaseText(g.phase, g.day)}`);
+export const isPvp = isMatchAct; // (...and Conquest's battlefield, map 6)
+export const gameText = (g) => (isPvp(g.map) ? `PvP · ${MODES[g.mode | 0].name}` : `Zombies · ${MAP_NAMES[g.map] || 'Island'} · ${difficultyText(g.difficulty)} · ${phaseText(g.phase, g.day)}`);
 const MAP_NAMES = { 2: 'Mainland', 3: 'Airport', 4: 'Cave' };
 export const seatsText = (g) => `${g.players} / ${g.max}`;
 // whether this player has beaten map 1, as far as the last answer about their progress says (progress.js): what opens
@@ -147,6 +149,7 @@ export class GameCreator extends Panel {
     this.modeHint = el('span', 'set-hint', mdl, '');
     const modeSeg = el('div', 'set-seg', modeRow);
     this.modeBtns = [
+      ['conquest', 'Conquest 24v24'],
       ['tdm', 'PvP 6v6'],
       ['ffa', 'Free-for-all'],
       ['', 'Zombies'],
@@ -290,7 +293,7 @@ export class GameCreator extends Panel {
     }
     const pvp = this.map === PVP;
     for (const [m, b] of this.modeBtns) b.classList.toggle('on', m === (pvp ? this.mode : ''));
-    this.modeHint.textContent = pvp ? `${this.mode === 'ffa' ? 'Everybody against everybody, first to 25 kills' : 'Six against six, first team to 75 kills'}. Bots fill every empty place, and the map changes every match` : 'Co-op survival: scavenge by day, hold on by night, get out';
+    this.modeHint.textContent = pvp ? `${this.mode === 'conquest' ? 'Two teams of twenty-four over five flags, with cars and helicopters. Bots fill every empty place' : `${this.mode === 'ffa' ? 'Everybody against everybody, first to 25 kills' : 'Six against six, first team to 75 kills'}. Bots fill every empty place, and the map changes every match`}` : 'Co-op survival: scavenge by day, hold on by night, get out';
     if (this.splash.name) this.name.placeholder = `${this.splash.playerName()}'s ${pvp ? 'match' : 'game'}`;
     for (const row of this.campaignRows) row.hidden = pvp;
     this.mapHint.textContent = this.map === 4 ? 'Mammoth Cave: 5.8 km of it. Shafts to rope down, rivers to dive, and four things that live nowhere else' : this.map === 3 ? 'the airport, all of it and what is under it' : this.map === 2 ? 'the mainland, with gun crates at the bridgehead' : open2 ? 'the island: the whole run' : 'the island. Beat it to open map 2';

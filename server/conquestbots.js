@@ -1,0 +1,547 @@
+// How Conquest's bots play (laid onto Conquest, server/conquest.js): which flag each goes for, the walk or the drive to it, what
+// they do on it, and how one flies. The shooting is the deathmatch's (Deathmatch.think finds who to shoot at); hands and feet:
+// server/bots.js play.
+import { BTN } from '../shared/constants.js';
+import { VACT } from '../shared/protocol.js';
+import { CQ, LEVEL_GAP } from '../shared/conquest.js';
+import { VSTATE, VEHICLES } from '../shared/vehicles.js';
+import { raycastWorld } from '../shared/collision.js';
+import { wrapAngle } from '../shared/rng.js';
+
+const RIDE_FROM = 120; // m to the flag: nearer than this it is walked
+const SEE_RIDE = 34; // m
+const CRUISE = 34; // m over the field: what a helicopter flies at from flag to flag (the terminal's roofs and the tower)
+const ORBIT = 30; // m round a flag, while who is with it shoots
+const LOW = 21;
+
+const _w = { x: 0, z: 0 };
+const _ray = { t: -1, col: null, terrain: false };
+// how many of a team of twenty-four play each way (bothands.js STYLES), and what they are after
+const CAST = { assault: 5, rusher: 4, support: 3, sniper: 3, camper: 3, flanker: 3, driver: 2, pilot: 1 };
+const PERCH = [17, 62]; // m from a flag: where a sniper looks onto it from
+const NOOK = [4, 15]; // ...and where somebody lies in wait by it
+
+const unit = (x, z) => {
+  const l = Math.hypot(x, z) || 1;
+  _w.x = x / l;
+  _w.z = z / l;
+  return _w;
+};
+
+export const conquestBots = {
+  // m on foot from (x, z) to flag k, by the stairs that make the shortest of it where one is above ground and the other under it.
+  // Leaves the mouth to go by in this.by
+  trek(k, x, z, under) {
+    const f = this.flags[k] || this.g.world.front.flags[k];
+    const mn = this.g.mineNav;
+    this.by = -1;
+    if (!under && !f.under) return this.routes.dist(k, x, z);
+    if (under && f.under) return mn.dist(x, z, f.x, f.z);
+    let best = Infinity;
+    for (let m = 0; m < mn.portals.length; m++) {
+      const o = mn.portals[m].out;
+      const d = under ? mn.fromPortal(m, x, z) + this.routes.dist(k, o.x, o.z) : this.routes.dist(this.mouth0 + m, x, z) + mn.fromPortal(m, f.x, f.z);
+      if (d < best) [best, this.by] = [d, m];
+    }
+    return best;
+  },
+  // on the same floor as flag f
+  sameFloor(p, f) {
+    return !!p.under === !!f.under;
+  },
+
+  // Spots to shoot from, for every flag, found once for the battlefield: with something solid at their back or side, and the
+  // foot of the pole in sight. far: a sniper's; near: for lying in wait
+  scout() {
+    const g = this.g;
+    const { nav, mineNav } = g;
+    this.spots = this.flags.map((f, i) => {
+      const out = { far: [], near: [] };
+      const open = (x, z) => (f.under ? mineNav.cellOf(x, z) >= 0 && g.world.mine.sdf(x, z) < -0.5 : !nav.isBlocked(x, z));
+      for (let n = 0; n < 2600 && (out.far.length < 14 || out.near.length < 12); n++) {
+        const far = n % 3 > 0;
+        const [r0, r1] = far ? PERCH : NOOK;
+        const list = far ? out.far : out.near;
+        if (list.length >= (far ? 14 : 12)) continue;
+        const a = g.rng() * 6.283, r = r0 + g.rng() * (r1 - r0);
+        const x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r;
+        if (!open(x, z) || list.some((q) => Math.hypot(q.x - x, q.z - z) < (far ? 5 : 3))) continue;
+        let cover = 0;
+        for (let k = 0; k < 8; k++) if (!open(x + Math.sin(k * 0.785) * 1.6, z + Math.cos(k * 0.785) * 1.6)) cover++;
+        if (!cover || cover > 6 || this.trek(i, x, z, f.under) > r * 2.5 + 15) continue;
+        const dx = (f.x - x) / r, dz = (f.z - z) / r;
+        raycastWorld(g.world, x, f.y + 1.15, z, dx, 0, dz, r - 1.2, _ray);
+        if (_ray.t >= 0) continue;
+        list.push({ x, z, y: f.y, under: f.under, face: Math.atan2(-dx, -dz) });
+      }
+      return out;
+    });
+  },
+  // which way one plays from now on: whatever the team is shortest of (three in ten go on as they were)
+  recast(p) {
+    const g = this.g;
+    if (p.bot.role && g.rng() < 0.3) return;
+    const have = {};
+    for (const q of g.players.values()) if (q !== p && q.bot && q.team === p.team) have[q.bot.role] = (have[q.bot.role] || 0) + 1;
+    let best = 'assault';
+    let bv = -Infinity;
+    for (const [role, n] of Object.entries(CAST)) {
+      const v = (n - (have[role] || 0)) / n + g.rng() * 0.5;
+      if (v > bv) [bv, best] = [v, role];
+    }
+    this.casts(p, best);
+  },
+  // the flag bot p goes for. Everybody has their own idea of it: the nearest that is not theirs, one that is being lost, the one
+  // furthest behind the others' lines (a flanker), one of their own to sit on (a camper, a supporter)
+  aim(p) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const going = this.flags.map(() => 0);
+    for (const q of g.players.values()) if (q !== p && q.bot && q.alive && q.team === p.team && q.bot.flag >= 0) going[q.bot.flag]++;
+    const stay = b.role === 'camper' ? 1 : b.role === 'support' ? 0.5 : b.role === 'sniper' ? 0.45 : 0;
+    const them = g.world.front.bases[1 - p.team]; // (the others' base)
+    let best = 0;
+    let bv = Infinity;
+    this.flags.forEach((f, k) => {
+      const d = Math.min(900, this.trek(k, s.x, s.z, p.under));
+      const ours = f.owner === p.team;
+      const lost = ours && f.on[1 - p.team] > 0;
+      let v = d * (b.role === 'driver' || b.role === 'pilot' ? 0.3 : 1) + going[k] * 26 + g.rng() * 150;
+      if (ours) v += lost ? -110 : 340 * (1 - stay) - 60 * stay;
+      else if (b.role === 'flanker') v += Math.hypot(them.x - f.x, them.z - f.z) * 0.8 - d;
+      if (v < bv) [bv, best] = [v, k];
+    });
+    b.flag = best;
+    b.flagT = g.time + 45 + g.rng() * 30;
+    b.ride = 0;
+    b.spot = null;
+    b.via = null;
+    // (a flanker goes round: by a spot off to one side of the straight way)
+    if (b.role === 'flanker' && this.spots) {
+      const f = this.flags[best];
+      const far = this.spots[best].far;
+      const dx = f.x - s.x, dz = f.z - s.z;
+      const l = Math.hypot(dx, dz) || 1;
+      let vv = 0.45;
+      for (const q of far) {
+        const off = Math.abs((q.x - f.x) * dz - (q.z - f.z) * dx) / l / (Math.hypot(q.x - f.x, q.z - f.z) || 1);
+        if (off * (0.7 + g.rng() * 0.3) > vv) [vv, b.via] = [off, q];
+      }
+    }
+  },
+
+  think(p, bots) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    if (b.life !== p.tdm.bornT) {
+      // (back on their feet: a new mind)
+      b.life = p.tdm.bornT;
+      b.flag = -1;
+      b.ride = 0;
+      b.wedge = 0;
+      b.lift = undefined;
+      b.spot = b.via = b.rush = null;
+      b.ram = undefined;
+      b.low = false;
+    }
+    this.hunt(p, bots); // who is in sight, and the dance while shooting (deathmatch.js)
+    b.along = null;
+    if (this.over || !this.flags.length) return void (b.go = false);
+    if (b.flag === undefined || b.flag < 0 || g.time > b.flagT) this.aim(p);
+    const f = this.flags[b.flag];
+    if (s.drive || s.pass) return this.riding(p, f);
+    const d = Math.hypot(f.x - s.x, f.z - s.z) + (this.sameFloor(p, f) ? 0 : 60); // (another floor is a way off, however near)
+    // one of the vehicles standing by, for a long way (left to people first, if any are near it)
+    const wheels = b.role === 'driver' || b.role === 'pilot';
+    if (!b.ride && !b.foe && !p.under && d > RIDE_FROM && g.time > (b.noRide || 0)) {
+      // (who drives and who flies has made up their mind to. The others get in with somebody who is at the wheel already, or don't)
+      if (!wheels && b.lift === undefined) b.lift = b.role !== 'sniper' && b.role !== 'flanker' && g.rng() < 0.45;
+      let bd = SEE_RIDE;
+      for (const r of this.rides) {
+        const e = r.e;
+        if (!e || e.removed || e.state !== VSTATE.OK || g.time < (e.badT || 0) || g.vehicles.freeSeat(e) < 0 || !this.mayBoard(p, e) || Math.hypot(e.vx, e.vz) > 1.5) continue;
+        const taken = g.vehicles.driver(e);
+        if (taken ? !b.lift && !wheels : (VEHICLES[e.vk].fly ? 'pilot' : 'driver') !== b.role) continue;
+        if (VEHICLES[e.vk].fly && taken && e.y > g.world.arena.level + 1) continue;
+        if (g.vehicles.empty(e) && [...g.players.values()].some((q) => !q.bot && q.alive && q.team === p.team && Math.hypot(q.state.x - e.x, q.state.z - e.z) < 30) && g.time - e.stoodT < 15) continue;
+        const q = Math.hypot(e.x - s.x, e.z - s.z);
+        if (q < bd) [bd, b.ride] = [q, e.id];
+      }
+      if (b.ride) b.rideT = g.time + 9;
+    }
+    if (b.ride) {
+      const e = g.ents[b.ride];
+      if (!e || e.removed || g.time > b.rideT || g.vehicles.freeSeat(e) < 0 || !this.mayBoard(p, e)) {
+        b.ride = 0;
+        b.noRide = g.time + 6;
+      } else if (g.vehicles.near(p, e)) {
+        g.vehicles.act(p, VACT.ENTER, e.id);
+        b.ride = 0;
+        b.boardT = g.time;
+        return;
+      } else {
+        b.go = b.run = true;
+        b.tx = e.x;
+        b.tz = e.z;
+        return;
+      }
+    }
+    b.low = false;
+    // through a wall that has just come down, all at once
+    if (b.rush && !b.foe) {
+      const r = b.rush;
+      if (g.time > r.t || p.under || Math.hypot(r.x - s.x, r.z - s.z) < 1.8) b.rush = null;
+      else if (g.time > r.at) {
+        b.go = b.run = true;
+        b.tx = r.x;
+        b.tz = r.z;
+        b.ty = r.y;
+        return;
+      }
+    }
+    b.lob = f.on[1 - p.team] > 1 ? f : null; // (worth a grenade)
+    if (b.foe) return;
+    // after somebody who has just gone: who likes to
+    const seen = b.last ? g.time - b.last.t : 99;
+    const chase = b.role === 'rusher' ? 6 : b.role === 'assault' || b.role === 'flanker' ? 2.6 : 0;
+    if (seen < chase && d < 70) {
+      b.go = b.run = true;
+      b.tx = b.last.x;
+      b.tz = b.last.z;
+      b.ty = b.last.y;
+      b.tu = b.last.y < g.world.arena.level - LEVEL_GAP;
+      if (Math.hypot(b.tx - s.x, b.tz - s.z) < 2) b.last = null;
+      return;
+    }
+    // hurt, and nobody in sight: down behind something till it is better
+    if (p.hp < 45 && seen < 8 && b.role !== 'rusher') {
+      b.go = false;
+      b.low = true;
+      b.face ??= s.yaw;
+      return;
+    }
+    if (b.role === 'sniper' || b.role === 'camper') return this.lurk(p, b.flag, f, d);
+    if (b.role === 'support' && this.tag(p)) return;
+    if (b.via) {
+      if (Math.hypot(b.via.x - s.x, b.via.z - s.z) < 5 || g.time > b.flagT - 15) b.via = null;
+      else return this.goTo(p, b.via, b.flag);
+    }
+    if (d > CQ.RADIUS * 0.8) return this.walk(p, b.flag, f);
+    // on it: about it from spot to spot until it is theirs, and then on to the next
+    const done = f.owner === p.team && Math.abs(f.take) >= 1 && !f.on[1 - p.team];
+    if (done && g.time > (b.restT || 0)) {
+      if (b.restT && g.time - b.restT < 1) {
+        b.restT = 0;
+        return this.aim(p);
+      }
+      b.restT = g.time + (b.role === 'support' ? 9 : 1.5) * (0.4 + g.rng());
+    }
+    if (!b.stand || g.time > (b.spotT || 0)) {
+      const near = this.spots?.[b.flag].near.filter((q) => Math.hypot(q.x - f.x, q.z - f.z) < CQ.RADIUS - 1) || [];
+      const at = near.length && g.rng() < 0.7 ? near : g.world.front.flags[b.flag].spawns;
+      b.spotT = g.time + 2.5 + g.rng() * 6;
+      b.stand = at[Math.floor(g.rng() * at.length)] || f;
+      b.watch = Math.atan2(b.stand.x - f.x, b.stand.z - f.z) + Math.PI + (g.rng() - 0.5) * 2.4;
+      b.sit = g.rng() < 0.4;
+    }
+    b.run = false;
+    b.face = b.watch;
+    b.low = b.sit;
+    b.tx = b.stand.x;
+    b.tz = b.stand.z;
+    b.ty = f.y;
+    b.tu = f.under;
+    b.go = Math.hypot(b.tx - s.x, b.tz - s.z) > 1;
+  },
+  // along the way everybody knows to flag k, down the stairs or up them where it takes that
+  walk(p, k, f) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    b.go = b.run = true;
+    b.tx = f.x;
+    b.tz = f.z;
+    b.ty = f.y;
+    b.tu = f.under;
+    b.along = k;
+    if (g.time < (b.wpT || 0) && b.wp) return;
+    b.wpT = g.time + 0.2;
+    if (p.under && f.under) return void (b.wp = null); // (the tunnels' own map: Bots.way)
+    this.trek(k, s.x, s.z, p.under);
+    b.by = this.by;
+    b.wp = p.under ? null : this.routes.next(this.by < 0 ? k : this.mouth0 + this.by, s.x, s.z, 9, false, b.wp || {});
+  },
+  // ...or to a spot off it: by that way till it is near and on the same floor, then as the ground goes
+  goTo(p, at, k) {
+    const b = p.bot;
+    const s = p.state;
+    if (!this.sameFloor(p, at) || (Math.hypot(at.x - s.x, at.z - s.z) > 52 && this.trek(k, s.x, s.z, p.under) > 45)) return this.walk(p, k, this.flags[k]);
+    b.go = b.run = true;
+    b.tx = at.x;
+    b.tz = at.z;
+    b.ty = at.y;
+    b.tu = !!at.under;
+  },
+  // a sniper or somebody lying in wait: to a spot of their own over a flag, down, and still. A while there, or once they have been
+  // found out, and it is another
+  lurk(p, k, f, d) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const far = b.role === 'sniper';
+    if (!b.spot || g.time > b.leaveT || (g.time - p.lastDamageT < 1 && b.settled)) {
+      const list = this.spots?.[k][far ? 'far' : 'near'] || [];
+      const free = list.filter((q) => q !== b.spot && ![...g.players.values()].some((o) => o !== p && o.bot && o.alive && o.bot.spot === q));
+      if (b.spot && g.rng() < 0.4) return this.aim(p);
+      if (!free.length) return this.walk(p, k, f);
+      // (the nearest few)
+      free.sort((a, c) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(c.x - s.x, c.z - s.z));
+      b.spot = free[Math.floor(g.rng() * Math.min(5, free.length))];
+      b.settled = false;
+      b.leaveT = Infinity;
+    }
+    if (Math.hypot(b.spot.x - s.x, b.spot.z - s.z) > 1.3) {
+      b.settled = false;
+      if (b.leaveT === Infinity && g.time > b.flagT) return this.aim(p);
+      return this.goTo(p, b.spot, k);
+    }
+    if (!b.settled) {
+      b.settled = true;
+      b.leaveT = g.time + (far ? 25 : 18) + g.rng() * 35;
+    }
+    b.go = false;
+    b.low = true;
+    b.face = b.spot.face + Math.sin(g.time * 0.35 + (b.phase || 0)) * (far ? 0.16 : 0.5);
+  },
+  // support: a few strides behind somebody who is going somewhere. True when there is somebody to go with
+  tag(p) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    let m = g.players.get(b.mateId);
+    if (!m?.alive || m.team !== p.team || m.state.drive || m.state.pass || g.time > (b.mateT || 0)) {
+      m = null;
+      let bd = 45;
+      for (const q of g.players.values()) {
+        if (q === p || !q.alive || q.team !== p.team || q.state.drive || q.state.pass || (q.bot && !['assault', 'rusher'].includes(q.bot.role))) continue;
+        const d = Math.hypot(q.state.x - s.x, q.state.z - s.z) - (q.bot ? 0 : 15);
+        if (d < bd) [bd, m] = [d, q];
+      }
+      b.mateId = m ? m.id : 0;
+      b.mateT = g.time + 12 + g.rng() * 14;
+      if (!m) return false;
+    }
+    const d = Math.hypot(m.state.x - s.x, m.state.z - s.z);
+    if (d < 5) {
+      b.go = false;
+      b.low = Math.hypot(m.state.vx, m.state.vz) < 1;
+      b.face = m.state.yaw + (b.lane > 0 ? 0.9 : -0.9); // (covering the side they do not look to)
+      return true;
+    }
+    b.go = true;
+    b.run = d > 9;
+    b.tx = m.state.x - (b.lane || 0);
+    b.tz = m.state.z + (b.lane || 0);
+    return true;
+  },
+  // the way to walk, for one that is on its way to a flag (Bots.way); undefined: as anybody finds theirs
+  way(p) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    if (b.along === null || b.along === undefined) return undefined;
+    const f = this.flags[b.along];
+    if (!this.sameFloor(p, f) && b.by >= 0) {
+      // the stairs: to the spot at this end of them, and straight through the mouth
+      const m = g.mineNav.portals[b.by];
+      const q = m.p;
+      const at = (s.x - q.x) * q.dx + (s.z - q.z) * q.dz;
+      const off = Math.abs((s.z - q.z) * q.dx - (s.x - q.x) * q.dz);
+      const [here, there] = p.under ? [m.in, m.out] : [m.out, m.in];
+      if (at > -3.8 && at < 3.2 && off < 2) return unit(there.x - s.x, there.z - s.z);
+      if (p.under) return g.mineNav.dir(s.x, s.z, here.x, here.z, _w) ? _w : unit(here.x - s.x, here.z - s.z);
+      if (Math.hypot(here.x - s.x, here.z - s.z) < 2.5) return unit(here.x - s.x, here.z - s.z);
+    }
+    if (!b.wp || p.under) return undefined;
+    const dx = b.wp.x - s.x, dz = b.wp.z - s.z;
+    if (Math.hypot(dx, dz) < 0.5) {
+      b.wpT = 0;
+      return undefined;
+    }
+    return unit(dx, dz);
+  },
+
+  // in a seat: out of it once there is a flag to take, or when it is going nowhere
+  riding(p, f) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    b.go = false;
+    const e = g.vehicles.of(p);
+    if (!e) return;
+    const drop = this.drops[b.flag];
+    const d = Math.hypot(drop.x - e.x, drop.z - e.z);
+    const fly = VEHICLES[e.vk].fly;
+    if (s.drive) {
+      if (!fly && !(b.ram > g.time) && ((d < 11 && Math.hypot(e.vx, e.vz) < 3) || b.wedge > 2)) {
+        b.noRide = g.time + 15;
+        if (b.wedge > 2) e.badT = g.time + 40; // (no bot gets into that one again for a while)
+        b.wedge = 0;
+        return g.vehicles.act(p, VACT.EXIT, 0);
+      }
+      if (fly && f.owner === p.team && !f.on[1 - p.team] && d < ORBIT + 15 && g.time > (b.moveT || 0)) {
+        b.moveT = g.time + 8;
+        this.aim(p);
+      }
+      return;
+    }
+    const pilot = g.vehicles.driver(e);
+    if (pilot?.bot) b.flag = pilot.bot.flag;
+    // (carried by nobody, or set down)
+    if (!fly && ((!pilot && Math.hypot(e.vx, e.vz) < 2 && g.time - b.boardT > 6) || (Math.hypot(e.vx, e.vz) < 2 && g.time - b.boardT > 6 && d < 25))) g.vehicles.act(p, VACT.EXIT, 0);
+    // (over where they are going: out of the door, and down by parachute)
+    if (fly && pilot && d < 16 && f.owner !== p.team && e.y - g.world.arena.level > 9 && b.role !== 'sniper') return g.vehicles.act(p, VACT.EXIT, 0);
+    if (fly && !pilot && g.time - b.boardT > 5) g.vehicles.act(p, VACT.EXIT, 0);
+  },
+
+  // the buttons of a bot at the controls, and where it looks: { btn, yaw, pitch }
+  steer(p) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const e = g.vehicles.of(p);
+    const out = (b.hands ||= { btn: 0, yaw: 0, pitch: 0 });
+    out.btn = 0;
+    out.yaw = s.dyaw;
+    out.pitch = 0;
+    if (!e || this.over || !this.flags.length || b.flag < 0 || b.flag === undefined) return out;
+    const f = this.drops[b.flag];
+    // (a moment for whoever else is coming)
+    if (g.time - b.boardT < 3.5 && g.vehicles.freeSeat(e) > 0) return VEHICLES[e.vk].fly && e.y > g.world.arena.level + 3 ? this.fly(p, e, f, out) : out;
+    return VEHICLES[e.vk].fly ? this.fly(p, e, f, out) : this.driveTo(p, e, f, out);
+  },
+  driveTo(p, e, f, out) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const vf = -s.vx * Math.sin(s.dyaw) - s.vz * Math.cos(s.dyaw);
+    if (g.time < (b.backT || 0)) {
+      out.btn = BTN.BACK | (b.backTurn > 0 ? BTN.RIGHT : BTN.LEFT);
+      return out;
+    }
+    if (Math.abs(vf) > 1) b.rollT = g.time;
+    else if (g.time - (b.rollT || g.time) > 1.6) {
+      // nose against something: back, turning, and at it again
+      b.backT = g.time + 1.3;
+      b.rollT = g.time + 1.3;
+      b.backTurn = g.rng() < 0.5 ? 1 : -1;
+      b.wedge = (b.wedge || 0) + 1;
+      return out;
+    }
+    if (!b.rollT) b.rollT = g.time;
+    const d = Math.hypot(f.x - s.x, f.z - s.z);
+    // (some do not stop at the door: foot down, at the flag, through whatever is in between)
+    const F = this.flags[b.flag];
+    if (b.ram === undefined && !F.under && d < 34 && vf > 6) b.ram = F.owner !== p.team && g.rng() < 0.65 ? g.time + 5 : 0;
+    if (b.ram > g.time) {
+      const to = Math.hypot(F.x - s.x, F.z - s.z);
+      const off = wrapAngle(Math.atan2(-(F.x - s.x), -(F.z - s.z)) - s.dyaw);
+      if (to > 5 && (vf > 1.5 || b.ram - g.time > 4.2)) {
+        out.btn = (Math.abs(off) < 1.1 || vf < 5 ? BTN.FWD : 0) | (off > 0.05 ? BTN.LEFT : off < -0.05 ? BTN.RIGHT : 0);
+        b.rollT = g.time;
+        return out;
+      }
+      b.ram = 0;
+      b.wedge = 9; // (out, wherever it has got to)
+      out.btn = BTN.JUMP;
+      return out;
+    }
+    if (d < 8) {
+      out.btn = vf > 1 ? BTN.BACK : BTN.JUMP;
+      return out;
+    }
+    if (g.time > (b.wpT || 0) || !b.wp) {
+      b.wp = this.routes.next(b.flag, s.x, s.z, 7 + Math.round(Math.max(0, vf) * 0.55), true, b.wp || {});
+      b.wpT = g.time + 0.1;
+    }
+    if (!b.wp) {
+      b.wedge = 9;
+      return out;
+    }
+    let turn = wrapAngle(Math.atan2(-(b.wp.x - s.x), -(b.wp.z - s.z)) - s.dyaw);
+    // (somebody of theirs in front of the bonnet)
+    const foe = b.foe ? g.ents[b.foe] : null;
+    if (foe?.alive && !foe.state.drive && !foe.state.pass && Math.abs(foe.state.y - s.y) < 1.5) {
+      const off = wrapAngle(Math.atan2(-(foe.state.x - s.x), -(foe.state.z - s.z)) - s.dyaw);
+      if (Math.abs(off) < 0.6 && Math.hypot(foe.state.x - s.x, foe.state.z - s.z) < 32 && g.nav.segClear(s.x, s.z, foe.state.x, foe.state.z)) turn = off;
+    }
+    if (turn > 0.06) out.btn |= BTN.LEFT;
+    else if (turn < -0.06) out.btn |= BTN.RIGHT;
+    const most = Math.abs(turn) > 0.9 ? 4 : Math.abs(turn) > 0.35 ? 8 : d < 35 ? 9 : 16;
+    if (vf < most) out.btn |= BTN.FWD;
+    else if (vf > most + 2.5) out.btn |= BTN.BACK;
+    return out;
+  },
+  // up, over to the flag above every roof, and round it low enough for who is with it to shoot. Its rockets go at who it sees
+  fly(p, e, f, out) {
+    const g = this.g;
+    const b = p.bot;
+    const s = p.state;
+    const over = s.y - g.world.arena.level;
+    let tx = f.x, tz = f.z, tall = CRUISE;
+    const d = Math.hypot(tx - s.x, tz - s.z);
+    const vf = -s.vx * Math.sin(s.dyaw) - s.vz * Math.cos(s.dyaw);
+    if (d < ORBIT * 2) {
+      const a = Math.atan2(s.x - tx, s.z - tz) + 0.7;
+      tx += Math.sin(a) * ORBIT;
+      tz += Math.cos(a) * ORBIT;
+      tall = CRUISE - (CRUISE - LOW) * (g.world.staticGrid.query(s.x + s.vx * 1.6, s.z + s.vz * 1.6, 8, []).some((c) => c.y1 > g.world.arena.level + LOW - 4) ? 0 : 1);
+    }
+    if (over < tall - 1.5) out.btn |= BTN.JUMP;
+    else if (over > tall + 2.5) out.btn |= BTN.CROUCH;
+    const foe = b.foe ? g.ents[b.foe] : null;
+    const to = foe?.alive ? foe.state : null;
+    // (somebody ahead and below: a run at them)
+    if (to && over > 12) {
+      const aim = wrapAngle(Math.atan2(-(to.x - s.x), -(to.z - s.z)) - s.dyaw);
+      const flat = Math.hypot(to.x - s.x, to.z - s.z);
+      out.yaw = s.dyaw + aim;
+      out.pitch = Math.atan2(to.y + 0.6 - e.y - 1.5, flat);
+      if (aim > 0.08) out.btn |= BTN.LEFT;
+      else if (aim < -0.08) out.btn |= BTN.RIGHT;
+      if (flat > 28 && Math.abs(aim) < 0.8) out.btn |= BTN.FWD;
+      if (Math.abs(aim) < 0.3 && b.sees && g.time > (b.podT || 0)) {
+        out.btn |= BTN.HORN;
+        b.podT = g.time + 0.5 + g.rng() * 0.9;
+      }
+      return out;
+    }
+    // (nobody to shoot at: a wall in front of whoever holds the flag inside, when a rocket would open it)
+    const F = this.flags[b.flag];
+    if (!F.under && F.owner !== p.team && d < 75 && over > 10 && g.time > (b.podT || 0)) {
+      b.podT = g.time + 0.6;
+      const wx = F.x - s.x, wy = F.y + 1.4 - e.y - 0.7, wz = F.z - s.z;
+      const l = Math.hypot(wx, wy, wz);
+      raycastWorld(g.world, s.x, e.y + 0.7, s.z, wx / l, wy / l, wz / l, l, _ray);
+      const aim = wrapAngle(Math.atan2(-wx, -wz) - s.dyaw);
+      if (_ray.col && g.world.breach?.indexOf.has(_ray.col)) {
+        if (Math.abs(aim) < 0.5) {
+          out.yaw = s.dyaw + aim;
+          out.pitch = Math.atan2(wy, Math.hypot(wx, wz));
+          out.btn |= BTN.HORN;
+          b.podT = g.time + 3 + g.rng() * 5;
+          return out;
+        }
+        out.btn |= aim > 0 ? BTN.LEFT : BTN.RIGHT;
+        return out;
+      }
+    }
+    const turn = wrapAngle(Math.atan2(-(tx - s.x), -(tz - s.z)) - s.dyaw);
+    if (turn > 0.07) out.btn |= BTN.LEFT;
+    else if (turn < -0.07) out.btn |= BTN.RIGHT;
+    if (over > 16 || (over > 4 && vf < 3)) if (Math.abs(turn) < 1 && vf < (d < ORBIT * 2 ? 10 : 25)) out.btn |= BTN.FWD;
+    return out;
+  },
+};

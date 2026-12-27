@@ -15,10 +15,11 @@ const RAM = {
   [VEH.CAR]: { dmg: 14, keep: 0.86, hurt: 6, hurtV: 1.5, throwAt: 0 },
   [VEH.MOPED]: { dmg: 7, keep: 0.5, hurt: 10, hurtV: 2, throwAt: 9.5 },
   [VEH.BIKE]: { dmg: 4, keep: 0.4, hurt: 6, hurtV: 1.2, throwAt: 7 },
+  [VEH.HELI]: { dmg: 10, keep: 0.8, hurt: 20, hurtV: 2, throwAt: 0 },
 };
-const MASS = { [VEH.CAR]: 1200, [VEH.MOPED]: 170, [VEH.BIKE]: 95 }; // kg, with somebody on it: who gives way to whom
+const MASS = { [VEH.CAR]: 1200, [VEH.MOPED]: 170, [VEH.BIKE]: 95, [VEH.HELI]: 1600 }; // kg, with somebody on it: who gives way to whom
 // what of each stops a round, as slabs of its height (m over its wheels' ground): [from, to]
-const SHOT_BOX = { [VEH.CAR]: [[0.22, 0.93], [1.36, 1.47]], [VEH.MOPED]: [[0.15, 0.8]], [VEH.BIKE]: [[0.15, 0.75]] };
+const SHOT_BOX = { [VEH.CAR]: [[0.22, 0.93], [1.36, 1.47]], [VEH.MOPED]: [[0.15, 0.8]], [VEH.BIKE]: [[0.15, 0.75]], [VEH.HELI]: [[0.35, 0.95], [1.95, 2.3]] };
 // a ray against the box |x| <= hx, y0 <= y <= y1, |z| <= hz: where it enters (0: from inside), or -1
 function rayBox(ox, oy, oz, dx, dy, dz, hx, y0, y1, hz, maxT) {
   let t0 = 0, t1 = maxT;
@@ -284,6 +285,13 @@ export const contactMethods = {
       const px = P.halfW + PLAYER_RADIUS - Math.abs(lx);
       const pz = P.half + PLAYER_RADIUS - Math.abs(lz);
       if (px <= 0 || pz <= 0) continue;
+      // (somebody of the other side's, in a match, is run down)
+      if (p && g.match?.enemies(p, q) && sp > 5 && g.time - (q.ranT || -9) > 0.6) {
+        q.ranT = g.time;
+        g.sound(SOUND.VEH_THUMP, t.x, t.y + 1, t.z, 45);
+        g.damagePlayer(q, sp * 11, { kind: KILLER.PLAYER, id: p.id, weapon: 0, x: e.x, z: e.z });
+        if (!q.alive) continue;
+      }
       // aside, whichever side of its middle they are on
       const ox = (lx >= 0 ? 1 : -1) * (px + 0.05);
       _pos.x = t.x + ox * c;

@@ -89,6 +89,7 @@ export const methods = {
       return;
     }
     // the deathmatch: the class to come back as, picked while dead
+    if (this.match?.conquest && !this.self.alive && code === 'Digit0') return void this.nextSpawn();
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
     if (has('pledge') && !ui.isTyping()) {
       if (ui.pledgeOpen) this.togglePledge(false);

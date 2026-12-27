@@ -238,6 +238,7 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const moving = wl > 0;
   const pm = perkMods(s.zombie ? 0 : s.perks);
   const sprint = stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, dt);
+  const ran = s.sprinting; // (as of the last command)
   s.sprinting = sprint && moving ? 1 : 0;
   const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm);
 
@@ -249,7 +250,9 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const pinned = s.pinned && !s.zombie;
   stepShove(s, cmd.buttons, face, pinned, turn, events, dt);
 
-  steer(s, wx, wz, wishSpeed, moving, swim, dt);
+  stepSlide(s, b, pressed, ran, disabled || swim || wade > WADE_FROM || s.downed || s.burning || s.hmg || s.pet || s.drag || s.pulled || s.pinned || s.zombie, pm, events, dt);
+  if (s.slideT > 0 && s.onGround) slide(s, wx, wz, dt);
+  else steer(s, wx, wz, wishSpeed, moving, swim, !!world.arena, dt);
   // an admin with noclip on flies through the world: no jump, no gravity, no colliders (moveNoclip)
   const clipping = s.noclip && !s.zombie && !riding && !carted && !seated;
   if (clipping) {
@@ -411,9 +414,41 @@ function stepShove(s, buttons, face, pinned, turn, events, dt) {
 }
 
 // ------------------------------------------------ the body
+// A slide: crouch pressed at a run. It goes off faster than they ran, low, and is spent in SLIDE.time; a jump out of it keeps its
+// speed, standing up ends it, and there is no other for a moment
+const QUICK = { ground: 15, friction: 9, air: 3 };
+export const SLIDE = { time: 0.75, speed: 9.4, slow: 6.4, turn: 7, cost: 9, wait: 0.55, from: 5.6 };
+function stepSlide(s, b, pressed, ran, barred, pm, events, dt) {
+  if (s.slideT < 0) s.slideT = Math.min(0, s.slideT + dt);
+  else if (s.slideT > 0) {
+    s.slideT -= dt;
+    if (s.slideT <= 0 || barred || !(b & BTN.CROUCH) || !s.onGround) s.slideT = -SLIDE.wait;
+  } else if (pressed & BTN.CROUCH && ran && !barred && s.onGround && s.stamina >= SLIDE.cost) {
+    const v = Math.hypot(s.vx, s.vz);
+    if (v < SLIDE.from) return;
+    s.slideT = SLIDE.time;
+    const k = Math.max(1, (SLIDE.speed * Math.min(1.15, pm.sprint)) / v);
+    s.vx *= k;
+    s.vz *= k;
+    spendStamina(s, SLIDE.cost, events);
+    if (events) events.push({ type: 'slide' });
+  }
+}
+function slide(s, wx, wz, dt) {
+  const v = Math.hypot(s.vx, s.vz);
+  if (v < 0.1) return;
+  const ns = Math.max(2, v - SLIDE.slow * dt);
+  const x = s.vx + wx * SLIDE.turn * dt;
+  const z = s.vz + wz * SLIDE.turn * dt;
+  const l = Math.hypot(x, z) || 1;
+  s.vx = (x / l) * ns;
+  s.vz = (z / l) * ns;
+}
+
 // The velocity: dragged by a roper's tongue towards it, or friction and acceleration on the ground (or in the water)
 // towards wishSpeed along (wx, wz), or a little steering in the air
-function steer(s, wx, wz, wishSpeed, moving, swim, dt) {
+// quick: in a match everybody starts, stops and turns sharper, and has more say in the air
+function steer(s, wx, wz, wishSpeed, moving, swim, quick, dt) {
   if (s.pulled) {
     const dx = s.pullX - s.x;
     const dz = s.pullZ - s.z;
@@ -428,7 +463,7 @@ function steer(s, wx, wz, wishSpeed, moving, swim, dt) {
   } else if (s.onGround) {
     const sp = Math.hypot(s.vx, s.vz);
     if (sp > 0) {
-      const drop = Math.max(sp, 1.6) * (swim ? SWIM_DRAG : FRICTION) * dt;
+      const drop = Math.max(sp, 1.6) * (swim ? SWIM_DRAG : quick ? QUICK.friction : FRICTION) * dt;
       const ns = Math.max(0, sp - drop);
       s.vx *= ns / sp;
       s.vz *= ns / sp;
@@ -436,7 +471,7 @@ function steer(s, wx, wz, wishSpeed, moving, swim, dt) {
     const cur = s.vx * wx + s.vz * wz;
     const add = wishSpeed - cur;
     if (add > 0 && moving) {
-      const acc = Math.min((swim ? SWIM_ACCEL : GROUND_ACCEL) * dt * wishSpeed, add);
+      const acc = Math.min((swim ? SWIM_ACCEL : quick ? QUICK.ground : GROUND_ACCEL) * dt * wishSpeed, add);
       s.vx += acc * wx;
       s.vz += acc * wz;
     }
@@ -444,7 +479,7 @@ function steer(s, wx, wz, wishSpeed, moving, swim, dt) {
     const cur = s.vx * wx + s.vz * wz;
     const add = wishSpeed - cur;
     if (add > 0) {
-      const acc = Math.min(AIR_ACCEL * dt * wishSpeed, add);
+      const acc = Math.min((quick ? QUICK.air : AIR_ACCEL) * dt * wishSpeed, add);
       s.vx += acc * wx;
       s.vz += acc * wz;
     }
@@ -554,6 +589,8 @@ function dive(s, world, b, fwd, moving, dt) {
 // for whoever may not swim, the map's edge, and the ground (or the water's surface) under the feet
 function moveBody(s, world, swim, riding, carted, events, dt) {
   s.vy -= GRAVITY * dt;
+  // (over the battlefield whoever falls far opens a parachute: out of a helicopter, off a roof)
+  if (world.front && s.vy < -9.5) s.vy += (-7 - s.vy) * Math.min(1, dt * 7);
   const ox = s.x;
   const oz = s.z;
   const height = s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT;

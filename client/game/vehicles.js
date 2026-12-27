@@ -105,9 +105,9 @@ export class VehicleClient {
     g.scene.add(model.group);
     const P = VEHICLES[e.vk];
     e.veh = { model, x: e.rx, y: e.ry, z: e.rz, yaw: dqangle16(e.q[3]), vf: 0, steer: 0, roll: 0, pitch: 0, lean: 0, tilt: 0, dy: 0, vy: 0, acc: 0, lastVf: 0, col: null, loop: null, state: -1, seats: [0, 0, 0, 0], skidT: 0, smokeT: 0, hornOn: false, idle: 0 };
-    e.veh.loop = P.pedal ? null : g.audio.createLoop?.(e.vk === VEH.CAR ? 'veh_car' : 'veh_moped', e.rx, e.ry, e.rz) || null;
+    e.veh.loop = P.pedal ? null : g.audio.createLoop?.(P.fly ? 'veh_heli' : e.vk === VEH.CAR ? 'veh_car' : 'veh_moped', e.rx, e.ry, e.rz) || null;
     if (e.veh.loop) e.veh.loop.setVolume(0);
-    e.veh.horn = P.pedal ? null : g.audio.createLoop?.('veh_horn', e.rx, e.ry, e.rz) || null;
+    e.veh.horn = P.pedal || P.fly ? null : g.audio.createLoop?.('veh_horn', e.rx, e.ry, e.rz) || null;
     if (e.veh.horn) e.veh.horn.setVolume(0);
     this.list.set(e.id, e);
     this.changed(e, 0xffff);
@@ -208,7 +208,8 @@ export class VehicleClient {
         this.mountFrom.set(rp.x, rp.y + g.eyeH, rp.z);
         if (!was) this.mountK = 0;
         this.lastYaw = mine.veh.yaw;
-        if (!was) g.input.pitch = VEHICLES[mine.vk].two ? -0.2 : -0.04;
+        if (!was) g.input.pitch = VEHICLES[mine.vk].two ? -0.2 : VEHICLES[mine.vk].fly ? -0.1 : -0.04;
+        if (!was && VEHICLES[mine.vk].fly && s.drive) g.input.yaw = mine.veh.yaw; // (at the controls: ahead)
       } else if (was) this.mountFrom.set(this.eye.x, this.eye.y, this.eye.z);
       this.mine = mine;
     }
@@ -339,10 +340,22 @@ export class VehicleClient {
     // standing with nobody on it, a two-wheeler rests on its stand
     const prop = P.two && !v.seats[0] && Math.abs(vf) < 0.3 ? (e.vk === VEH.BIKE ? 0.2 : 0.14) : 0;
     v.tilt += (prop - v.tilt) * Math.min(1, dt * 6);
+    if (P.fly) {
+      // (in the air it leans into what it does: nose down as it gathers way, over into its turns)
+      const k = Math.min(1, dt * 4);
+      const up = y - (world ? world.heightAt(x, z) : y) > 0.3 ? 1 : 0;
+      v.y = y;
+      v.pitch += ((up * -(vf * 0.011 + Math.max(-10, Math.min(10, v.acc)) * 0.016)) - v.pitch) * k;
+      v.roll += (0 - v.roll) * k;
+      v.leanA = (v.leanA || 0) + (up * steer * (0.08 + Math.min(1, Math.abs(vf) / 16) * 0.32) - (v.leanA || 0)) * k;
+      v.lean = v.leanA;
+      v.tilt = 0;
+      m.spin(dt, !!v.seats[0] && v.state === VSTATE.OK);
+    }
     m.group.position.set(x, v.y, z);
     m.group.rotation.set(v.pitch, yaw, 0);
     const sag = m.sag || SAG0; // (a car as found or broken down: down at the corner with the flat tyre)
-    m.body.rotation.set(-v.acc * (P.two ? 0.004 : 0.006) + sag[0], 0, -(v.lean + v.roll + v.tilt) + sag[2]);
+    m.body.rotation.set((P.fly ? 0 : -v.acc * (P.two ? 0.004 : 0.006)) + sag[0], 0, -(v.lean + v.roll + v.tilt) + sag[2]);
     m.body.position.y = sag[1];
     v.rollD = (v.rollD || 0) + vf * dt;
     m.setWheels(v.rollD, steer);
@@ -363,6 +376,7 @@ export class VehicleClient {
     v.model.setLamps(lights, brake);
     const fuel = P.tank ? (driving ? s.dfuel / P.tank : (e.q[6] & 255) / 255) : 0;
     v.fuel = fuel;
+    v.pod = (e.q[6] & 255) / 255; // (a helicopter's gauge is its rockets: server/vehicles.js wire)
     v.hp = ((e.q[6] >> 8) & 255) / 255;
     v.lights = lights;
     v.model.setDash(Math.abs(v.vf) / (P.top * 1.15), fuel);
@@ -374,7 +388,12 @@ export class VehicleClient {
     v.model.setThrottle(v.thrK);
     v.model.setHazard(state === VSTATE.DEAD && g.time % 0.9 < 0.45);
     // the engine: its note follows the road speed through three gears, harder with the throttle open
-    if (v.loop) {
+    if (v.loop && P.fly) {
+      const on = v.model.power;
+      v.loop.setPosition(v.x, v.y + 2.5, v.z);
+      v.loop.setRate(0.55 + on * 0.45 + Math.min(1, sp / P.top) * 0.06);
+      v.loop.setVolume(on * on);
+    } else if (v.loop) {
       const k = Math.min(1, sp / P.top);
       const gear = k < 0.3 ? k / 0.3 : k < 0.62 ? (k - 0.3) / 0.32 : (k - 0.62) / 0.38;
       const rev = running ? 0.55 + (0.35 + gear * 0.5) * (0.4 + 0.6 * k) + (thr ? 0.16 : 0) : 0;
@@ -394,7 +413,15 @@ export class VehicleClient {
       v.skidT = g.time + 0.28;
       g.audio.play(SOUND.VEH_SKID, { x: v.x, y: v.y + 0.2, z: v.z, volume: Math.min(1, 0.4 + sp / 20) });
     }
-    if (sp > 4 && v.model.group.visible) {
+    if (P.fly) {
+      // (low over the ground, its wash)
+      const low = v.y - (g.world?.heightAt(v.x, v.z) ?? v.y);
+      if (v.model.power > 0.6 && low < 9 && v.model.group.visible && (v.dustT = (v.dustT || 0) - dt) <= 0) {
+        v.dustT = 0.06;
+        const a = Math.random() * 6.283;
+        g.effects.mist?.(v.x + Math.sin(a) * 3, v.y - low + 0.2, v.z + Math.cos(a) * 3, Math.sin(a) * 5, 0.6, Math.cos(a) * 5, 1, 0.22, 1.7, false);
+      }
+    } else if (sp > 4 && v.model.group.visible) {
       v.dustT = (v.dustT || 0) - dt * sp;
       if (v.dustT <= 0) {
         v.dustT = 3.2;
@@ -485,7 +512,8 @@ export class VehicleClient {
       h.kind = mine.vk;
       h.name = P.name;
       h.kmh = Math.round(Math.abs(v.vf) * 3.6);
-      h.fuel = v.fuel;
+      h.fuel = P.fly ? v.pod : v.fuel;
+      h.pod = !!P.fly;
       h.tank = P.tank > 0;
       h.hp = v.hp;
       h.driver = this.myK === 0;
@@ -561,6 +589,7 @@ export class VehicleClient {
     for (const e of this.list.values()) {
       const f = e.q[5];
       const st = f & VFLAG.STATE;
+      if (this.g.match && this.g.isEnemy(e.veh.seats.find(Boolean) || 0)) continue; // (the other side's are to be looked for)
       if (st === VSTATE.WRECK || (st === VSTATE.BROKEN && !(f & VFLAG.STARTER))) continue;
       out.push({ x: e.veh.x, z: e.veh.z, kind: e.vk, down: st !== VSTATE.OK, mine: e === this.mine });
     }
@@ -592,8 +621,9 @@ export class VehicleClient {
     if (!e) return;
     const P = VEHICLES[e.vk];
     const v = e.veh;
-    const out = `${bindTag('interact')} Get ${P.shell ? 'out' : 'off'}`;
+    const out = `${bindTag('interact')} ${P.fly ? (v.y - g.world.heightAt(v.x, v.z) > 4 ? 'Jump' : 'Get out') : `Get ${P.shell ? 'out' : 'off'}`}`;
     if (s.pass) return void (g.prompt = out);
+    if (P.fly) return void (g.prompt = g.time - this.boardT < 14 ? `${bindTag('jump')} Up · ${bindTag('crouch')} Down · ${bindTag('forward')} ${bindTag('back')} Fly · ${bindTag('left')} ${bindTag('right')} Turn · ${bindTag('fire')} Rockets · ${out}` : out);
     const lamp = P.tank ? ` · ${bindTag('flashlight')} Headlamp` : '';
     if (v.state === VSTATE.DEAD) g.prompt = `Broken down: it needs patching up (${costText(REPAIR)}) · ${out}`;
     else if (P.tank && s.dfuel <= 0) g.prompt = `Out of fuel · ${out}`;
@@ -640,6 +670,15 @@ export class VehicleClient {
     g.lookTarget = T;
     const E = bindTag('interact');
     const s = g.prediction.state;
+    if (g.match) {
+      // (Conquest: nothing to mend or to fill. In, or not)
+      const who_ = v.seats.find(Boolean);
+      const no = v.state !== VSTATE.OK || (who_ && g.isEnemy(who_)) || v.seats.slice(0, P.seats.length).every(Boolean);
+      T.dead = !!no;
+      if (no) g.lookTarget = null;
+      g.prompt = no ? '' : `${E} ${v.seats[0] ? `Get in with ${g.name(v.seats[0])}` : P.fly ? 'Fly the helicopter' : 'Drive the car'}`;
+      return true;
+    }
     if (v.state === VSTATE.WRECK) {
       g.lookTarget = null;
       g.prompt = `${cap(name)} is burnt out`;

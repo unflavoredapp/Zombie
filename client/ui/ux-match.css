@@ -63,3 +63,20 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-up span { font-size: calc(14 * var(--u)); color: #ffd98a; }
 .stn-ui .match-badge { position: absolute; right: calc(100% + 10 * var(--u)); top: 0; width: calc(48 * var(--u)); height: calc(55 * var(--u)); }
 .stn-ui .match-badge svg { display: block; width: 100%; height: 100%; }
+/* Conquest (server/conquest.js): the flags under the score, the one we are on, and their letters out in the world and on the maps */
+.stn-ui .match-flags { position: absolute; left: 50%; top: calc(76 * var(--u)); transform: translateX(-50%); display: flex; gap: calc(8 * var(--u)); }
+.stn-ui .match-flag { position: relative; width: calc(34 * var(--u)); height: calc(34 * var(--u)); display: grid; place-items: center; overflow: hidden; background: rgba(9, 9, 10, 0.72); border: 2px solid var(--team); }
+.stn-ui .match-flag i { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0.75; transition: height 0.2s; }
+.stn-ui .match-flag b { position: relative; font-size: calc(18 * var(--u)); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.stn-ui .match-flag.held { animation: flag-held 0.7s steps(2) infinite; }
+@keyframes flag-held { 50% { border-color: #fff; } }
+.stn-ui .match-taking { position: absolute; left: 50%; top: calc(124 * var(--u)); transform: translateX(-50%); width: calc(300 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); text-shadow: 0 0 3px #000, 0 1px 6px #000; }
+.stn-ui .match-take-bar { margin-top: calc(6 * var(--u)); height: calc(7 * var(--u)); background: rgba(9, 9, 10, 0.72); }
+.stn-ui .match-take-bar i { display: block; height: 100%; transition: width 0.2s; }
+.stn-ui .wmk.k-flag .wmk-ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: grid; place-items: center; font-weight: 700; font-size: calc(17 * var(--u)); color: #fff; background: rgba(9, 9, 10, 0.7); border: 2px solid #c9c4b4; transform: none; }
+.stn-ui .wmk.k-flag.o0 .wmk-ico, .stn-ui .mk.o0 { border-color: #62b4ff; background: #1d4a75; }
+.stn-ui .wmk.k-flag.o1 .wmk-ico, .stn-ui .mk.o1 { border-color: #ff8652; background: #84381a; }
+.stn-ui .wmk.k-flag.busy .wmk-ico { animation: flag-held 0.7s steps(2) infinite; }
+body.in-front .stn-ui .match-half { max-height: 74vh; overflow: hidden; }
+body.in-front .stn-ui .match-row { padding-top: calc(2.5 * var(--u)); padding-bottom: calc(2.5 * var(--u)); font-size: calc(14 * var(--u)); }
+body.in-front .stn-ui .match-pops { top: 62%; }

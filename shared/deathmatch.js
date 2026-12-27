@@ -2,12 +2,13 @@
 // are played on by turns, and the teams. What is carried, and the level that opens it: shared/pvp.js.
 import { ITEM } from './defs/itemdefs.js';
 
-export const TDM = { SIDE: 6, KILLS: 75, BOT_HIT: 0.55 /* what a bot's shot does, of what a person's does */, TIME: 480, RESPAWN: 3, GUARD: 1.6, BREAK: 10, REGEN_AFTER: 4, REGEN: 30,
+export const TDM = { SIDE: 6, KILLS: 75, BOT_HIT: 0.75 /* what a bot's shot does, of what a person's does */, TIME: 480, RESPAWN: 3, GUARD: 1.6, BREAK: 10, REGEN_AFTER: 4, REGEN: 30,
   FFA_SIDE: 8 /* how many a free-for-all is made up to with bots */, FFA_MAX: 10, FFA_KILLS: 25 };
-export const MODE = { TDM: 0, FFA: 1 };
+export const MODE = { TDM: 0, FFA: 1, CONQUEST: 2 };
 export const MODES = [
   { id: 'tdm', name: 'Team deathmatch', short: '6v6', goal: `First team to ${75} kills` },
   { id: 'ffa', name: 'Free-for-all', short: 'FFA', goal: `First to ${25} kills` },
+  { id: 'conquest', name: 'Conquest', short: '24v24', goal: 'Take the flags and hold more of them than they do' }, // (on a map of its own: shared/front.js)
 ];
 export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 // which map a world's seed is of: they take turns, a match on each (server/deathmatch.js nextSeed)

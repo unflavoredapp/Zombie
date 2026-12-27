@@ -1,7 +1,8 @@
 // The lobby's HTTP routes (index.js; the lobby itself is rooms.js): the public games and what a new one can be, one
 // game by its code (an invite card), what runs here (/api/version, which a page moved by a deploy asks), making a game,
 // and /status. These are plain uWS routes, older than http.js api(): each writes its JSON itself (json).
-import { modeOf } from '../../shared/deathmatch.js';
+import { modeOf, MODE } from '../../shared/deathmatch.js';
+import { WORLD, isMatchAct } from '../../shared/acts.js';
 import { BOT_CHOICES } from '../botcount.js';
 import { abortWatch, readBody } from '../http.js';
 import { chosenDifficulty } from '../../shared/difficulty.js';
@@ -93,16 +94,16 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         if (!o || typeof o !== 'object') return json(res, 400, { error: 'Bad request' });
         const difficulty = chosenDifficulty(o.difficulty);
         if (!difficulty) return json(res, 400, { error: 'Pick easy, standard, or hard.' });
-        if (o.map !== undefined && ![1, 2, 3, 4, 5].includes(o.map)) return json(res, 400, { error: 'Pick map 1 to 5.' });
+        if (o.map !== undefined && ![1, 2, 3, 4, 5, 6].includes(o.map)) return json(res, 400, { error: 'Pick map 1 to 6.' });
         if (o.bots !== undefined && !BOT_CHOICES.includes(o.bots)) return json(res, 400, { error: 'Pick 4, 5, 6 or 12 bots, or none.' });
-        const startAct = o.map === 2 || o.map === 3 || o.map === 4 || o.map === 5 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
+        const startAct = isMatchAct(o.map) ? (modeOf(o.mode) === MODE.CONQUEST ? WORLD.FRONT : WORLD.ARENA) : o.map === 2 || o.map === 3 || o.map === 4 ? o.map : 1; // (map 3, the airport, is open to everybody; map 2 has to be earned)
         const mode = modeOf(o.mode); // (a match's: 'tdm', and left off, or 'ffa')
         // who it is made by, for their one game at a time: the account signed in, else the address
         const user = token ? auth.userForToken(token).catch(() => null) : null;
         Promise.resolve(user)
           .then(async (u) => {
             if (startAct === 2 && !mayPlayMap2(u) && !(await stats.map1Cleared(u ? { userId: u.id } : { guestKey: idKey(o.guestId) }))) return { error: MAP1_FIRST, status: 403 };
-            if (o.quick === true && startAct === 5) return lobby.quickMatch({ ip, mode });
+            if (o.quick === true && isMatchAct(startAct)) return lobby.quickMatch({ ip, mode });
             return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct, mode, bots: o.bots }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
           })
           .then(async (made) => {

@@ -9,6 +9,7 @@
 // sends, the tick itself (update) and the handoff's save / load; every other part of a game is a module of
 // server/game/ whose methods are laid onto Game (PARTS below), and the systems with state of their own (zombies,
 // combat, vehicles, the fair, cards...) are objects it makes and owns.
+import { Breaches } from './breach.js';
 import {
   SERVER_TICK_RATE,
   HISTORY_TICKS,
@@ -31,7 +32,7 @@ import {
 import { C2S, S2C, SNAP, SELF, ACT, SALVAGE_FROM, WORN, WORN_DO, UNDO_NO, ENT, HOLD, CAR_ID, REJECT_REASON, LEFT_CODE, CHATF, PLF, PROGF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, readInput, writeBoard, qpos, dqpos, usePos, qangle8, qangle16, dqangle16, dqpitch } from '../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, perkIds } from '../shared/progress.js';
 import { worldFor } from '../shared/worlds.js';
-import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct, isLateAct } from '../shared/acts.js';
+import { WORLD, ARRIVAL_DAY, MAINLAND_DAY_MORE, CROSSING, TAKEOFF_TIME, RUNWAY, BRIDGEHEAD, PLANE_REACH, MAINLAND_START, HIDE, isPlaneAct, isLateAct, isMatchAct } from '../shared/acts.js';
 import { fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../shared/felling.js';
 import { hitTree, treeBroken, treeCutMax, TREE_CUT_MIN, TREE_PIECE_MIN } from './trees.js';
 import { blowOf, BLOW } from '../shared/surfaces.js';
@@ -54,6 +55,7 @@ import { Handcars } from './handcar.js';
 import { Ropes } from './ropes.js';
 import { Packs } from './packs.js';
 import { Deathmatch } from './deathmatch.js';
+import { Conquest } from './conquest.js';
 import { Vehicles } from './vehicles.js';
 import { Power } from './power.js';
 import { Roles } from './roles.js';
@@ -133,7 +135,7 @@ export class Game {
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
     this.bots = new Bots(this, opts.bots);
-    this.startAct = isLateAct(opts.startAct) || opts.startAct === WORLD.ARENA ? opts.startAct : WORLD.ISLAND;
+    this.startAct = isLateAct(opts.startAct) || isMatchAct(opts.startAct) ? opts.startAct : WORLD.ISLAND;
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -227,7 +229,7 @@ export class Game {
     this.fair = new Fair(this); // the Tri-County Fair: its generator and who is on its rides
     this.ropes = 0; // the cave's shafts with a rope down them, a bit each
     this.roping = new Ropes(this);
-    this.packs = new Packs(this, this.startAct === WORLD.ARENA ? null : opts.packs); // the backpacks survivors keep (opts.packs: where they go, the network thread)
+    this.packs = new Packs(this, isMatchAct(this.startAct) ? null : opts.packs); // the backpacks survivors keep (opts.packs: where they go, the network thread)
     this.handcars = new Handcars(this); // the handcars on the railway: where they are on the line, who rides them
     this.vehicles = new Vehicles(this); // the mopeds, cars and bicycles of the mainland (vehicles.js)
     this.power = new Power(this); // the buildable generator and its floodlights
@@ -245,7 +247,8 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = this.startAct === WORLD.ARENA ? new Deathmatch(this, opts.mode) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = this.startAct === WORLD.FRONT ? new Conquest(this) : this.startAct === WORLD.ARENA ? new Deathmatch(this, opts.mode) : null; // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);
   }
@@ -602,6 +605,7 @@ export class Game {
     ts.mark(T_CATS);
     this.combat.updateProjectiles(dt);
     this.combat.updateAreas(dt);
+    this.breaches?.update();
     ts.mark(T_COMBAT);
     this.updateStructures(dt);
     this.updateItems(dt);

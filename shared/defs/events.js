@@ -52,6 +52,7 @@ export const EVT = uniqueIds('EVT', {
   // (private) a screecher screamed close enough to leave the survivor's ears ringing: u16 its id, u8 tenths of a second
   // the ringing lasts at most (it stops sooner if the screecher dies)
   SCREECH: 40,
+  BREACH: 41, // a wall holed or a prop blown away in a match: u16 its place in the log, then the entry as S2C.BREACHES has it
 });
 
 // EVT.HEARD: what made the noise, so the client can name it the first time ("Gunshot: heard 70 m")

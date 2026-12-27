@@ -1,5 +1,7 @@
 // Game: the world in play - built (at once, or a step at a time behind the splash), swapped for the next map, taken
 // down - and the trees in it chopped, shot apart and grown back.
+import { Breaches } from '../breaches.js';
+import { FlagsView } from '../flags.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
 import { WORLD, isPlaneAct } from '../../../shared/acts.js';
@@ -120,7 +122,7 @@ export const methods = {
   loadWorldSoon(seed, act = WORLD.ISLAND) {
     this.finishBuild();
     if (this.seed === seed && this.act === act && this.world) return Promise.resolve();
-    const b = (this.building = { pre: textureSteps(isPlaneAct(act)), steps: this.buildWorld(seed, act), done: null });
+    const b = (this.building = { pre: textureSteps(isPlaneAct(act) || act === WORLD.FRONT), steps: this.buildWorld(seed, act), done: null });
     return new Promise((done) => {
       b.done = done;
       const slice = () => {
@@ -188,6 +190,7 @@ export const methods = {
     this.handcar.setWorld(this.world);
     this.ropes.setWorld(this.world);
     this.vehicles.setWorld(this.world);
+    this.flags = this.world.front ? new FlagsView(this.scene, this.world) : null; // (Conquest's)
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
     this.bridge = this.world.bridge ? new BridgeView(this.scene, this.world) : null; // (the mainland: the bridge the car came over)
@@ -202,7 +205,7 @@ export const methods = {
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
     const t3 = performance.now();
     yield;
-    this.foliage = this.world.cave || this.world.arena ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave || (this.world.arena && !this.world.front) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);
@@ -210,6 +213,9 @@ export const methods = {
     // the marks blows and bullets leave, and the wrecks taken apart (none of the old world's are left)
     if (!this.impacts) this.impacts = new Impacts(this);
     else this.impacts.setWorld();
+    this.breaches ||= new Breaches(this); // (a match's walls blown open)
+    this.breaches.clear();
+    this.breaches.world = null;
     if (!this.flyover) this.flyover = new Flyover(this.scene, this.effects.atlas);
     (this.crows ||= new Crows(this.scene)).setWorld(this.world); // over every hiding place still holding a car supply
     (this.graves ||= new Graves(this)).setWorld(this.world); // the earth of St. Agnes Cemetery, when it breaks open
@@ -244,6 +250,7 @@ export const methods = {
     this.ui.map.setWorld(this.world);
     this.ui.map.baked(); // (the minimap draws from it at once: bake it here, in the load, not on the first frame)
     this.halfBuilt = false;
+    this.breaches.sync(); // (whatever was done before we came)
     this.prewarm();
     console.log(`[client] world ${seed}: gen ${(t1 - t0).toFixed(0)}ms, terrain ${(t2 - t1).toFixed(0)}ms, static ${(t3 - t2).toFixed(0)}ms, foliage ${(t4 - t3).toFixed(0)}ms, rest ${(performance.now() - t4).toFixed(0)}ms`);
   },
@@ -259,6 +266,8 @@ export const methods = {
       this.water.geometry.dispose();
       this.water.material.dispose();
     }
+    this.flags?.dispose();
+    this.flags = null;
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();

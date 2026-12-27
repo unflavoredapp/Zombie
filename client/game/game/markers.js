@@ -1,4 +1,5 @@
 // Game: the markers - on the compass, standing in the world, on the field map and the minimap - and the pings.
+import { CQ, LETTERS, LEVEL_GAP } from '../../../shared/conquest.js';
 import * as THREE from 'three';
 import { ZOMBIE_DEFS, ZTYPE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
 import { ACT, ENT, PING_KIND, PFLAG, ZSTATUS } from '../../../shared/protocol.js';
@@ -176,7 +177,7 @@ export const methods = {
         // and one who has turned is not told which of the living is the weakest
         const hp = e.downed || h.zombie || !this.self.alive ? -1 : e.q[7] / 255;
         cm.push({ kind: 'mate', bearing: bearing(e.rx - rp.x, e.rz - rp.z), icon: glyph(e.downed ? 'downed' : 'person'), label: name.slice(0, 10), cls: e.downed ? 'downed' : '', hp, pinEdge: e.downed });
-        if (d < 250 && this.project(e.rx, e.ry + (e.downed ? 0.9 : 2.15), e.rz, sc)) {
+        if (d < (this.world.front ? 45 : 250) && this.project(e.rx, e.ry + (e.downed ? 0.9 : 2.15), e.rz, sc)) {
           const near = d < 12;
           // the bar is there when it says something: they are hurt, they are within reach, or we look their way
           // (the nameplate within an eighth of the screen height of the crosshair). Unhurt and far off: just the name
@@ -217,6 +218,15 @@ export const methods = {
     }
     // a new player's walkthrough: the zombie coming for them, the tree or rock to hit (onboarding.js, last frame's)
     for (const m of this.onboarding.marks) wm.push(m);
+    // Conquest's flags: a letter over each, in the colour of whoever has it, and how far
+    if (this.world.front && this.conn.front) {
+      this.conn.front.forEach((f, k) => {
+        const at = this.world.front.flags[k];
+        const d = dist(at.x, at.z);
+        const floor = at.y - rp.y > LEVEL_GAP ? ' ▲' : rp.y - at.y > LEVEL_GAP ? ' ▼' : '';
+        if ((d > CQ.RADIUS || floor) && this.project(at.x, at.y + 3.6, at.z, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: LETTERS[k], name: '', sub: `${Math.round(d)}m${floor}`, cls: `o${f.owner}${f.held || (f.on[0] && f.owner !== 0) || (f.on[1] && f.owner !== 1) ? ' busy' : ''}`, scale: Math.max(0.7, 1 - d / 900) });
+      });
+    }
     // the car when it matters (finale, or carrying supplies back)
     if ((g.finale || h.objective?.anyCarried || g.suppliesDone) && dCar > 10 && this.project(car.x, car.y + 2.2, car.z, sc)) {
       wm.push({ kind: 'car', x: sc.x, y: sc.y, icon: carIcon, name: g.finale ? (g.escapeReady ? 'GET IN' : g.escapeStalled ? 'Engine stalled' : `Defend the ${W.thing}`) : W.your, sub: `${Math.round(dCar)}m`, cls: g.finale ? 'urgent' : '', scale: 0.95 });
@@ -280,6 +290,7 @@ export const methods = {
       enemies: this.world.arena ? [] : enemies,
       car: this.world.car,
       arena: !!this.world.arena,
+      flags: this.world.front && this.conn.front ? this.world.front.flags.map((f, k) => ({ x: f.x, z: f.z, name: f.name, letter: LETTERS[k], owner: this.conn.front[k]?.owner ?? 2 })) : null,
       pings: this.pings,
       crates,
       benches: g.benches,
