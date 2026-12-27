@@ -12,7 +12,6 @@
 // browser's guest record merged in when it signs in (merge: the greater of each count, every unlock of either). The
 // merge is taken on trust - a browser can say anything - so it only ever reaches these two tables, never the board.
 import { ACH_STATS, ACH_STAT_MAX, ACHIEVEMENTS, ACH_BY_ID, isFeat, sanitizeProgress } from '../shared/achievements.js';
-import { prestigeXp } from '../shared/progress.js';
 import { HttpError } from './http.js';
 import { Allowance } from './allowance.js';
 
@@ -219,11 +218,9 @@ export class AchievementStore {
     if (!xp) return 0;
     const key = `u:${userId}`;
     const held = rec || this.stats.recs?.get(key);
-    const row = (await this.db.query('SELECT prestige FROM player_stats WHERE key = $1', [key])).rows[0];
-    const n = Math.round(xp * prestigeXp(row?.prestige || 0));
-    if (held) this.stats.bump(held, 'xp', n);
-    else await this.db.query('UPDATE player_stats SET xp = LEAST(4294967295, xp + $2) WHERE key = $1', [key, n]);
-    return n;
+    if (held) this.stats.bump(held, 'pvp', xp);
+    else await this.db.query('UPDATE player_stats SET pvp_xp = LEAST(2147483647, pvp_xp::bigint + $2)::int WHERE key = $1', [key, xp]);
+    return xp;
   }
 
   // ---------------------------------------------------------------- the profile page

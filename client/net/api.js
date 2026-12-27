@@ -4,7 +4,7 @@
 // fairdump.com serves this game under /ztranded, and that site already uses /api for something else.
 // Local play stays at the site root, where these paths are unchanged.
 export function serverPath(path) {
-  const here = location.pathname;
+  const here = location.pathname || ''; // (none where the tests stand a page up in node)
   const mounted = here === '/ztranded' || here.startsWith('/ztranded/');
   if (!mounted || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('/ztranded/') || path === '/ztranded') return path;
   return '/ztranded' + path;

@@ -52,6 +52,7 @@ export class Effects {
     this.gibLumps = new GibPool(scene, lumpGeometry(), gibMat, 110);
     this.gibLimbs = new GibPool(scene, limbGeometry(), gibMat, 70);
     this.gibHeads = new GibPool(scene, headGeometry(), gibMat, 14, 0.95);
+    this.trails = []; // (an explosion's burning bits: _trails)
     this.gibLoad = 0; // bodies blown apart lately: a crowd going up at once throws fewer pieces each
     // tracers
     this.tracerMax = 64;
@@ -219,6 +220,7 @@ export class Effects {
       this.shake = Math.max(this.shake, 0.6);
       return;
     }
+    if (kind === 0) return this.fireball(x, y, z, radius);
     const green = kind === 2;
     // flash (dimmed by Settings > Accessibility: Reduce flashes)
     D.emit(x, y, z, 0, 0, 0, 0.18, radius * 2.5, radius * 4, 1, green ? 1 : 0.85, green ? 0.5 : 0.5, comfort.flash, 1, 0.4, 0.1, 0, 0, 0, TEX.GLOW);
@@ -238,6 +240,74 @@ export class Effects {
     const gy = this.world.floorAt(x, z, y);
     if (y - gy < 3) (green ? this.acid : this.scorch).add(x, gy + 0.05, z, radius * 1.1);
     this.shake = Math.max(this.shake, green ? 0.5 : 1);
+  }
+
+  // A grenade or a rocket (radius: how far it kills). In the order it is seen: a white flash; a ball of fire that is most of its size at once,
+  // rolls upwards and goes to black smoke from its edges in; dirt and dust thrown out low along the ground; burning bits that leave a line of
+  // smoke behind them; and a column of smoke that hangs there after it for seconds, which is cover.
+  fireball(x, y, z, radius) {
+    const A = this.alpha, D = this.add, r = (a, b) => this.rnd(a, b);
+    const k = Math.min(1.7, Math.max(0.7, radius / 6)); // (1: the frag)
+    const gy = this.world.floorAt(x, z, y), low = y - gy < 3;
+    const by = low ? Math.max(y, gy + 0.7 * k) : y;
+    D.emit(x, by, z, 0, 0, 0, 0.13, 11 * k, 15 * k, 1, 0.93, 0.78, comfort.flash, 1, 0.55, 0.2, 0, 0, 0, TEX.GLOW);
+    D.emit(x, by, z, 0, 0, 0, 0.6, 7 * k, 9 * k, 1, 0.5, 0.16, 0.7 * comfort.flash, 1, 0.25, 0.04, 0, 0, 0, TEX.GLOW);
+    // the smoke first (it is drawn under the fire): lit from inside to begin with
+    for (let i = 0; i < 64; i++) {
+      const a = r(0, 6.283), s = r(1, 6.5) * k, v = r(0.6, 5) * k, g = r(0.03, 0.09);
+      A.emit(x + Math.cos(a) * 0.4, by + r(-0.2, 0.6), z + Math.sin(a) * 0.4, Math.cos(a) * s, v, Math.sin(a) * s, r(2, 4.2), r(1.1, 1.8) * k, r(3, 4.8) * k, 0.2, 0.12, 0.07, 1, g, g * 0.95, g * 0.9, 0, -0.5, 2.3, TEX.SMOKE, r(-0.6, 0.6));
+    }
+    for (let i = 0; i < 34; i++) {
+      const a = r(0, 6.283), u = r(-0.15, 1), c = Math.sqrt(Math.max(0, 1 - u * u)), s = r(3, 10.5) * k;
+      D.emit(x, by, z, Math.cos(a) * c * s, u * s * 0.9 + 1, Math.sin(a) * c * s, r(0.28, 0.72), r(1.1, 2) * k, r(1.9, 3) * k, 1, r(0.55, 0.8), r(0.18, 0.4), 0.95, 0.75, 0.14, 0.02, 0, -2.5, 3.4, TEX.FIRE, r(-3, 3));
+    }
+    // the last of the fire, going up in the smoke
+    for (let i = 0; i < 10; i++) D.emit(x + r(-0.7, 0.7) * k, by + r(0.2, 1.2) * k, z + r(-0.7, 0.7) * k, r(-1, 1), r(2, 4.5), r(-1, 1), r(0.6, 1.15), r(0.9, 1.6) * k, 0.4, 1, 0.5, 0.14, 0.8, 0.6, 0.08, 0.01, 0, -1, 1.6, TEX.FIRE, r(-2, 2));
+    if (low) {
+      // the ring of dust along the ground, and a crown of dirt
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * 6.283 + r(-0.1, 0.1), s = r(7, 14) * k;
+        A.emit(x + Math.cos(a) * 0.6, gy + 0.25, z + Math.sin(a) * 0.6, Math.cos(a) * s, r(0.2, 1.2), Math.sin(a) * s, r(0.9, 2), 0.6 * k, r(1.8, 3) * k, 0.4, 0.37, 0.33, 0.62, 0.33, 0.31, 0.28, 0, -0.15, 3.1, TEX.SMOKE, r(-0.5, 0.5));
+      }
+      for (let i = 0; i < 22; i++) {
+        const a = r(0, 6.283), s = r(1, 4.5) * k;
+        A.emit(x, gy + 0.2, z, Math.cos(a) * s, r(5, 12) * k, Math.sin(a) * s, r(0.7, 1.3), r(0.1, 0.24), 0.1, 0.16, 0.14, 0.12, 1, 0.13, 0.11, 0.1, 0.9, 15, 0.4, TEX.DUST);
+      }
+      this.scorch.add(x, gy + 0.05, z, radius * 0.75);
+    }
+    // the sparks: fast and thin
+    for (let i = 0; i < 46; i++) {
+      const a = r(0, 6.283), s = r(5, 21) * k;
+      D.emit(x, by, z, Math.cos(a) * s, r(1, 15) * k, Math.sin(a) * s, r(0.3, 1.1), r(0.05, 0.1), 0.02, 1, 0.8, 0.45, 1, 1, 0.3, 0.05, 0, 13, 0.9, TEX.SPARK);
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = r(0, 6.283), s = r(5, 11) * k;
+      this.trails.push({ x, y: by, z, vx: Math.cos(a) * s, vy: r(4, 10) * k, vz: Math.sin(a) * s, t: r(0.6, 1.2), due: 0 });
+    }
+    // what hangs there after it
+    for (let i = 0; i < 30; i++) {
+      const g = r(0.07, 0.15);
+      A.emit(x + r(-1.2, 1.2) * k, by + r(0.2, 2) * k, z + r(-1.2, 1.2) * k, r(-0.4, 0.4), r(0.5, 1.5), r(-0.4, 0.4), r(3.5, 6.5), r(1.6, 2.4) * k, r(3.6, 5.6) * k, g, g, g * 0.98, 0.95, g * 1.6, g * 1.6, g * 1.6, 0, -0.12, 0.7, TEX.SMOKE, r(-0.2, 0.2));
+    }
+    this.shake = Math.max(this.shake, 1);
+  }
+  // the burning bits of it
+  _trails(dt) {
+    for (let i = this.trails.length - 1; i >= 0; i--) {
+      const q = this.trails[i];
+      q.vy -= 14 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.z += q.vz * dt;
+      if ((q.t -= dt) <= 0 || q.y < this.world.floorAt(q.x, q.z, q.y + 0.5)) {
+        this.trails.splice(i, 1);
+        continue;
+      }
+      for (q.due -= dt; q.due <= 0; q.due += 0.022) {
+        this.alpha.emit(q.x, q.y, q.z, 0, 0.2, 0, this.rnd(0.6, 1.3), 0.16, 0.5, 0.2, 0.18, 0.16, 0.6, 0.24, 0.23, 0.22, 0, -0.1, 1, TEX.SMOKE);
+        this.add.emit(q.x, q.y, q.z, 0, 0, 0, 0.12, 0.22, 0.05, 1, 0.6, 0.2, 0.9, 1, 0.2, 0.02, 0, 0, 0, TEX.FIRE);
+      }
+    }
   }
 
   structBreak(x, y, z) {
@@ -672,6 +742,7 @@ export class Effects {
       u.uTorchDecay.value = torch.decay;
     }
     for (const em of this.emitters) this._runEmitter(em, dt);
+    if (this.trails.length) this._trails(dt);
     const pixelScale = (viewportHeight * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
     this.add.update(dt, pixelScale);
     this.alpha.update(dt, pixelScale);

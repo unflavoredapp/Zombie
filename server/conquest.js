@@ -1,5 +1,7 @@
 // Conquest (map 6: shared/front.js, shared/conquest.js): the match rules of deathmatch.js with five flags to take, tickets to run
 // out of, and the cars and helicopters of each side. What the bots make of it: server/conquestbots.js.
+import { WORTH } from './replay.js';
+import { PVP_XP, WHY } from '../shared/pvp.js';
 import { SOUND, KILLER, ITEM } from '../shared/defs.js';
 import { PHASE } from '../shared/constants.js';
 import { PROJ } from '../shared/defs/projectiles.js';
@@ -262,11 +264,16 @@ export class Conquest extends Deathmatch {
       if (f.owner === 1 - team && f.take * way >= 0) {
         f.owner = NOBODY;
         f.take = 0;
-        for (const p of at[k][team]) if (!p.bot) g.creditPvp(p, CQ.XP_HELP);
+        for (const p of at[k][team]) this.reward(p, PVP_XP.HELP, WHY.HELP);
       } else if (f.take * way >= 1 && was * way < 1) {
         f.owner = team;
         g.sound(SOUND.DAWN, f.x, f.y + 3, f.z, 120);
-        for (const p of at[k][team]) if (!p.bot) g.creditPvp(p, CQ.XP_TAKE);
+        for (const p of at[k][team]) {
+          this.reward(p, PVP_XP.TAKE, WHY.TAKE);
+          p.tdm.takes = (p.tdm.takes || 0) + 1;
+          this.record.took(p);
+          this.replay.did(p, WORTH.TAKE);
+        }
         g.log(`match: ${TEAMS[team].name} took ${FLAG_NAMES[k]}`);
       }
     });

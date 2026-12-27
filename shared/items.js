@@ -126,4 +126,11 @@ export const BASE_ITEM = {
   SKIN_WOODLAND: 131,
   SKIN_DAMASCUS: 132,
   SKIN_MOLTEN: 133,
+  // the ones a challenge opens (shared/pvp.js CAMOS)
+  SKIN_BONE: 140,
+  SKIN_CARBON: 141,
+  SKIN_MEDIC: 142,
+  SKIN_HAZARD: 143,
+  SKIN_CIRCUIT: 144,
+  SKIN_DIAMOND: 145,
 };

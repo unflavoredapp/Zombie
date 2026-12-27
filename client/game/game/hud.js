@@ -3,7 +3,7 @@ import { AT, LETTERS, FLAG_NAMES, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, pvpInfo } from '../../../shared/pvp.js';
-import { kit, setKit } from '../../net/pvpkit.js';
+import { kit, setKit, challenges } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
@@ -31,7 +31,7 @@ export const methods = {
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
+    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt);
@@ -136,7 +136,7 @@ export const methods = {
       while (list[k].level > level);
       return k;
     };
-    const now = allowed(this.kitNow, level);
+    const now = allowed(this.kitNow, level, challenges());
     if (n <= GUNS.length) {
       if (GUNS[n - 1].level <= level) this.sendKit({ gun: n - 1 });
     } else if (n === 9) this.sendKit({ side: next(SIDEARMS, now.side) });
@@ -228,7 +228,7 @@ export const methods = {
     const boss = g.bossId ? this.entities.ents.get(g.bossId) : null;
     h.boss = boss ? { name: ZOMBIE_DEFS[boss.ztype].name, hp: boss.q[5] / 255 } : null;
     this.updateMatch(dt);
-    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
+    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle && !this.lookTarget?.shock) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
     // dynamic crosshair
     // the ticks stand on the edge of the cone the next round is drawn from (shotSpread, as the server draws it), at
     // this field of view: what is inside them can be struck, what is outside cannot

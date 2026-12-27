@@ -103,6 +103,13 @@ const DEFS = {
     m.userData.fineOf = 'cabin';
     return m;
   },
+  // the cabin of the jumbo (shared/airport/jumbo.js)
+  seat: () => lambert({ map: tileTex('cloth'), color: 0x3d5c8c }),
+  carpet: () => lambert({ map: tileTex('cloth'), color: 0x3a4152 }),
+  headrest: () => lambert({ color: 0xa9adb0 }),
+  bin: () => lambert({ color: 0x9c9b94 }),
+  cabinwall: () => lambert({ color: 0x85847d }),
+  binlatch: () => lambert({ color: 0x3f4246 }),
   door: () => lambert({ map: tileTex('door') }),
   hay: () => lambert({ map: tileTex('hay') }),
   canvas: () => lambert({ map: tileTex('canvas'), side: THREE.DoubleSide }),
@@ -214,6 +221,11 @@ for (const name of Object.keys(DEFS)) {
       return inst;
     },
   });
+}
+// A match's terminal (world.front) has every lamp of it lit: what is painted white is held under the point where it goes to plain white
+const DIMMED = { plaster: 0.62, aircraft: 0.55 };
+export function dimWhites(on) {
+  for (const k of Object.keys(DIMMED)) MAT[k].color.setScalar(on ? DIMMED[k] : 1);
 }
 export const MATERIAL_NAMES = Object.keys(DEFS);
 

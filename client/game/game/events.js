@@ -73,6 +73,9 @@ export const methods = {
       notify(msg, arg) {
         g.onNotify(msg, arg);
       },
+      paid(why, n) {
+        g.matchHud?.gain(n, why);
+      },
       lift(k, shut) {
         g.lifts?.set(k, shut);
       },

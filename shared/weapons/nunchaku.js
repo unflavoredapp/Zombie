@@ -15,7 +15,7 @@ export default {
   // two turned handles, a chain cut out of scrap, tape for the grips
   recipe: { n: 1, cost: { [ITEM.WOOD]: 2, [ITEM.SCRAP]: 2, [ITEM.TAPE]: 1 }, station: 'bench' },
   salvage: { [ITEM.WOOD]: 1, [ITEM.SCRAP]: 1 },
-  feat: 'kill_nunchaku',
+  feat: null,
   blow: 'BLUNT',
   pry: 1.6,
 };

@@ -9,8 +9,10 @@ import { rankIcon } from './ranks.js';
 import { SKINS } from '../../shared/defs/mods.js';
 import { ITEM } from '../../shared/defs.js';
 import { TEAMS } from '../../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, ROUNDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf } from '../../shared/pvp.js';
-import { kitAt, setKit } from '../net/pvpkit.js';
+import { ACH_BY_ID } from '../../shared/achievements.js';
+import { onAchievements } from '../net/achievements.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, ROUNDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf, isOpen } from '../../shared/pvp.js';
+import { kitAt, setKit, challenges } from '../net/pvpkit.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
 
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
@@ -47,7 +49,8 @@ export class Armory extends Panel {
         el('span', '', b, o.blurb || '');
         const lock = el('em', 'arm-lock', b);
         svgEl('i', '', lock, glyph('lock'));
-        el('span', '', lock, `Level ${o.level}`);
+        el('span', '', lock, o.by ? ACH_BY_ID.get(o.by).name : `Level ${o.level}`);
+        if (o.by) b.title = `${ACH_BY_ID.get(o.by).desc} (an achievement: ${ACH_BY_ID.get(o.by).name})`;
         b.addEventListener('click', () => {
           setKit({ [key]: k });
           this.sync();
@@ -57,6 +60,7 @@ export class Armory extends Panel {
       return { key, list, cards };
     });
     onProgress(() => this.visible && this.sync());
+    onAchievements(() => this.visible && this.sync());
   }
 
   show() {
@@ -67,14 +71,14 @@ export class Armory extends Panel {
 
   sync() {
     const { level, into, need } = pvpInfo(pvpXp());
-    const mine = kitAt(pvpXp());
+    const mine = kitAt(pvpXp()), done = challenges();
     this.badge.innerHTML = rankIcon(level, dashesOf(pvpXp()));
     this.rank.textContent = rankName(level);
     this.xp.textContent = need ? `Level ${level} · ${into} / ${need} XP to ${rankName(level + 1)}` : `Level ${level} · the top`;
     const n = nextOpen(level);
     this.next.textContent = n ? `Level ${n} opens: ${opensAt(n).join(', ')}` : 'Everything is open';
     for (const { key, list, cards } of this.rows) list.forEach((o, k) => {
-      cards[k].disabled = o.level > level;
+      cards[k].disabled = !isOpen(o, level, done);
       cards[k].classList.toggle('on', mine[key] === k);
       cards[k].setAttribute('aria-pressed', String(mine[key] === k));
     });

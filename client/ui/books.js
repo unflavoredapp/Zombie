@@ -11,6 +11,7 @@ import { ZTYPE, ZOMBIE_DEFS } from '../../shared/defs.js';
 import { WALK_SPEED, SPRINT_SPEED, LEG_HP, PHASE } from '../../shared/constants.js';
 import { BESTIARY, bit, seenCount } from '../../shared/bestiary.js';
 import { ACHIEVEMENTS, ACH_BY_ID, ACH_STATS, achProgress } from '../../shared/achievements.js';
+import { CAMOS } from '../../shared/pvp.js';
 import { BOSS_POOL, FIRST_BOSS, STARTERS, nightBoss, nightTheme, hasJoined, kindsJoining } from '../../shared/nights.js';
 import { el, svgEl, button, iconButton } from './dom.js';
 import { num } from './format.js';
@@ -114,8 +115,10 @@ export function chips(parent, list, kind, max = 99) {
 }
 
 // ---------------------------------------------------------------- achievements: what is close
-const STAT_LABEL = { kills: 'Kills', nights: 'Nights survived', escapes: 'Escapes', headshots: 'Headshots', revives: 'Revives', crafted: 'Things crafted', salvaged: 'Things salvaged', trees: 'Trees felled', distance: 'Distance', days: 'Days played' };
-const STAT_WORD = { kills: ['kill', 'kills'], nights: ['night', 'nights'], escapes: ['escape', 'escapes'], headshots: ['headshot', 'headshots'], revives: ['revive', 'revives'], trees: ['tree', 'trees'], days: ['day', 'days'] };
+const STAT_LABEL = { pkills: 'Kills', pheads: 'Headshots', previves: 'Revives', pwins: 'Wins', pmatch: 'Matches played', pflags: 'Flags taken', pmvp: 'MVP', pmulti: 'Double kills or better', kauto: 'Assault rifles', ksmg: 'MP5', kshot: 'Shotguns', ksnipe: 'Hunting rifle and crossbow', kpistol: 'Sidearms', kknife: 'Knife', kblast: 'Explosives', klong: 'Long shots', days: 'Days played' };
+const STAT_WORD = { pkills: ['kill', 'kills'], pheads: ['headshot', 'headshots'], previves: ['revive', 'revives'], pwins: ['win', 'wins'], pmatch: ['match', 'matches'], pflags: ['flag', 'flags'], pmvp: ['time', 'times'], pmulti: ['more', 'more'], kauto: ['kill', 'kills'], ksmg: ['kill', 'kills'], kshot: ['kill', 'kills'], ksnipe: ['kill', 'kills'], kpistol: ['kill', 'kills'], kknife: ['kill', 'kills'], kblast: ['kill', 'kills'], klong: ['kill', 'kills'], days: ['day', 'days'] };
+// the camo an achievement opens (shared/pvp.js CAMOS `by`), or null
+export const rewardOf = (a) => CAMOS.find((c) => c.by === a.id) || null;
 export const statLabel = (k) => STAT_LABEL[k] || k;
 export const COUNTERS = Object.fromEntries(ACH_STATS.map((k) => [k, ACHIEVEMENTS.filter((a) => a.stat === k).sort((x, y) => x.goal - y.goal)]));
 
@@ -124,8 +127,6 @@ export function toGo(a, stats) {
   const p = achProgress(a, stats);
   const left = p.goal - p.have;
   if (a.unit === 'm') return `${km(left)} to go`;
-  if (a.stat === 'crafted') return `${num(left)} more to craft`;
-  if (a.stat === 'salvaged') return `${num(left)} more to tear down`;
   const [one, many] = STAT_WORD[a.stat] || ['', ''];
   return `${num(left)} ${left === 1 ? one : many} to go`;
 }

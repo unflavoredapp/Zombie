@@ -54,6 +54,7 @@ export const EVT = uniqueIds('EVT', {
   SCREECH: 40,
   BREACH: 41, // a wall holed or a prop blown away in a match: u16 its place in the log, then the entry as S2C.BREACHES has it
   WOUND: 42, // a round into somebody: u16 who, i16 x, y, z, i8 the way it went (x, y, z), u8 the weapon, u8 flags (1 the head, 2 a vest took some of it, 4 it killed)
+  PAID: 44, // (private) XP of a match: u8 what for (shared/pvp.js PAID), u16 how much
   LIFT: 43, // a lift's doors (shared/front.js front.lifts): u8 which, u8 1 they shut, 0 they open
 });
 

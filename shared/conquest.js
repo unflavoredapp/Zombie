@@ -14,8 +14,6 @@ export const CQ = {
   VEH_BACK: 25, // s after a base's vehicle is lost until the next one stands there
   LEFT: 45, // s a vehicle stands empty away from its base before it is taken back
   AWAY: 8, // s somebody may be off the ground the battle is fought on (front.area) before it kills them
-  XP_TAKE: 100,
-  XP_HELP: 40,
 };
 export const FLAG_NAMES = ['Check-In', 'Red Line Station', 'Baggage Hall', 'The Jumbo Jet', 'Concourse C'];
 export const LEVEL_GAP = 2.6; // m up or down from a flag that is another floor: the tunnels run under the concourses

@@ -4,7 +4,8 @@ import { el } from './dom.js';
 import { itemIcon } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT, FLAG_NAMES } from '../../shared/conquest.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { challenges } from '../net/pvpkit.js';
 import { cardArt } from './callcards.js';
 import { roundIcon } from './roundicon.js';
 import { roundSays } from '../../shared/rounds.js';
@@ -65,9 +66,12 @@ export class MatchHud {
     this.deadT = el('div', 'match-dead-t', this.dead);
     // the kill cam's bars over and under the picture
     this.kc = el('div', 'match-kc', this.root);
-    el('b', '', this.kc, 'Kill cam');
+    this.kcT = el('b', '', this.kc, 'Kill cam');
     el('span', '', this.kc, 'Space to skip');
     this.kc.hidden = true;
+    // the end of a match: whose replay it is, and the MVP's own card
+    this.mvp = el('div', 'match-mvp', this.root);
+    this.mvp.hidden = true;
     const row = el('div', 'match-classes', this.dead);
     this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
@@ -96,7 +100,7 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
@@ -110,14 +114,15 @@ export class MatchHud {
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
     const goal = m.conquest ? CQ.TICKETS : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
-    const has = allowed(kit, level);
+    const has = allowed(kit, level, challenges());
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
-    this._board(m, me, mine, players, board || m.over); // (every frame: it has a key of its own)
+    this._board(m, me, mine, players, (board || m.over) && !replay && !(m.over && this.waitFor())); // (every frame: it has a key of its own)
     this._away(m.conquest && !m.over && alive ? area : null, here);
     this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
-    const key = [score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    if (!m.over) this.overT = performance.now();
+    const key = [replay?.stage, replay?.id, m.over && this.waitFor(), score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -134,11 +139,12 @@ export class MatchHud {
     this.time.textContent = t;
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over;
-    this.pops.hidden = !alive || m.over;
+    this.pops.hidden = replay ? replay.stage === 'card' : !alive || m.over;
     this.by.hidden = !killer;
-    this.kc.hidden = !cam || m.over;
+    this.kc.hidden = !cam && !replay;
+    this._replay(replay);
     this.dead.classList.toggle('cam', !!cam);
-    document.body.classList.toggle('in-killcam', !!cam && !m.over);
+    document.body.classList.toggle('in-killcam', (!!cam && !m.over) || !!replay);
     this.kcCard.hidden = !killer;
     if (killer) {
       this.by.textContent = '';
@@ -153,17 +159,7 @@ export class MatchHud {
         el('span', '', r, ROUNDS[killer.round].name);
       }
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
-      // their calling card: the rank on a tile of its own, the strip they picked beside it, who they are under that
-      this.kcCard.textContent = '';
-      this.kcCard.style.setProperty('--team', killer.color || '#ddd');
-      const bot = / \[BOT\]$/.test(killer.name);
-      el('i', 'match-kc-rank', this.kcCard).innerHTML = rankIcon(killer.level || 1, killer.dashes || 0);
-      el('div', 'match-kc-art', this.kcCard).innerHTML = cardArt(killer.card || 0);
-      const who = el('div', 'match-kc-who', this.kcCard);
-      el('b', '', who, killer.name.replace(/ \[BOT\]$/, ''));
-      if (bot) el('em', '', who, 'Bot');
-      el('span', '', who, rankName(killer.level || 1));
-      el('strong', '', who, String(killer.level || 1));
+      this._card(this.kcCard, killer);
     }
     this.deadT.textContent = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
     this.cards.forEach((c, k) => {
@@ -178,12 +174,57 @@ export class MatchHud {
     this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
     this.atT.row.hidden = !m.conquest;
     this.atT.t.textContent = `Come back at: ${spawnAt === AT.MATE ? `beside ${mate.replace(/ \[BOT\]$/, '')}` : spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
-    this.end.hidden = !m.over;
+    this.end.hidden = !m.over || !!replay;
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';
       this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
       this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} · next match in a moment`;
     }
+  }
+
+  // somebody's calling card: the rank on a tile of its own, the strip they picked beside it, who they are under that
+  _card(into, who) {
+    into.textContent = '';
+    into.style.setProperty('--team', who.color || '#ddd');
+    const bot = / \[BOT\]$/.test(who.name);
+    el('i', 'match-kc-rank', into).innerHTML = rankIcon(who.level || 1, who.dashes || 0);
+    el('div', 'match-kc-art', into).innerHTML = cardArt(who.card || 0);
+    const w = el('div', 'match-kc-who', into);
+    el('b', '', w, who.name.replace(/ \[BOT\]$/, ''));
+    if (bot) el('em', '', w, 'Bot');
+    el('span', '', w, rankName(who.level || 1));
+    el('strong', '', w, String(who.level || 1));
+  }
+
+  // a moment of the result alone before the replays come (server/deathmatch.js HOLD), and no longer than that if none do
+  waitFor() {
+    return performance.now() - (this.overT || 0) < 2600;
+  }
+
+  // the replays at a match's end (game/matchreplay.js show): the last kill, the MVP, their best play
+  _replay(r) {
+    this.mvp.hidden = !r;
+    this.kcT.textContent = !r ? 'Kill cam' : r.stage === 'final' ? 'Final kill' : r.stage === 'card' ? 'Most valuable player' : 'Best play';
+    if (!r) return;
+    this.mvp.className = `match-mvp ${r.stage}`;
+    this.mvp.textContent = '';
+    if (r.stage === 'card') el('div', 'match-mvp-t', this.mvp, r.mine ? 'You are the MVP' : 'MVP');
+    this._card(el('div', 'match-kc-card', this.mvp), r);
+    if (r.stage === 'final') return;
+    const row = el('div', 'match-mvp-n', this.mvp);
+    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, 'flags'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
+    for (const [v, t] of n) {
+      if (!v && t !== 'kills' && t !== 'deaths') continue;
+      const d = el('div', '', row);
+      el('b', '', d, v.toLocaleString('en-US'));
+      el('span', '', d, t);
+    }
+  }
+  // a kill in a replay, called out as it was to whoever made it
+  replayKill(name, color, how) {
+    this.rk = performance.now() - (this.rkT || 0) < 4000 ? (this.rk || 0) + 1 : 1;
+    this.rkT = performance.now();
+    this.kill(name, color, { ...how, multi: this.rk });
   }
 
   // off the ground the battle is fought on: how long is left to come back onto it (the server counts the same)
@@ -248,17 +289,19 @@ export class MatchHud {
     for (const e of [row, big && this.pops.querySelector('.big')]) if (e) setTimeout(() => e.remove(), 2200);
   }
 
-  // XP that came in: onto the last kill said, or by itself
-  gain(n) {
-    const row = this.pops.querySelector('.match-pop:not(.big):not(.paid)');
+  // XP that came in (EVT.PAID), why: shared/pvp.js. A kill's goes onto the line that says who, a multi-kill's onto the big one, and
+  // the rest have a line of their own
+  gain(n, why = 0) {
+    const row = why === WHY.MULTI ? this.pops.querySelector('.big:not(.paid)') : why <= WHY.HEAD ? this.pops.querySelector('.match-pop:not(.big):not(.paid)') : null;
     if (row) {
       row.classList.add('paid');
-      el('em', '', row, ` +${n}`);
-    } else {
-      const e = el('div', 'match-pop paid', null, `+${n} XP`);
-      this.pops.prepend(e);
-      setTimeout(() => e.remove(), 2200);
+      return void el('em', '', row, ` +${n}`);
     }
+    const e = el('div', 'match-pop paid own');
+    el('span', '', e, PAID[why] || 'XP');
+    el('em', '', e, ` +${n}`);
+    this.pops.prepend(e);
+    setTimeout(() => e.remove(), 2600);
   }
   // a new level: its badge, its name and what it opens, under the score
   rankUp(level) {

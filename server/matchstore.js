@@ -57,7 +57,7 @@ const END = {
   engineStartedS: 'real', escaped: 'smallint', kills: 'integer', deaths: 'integer', downs: 'integer', revives: 'integer',
   structuresBuilt: 'integer', structuresLost: 'integer', summary: 'jsonb',
 };
-const ORDER = ['match', 'night', 'player', 'event', 'sample', 'match_end'];
+const ORDER = ['match', 'night', 'player', 'event', 'sample', 'match_end', 'pvp'];
 
 const snake = (k) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,7 +104,7 @@ export class MatchStore {
 
   // a record from a game. room: its Room (the code and kind of game a match was played in)
   push(rec, room = null) {
-    if (!rec || !COLS[rec.k] && rec.k !== 'match_end') return;
+    if (!rec || !COLS[rec.k] && rec.k !== 'match_end' && rec.k !== 'pvp') return;
     if (rec.k === 'match') {
       // (the first match of a game brought over from the last server carries on the one that server ended as 'handoff')
       rec = { ...rec, roomCode: room?.code ?? null, quick: room ? !!room.quick : null, inviteOnly: room ? !!room.inviteOnly : null, build: this.build || null, continues: room?.continues ?? null };
@@ -144,6 +144,10 @@ export class MatchStore {
         for (const r of list) await this._end(r);
         continue;
       }
+      if (kind === 'pvp') {
+        for (const r of list) await this._pvp(r).catch((err) => this.log(`matches: a match's record was not written (${err.message})`));
+        continue;
+      }
       const { table, cols, conflict = '' } = COLS[kind];
       const names = Object.keys(cols).map(snake);
       const decl = Object.entries(cols).map(([k, type]) => `${snake(k)} ${type}`).join(', ');
@@ -175,6 +179,16 @@ export class MatchStore {
       this.log(`matches: ${this.dropped} record(s) were dropped while the database was behind`);
       this.dropped = 0;
     }
+  }
+
+  // a match people played against each other, and who was in it (pvprecord.js)
+  async _pvp(r) {
+    const cols = { userId: 'uuid', guestKey: 'text', name: 'text', seconds: 'integer', kills: 'integer', deaths: 'integer', heads: 'integer', revives: 'integer', flags: 'integer', shots: 'integer', hits: 'integer', points: 'integer', bestStreak: 'integer', bestMulti: 'integer', longest: 'integer', won: 'boolean', mvp: 'boolean', weapons: 'jsonb' };
+    const names = Object.keys(cols).map(snake).join(', ');
+    await this.db.tx(async (t) => {
+      const m = await t.query('INSERT INTO pvp_matches (ended_at, mode, seconds, people, bots, won, score_a, score_b) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id', [new Date(r.endedAt).toISOString(), r.mode, r.seconds, r.people, r.bots, r.won, r.score[0], r.score[1]]);
+      await t.query(`INSERT INTO pvp_players (match_id, ${names}) SELECT $1, ${names} FROM jsonb_to_recordset($2::jsonb) AS x(${Object.entries(cols).map(([k, type]) => `${snake(k)} ${type}`).join(', ')})`, [m.rows[0].id, JSON.stringify(r.players.map((p) => rowOf(p, cols)))]);
+    });
   }
 
   async _end(r) {
@@ -212,35 +226,14 @@ export class MatchStore {
     if (r.rowCount) this.log(`matches: ${r.rowCount} left open by a server that stopped marked interrupted`);
   }
 
-  // An account's last matches, newest first: what the team did and what they did in it (their stints added up)
+  // An account's last matches, newest first: what they did in each
   async recentFor(userId, limit = 10) {
     const r = await this.db.query(
-      `SELECT m.id, m.started_at, m.ended_at, m.outcome, m.last_day, m.last_phase, m.peak_players,
-              sum(p.kills)::int AS kills, sum(p.deaths)::int AS deaths, sum(p.revives_given)::int AS revives,
-              max(p.nights_survived)::int AS nights, sum(p.seconds)::real AS seconds,
-              (array_agg(p.outcome ORDER BY p.joined_at DESC))[1] AS my_outcome
-         FROM match_players p JOIN matches m ON m.id = p.match_id
-        WHERE p.user_id = $1
-        GROUP BY m.id
-        ORDER BY max(p.joined_at) DESC
-        LIMIT $2`,
+      `SELECT m.id, m.ended_at, m.mode, m.people, m.won < 0 AS alone, p.kills, p.deaths, p.heads, p.revives, p.seconds, p.won, p.mvp
+         FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id WHERE p.user_id = $1 ORDER BY m.ended_at DESC LIMIT $2`,
       [userId, limit]
     );
-    return r.rows.map((x) => ({
-      id: x.id,
-      startedAt: x.started_at,
-      endedAt: x.ended_at,
-      outcome: x.outcome, // (null: still being played)
-      lastDay: x.last_day,
-      lastPhase: x.last_phase,
-      players: x.peak_players,
-      kills: x.kills || 0,
-      deaths: x.deaths || 0,
-      revives: x.revives || 0,
-      nights: x.nights || 0,
-      seconds: Math.round(x.seconds || 0),
-      myOutcome: x.my_outcome,
-    }));
+    return r.rows.map((x) => ({ id: String(x.id), endedAt: x.ended_at, mode: x.mode, players: x.people, won: x.won, mvp: x.mvp, kills: x.kills, deaths: x.deaths, headshots: x.heads, revives: x.revives, seconds: x.seconds }));
   }
 
   async close() {

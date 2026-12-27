@@ -1477,3 +1477,8 @@
     max-height: none;
   }
 }
+
+/* a camo an achievement opens */
+.bk-reward { display: inline-flex; align-items: center; gap: 5px; color: #ffd66b; font-weight: 600; }
+.bk-reward i { width: 12px; height: 12px; border: 1px solid rgba(255, 255, 255, 0.55); }
+.bk-step.opens .bk-step-d { outline: 2px solid #ffd66b; outline-offset: 2px; }

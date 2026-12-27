@@ -177,6 +177,9 @@ export class Connection {
             this.match = m;
             break;
           }
+          case S2C.REPLAY:
+            this.h.replay?.(r);
+            break;
           case S2C.BREACHES: {
             this.breaches = Array.from({ length: r.u16() }, () => readBreach(r));
             this.h.breaches?.(true);

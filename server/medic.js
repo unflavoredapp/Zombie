@@ -1,7 +1,8 @@
 // The medic of a match (shared/pvp.js PERKS): somebody of their side who has fallen is shocked back onto their feet where they lie, by
 // a medic who gets to them in time and stays by them while the paddles charge. Laid onto Deathmatch (server/deathmatch.js).
+import { WORTH } from './replay.js';
 import { SOUND, IMPACT } from '../shared/defs.js';
-import { PVP_XP, PERKS, MEDIC } from '../shared/pvp.js';
+import { PVP_XP, WHY, PERKS, MEDIC } from '../shared/pvp.js';
 
 const WAIT = 2.5; // s longer than usual that somebody lies there for a medic who is on the way: a fight is never far off (docs/design.md)
 export const isMedic = (p) => !!PERKS[p.kit?.perk]?.medic;
@@ -61,7 +62,11 @@ export const medics = {
     g.sound(SOUND.REVIVE, at.x, at.y + 0.6, at.z, 40);
     for (let k = 0; k < 3; k++) g.impact(IMPACT.SPARK, at.x, at.y + 0.5, at.z);
     this.raised?.(q); // (Conquest: the ticket they cost is given back)
-    if (!by.bot) g.creditPvp(by, PVP_XP.REVIVE);
+    this.reward(by, PVP_XP.REVIVE, WHY.REVIVE);
+    if (by.tdm) by.tdm.revives = (by.tdm.revives || 0) + 1;
+    this.record.revived(by);
+    if (!by.bot && !q.bot) g.ach.stranger(q, by);
+    this.replay.did(by, WORTH.REVIVE);
     g.playersDirty = true;
   },
   // ---- a bot that is a medic: to the nearest of theirs who lies within reach, unless another has gone. Sets where it goes; true: it is at it

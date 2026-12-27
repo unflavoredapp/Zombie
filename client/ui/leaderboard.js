@@ -1,12 +1,10 @@
-// Leaderboard overlay [L]: what the server has on record for every player over all the games they have played
-// (server/stats.js) - the dead they put down, the nights they saw through, the runs they won, the teammates they
-// revived - with your own row picked out. Two lists: the best of everyone on record, and the players in this
-// game. A click on a column sorts by it. The game asks the server for the board while this is open and hands
-// each answer to set(). On the splash, an HTTP request supplies the all-time list instead.
-// It leads with you (issue #219): your place in the stat picked, how far the next place is, and your places in the
-// others. The columns go nights, revives, wins, kills, and it opens sorted by nights (issue #302: a co-op board
-// leads with what the team did, not with kills). In a game it is the side sheet (sheet.js): down the right-hand side, a row shows only the stat picked,
-// and tabs on its edge go to the player list and Friends; on the splash it stays the card in the middle.
+// Leaderboard overlay [L]: what the server has on record for every player over all the matches they have played (server/stats.js): their
+// kills, how many were headshots, the matches they won, the teammates they brought back - with your own row picked out. Two lists: the
+// best of everyone on record, and the players in this game. A click on a column sorts by it. The game asks the server for the board while
+// this is open and hands each answer to set(). On the splash, an HTTP request supplies the all-time list instead.
+// It leads with you: your place in the stat picked, how far the next place is, and your places in the others. In a game it is the side
+// sheet (sheet.js): down the right-hand side, a row shows only the stat picked, and tabs on its edge go to the player list and Friends; on
+// the splash it stays the card in the middle.
 import { BOARD_STATS, BOARD_ORDER, BOARD_TOP, boardSort } from '../../shared/protocol.js';
 import { el, svgEl, lsGet, lsSet, iconButton, button } from './dom.js';
 import { glyph } from './icons.js';
@@ -14,13 +12,13 @@ import { bindLabel } from '../game/binds.js';
 import { SheetTabs, undock, sheetLeft, sheetCame } from './sheet.js';
 import { keyHint } from './keycap.js';
 
-const STORE = 'stn.board'; // 'all:nights': the list and the column last looked at
+const STORE = 'stn.board'; // 'all:pkills': the list and the column last looked at
 // per stat: column head, its glyph, what it counts
 const COLS = {
-  nights: ['Nights', 'moon', 'Nights you were still alive at the end of'],
-  revives: ['Revives', 'cross', 'Teammates you got back on their feet'],
-  wins: ['Wins', 'car', 'Runs your team escaped from'],
-  kills: ['Kills', 'skull', 'The dead you put down: zombies and turned players'],
+  pkills: ['Kills', 'skull', 'Players and bots put down in matches'],
+  pheads: ['Headshots', 'headshot', 'Kills to the head'],
+  pwins: ['Wins', 'trophy', 'Matches won'],
+  previves: ['Revives', 'cross', 'Teammates brought back with the defibrillator'],
 };
 const LISTS = [
   ['all', 'All time'],

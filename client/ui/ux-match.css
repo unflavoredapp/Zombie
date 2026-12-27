@@ -136,3 +136,14 @@ body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar
 .stn-ui .spawn-power.on { background: #ffc65a; }
 .stn-ui .spawn-row.cat-round .spawn-ico svg { height: 100%; width: auto; }
 .stn-ui .arm-grid.round .arm-card:disabled > span { display: block; }
+
+/* the end of a match: the last kill and the MVP (game/matchreplay.js) */
+.stn-ui .match-mvp { position: absolute; z-index: 3; left: 50%; bottom: calc(118 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
+.stn-ui .match-mvp[hidden] { display: none; }
+.stn-ui .match-mvp .match-kc-card { margin: 0; }
+.stn-ui .match-mvp-t { font-size: calc(58 * var(--u)); font-weight: 800; font-style: italic; line-height: 1; color: #ffcb2e; text-transform: uppercase; -webkit-text-stroke: calc(1.5 * var(--u)) #16120a; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.7); margin-bottom: calc(8 * var(--u)); animation: match-mvp 0.45s both; }
+@keyframes match-mvp { 0% { opacity: 0; transform: scale(1.7); } 100% { opacity: 1; transform: none; } }
+.stn-ui .match-mvp-n { display: flex; gap: calc(2 * var(--u)); width: calc(564 * var(--u)); margin-top: calc(4 * var(--u)); }
+.stn-ui .match-mvp-n > div { flex: 1; display: grid; justify-items: center; padding: calc(8 * var(--u)) 0; background: rgba(12, 14, 17, 0.9); color: #c9ced6; font-size: calc(14 * var(--u)); }
+.stn-ui .match-mvp-n b { font-size: calc(28 * var(--u)); line-height: 1.1; color: #fff; }
+.stn-ui .match-pop.own { font-size: calc(21 * var(--u)); font-weight: 700; color: #fff; }

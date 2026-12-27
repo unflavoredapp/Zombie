@@ -12,8 +12,8 @@
 //               the game hears of it in the chat.
 import { SERVER_TICK_RATE, ESCAPE_RADIUS } from '../shared/constants.js';
 import { ITEM, ZTYPE, ZONE, CONT, KILLER, EVT } from '../shared/defs.js';
-import { ACH_STATS, ACH_STAT_INDEX, ACH_STAT_MAX, ACH_BY_ID, ACHIEVEMENTS, ACHF, KILL_FEATS, KIND_FEATS, BLAST_FEATS, isFeat } from '../shared/achievements.js';
-import { prestigeXp } from '../shared/progress.js';
+import { ACH_STATS, ACH_STAT_INDEX, ACH_STAT_MAX, ACH_BY_ID, ACHIEVEMENTS, ACHF, isFeat } from '../shared/achievements.js';
+import { WHY } from '../shared/pvp.js';
 import { swimming } from '../shared/swim.js';
 import { handcars } from '../shared/handcar.js';
 import { WORLD } from '../shared/acts.js';
@@ -22,7 +22,6 @@ const SEND_EVERY = 3; // seconds: counts are gathered this long before they go o
 const MOVE_MAX = 15; // m/s: further than this between two looks is a respawn or a teleport, not travel
 const LOW_HP = 10; // health under this at sunrise: By a Thread
 const SWIM_ACROSS = 60; // m from where the swim began to where it ended
-const BLAST_KILLS = 5; // the dead killed by one grenade or pipe bomb
 const LINE_END = 8; // points of the line (m) from an end of a handcar's stretch that count as reaching it
 const DEEP_ROOM = 6; // m from the strongbox: the deepest room of the mine
 const DODGE_NEAR = 15; // m: a Tank's charge that ends this close to the one it was after, and missed them
@@ -94,6 +93,7 @@ export class AchievementTracker {
   // A guest's XP is paid here, from counts the server saw. The browser still keeps the list it shows.
   // Progress arrives as they join (loaded); anything earned before that waits.
   loaded(p, m = {}) {
+    if (p?.account && Array.isArray(m.achDone)) p.achDone = new Set([...(p.achDone || []), ...m.achDone]);
     if (!p || p.account || p.achLoaded) return;
     p.achLoaded = true;
     if (!p.rec) return;
@@ -152,13 +152,7 @@ export class AchievementTracker {
     const a = ACH_BY_ID.get(id);
     if (!a || !p.rec || p.achPaid.has(id)) return;
     p.achPaid.add(id);
-    const n = Math.round(a.xp * prestigeXp(p.prestige));
-    if (n <= 0) return;
-    const was = this.g.levelOf(p);
-    this.g.records.bump(p.rec, 'xp', n);
-    p.xpBase = (p.xpBase || 0) + n;
-    p.progDirty = true;
-    if (this.g.levelOf(p) !== was) this.g.playersDirty = true;
+    if (this.g.match) this.g.creditPvp(p, a.xp, WHY.CHALLENGE);
   }
 
   keepGuest(p) {
@@ -212,12 +206,11 @@ export class AchievementTracker {
       if (p.account !== userId) continue;
       // the network thread already put this XP on the record; the level on screen follows it
       if (xp > 0) {
-        const was = g.levelOf(p);
-        p.xpBase = (p.xpBase || 0) + xp;
-        p.progDirty = true;
-        if (g.levelOf(p) !== was) g.playersDirty = true;
+        g.paidPvp(p, xp, WHY.CHALLENGE);
       }
       if (!list.length) break;
+      p.achDone ||= new Set();
+      for (const a of list) p.achDone.add(a.id); // (a camo may be theirs now: shared/pvp.js isOpen)
       g.emit(
         (w) => {
           w.u8(EVT.ACHIEVE);
@@ -384,20 +377,7 @@ export class AchievementTracker {
     if (!a) return;
     this.bump(a, 'kills');
     if (opts.headshot) this.bump(a, 'headshots');
-    const kind = KILL_FEATS[opts.weapon];
-    if (kind) this.feat(a, kind);
-    if (z.boss && !sunKill && !z.onFire) this.feat(a, 'kill_boss');
-    if (z.ztype === ZTYPE.TANK) this.feat(a, 'kill_tank');
-    const seen = KIND_FEATS[z.ztype];
-    if (seen) this.feat(a, seen);
     if (z.ward && !this.g.zombies.some((o) => o.ward && !o.dead)) this.feat(a, 'clinic_clear');
-  }
-
-  // Combat.explode: what one blast killed (owner: who set it off)
-  blast(owner, weapon, kills) {
-    if (owner && (weapon === ITEM.GRENADE || weapon === ITEM.PIPEBOMB)) {
-      for (const [need, id] of BLAST_FEATS) if (kills >= need) this.feat(owner, id);
-    }
   }
 
   // Game.useItem / the throw: a consumable used, a throwable thrown
@@ -430,6 +410,9 @@ export class AchievementTracker {
   revive(p, by) {
     if (!by || by === p) return;
     this.bump(by, 'revives');
+    this.stranger(p, by);
+  }
+  stranger(p, by) {
     // a guest has no friends; with two accounts only the network thread knows
     if (by.account && p.account) {
       const st = this.of(by);

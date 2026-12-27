@@ -2,6 +2,7 @@
 // record held), the perks in force, and the leaderboard's tallies (stats.js: credit, sendBoard). What they had is
 // loaded as they join (loadProgress; a game in a room's worker hears it from the network thread: onProgress) and
 // what this run earns goes to the client as it changes (sendProgress).
+import { EVT } from '../../shared/defs.js';
 import { POWERS } from './commands.js';
 import { pvpInfo, dashesOf } from '../../shared/pvp.js';
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
@@ -107,14 +108,27 @@ export const methods = {
     if (this.levelOf(p) !== was) this.playersDirty = true;
   },
   // the XP of a match (shared/pvp.js), on the level that is its own
-  creditPvp(p, n) {
+  // why: shared/pvp.js WHY
+  creditPvp(p, n, why = 0) {
     if (!p || p.bot || n <= 0 || POWERS.some((k) => p[k])) return; // (an admin with a power on earns nothing by it)
+    this.paidPvp(p, n, why);
+    this.records.bump(p.rec, 'pvp', n);
+  },
+  // ...that is on their record (an account's challenge: userachievements.js settle put it there)
+  paidPvp(p, n, why) {
     const at = () => pvpInfo(p.pvp).level * 10 + dashesOf(p.pvp);
     const was = at();
     p.pvp += n;
-    this.records.bump(p.rec, 'pvp', n);
+    this.emit(
+      (w) => {
+        w.u8(EVT.PAID);
+        w.u8(why);
+        w.u16(n);
+      },
+      { to: p.id }
+    );
     p.progDirty = true;
-    if (at() !== was) this.match.dirty = true; // (everybody's rank and its dashes are on the board)
+    if (at() !== was && this.match) this.match.dirty = true; // (everybody's rank and its dashes are on the board)
   },
   // one of the dead put down by a survivor: half what it was worth, the other half as the fresh-night bonus on the
   // night's first XP.killsFull, and nothing for one that had been stuck for a while (z.wedgeT) - the dead piled up at

@@ -12,8 +12,9 @@ import { tabbed } from './screentabs.js';
 import { ago, num } from './format.js';
 import { ACHIEVEMENTS, ACH_GROUPS, ACH_TIERS, ACH_STATS, achProgress } from '../../shared/achievements.js';
 import { achievementsView, onAchievements, refreshAchievements, friendAchievements } from '../net/achievements.js';
+import { camoSwatch } from './armory.js';
 import { accountState } from '../net/account.js';
-import { TIER_NAME, TIER_RANK, amount, toGo, nextSteps, statLabel, COUNTERS, trackButton, trackable, onTracked } from './books.js';
+import { TIER_NAME, TIER_RANK, amount, toGo, nextSteps, statLabel, COUNTERS, rewardOf } from './books.js';
 
 // ---------------------------------------------------------------- the profile page
 const FILTERS = [
@@ -56,7 +57,7 @@ export class AchievementsPanel extends Panel {
     this.tierEls = {};
     const tiers = el('div', 'bk-tiers', null);
     head.insertBefore(tiers, head.lastElementChild);
-    for (const t of ACH_TIERS) {
+    for (const t of ACH_TIERS.filter((t) => ACHIEVEMENTS.some((a) => a.tier === t))) {
       const c = el('span', `bk-tier tier-${t}`, tiers);
       el('i', 'bk-dot', c);
       this.tierEls[t] = el('b', '', c, '0');
@@ -121,7 +122,6 @@ export class AchievementsPanel extends Panel {
     onAchievements(() => {
       if (this.visible && !this.friend) this.render();
     });
-    onTracked(() => this.visible && this.render());
   }
 
   // (onHide: the game, when [U] opened it mid-run, takes the pointer back however it shuts)
@@ -135,7 +135,7 @@ export class AchievementsPanel extends Panel {
   show(opts = {}) {
     super.show();
     this.friend = opts.friend || null;
-    this.tabs.setTitle(this.friend ? 'Achievements' : '');
+    this.tabs.setTitle('Achievements');
     this.tabs.shown();
     this.friendRec = null;
     this.friendErr = '';
@@ -210,7 +210,7 @@ export class AchievementsPanel extends Panel {
     const got = ACHIEVEMENTS.filter((x) => v.unlocked[x.id]);
     this.countN.textContent = num(got.length);
     this.countBar.style.width = `${((got.length / ACHIEVEMENTS.length) * 100).toFixed(1)}%`;
-    for (const t of ACH_TIERS) this.tierEls[t].textContent = `${got.filter((x) => x.tier === t).length}/${ACHIEVEMENTS.filter((x) => x.tier === t).length}`;
+    for (const t in this.tierEls) this.tierEls[t].textContent = `${got.filter((x) => x.tier === t).length}/${ACHIEVEMENTS.filter((x) => x.tier === t).length}`;
     const n = { all: ACHIEVEMENTS.length, next: nextSteps(v).length, got: got.length, locked: ACHIEVEMENTS.length - got.length };
     for (const [k, { b, n: nEl }] of Object.entries(this.filterBtns)) {
       nEl.textContent = String(n[k]);
@@ -256,7 +256,7 @@ export class AchievementsPanel extends Panel {
     el('span', 'bk-near-go', foot, toGo(a, v.stats));
     el('span', `bk-tierlabel tier-${a.tier}`, foot, TIER_NAME[a.tier]);
     if (a.xp) el('span', 'bk-xp', foot, `+${num(a.xp)} XP`);
-    if (!this.friend) trackButton(foot, a, v, this.ui);
+    reward(foot, a);
   }
 
   // "Lifetime tracks": one line a count, a step a tier
@@ -298,17 +298,18 @@ export class AchievementsPanel extends Panel {
       const got = !!v.unlocked[s.id];
       const st = el('span', `bk-step tier-${s.tier}${got ? ' got' : ''}${s === next ? ' next' : ''}`, line);
       st.style.left = `${(((i + 1) / n) * 100).toFixed(2)}%`;
-      st.title = `${s.name} (${TIER_NAME[s.tier]}): ${s.desc}${got ? ' Unlocked.' : ''}`;
+      const opens = rewardOf(s);
+      st.title = `${s.name} (${TIER_NAME[s.tier]}): ${s.desc}${opens ? ` Opens the ${opens.name} camo.` : ''}${got ? ' Unlocked.' : ''}`;
+      if (opens) st.classList.add('opens');
       el('i', 'bk-step-d', st);
       el('span', 'bk-step-n', st, s.unit === 'm' ? `${s.goal / 1000} km` : s.goal >= 10000 ? `${s.goal / 1000}k` : num(s.goal));
     });
-    if (next && !this.friend) trackButton(r, next, v, this.ui).b.classList.add('bk-pin-sm');
   }
 
   // "Next up": each count's next step, closest first
   renderNext(v) {
     const list = nextSteps(v);
-    const sec = this.section('Next up', 'Each lifetime count’s next step, closest first');
+    const sec = this.section('Next up', 'Each count’s next step, closest first');
     if (!list.length) return void el('div', 'gb-empty fr-empty', sec, 'Every step of every count is done.');
     const grid = el('div', 'bk-grid', sec);
     for (const s of list) this.achCard(grid, s.a, v);
@@ -358,11 +359,21 @@ export class AchievementsPanel extends Panel {
     const foot = el('div', 'bk-card-foot', body);
     el('span', `bk-tierlabel tier-${a.tier}`, foot, TIER_NAME[a.tier]);
     if (a.xp && !hidden) el('span', 'bk-xp', foot, `+${num(a.xp)} XP`);
+    reward(foot, a);
     if (at) {
       const w = when(at);
       el('span', 'bk-when', foot, w ? `Unlocked ${w}` : 'Unlocked');
-    } else if (!this.friend && trackable(a, v)) trackButton(foot, a, v, this.ui);
+    }
   }
+}
+
+// the camo it opens, if it opens one
+function reward(foot, a) {
+  const c = rewardOf(a);
+  if (!c) return;
+  const r = el('span', 'bk-reward', foot);
+  el('i', '', r).style.background = camoSwatch(c);
+  el('span', '', r, `${c.name} camo`);
 }
 
 // when it was unlocked, in a few words ('' for a time we do not know: one carried over from before times were kept)

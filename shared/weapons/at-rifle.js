@@ -9,7 +9,7 @@ export default {
   stats: { slot: 0, damage: 400, rate: 1.0, mag: 1, reload: 6.0, autoReload: true, ammo: 8, pellets: 1, spread: 0.015, moveSpread: 0.09, recoil: 0.2, range: 260, headMul: 3.0, auto: false, noise: 150, pierce: 5, bossMul: 3, sound: 'atrifle' },
   recipe: { n: 1, cost: { [ITEM.GUNPARTS]: 4, [ITEM.SCRAP]: 6, [ITEM.TAPE]: 2 }, station: 'bench', schem: ITEM.SCHEM_RIFLE },
   salvage: { [ITEM.GUNPARTS]: 2, [ITEM.SCRAP]: 3 },
-  feat: 'kill_atrifle',
+  feat: null,
   hole: 3.2,
   shotSound: 'AT_RIFLE',
   kick: [2.2, 0.7],

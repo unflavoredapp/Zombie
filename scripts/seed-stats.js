@@ -161,6 +161,25 @@ export async function seedStats(db, { days = 60, seed = 7, now = Date.now() } = 
         playerSeconds: durationS * crew.length, suppliesInstalled: outcome === 'victory' ? 7 : int(0, 6), suppliesNeeded: 7, engineStartedS: null, escaped, kills, deaths, downs, revives: int(0, 4),
         structuresBuilt: int(5, 40), structuresLost: int(0, 15), summary: {},
       });
+      // the match people played against each other in it
+      const mode2 = pick([['conquest', 0.5], ['tdm', 0.35], ['ffa', 0.15]]);
+      const won = mode2 === 'ffa' ? -1 : int(0, 1);
+      const players = crew.map((p) => {
+        const weapons = {};
+        let kills2 = 0, heads = 0, shots = 0, hits = 0;
+        for (const g of ['ak47', 'm4a1', 'mp5', 'shotgun', 'hunting_rifle', 'pistol', 'grenade', 'knife']) {
+          const k = r() < 0.45 ? int(1, g === 'ak47' || g === 'm4a1' ? 12 : 5) : 0;
+          if (!k) continue;
+          const w = { kills: k, heads: Math.round(k * r() * 0.5), shots: k * int(6, 14), hits: k * int(2, 4) };
+          weapons[g] = w;
+          kills2 += w.kills;
+          heads += w.heads;
+          shots += w.shots;
+          hits += w.hits;
+        }
+        return { userId: p.userId ?? null, guestKey: p.userId ? null : p.guestKey, name: p.name, seconds: 600, kills: kills2, deaths: int(2, 18), heads, revives: int(0, 3), flags: mode2 === 'conquest' ? int(0, 6) : 0, shots, hits, points: kills2 * 60, bestStreak: Math.min(kills2, int(1, 9)), bestMulti: Math.min(kills2, int(1, 4)), longest: int(8, 90), won: r() < 0.5, mvp: false, weapons };
+      });
+      store.push({ k: 'pvp', endedAt: startedAt + 600_000, mode: mode2, seconds: int(300, 900), people: crew.length, bots: mode2 === 'conquest' ? 48 - crew.length : 12 - crew.length, won, score: mode2 === 'ffa' ? [0, 0] : won ? [int(20, 70), 75] : [75, int(20, 70)], players });
       if (outcome !== 'abandoned' && r() < 0.4)
         for (const p of crew.slice(0, 2)) await store.flush().then(() => db.query(`INSERT INTO difficulty_votes (match_id, voter, rating, outcome, nights_survived, players, my_outcome, my_matches) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`, [id, p.userId ? `u:${p.userId}` : `g:${p.guestKey}`, Math.max(1, Math.min(5, Math.round(3 + (mode === 'blackout' ? 1 : mode === 'ember' ? -1 : 0) + (r() - 0.5) * 2))), outcome, nights, crew.length, outcome === 'victory' ? 'escaped' : 'dead', int(1, 12)]));
       matches++;

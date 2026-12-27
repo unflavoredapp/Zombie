@@ -49,6 +49,20 @@ const PATTERN = {
   abyss: `vec3 q = p * 20.0; float n = cFbm( q + vec3( 0.0, t * 0.10, t * 0.16 ) ); float m = cFbm( q * 1.7 + n * 2.6 - vec3( t * 0.08, 0.0, t * 0.12 ) );
     float vein = 1.0 - smoothstep( 0.0, 0.055, abs( m - 0.5 ) ); c = mix( vec3( 0.012, 0.008, 0.03 ), vec3( 0.10, 0.02, 0.22 ), n );
     glow = mix( vec3( 0.32, 0.05, 0.85 ), vec3( 0.10, 0.55, 0.95 ), smoothstep( 0.35, 0.65, n ) ) * vein * 0.85; vec3 g = floor( p * 260.0 ); float st = step( 0.992, cHash( g ) ); glow += vec3( 0.8, 0.85, 1.0 ) * st * ( 0.5 + 0.5 * sin( t * 3.0 + cHash( g + 3.0 ) * 40.0 ) ); s = 1.4;`,
+  bone: `vec2 v = cCell( p * vec3( 46.0, 46.0, 26.0 ) + cNoise( p * 50.0 ) * 0.6 ); float n = cFbm( p * 26.0 );
+    c = mix( vec3( 0.52, 0.44, 0.30 ), vec3( 0.86, 0.80, 0.66 ), smoothstep( 0.3, 0.65, n ) ); c *= mix( 0.22, 1.0, smoothstep( 0.0, 0.07, v.y ) );
+    float b = cFbm( p * vec3( 24.0, 24.0, 12.0 ) + 11.0 ); c = mix( c, vec3( 0.34, 0.015, 0.012 ), smoothstep( 0.57, 0.60, b ) ); s = 0.5;`,
+  carbon: `vec3 q = p * 170.0; float a = step( 0.5, fract( ( q.z + q.y + q.x ) * 0.25 ) ), b = 0.5 + 0.5 * sin( ( a > 0.5 ? q.z : q.y + q.x ) * 6.283 );
+    c = mix( vec3( 0.018, 0.019, 0.022 ), vec3( 0.13, 0.14, 0.155 ), b * ( 0.45 + 0.55 * a ) ); s = 1.6; gloss = 0.55;`,
+  medic: `float z = p.z * 13.0 + abs( p.y ) * 11.0; float k = fract( z ); float n = cFbm( p * 30.0 );
+    c = vec3( 0.80, 0.81, 0.80 ) * ( 0.86 + 0.2 * n ); if ( k > 0.62 && k < 0.86 ) c = vec3( 0.68, 0.03, 0.035 ); if ( k > 0.92 ) c = vec3( 0.16, 0.17, 0.18 ); s = 0.9;`,
+  hazard: `float k = fract( ( p.z + p.y ) * 15.0 ); float w = smoothstep( 0.62, 0.66, cFbm( p * vec3( 60.0, 60.0, 36.0 ) ) );
+    c = k < 0.5 ? vec3( 0.86, 0.50, 0.015 ) : vec3( 0.022, 0.022, 0.024 ); c = mix( c, vec3( 0.24, 0.23, 0.21 ), w ); s = 0.7;`,
+  circuit: `vec3 q = p * 95.0; vec3 i = floor( q ), f = fract( q ); float h = cHash( i ); float u = h < 0.5 ? f.z : f.y; float tr = 1.0 - smoothstep( 0.06, 0.12, abs( u - 0.5 ) );
+    float pad = h > 0.86 ? 1.0 - smoothstep( 0.24, 0.30, length( f.yz - 0.5 ) ) : 0.0; float run = 0.35 + 0.65 * smoothstep( 0.6, 1.0, sin( ( p.z * 26.0 + h * 2.0 ) - t * 3.0 ) );
+    c = vec3( 0.010, 0.035, 0.038 ) + 0.02 * h; glow = vec3( 0.04, 0.82, 0.70 ) * ( tr * step( 0.3, h ) * 0.55 + pad ) * run * 0.9; s = 1.1;`,
+  diamond: `vec2 v = cCell( p * vec3( 58.0, 58.0, 40.0 ) ); float tw = pow( 0.5 + 0.5 * sin( v.x * 40.0 + t * 1.3 + p.z * 60.0 ), 6.0 );
+    c = mix( vec3( 0.34, 0.55, 0.72 ), vec3( 0.88, 0.97, 1.0 ), v.x ); c = mix( vec3( 0.95, 1.0, 1.0 ), c, smoothstep( 0.0, 0.05, v.y ) ); glow = vec3( 0.55, 0.8, 1.0 ) * tw * 0.35; s = 1.8; gloss = 0.7;`,
 };
 
 const made = new Map();

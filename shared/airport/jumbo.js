@@ -26,12 +26,11 @@ export function buildJumbo(b, { rng }) {
         b.box((sx * (ax + bx)) / 2, (ay + by) / 2 - 0.06, (z0 + z1) / 2, l, 0.12, L, 'aircraft', { rz: sx * a, collide: false });
       }
       for (const [d0, d1] of cut(z0, z1, doors)) b.box(sx * (HW + 0.11), 0.72, (d0 + d1) / 2, 0.03, 0.26, d1 - d0, 'rust', seen);
-      // (the lockers over the seats)
-      b.box(sx * (HW - 0.62), 2.2, (z0 + z1) / 2, 0.95, 0.55, L - 1, 'plaster', seen);
     }
     b.box(0, 0, (z0 + z1) / 2, HW * 2, 0.12, L, 'metal');
-    b.box(0, 0.12, (z0 + z1) / 2, HW * 2 - 0.3, 0.02, L, 'lino', seen);
-    b.box(0, CEIL - 0.08, (z0 + z1) / 2, HW * 2 - 0.5, 0.12, L, 'ceiling');
+    b.box(0, 0.12, (z0 + z1) / 2, HW * 2 - 0.3, 0.02, L, 'carpet', seen);
+    b.box(0, CEIL - 0.08, (z0 + z1) / 2, HW * 2 - 0.5, 0.12, L, 'cabinwall');
+    lining(b, z0 + 0.3, z1 - 0.3, doors);
     b.roofSpan(0, (z0 + z1) / 2, HW, L / 2, CEIL, 1.6);
   }
   // its open ends: at the nose, where it tore, and either side of the break - a rib right round, the skin bent off it here and there
@@ -57,21 +56,36 @@ export function buildJumbo(b, { rng }) {
   const AISLE = 2.0; // the middle of each aisle, out from the middle of the cabin
   const bulkhead = (z) => b.wall(-HW + 0.1, z, HW - 0.1, z, CEIL - 0.1, 0.12, 'plaster', [-AISLE, AISLE].map((x) => ({ at: x + HW - 0.1, w: 1.75, y0: 0, y1: 2.25 })));
   for (const z of [-24.2, -11.4, 8.2]) bulkhead(z);
-  const seat = (x, z, w) => {
-    b.box(x, 0.12, z, w, 0.42, 0.52, 'canvas');
-    b.box(x, 0.12, z + 0.32, w, 1.12, 0.14, 'canvas');
-    for (let k = -1; k <= 1; k += 2) b.box(x + (k * w) / 2, 0.54, z + 0.02, 0.06, 0.18, 0.46, 'dark', seen);
-  };
-  const rows = (z0, z1, lost) => {
-    for (let z = z0; z <= z1; z += 1.35) {
-      const by = doors.some((d) => Math.abs(d - z) < 1.75);
-      for (const sx of [-1, 1]) if (!by && !rng.chance(lost)) seat(sx * (HW - 0.62), z, 0.95);
-      if (!by && !rng.chance(lost)) seat(0, z, 1.9);
+  // n seats side by side, w wide in all, facing the nose. What stops a shot and a body is two boxes, a block to sit on and the backs; the
+  // cushions, the head rests, the arms and what is folded away behind each back are drawn on them
+  const seats = (x, z, w, n) => {
+    b.box(x, 0.12, z + 0.02, w, 0.3, 0.48, 'binlatch');
+    b.box(x, 0.12, z + 0.33, w, 1.0, 0.1, 'binlatch');
+    const s = w / n;
+    for (let k = 0; k < n; k++) {
+      const sx = x + (k + 0.5) * s - w / 2;
+      b.box(sx, 0.4, z - 0.01, s - 0.08, 0.13, 0.54, 'seat', seen);
+      b.box(sx, 0.5, z + 0.27, s - 0.08, 0.6, 0.12, 'seat', { rx: 0.1, collide: false });
+      b.box(sx, 1.06, z + 0.32, s - 0.15, 0.24, 0.13, 'headrest', { rx: 0.1, collide: false });
+      b.box(sx, 0.72, z + 0.39, s - 0.13, 0.26, 0.03, 'cabinwall', seen); // (the table, folded up)
+      b.box(sx, 1.05, z + 0.39, s - 0.24, 0.17, 0.02, 'dark', seen); // (the screen)
+    }
+    for (let k = 0; k <= n; k++) {
+      const ax = x + k * s - w / 2;
+      b.box(ax, 0.68, z + 0.02, 0.06, 0.05, 0.44, 'binlatch', seen);
+      b.box(ax, 0.42, z + 0.14, 0.04, 0.27, 0.06, 'binlatch', seen);
     }
   };
-  rows(-19, -12.6, 0.12);
-  rows(9.4, 11.2, 0);
-  rows(16.4, 22.6, 0.2);
+  const rows = (z0, z1, lost) => {
+    for (let z = z0; z <= z1; z += 1.2) {
+      const by = doors.some((d) => Math.abs(d - z) < 1.75);
+      for (const sx of [-1, 1]) if (!by && !rng.chance(lost)) seats(sx * (HW - 0.66), z, 1.02, 2);
+      if (!by && !rng.chance(lost)) seats(0, z, 1.86, 3);
+    }
+  };
+  rows(-19, -12.6, 0.1);
+  rows(9.3, 11, 0);
+  rows(16.4, 22.6, 0.15);
   // the galley up front, and what is left to get down behind round the flag
   for (const [x, z, w, d] of [[0, -28.4, 2, 0.8], [-2.9, -31, 1.3, 0.7], [2.9, -26.6, 1.3, 0.7], [0, -7.4, 1.9, 0.7], [-2.7, -4.6, 1.5, 0.6], [2.7, -2.4, 1.5, 0.6], [-2.7, 3.2, 1.5, 0.6], [2.7, 5.2, 1.5, 0.6], [0, 6.2, 1.9, 0.7]]) b.box(x, 0.12, z, w, 1.1, d, 'metal');
   for (const [t, x, z] of [['suitcases', -1.4, -3], ['suitcases', 1.6, 2], ['litter', 0.6, -1.4], ['paper_scatter', -0.8, 4], ['debris', 0.4, 13.6], ['blood_pool', 1.8, -14], ['suitcases', -1.9, 17.6], ['ceiling_debris', 0.3, -26]]) b.prop(t, x, z, x + z, { nocollide: true, ly: 0.14, seed: rng.int(0, 5) });
@@ -92,6 +106,54 @@ export function buildJumbo(b, { rng }) {
   hidden(b, 0, 0, TAIL + 2.6, 4.4, 4.4, 4.8);
   hidden(b, 0, 1.8, TAIL + 6.5, 2.8, 2.6, 3);
   for (const [y, z, h, chord, mat] of [[4.4, 28.2, 3, 7.4, 'aircraft'], [7.3, 29.9, 3, 5.9, 'aircraft'], [10.2, 31.6, 2.8, 4.4, 'rust']]) b.box(0, y, z, 0.42, h, chord, mat, seen);
+}
+
+// What the cabin is lined with overhead: the wall curving in, the lockers over the seats - at each side, and back to back over the middle
+// ones - each with its door and its catch, some of them hanging open, a strip of light along them, and the seat signs. None of it is lower
+// than a head or solid (below it the wall is the hull's own: a blast opens that, and nothing is left hanging over the hole)
+const BIN = 1.5;
+function lining(b, z0, z1, doors) {
+  const { HW } = CABIN;
+  const seen = { collide: false };
+  const mid = (z0 + z1) / 2, L = z1 - z0;
+  const tilted = (rz) => ({ rz, collide: false });
+  // the ceiling's middle, let up between the lockers, with the light along both its edges
+  b.box(0, 3.1, mid, 1.0, 0.05, L, 'cabinwall', seen);
+  for (const sx of [-1, 1]) {
+    b.box(sx * (HW - 0.2), 1.86, mid, 0.05, 0.5, L, 'cabinwall', tilted(sx * 0.32));
+    b.box(sx * 2.0, 3.02, mid, 1.15, 0.05, L, 'cabinwall', tilted(-sx * 0.12));
+    b.box(sx * 2.66, 2.86, mid, 0.1, 0.05, L, 'lampglow', seen);
+    b.box(sx * 1.12, 2.9, mid, 0.08, 0.05, L, 'lampglow', seen);
+  }
+  const n = Math.floor(L / BIN), l = L / n;
+  for (let k = 0; k < n; k++) {
+    const z = z0 + (k + 0.5) * l;
+    const by = doors.some((d) => Math.abs(d - z) < 1.3);
+    if (by) continue;
+    for (const sx of [-1, 1]) {
+      // at the side: the underside, a front that curves in three, its lid's seam and catch
+      const x = HW - 0.2;
+      const open = (k * 7 + (sx > 0 ? 3 : 0)) % 11 === 0;
+      b.box(sx * (x - 0.48), 2.18, z, 0.92, 0.05, l - 0.03, 'cabinwall', seen);
+      b.box(sx * (x - 0.5), 2.24, z, 0.8, 0.5, 0.03, 'bin', seen);
+      if (open) {
+        b.box(sx * (x - 0.86), 2.86, z, 0.5, 0.04, l - 0.05, 'bin', tilted(sx * 0.3));
+        b.box(sx * (x - 0.3), 2.24, z, 0.4, 0.28, l * 0.5, 'binlatch', seen);
+      } else {
+        b.box(sx * (x - 0.96), 2.2, z, 0.05, 0.22, l - 0.04, 'bin', tilted(sx * 0.42));
+        b.box(sx * (x - 0.98), 2.38, z, 0.05, 0.22, l - 0.04, 'bin', tilted(-sx * 0.12));
+        b.box(sx * (x - 0.9), 2.57, z, 0.05, 0.24, l - 0.04, 'bin', tilted(-sx * 0.62));
+        b.box(sx * (x - 1.0), 2.29, z, 0.05, 0.05, 0.16, 'binlatch', seen);
+      }
+      // over the middle seats, one each way
+      b.box(sx * 0.44, 2.24, z, 0.86, 0.05, l - 0.03, 'cabinwall', seen);
+      b.box(sx * 0.88, 2.26, z, 0.05, 0.24, l - 0.04, 'bin', tilted(-sx * 0.34));
+      b.box(sx * 0.88, 2.45, z, 0.05, 0.24, l - 0.04, 'bin', tilted(sx * 0.16));
+      b.box(sx * 0.76, 2.65, z, 0.05, 0.26, l - 0.04, 'bin', tilted(sx * 0.7));
+      b.box(sx * 0.93, 2.35, z, 0.05, 0.05, 0.16, 'binlatch', seen);
+      b.box(sx * (x - 0.6), 2.165, z, 0.3, 0.02, 0.14, k % 3 ? 'binlatch' : 'emissive_red', seen);
+    }
+  }
 }
 
 // the lengths of z0..z1 that no door stands in

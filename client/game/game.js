@@ -1,6 +1,7 @@
 // Client game orchestrator: the Game builds every subsystem of a game in play (constructor) and runs its frame
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
 import { KillCam } from './killcam.js';
+import { MatchReplay } from './matchreplay.js';
 import * as THREE from 'three';
 import { Lasers } from './lasers.js';
 import { PHASE, SLOT_PISTOL, SLOT_BUILD, INVENTORY_MAX } from '../../shared/constants.js';
@@ -173,6 +174,7 @@ export class Game {
     this.discoverT = 0;
     this.debugCam = null;
     this.killcam = new KillCam(this);
+    this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)
     this.nkVx = this.nkVz = 0; // (nunchucks: the eye's velocity last frame, and what their sounds remember)
     this.nkBtn = 0;
@@ -201,6 +203,7 @@ export class Game {
       players: (r) => this.onPlayers(r),
       looks: (ids) => this.onLooks(ids),
       breaches: () => this.breaches?.sync(),
+      replay: (r) => this.endReplay.begin(r), // (a match is over: its last kill, and the MVP)
       front: (now, was) => this.onFront(now, was), // (Conquest's flags)
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),

@@ -238,6 +238,7 @@ export class Splash {
       return [id, b];
     }));
     tab('Armory', () => this.armory.show());
+    tab('Achievements', () => this.ui.achPanel.show());
     tab('Ranking', () => this._showLeaderboard());
     tab('Account', () => this.ui.accountPanel.show());
 
@@ -251,8 +252,8 @@ export class Splash {
       return b;
     };
     // (/stats, client/stats/), in a tab of its own
-    const gs = link('Server stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
-    gs.title = 'Every game on this server, in a new tab';
+    const gs = link('Match stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
+    gs.title = 'Kills, guns, top players and records, in a new tab';
 
     onAccountChange(() => {
       this._syncAccount();

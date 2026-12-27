@@ -14,19 +14,17 @@
 //   an account the server does all of it, against the database (server/userachievements.js), and tells the
 //              browser what unlocked. Signing in merges what the browser earned as a guest (mergeProgress).
 import { ITEM } from './defs.js';
-import { MOUNTED_GUN } from './mountedgun.js';
 import { WEAPON_LIST } from './weapons/index.js';
-import { MORE_ACHIEVEMENTS, KIND_FEATS, BLAST_FEATS } from './achievements-more.js';
-
-export { KIND_FEATS, BLAST_FEATS };
 
 // The lifetime counts. The index is the stat's number on the wire: append only.
-//   kills      the dead put down (zombies and turned players)     nights    nights seen through alive
-//   escapes    runs escaped: at the car, alive, as it drove off   headshots kills with a shot to the head
-//   revives    teammates got back on their feet                   crafted   things crafted
-//   salvaged   things torn down for parts                         trees     trees felled
-//   distance   metres covered as a survivor                       days      calendar days played on
-export const ACH_STATS = ['kills', 'nights', 'escapes', 'headshots', 'revives', 'crafted', 'salvaged', 'trees', 'distance', 'days'];
+//   the first ten are the campaign's (kills to days), kept for the numbers they hold on the wire; of those only `days` still counts here.
+//   A match's (server/pvprecord.js), all of them against the other side:
+//   pkills  kills            pheads    of them to the head      previves  teammates brought back    pwins    matches won
+//   pmatch  matches played   pflags    flags taken              pmvp      times MVP                 pmulti   doubles and better
+//   kauto   by assault rifle ksmg      submachine gun           kshot     shotgun                   ksnipe   hunting rifle, crossbow
+//   kpistol sidearm          kknife    knife                    kblast    grenade or rocket         klong    from LONG_SHOT m and more
+export const ACH_STATS = ['kills', 'nights', 'escapes', 'headshots', 'revives', 'crafted', 'salvaged', 'trees', 'distance', 'days',
+  'pkills', 'pheads', 'previves', 'pwins', 'pmatch', 'pflags', 'pmvp', 'pmulti', 'kauto', 'ksmg', 'kshot', 'ksnipe', 'kpistol', 'kknife', 'kblast', 'klong'];
 export const ACH_STAT_INDEX = Object.fromEntries(ACH_STATS.map((k, i) => [k, i]));
 export const ACH_STAT_MAX = 0x7fffffff;
 
@@ -36,124 +34,91 @@ export const ACHF = { ACCOUNT: 1 };
 
 export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'];
 
-// XP an unlock pays, before the prestige bonus. The easiest pays 150, the hardest pays 20,000, and a harder
-// tier, a longer count, or a secret pays more in between.
-export const ACH_XP_MIN = 150;
-export const ACH_XP_MAX = 20000;
-const TIER_RANK = Object.fromEntries(ACH_TIERS.map((t, i) => [t, i]));
-function achievementReach(a) {
-  const tier = TIER_RANK[a.tier] ?? 0;
-  const reach = a.stat ? Math.log10(Math.max(a.goal, 1)) : 0.35;
-  return tier * 1.15 + reach * 0.22 + (a.secret ? 0.28 : 0);
-}
-export function achievementXp(a, lo, hi) {
-  const span = hi - lo;
-  const t = span > 0 ? (achievementReach(a) - lo) / span : 0;
-  return Math.round(ACH_XP_MIN + t * (ACH_XP_MAX - ACH_XP_MIN));
-}
+// what one pays, in the matches' XP (shared/pvp.js): a bronze one is two kills' worth, a mythic one a level or more
+export const ACH_XP = { bronze: 100, silver: 300, gold: 750, platinum: 1500, majestic: 2500, legendary: 4000, mythic: 6000 };
 export const ACH_GROUPS = [
-  ['progress', 'Progression'],
-  ['combat', 'Combat'],
-  ['places', 'Places'],
-  ['survival', 'Survival'],
+  ['progress', 'Career'],
+  ['combat', 'Medals'],
   ['social', 'Social'],
-  ['secret', 'Secret'],
 ];
+export const LONG_SHOT = 40;
 
 // icon: a glyph name (client/ui/icons.js), or 'item:<id>' for an item's icon. unit 'm': the stat is metres
 const C = (n, id, tier, stat, goal, name, desc, icon, extra) => ({ n, id, group: 'progress', tier, stat, goal, name, desc, icon, ...extra });
 const F = (n, id, group, tier, name, desc, icon, extra) => ({ n, id, group, tier, name, desc, icon, ...extra });
 
 export const ACHIEVEMENTS = [
-  // ---- progression: lifetime counts
-  C(1, 'kills_10', 'bronze', 'kills', 10, 'First Blood', 'Put down 10 of the dead.', 'skull'),
-  C(2, 'kills_100', 'silver', 'kills', 100, 'Body Count', 'Put down 100 of the dead.', 'skull'),
-  C(3, 'kills_1000', 'gold', 'kills', 1000, 'Grim Harvest', 'Put down 1,000 of the dead.', 'horde'),
-  C(4, 'kills_10000', 'platinum', 'kills', 10000, 'Extinction Event', 'Put down 10,000 of the dead.', 'bossSkull'),
-  C(5, 'nights_1', 'bronze', 'nights', 1, 'Made It to Morning', 'See a night through to the dawn.', 'sun'),
-  C(6, 'nights_10', 'silver', 'nights', 10, 'Night Owl', 'See 10 nights through.', 'moon'),
-  C(7, 'nights_50', 'gold', 'nights', 50, 'Creature of the Night', 'See 50 nights through.', 'moon'),
-  C(8, 'escapes_1', 'bronze', 'escapes', 1, 'Hit the Road', 'Escape the valley: be at the car, alive, when it drives off.', 'car'),
-  C(9, 'escapes_5', 'silver', 'escapes', 5, 'Repeat Offender', 'Escape the valley 5 times.', 'car'),
-  C(10, 'escapes_25', 'gold', 'escapes', 25, 'Valley Veteran', 'Escape the valley 25 times.', 'car'),
-  C(11, 'headshots_25', 'bronze', 'headshots', 25, 'Sharpshooter', 'Kill 25 of the dead with a shot to the head.', 'headshot'),
-  C(12, 'headshots_250', 'silver', 'headshots', 250, 'Dead Eye', 'Kill 250 with a shot to the head.', 'headshot'),
-  C(13, 'headshots_2500', 'gold', 'headshots', 2500, 'One Shot, One Kill', 'Kill 2,500 with a shot to the head.', 'headshot'),
-  C(14, 'revives_1', 'bronze', 'revives', 1, 'Get Up!', 'Get a downed teammate back on their feet.', 'cross'),
-  C(15, 'revives_25', 'silver', 'revives', 25, 'Field Medic', 'Revive 25 teammates.', 'cross'),
-  C(16, 'revives_100', 'gold', 'revives', 100, 'Guardian Angel', 'Revive 100 teammates.', 'heart'),
-  C(17, 'crafted_10', 'bronze', 'crafted', 10, 'Tinkerer', 'Craft 10 things.', 'wrench'),
-  C(18, 'crafted_100', 'silver', 'crafted', 100, 'Workshop Hero', 'Craft 100 things.', 'wrench'),
-  C(19, 'crafted_1000', 'gold', 'crafted', 1000, 'Master Crafter', 'Craft 1,000 things.', 'hammer'),
-  C(20, 'salvaged_10', 'bronze', 'salvaged', 10, 'Scrapper', 'Tear 10 things down for parts.', 'container'),
-  C(21, 'salvaged_100', 'silver', 'salvaged', 100, 'Strip Mine', 'Tear 100 things down for parts.', 'container'),
-  C(22, 'salvaged_500', 'gold', 'salvaged', 500, 'Nothing Goes to Waste', 'Tear 500 things down for parts.', 'container'),
-  C(23, 'trees_1', 'bronze', 'trees', 1, 'Timber!', 'Chop a tree all the way down.', 'axe'),
-  C(24, 'trees_25', 'silver', 'trees', 25, 'Lumberjack', 'Fell 25 trees.', 'axe'),
-  C(25, 'trees_250', 'gold', 'trees', 250, 'Deforestation', 'Fell 250 trees.', 'axe'),
-  C(26, 'distance_1k', 'bronze', 'distance', 1000, 'Stretch Your Legs', 'Cover 1 km as a survivor.', 'compass', { unit: 'm' }),
-  C(27, 'distance_10k', 'silver', 'distance', 10000, 'The Long Walk', 'Cover 10 km as a survivor.', 'compass', { unit: 'm' }),
-  C(28, 'distance_100k', 'gold', 'distance', 100000, 'Walking Dead', 'Cover 100 km as a survivor.', 'map', { unit: 'm' }),
-  C(29, 'days_3', 'bronze', 'days', 3, 'Regular', 'Play on 3 different days.', 'sun'),
-  C(30, 'days_10', 'silver', 'days', 10, 'Habit', 'Play on 10 different days.', 'sun'),
-  C(31, 'days_30', 'gold', 'days', 30, 'Lifer', 'Play on 30 different days.', 'sun'),
-
-  // ---- combat
-  F(32, 'kill_pistol', 'combat', 'bronze', 'Sidearm', 'Kill one of the dead with a sidearm.', `item:${ITEM.PISTOL}`),
-  F(33, 'kill_shotgun', 'combat', 'bronze', 'Boomstick', 'Kill one with a shotgun.', `item:${ITEM.SHOTGUN}`),
-  F(34, 'kill_rifle', 'combat', 'bronze', 'Rifleman', 'Kill one with an assault rifle or a hunting rifle.', `item:${ITEM.AK47}`),
-  F(35, 'kill_atrifle', 'combat', 'silver', 'Big Game', 'Kill one with the anti-tank rifle.', `item:${ITEM.AT_RIFLE}`),
-  F(36, 'kill_rpg', 'combat', 'silver', 'Danger Close', 'Kill one with the RPG.', `item:${ITEM.RPG}`),
-  F(37, 'kill_flame', 'combat', 'silver', 'Barbecue', 'Kill one with the flamethrower.', `item:${ITEM.FLAMETHROWER}`),
-  F(38, 'kill_knife', 'combat', 'bronze', 'Up Close and Personal', 'Kill one with the knife.', `item:${ITEM.KNIFE}`),
-  F(39, 'kill_mg', 'combat', 'silver', 'Hold the Line', 'Kill one with the mounted gun.', 'bolt'),
-  F(40, 'kill_boss', 'combat', 'gold', 'Giant Slayer', "Bring down a night's boss before the sun does.", 'bossSkull'),
-  F(41, 'kill_tank', 'combat', 'silver', 'Tank Buster', 'Kill a Tank.', 'shield'),
-  F(42, 'pacifist', 'combat', 'gold', 'Conscientious Objector', 'See a whole night through without firing a shot.', 'hand'),
-  F(43, 'grenade_5', 'combat', 'gold', 'Frag Out', 'Kill 5 of the dead with one grenade or pipe bomb.', `item:${ITEM.GRENADE}`),
-
-  // ---- places: the valley and what is in it
-  F(44, 'mine_enter', 'places', 'bronze', 'Into the Dark', 'Go down into Blackrock Mine.', 'flashlight'),
-  F(45, 'mine_deep', 'places', 'silver', 'Rock Bottom', 'Reach the deepest room of Blackrock Mine.', 'lock'),
-  F(46, 'clinic_clear', 'places', 'gold', 'Clean Bill of Health', "Put down the last of the dead in Mercy Clinic's wards.", 'cross'),
-  F(47, 'town_loot', 'places', 'gold', 'Picked Clean', 'Help strip Hollow Creek: every container in town searched in one run.', 'search'),
-  F(48, 'handcar_run', 'places', 'silver', 'End of the Line', 'Ride a handcar from one end of its line to the other.', 'arrowRight'),
-  F(49, 'swim_lake', 'places', 'bronze', 'Strong Swimmer', 'Swim 60 m in one go.', 'wave'),
-  F(50, 'near_drown', 'places', 'silver', 'Second Wind', 'Start to drown, and make it out of the water alive.', 'wave'),
-  F(51, 'radio_call', 'places', 'bronze', 'Mayday', "Call in a supply drop on the Relay Station's radio.", 'radio'),
-  F(52, 'flare', 'places', 'bronze', 'Light It Up', 'Light a road flare, or fire the flare gun.', 'flame'),
-  F(53, 'landmarks', 'places', 'gold', 'Tourist', 'Visit every place in the valley in one run.', 'flag'),
-  F(54, 'ferris', 'places', 'bronze', 'Thrill Seeker', 'Ride the Ferris wheel at the fair while it turns.', 'star'),
-  F(55, 'driver', 'places', 'gold', 'Getaway Driver', 'Be the one who drives the car away.', 'engine'),
-
-  // ---- survival
-  F(56, 'low_hp', 'survival', 'silver', 'By a Thread', 'See the dawn on your feet with under 10 health.', 'ecg'),
-  F(57, 'flawless', 'survival', 'platinum', 'Flawless', 'Escape in a run where no survivor died.', 'shield'),
-  F(58, 'leaper_off', 'survival', 'bronze', 'Get Off Me!', 'Throw off a leaper that has you pinned.', 'hand'),
-  F(59, 'tank_dodge', 'survival', 'silver', 'Olé!', 'A charging Tank comes for you, and misses.', 'bolt'),
-  F(71, 'cat_escape', 'survival', 'gold', 'Nobody Gets Left Behind', 'Have the stray cat in your arms when the car drives off the island.', 'paw'),
-
+  // ---- careers: lifetime counts (600 and up: the campaign's had the numbers under it)
+  C(600, 'pkills_1', 'bronze', 'pkills', 1, 'First Blood', 'Get a kill.', 'skull'),
+  C(601, 'pkills_25', 'bronze', 'pkills', 25, 'Finding Your Feet', 'Get 25 kills.', 'skull'),
+  C(602, 'pkills_100', 'silver', 'pkills', 100, 'Body Count', 'Get 100 kills.', 'skull'),
+  C(603, 'pkills_500', 'gold', 'pkills', 500, 'Veteran', 'Get 500 kills.', 'skull'),
+  C(604, 'pkills_1000', 'platinum', 'pkills', 1000, 'One Thousand', 'Get 1,000 kills.', 'skull'),
+  C(605, 'pkills_5000', 'legendary', 'pkills', 5000, 'War Machine', 'Get 5,000 kills.', 'skull'),
+  C(606, 'pkills_20000', 'mythic', 'pkills', 20000, 'Nobody Left', 'Get 20,000 kills.', 'skull'),
+  C(607, 'pheads_10', 'bronze', 'pheads', 10, 'Sharpshooter', 'Get 10 kills to the head.', 'headshot'),
+  C(608, 'pheads_100', 'gold', 'pheads', 100, 'Headhunter', 'Get 100 kills to the head.', 'headshot'),
+  C(609, 'pheads_500', 'platinum', 'pheads', 500, 'Dead Eye', 'Get 500 kills to the head.', 'headshot'),
+  C(610, 'pheads_2500', 'mythic', 'pheads', 2500, 'One Shot, One Kill', 'Get 2,500 kills to the head.', 'headshot'),
+  C(611, 'previves_1', 'bronze', 'previves', 1, 'Get Up!', 'Bring a fallen teammate back with the defibrillator.', 'cross'),
+  C(612, 'previves_25', 'gold', 'previves', 25, 'Field Medic', 'Bring back 25 teammates.', 'cross'),
+  C(613, 'previves_100', 'platinum', 'previves', 100, 'Guardian Angel', 'Bring back 100 teammates.', 'cross'),
+  C(614, 'pwins_1', 'bronze', 'pwins', 1, 'Winner', 'Win a match.', 'trophy'),
+  C(615, 'pwins_10', 'silver', 'pwins', 10, 'Winning Habit', 'Win 10 matches.', 'trophy'),
+  C(616, 'pwins_25', 'gold', 'pwins', 25, 'Champion', 'Win 25 matches.', 'trophy'),
+  C(617, 'pwins_100', 'legendary', 'pwins', 100, 'Dynasty', 'Win 100 matches.', 'trophy'),
+  C(618, 'pmatch_5', 'bronze', 'pmatch', 5, 'Reporting In', 'Play 5 matches to the end.', 'people'),
+  C(619, 'pmatch_50', 'silver', 'pmatch', 50, 'Regular', 'Play 50 matches to the end.', 'people'),
+  C(620, 'pmatch_250', 'platinum', 'pmatch', 250, 'Lifer', 'Play 250 matches to the end.', 'people'),
+  C(621, 'pflags_1', 'bronze', 'pflags', 1, 'Planted', 'Take a flag in Conquest.', 'flag'),
+  C(622, 'pflags_25', 'silver', 'pflags', 25, 'Ground Taker', 'Take 25 flags in Conquest.', 'flag'),
+  C(623, 'pflags_100', 'gold', 'pflags', 100, 'The Terminal Is Ours', 'Take 100 flags in Conquest.', 'flag'),
+  C(624, 'pmvp_1', 'silver', 'pmvp', 1, 'Star of the Show', 'Be the MVP of a match.', 'star'),
+  C(625, 'pmvp_10', 'platinum', 'pmvp', 10, 'Everybody Watch This', 'Be the MVP of 10 matches.', 'star'),
+  C(626, 'pmulti_5', 'bronze', 'pmulti', 5, 'Two for One', 'Get 5 double kills or better.', 'bolt'),
+  C(627, 'pmulti_50', 'silver', 'pmulti', 50, 'Double Vision', 'Get 50 double kills or better.', 'bolt'),
+  C(628, 'pmulti_250', 'platinum', 'pmulti', 250, 'Chain Reaction', 'Get 250 double kills or better.', 'bolt'),
+  C(629, 'kauto_50', 'bronze', 'kauto', 50, 'Rifle Drill', 'Get 50 kills with an assault rifle.', `item:${ITEM.AK47}`),
+  C(630, 'kauto_500', 'gold', 'kauto', 500, 'Full Auto', 'Get 500 kills with an assault rifle.', `item:${ITEM.AK47}`),
+  C(631, 'ksmg_50', 'bronze', 'ksmg', 50, 'Close Quarters', 'Get 50 kills with the MP5.', `item:${ITEM.MP5}`),
+  C(632, 'ksmg_250', 'gold', 'ksmg', 250, 'Bullet Hose', 'Get 250 kills with the MP5.', `item:${ITEM.MP5}`),
+  C(633, 'kshot_50', 'bronze', 'kshot', 50, 'Buckshot', 'Get 50 kills with a shotgun.', `item:${ITEM.SHOTGUN}`),
+  C(634, 'kshot_250', 'gold', 'kshot', 250, 'Room Clearer', 'Get 250 kills with a shotgun.', `item:${ITEM.SHOTGUN}`),
+  C(635, 'ksnipe_25', 'bronze', 'ksnipe', 25, 'Patience', 'Get 25 kills with the hunting rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
+  C(636, 'ksnipe_200', 'gold', 'ksnipe', 200, 'Long Watch', 'Get 200 kills with the hunting rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
+  C(637, 'kpistol_10', 'bronze', 'kpistol', 10, 'Backup Plan', 'Get 10 kills with a sidearm.', `item:${ITEM.PISTOL}`),
+  C(638, 'kpistol_75', 'gold', 'kpistol', 75, 'Gunslinger', 'Get 75 kills with a sidearm.', `item:${ITEM.PISTOL}`),
+  C(639, 'kknife_5', 'bronze', 'kknife', 5, 'Up Close', 'Get 5 kills with the knife.', `item:${ITEM.KNIFE}`),
+  C(640, 'kknife_50', 'gold', 'kknife', 50, 'Silent Work', 'Get 50 kills with the knife.', `item:${ITEM.KNIFE}`),
+  C(641, 'kblast_5', 'bronze', 'kblast', 5, 'Fire in the Hole', 'Get 5 kills with explosives.', `item:${ITEM.GRENADE}`),
+  C(642, 'kblast_50', 'gold', 'kblast', 50, 'Demolition', 'Get 50 kills with explosives.', `item:${ITEM.GRENADE}`),
+  C(643, 'klong_5', 'bronze', 'klong', 5, 'Reach Out', `Get 5 kills from ${LONG_SHOT} m or more.`, 'search'),
+  C(644, 'klong_50', 'gold', 'klong', 50, 'Overwatch', `Get 50 kills from ${LONG_SHOT} m or more.`, 'search'),
+  C(645, 'days_3', 'bronze', 'days', 3, 'Back for More', 'Play on 3 different days.', 'sun'),
+  C(646, 'days_30', 'gold', 'days', 30, 'Habit', 'Play on 30 different days.', 'sun'),
+  // ---- medals: seen to happen (server/pvprecord.js)
+  F(32, 'kill_pistol', 'combat', 'bronze', 'Sidearm', 'Get a kill with a sidearm.', `item:${ITEM.PISTOL}`),
+  F(33, 'kill_shotgun', 'combat', 'bronze', 'Boomstick', 'Get a kill with a shotgun.', `item:${ITEM.SHOTGUN}`),
+  F(34, 'kill_rifle', 'combat', 'bronze', 'Rifleman', 'Get a kill with a rifle.', `item:${ITEM.AK47}`),
+  F(38, 'kill_knife', 'combat', 'bronze', 'Personal', 'Get a kill with the knife.', `item:${ITEM.KNIFE}`),
+  F(647, 'triple', 'combat', 'silver', 'Triple Kill', 'Get 3 kills in a row, none of them more than a few seconds after the last.', 'bolt'),
+  F(648, 'quadra', 'combat', 'gold', 'Quadra Kill', 'Get 4 kills in a row like that.', 'bolt'),
+  F(649, 'penta', 'combat', 'platinum', 'Unstoppable', 'Get 5 kills in a row like that.', 'crown'),
+  F(650, 'streak_5', 'combat', 'silver', 'On a Roll', 'Get 5 kills without dying.', 'flame'),
+  F(651, 'streak_10', 'combat', 'platinum', 'Untouchable', 'Get 10 kills without dying.', 'flame'),
+  F(652, 'frag_3', 'combat', 'gold', 'Three in One', 'Kill 3 with one grenade.', `item:${ITEM.GRENADE}`),
+  F(653, 'long_80', 'combat', 'gold', 'Postcard', 'Get a kill from 80 m or more.', 'search'),
+  F(654, 'match_20', 'combat', 'gold', 'Twenty Bomb', 'Get 20 kills in one match.', 'bossSkull'),
+  F(655, 'revive_3', 'combat', 'silver', 'Triage', 'Bring back 3 teammates in one match.', 'cross'),
+  F(656, 'last_word', 'combat', 'silver', 'The Last Word', 'Get the kill that ends the match: everybody watches it.', 'trophy'),
+  F(657, 'payback', 'combat', 'bronze', 'Payback', 'Kill whoever killed you last.', 'claw'),
+  F(658, 'nailed_it', 'combat', 'silver', 'From the Grave', 'Get a kill after you are dead.', 'skull'),
   // ---- with other people
   F(60, 'friend', 'social', 'bronze', 'Better Together', 'Play in a game with a friend.', 'people'),
-  F(61, 'stranger', 'social', 'bronze', 'Kindness of Strangers', 'Revive a survivor who is not on your friends list.', 'personPlus'),
+  F(61, 'stranger', 'social', 'bronze', 'Kindness of Strangers', 'Bring back a teammate who is not on your friends list.', 'personPlus'),
   F(62, 'invited', 'social', 'bronze', 'Plus One', 'Join an invite-only game.', 'link'),
-  F(63, 'walkie', 'social', 'bronze', 'Breaker, Breaker', 'Talk over the walkie-talkie.', 'radio'),
-  F(70, 'cat_lift', 'social', 'bronze', 'Who Is a Good Kitty?', 'Pick up the stray cat.', 'paw'),
-
-  // ---- secret: "???" until unlocked
-  F(64, 'fall_death', 'secret', 'bronze', 'Gravity Wins', 'Die from a fall.', 'downed', { secret: true }),
-  F(65, 'drowned', 'secret', 'bronze', 'Sleeps with the Fishes', 'Drown.', 'wave', { secret: true }),
-  F(66, 'turncoat', 'secret', 'silver', 'Turncoat', 'As one of the dead, kill a survivor.', 'claw', { secret: true }),
-  F(67, 'car_alarm', 'secret', 'bronze', 'Wake the Neighbours', "Set off a car's alarm.", 'hazard', { secret: true }),
-  F(68, 'dinner_bell', 'secret', 'silver', 'Dinner Bell', 'Ring the chapel bell at night.', 'horde', { secret: true }),
-  ...MORE_ACHIEVEMENTS,
 ];
-{
-  const reaches = ACHIEVEMENTS.map(achievementReach);
-  const lo = Math.min(...reaches);
-  const hi = Math.max(...reaches);
-  for (const a of ACHIEVEMENTS) a.xp = achievementXp(a, lo, hi);
-}
+for (const a of ACHIEVEMENTS) a.xp = ACH_XP[a.tier];
 
 export const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const ACH_BY_N = [];
@@ -161,10 +126,18 @@ for (const a of ACHIEVEMENTS) ACH_BY_N[a.n] = a;
 
 // The kind of weapon a kill counts for (combat's "first kill with..."), by the weapon on the kill
 // (a weapon's is `feat` in its file, shared/weapons/)
-export const KILL_FEATS = {
-  ...Object.fromEntries(WEAPON_LIST.filter((w) => w.feat).map((w) => [w.id, w.feat])),
-  [MOUNTED_GUN]: 'kill_mg',
+export const KILL_FEATS = Object.fromEntries(WEAPON_LIST.filter((w) => w.feat).map((w) => [w.id, w.feat]));
+// ...and the count it goes on
+const COUNT = {
+  kauto: [ITEM.AK47, ITEM.M4A1],
+  ksmg: [ITEM.MP5],
+  kshot: [ITEM.SHOTGUN, ITEM.DB_SHOTGUN, ITEM.AA12],
+  ksnipe: [ITEM.HUNTING_RIFLE, ITEM.CROSSBOW],
+  kpistol: [ITEM.PISTOL, ITEM.REVOLVER, ITEM.DEAGLE],
+  kknife: [ITEM.KNIFE],
+  kblast: [ITEM.GRENADE, ITEM.PIPEBOMB, ITEM.RPG],
 };
+export const KILL_COUNT = Object.fromEntries(Object.entries(COUNT).flatMap(([stat, list]) => list.map((w) => [w, stat])));
 
 // ---------------------------------------------------------------- the rules
 const whole = (v, max = ACH_STAT_MAX) => (typeof v === 'number' && v > 0 ? Math.min(Math.floor(v), max) : 0);

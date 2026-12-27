@@ -4,7 +4,7 @@
 // "casters": one or two more meshes per chunk that cover all of its materials at once (same vertices, never seen).
 import { breachOf, BLOWN } from '../../shared/breach.js';
 import * as THREE from 'three';
-import { getMaterial } from './materials.js';
+import { getMaterial, dimWhites } from './materials.js';
 import { staticSurface } from './surfaceshading.js';
 import { createProp, propVariant } from './models/props.js';
 import { PROPS } from '../../shared/props.js';
@@ -184,6 +184,7 @@ export class StaticWorld {
     // In the city every material that is one plain colour (the dark of a window, rubber, a tail light, a bottle) is
     // drawn as one, the colour written into the vertices: a draw call a chunk, not one for each of them.
     const size = (this.chunkSize = world.city ? CHUNK_CITY : CHUNK);
+    dimWhites(!!world.front);
     const FLAT = (this.flat = world.city ? getMaterial('flat') : null);
     const plain = (mat) => FLAT && plainMaterial(mat);
     // lift: what it is a piece of when that can be taken out of the world again (lift): a prop a blow can rock or a

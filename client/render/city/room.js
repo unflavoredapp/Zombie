@@ -19,6 +19,9 @@ const BOARD_TINT = [[1, 0.94, 0.84], [0.92, 0.84, 0.74], [1.02, 1.0, 0.94]];
 const CEIL_WHITE = [0.97, 0.96, 0.91];
 const CEIL_HANG = 0.35; // (m: see room's ceiling)
 const STAINS = ['damp_a', 'damp_b', 'stain_a', 'stain_b', 'crack_a', 'crack_b', 'damp_b', 'stain_a'];
+// The terminal of a match (world.front) is fought in by day with its lamps on: its rooms are lit from everywhere already, and the light laid
+// into their colours only has to tell a window from a corner - as bright as Port Calder's, every floor and wall of it went to plain white.
+const FIELD = { LIT: [0.95, 1.75], FLOOR: 0.36, DADO: [0.6, 0.65, 0.7], BAND: [0.12, 0.22, 0.38], BAND_Y: [1.02, 1.17] };
 export function room(S, R) {
   S.frame(R.x, R.y, R.z, R.ry);
   const hw = R.w / 2, hd = R.d / 2;
@@ -67,7 +70,8 @@ export function room(S, R) {
       for (const q of blocks) if (crosses(lx, lz, x, z, q)) k *= 0.42;
       sum += k;
     }
-    return LIT[0] + (LIT[1] - LIT[0]) * (sum / (sum + 1.0));
+    const [lo, hi] = R.field ? FIELD.LIT : LIT;
+    return lo + (hi - lo) * (sum / (sum + 1.0));
   };
   const zones = R.zones || [];
   const tintAt = (x, z) => {
@@ -75,7 +79,14 @@ export function room(S, R) {
     for (const q of zones) if (x >= q[0] && x <= q[2] && z >= q[1] && z <= q[3]) return ROOM_TINT[q[4] % ROOM_TINT.length];
     return base;
   };
-  const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+  const mul = (c, k) => (k.length ? [c[0] * k[0], c[1] * k[1], c[2] * k[2]] : [c[0] * k, c[1] * k, c[2] * k]);
+  // (a terminal's walls: darker to waist height, where trolleys and bags go by, and a painted line along the top of that)
+  const dado = (F, a0, a1, y = 9) => {
+    if (!R.field) return;
+    const [b0, b1] = FIELD.BAND_Y;
+    lining(F, a0, a1, y0, Math.min(b0, y), -0.006, FIELD.DADO);
+    if (y >= b1) lining(F, a0, a1, b0, b1, -0.008, FIELD.BAND);
+  };
   // A stretch of plaster on a face, a0..a1 along it and ya..yb up: cut where a partition meets the wall (the room
   // on its other side is another colour) and every couple of metres between, so the light falls off along it.
   let nth = 0;
@@ -147,6 +158,7 @@ export function room(S, R) {
       a0 = Math.max(0, a0);
       a1 = Math.min(In.len, a1);
       lining(In, a0, a1, y0, y1);
+      dado(In, a0, a1);
       if (!R.burnt) lining(In, a0, a1, y0, y0 + 0.14, -0.012, 0.5); // (a skirting board, the dirt of years on it)
       marksOn(In, a0, a1, y1);
     };
@@ -155,6 +167,7 @@ export function room(S, R) {
       plain(cur, a0);
       if (o.y0 > y0) {
         lining(In, a0, a1, y0, o.y0);
+        dado(In, a0, a1, o.y0);
         if (!R.burnt) lining(In, a0, a1, y0, y0 + 0.14, -0.012, 0.5);
       }
       if (o.y1 < y1) lining(In, a0, a1, o.y1, y1);
@@ -207,7 +220,7 @@ export function room(S, R) {
       const ca = Math.cos(a), sa = Math.sin(a);
       const uo = hash(R.seed, ti, 633) * 2.4, vo = hash(R.seed, ti, 634) * 2.4;
       const tn = LINO_TINT[ti % LINO_TINT.length];
-      sheet('lino', y, x0, z0, x1, z1, true, (x, z) => [x * ca + z * sa + uo, -x * sa + z * ca + vo], (x, z) => mul(tn, lit(x, y0, z)));
+      sheet('lino', y, x0, z0, x1, z1, true, (x, z) => [x * ca + z * sa + uo, -x * sa + z * ca + vo], (x, z) => mul(tn, lit(x, y0, z) * (R.field ? FIELD.FLOOR : 1)));
     }
   };
   if (R.floor && !R.burnt) floorOf(R.floor, y0 + 0.004, -ix, -iz, ix, iz, (R.tint ?? 0) + (R.seed % 5));
@@ -228,6 +241,7 @@ export function room(S, R) {
       const ops = (opsIn || []).map((o) => ({ ...o, s: fwd ? o.at : L - o.at })).sort((a, b) => a.s - b.s);
       const plain = (a0, a1) => {
         lining(F, a0, a1, y0, top);
+        dado(F, a0, a1, top);
         if (!R.burnt) lining(F, a0, a1, y0, y0 + 0.14, -0.012, 0.5);
         marksOn(F, a0 + 0.1, a1 - 0.1, top);
       };

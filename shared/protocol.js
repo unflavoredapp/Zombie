@@ -47,7 +47,8 @@
 //   70: lying down: BTN.PRONE, a byte after s.slideT in SELF.SIM's second chunk, PSTAT.PRONE; EVT.WOUND
 //   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT; ACT.SHOCK, the perk and the calling card in ACT.CLASS, the card in S2C.MATCH, ACT.SPAWN_AT beside a teammate, S2C.MATCH says who is a medic
 //   72: what a gun is loaded with (shared/rounds.js): the last byte of ACT.CLASS, the high half of the card's byte in S2C.MATCH, a lit bit in the self status; a bot has a rank in S2C.MATCH; an admin's wallhack, aimbot and endless ammunition (bits 5-7 of SELF.RIDE's arms byte)
-export const PROTOCOL_VERSION = 72;
+//   73: the replays at a match's end (S2C.REPLAY, shared/replaywire.js); EVT.PAID; the leaderboard's stats are the matches' own
+export const PROTOCOL_VERSION = 73;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -106,6 +107,7 @@ export const S2C = uniqueIds('S2C', {
   MATCH: 18, // the deathmatch (server/deathmatch.js): u8 mode, u16 score, u16 score, u8 over, u16 won (65535: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
   BREACHES: 20, // a match's walls holed and cover blown away so far, in order (shared/breach.js): u16 count, then of each u16 what (PROP bit: a prop) and, of a wall, i16 along it (cm), i16 height (cm), u8 half the hole (1/20 m)
   FRONT: 19, // Conquest's flags (server/conquest.js): u8 count, then of each u8 owner (2: nobody) | both sides on it 4 | the first on it 8 | the second 16, u8 how far it is taken + 100 (-100 the first team's, 100 the second's)
+  REPLAY: 21, // a match is over: its last kill and the MVP's best play (shared/replaywire.js)
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
 });
 export const ROOMF = { INVITE_ONLY: 1 };
@@ -571,11 +573,11 @@ export function readInput(r) {
 // (varu; 0: none, nothing scored there yet). The rows are the best BOARD_TOP by each stat, everybody in the game and the recipient,
 // in no order: the client sorts them. A row names nobody but by the name they play under - the id a player joins
 // with is what proves who they are, and no message carries it back out.
-export const BOARD_STATS = ['kills', 'nights', 'wins', 'revives'];
+export const BOARD_STATS = ['pkills', 'pheads', 'pwins', 'previves'];
 // How the leaderboard shows them (issue #302): in a co-op game the board leads with what a team does together -
 // nights seen through, teammates revived, runs escaped - and kills come last. The first is the column it is sorted
 // by until a player picks another. (Display only: the wire keeps BOARD_STATS' order.)
-export const BOARD_ORDER = ['nights', 'revives', 'wins', 'kills'];
+export const BOARD_ORDER = ['pkills', 'pheads', 'pwins', 'previves'];
 // the column to sort by: the one a player last picked (stored), or BOARD_ORDER's first
 export const boardSort = (stored) => (BOARD_STATS.includes(stored) ? stored : BOARD_ORDER[0]);
 export const BOARDF = { ME: 1, HERE: 2 }; // the recipient's own row; in this game right now

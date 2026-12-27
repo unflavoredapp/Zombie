@@ -10,7 +10,9 @@ import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, MULTI_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, WHY, MULTI_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
+import { Replay, WORTH } from './replay.js';
+import { PvpRecord } from './pvprecord.js';
 import { roundOf, biteOf } from '../shared/rounds.js';
 import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
@@ -26,6 +28,12 @@ const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
 
 const BURN_STEP = 0.5; // s between two bites of a red tip's fire
 
+const HOLD = 1.3; // s after the last kill before its replay goes out: the end of it is in it
+const LOOK_AT_IT = 7; // s of the board, after them
+
+// the achievements somebody has, which open what a level does not (shared/pvp.js isOpen)
+const doneOf = (p) => (p.account ? p.achDone : p.achPaid) || null;
+
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
     this.g = game;
@@ -36,6 +44,8 @@ export class Deathmatch {
     this.over = 0; // s of the break left (0: a match is on)
     this.won = -1; // the team that won, or in a free-for-all who did (their id); -1: nobody
     this.dirty = true;
+    this.replay = new Replay(game); // (what the match's end is shown from)
+    this.record = new PvpRecord(this);
   }
   // the next match's world: of the other map (shared/deathmatch.js mapOf)
   nextSeed() {
@@ -53,6 +63,7 @@ export class Deathmatch {
     this.g.breaches?.tell();
     this.score = [0, 0];
     this.over = 0;
+    this.record.clear();
     this.won = -1;
     this.dirty = true;
     this.g.timeLeft = this.rules.TIME;
@@ -122,7 +133,7 @@ export class Deathmatch {
   // what is in their hands: what they asked for, as far as their level goes
   equip(p) {
     const s = p.state;
-    const kit = (p.kit = allowed(p.wish, p.bot ? 6 : pvpInfo(p.pvp).level));
+    const kit = (p.kit = allowed(p.wish, p.bot ? 6 : pvpInfo(p.pvp).level, doneOf(p)));
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
@@ -208,7 +219,7 @@ export class Deathmatch {
   }
 
   // p is dead. by: whoever did it, if anybody
-  died(p, by, head = false) {
+  died(p, by, head = false, weapon = 0) {
     if (!p.tdm) return;
     p.tdm.deaths++;
     p.tdm.multi = 0;
@@ -218,12 +229,29 @@ export class Deathmatch {
     this.fell(p);
     if (this.over) return;
     this.dirty = true;
+    this.record.fell(p, by);
     if (!by || !this.enemies(p, by)) return;
+    this.replay.kill(by, p, weapon, head);
     const k = by.tdm;
     k.multi = this.g.time - (k.killT ?? -99) < MULTI_S ? (k.multi || 0) + 1 : 1;
     k.killT = this.g.time;
-    this.g.creditPvp(by, (p.bot ? PVP_XP.BOT : PVP_XP.KILL) + (head ? PVP_XP.HEAD : 0) + multiXp(k.multi));
+    this.reward(by, PVP_XP.KILL + (head ? PVP_XP.HEAD : 0), head ? WHY.HEAD : WHY.KILL);
+    if (k.multi > 1) this.reward(by, multiXp(k.multi), WHY.MULTI);
+    this.record.kill(by, p, weapon, head, k.multi);
+    this.lastKill = by;
     this.tally(by);
+    this.lastKill = null;
+  }
+  // XP for something done in the match: a person's record gets it; everybody's, a bot's too, counts towards who the MVP is
+  reward(p, n, why) {
+    if (p.tdm) p.tdm.pts = (p.tdm.pts || 0) + n;
+    if (!p.bot) this.g.creditPvp(p, n, why);
+  }
+  // who has done most: the most XP earned in it, and of two the same whoever died less
+  mvp() {
+    let best = null;
+    for (const p of this.g.players.values()) if (p.tdm?.pts > 0 && (!best || p.tdm.pts > best.tdm.pts || (p.tdm.pts === best.tdm.pts && p.tdm.deaths < best.tdm.deaths))) best = p;
+    return best;
   }
   fell() {} // (somebody is dead, whoever did it: Conquest counts those)
   tally(by) {
@@ -234,12 +262,15 @@ export class Deathmatch {
   }
   end(t) {
     this.won = t;
+    this.record.end(t, this.lastKill);
     for (const p of this.g.players.values()) {
       // (whoever only just came in has not played it)
       if (p.bot || !(p.kills + p.tdm?.deaths > 2)) continue;
-      this.g.creditPvp(p, PVP_XP.MATCH + ((this.ffa ? p.id : p.team) === t ? PVP_XP.WIN : 0));
+      this.g.creditPvp(p, PVP_XP.MATCH, WHY.MATCH);
+      if ((this.ffa ? p.id : p.team) === t) this.g.creditPvp(p, PVP_XP.WIN, WHY.WIN);
     }
     this.over = TDM.BREAK;
+    this.showT = HOLD;
     this.dirty = true;
     this.g.sound(SOUND.DAWN, 0, 0, 0, 0);
     this.g.log(`match: ${t < 0 ? 'a draw' : this.ffa ? this.g.players.get(t)?.name : TEAMS[t].name} ${this.score.join('-')}`);
@@ -250,12 +281,23 @@ export class Deathmatch {
     if (g.phase !== PHASE.DAY) return;
     if (this.over > 0) {
       this.over -= dt;
+      if (this.showT > 0) {
+        this.replay.record();
+        if ((this.showT -= dt) <= 0) {
+          const best = this.mvp();
+          if (best && !best.bot) g.creditPvp(best, PVP_XP.MVP, WHY.MVP);
+          const s = this.replay.send(best);
+          if (s > 0) this.over = s + LOOK_AT_IT;
+        }
+      }
       if (this.over <= 0) {
         for (const p of g.players.values()) p.tdm = { deaths: 0, guard: 0 };
+        this.replay.clear();
         g.startGame(); // (on the other map: nextSeed. It begins this, and everybody is back on their feet)
         return;
       }
     } else {
+      this.replay.record();
       const was = Math.ceil(g.timeLeft);
       g.timeLeft -= dt;
       if (Math.ceil(g.timeLeft) !== was && was % 5 === 0) g.globalDirty = true;
@@ -302,7 +344,7 @@ export class Deathmatch {
   pick(p, kit) {
     const first = !p.wish;
     p.wish = kit;
-    if (!p.alive && p.tdm) p.klass = allowed(kit, pvpInfo(p.pvp).level).gun;
+    if (!p.alive && p.tdm) p.klass = allowed(kit, pvpInfo(p.pvp).level, doneOf(p)).gun;
     this.fresh(p, first);
     this.tell(p);
   }

@@ -161,6 +161,7 @@ export class Combat {
     }
     g.track?.shot(p, ev.weapon);
     g.ach?.shot(p, ev.weapon);
+    g.match?.record.shot(p, ev.weapon);
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
     const ox = ev.x;
     const oy = ev.y;
@@ -180,6 +181,7 @@ export class Combat {
       },
       { except: p.id, x: ox, z: oz, r: 320 },
     );
+    g.match?.replay.shot(p, ev.weapon, ev, ox, oy, oz);
     // the dead come to the noise
     let noise = def.noise || NOISE.GUNSHOT;
     const silenced = !!(p.silenced & (1 << p.state.slot));
@@ -268,6 +270,7 @@ export class Combat {
     }
     if (hitFlags) {
       g.track?.hit(p, ev.weapon, hitFlags & 1);
+      g.match?.record.hit(p, ev.weapon);
       this.hitMark(p.id, hitFlags);
     }
   }
@@ -474,7 +477,10 @@ export class Combat {
       }
       hitFlags |= 8 | (killed ? 2 : 0);
     }
-    if (hitFlags) g.track?.hit(p, ev.weapon, 0);
+    if (hitFlags) {
+      g.track?.hit(p, ev.weapon, 0);
+      g.match?.record.hit(p, ev.weapon);
+    }
     // a stream is many puffs a second: tick the hit marker a few times a second, and for every kill
     if (hitFlags && (hitFlags & 2 || g.tick - (p.flameMarkTick || 0) >= 4)) {
       p.flameMarkTick = g.tick;
@@ -766,6 +772,7 @@ export class Combat {
 
   explode(x, y, z, radius, opts) {
     const g = this.g;
+    g.match?.replay.blast(x, y, z, radius, opts.kind || 0);
     g.emit(
       (w) => {
         w.u8(EVT.EXPLOSION);
@@ -806,7 +813,6 @@ export class Combat {
         marks |= 8 | (killed ? 2 : 0);
         if (killed) kills++;
       });
-      if (opts.owner?.kind === ENT.PLAYER) g.ach?.blast(opts.owner, opts.weapon, kills);
       for (const h of g.players.values()) {
         if (!h.alive || !opts.owner || (g.match ? !g.match.enemies(opts.owner, h) : !h.zombie)) continue;
         const d = Math.hypot(h.state.x - x, h.state.z - z);

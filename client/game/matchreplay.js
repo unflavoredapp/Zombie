@@ -1,0 +1,209 @@
+// The end of a match, shown to everybody alike (S2C.REPLAY, server/replay.js): the kill that ended it out of the eyes of whoever made
+// it, then who did most - they stand there with their card - and the best few seconds they had. Unlike the kill cam's, all of it comes
+// from the server, so it is there for whoever was at the other end of the map too. While it runs it stands in for the kill cam
+// (Game.killcam: the same `on`, look, item, bodies), and the people who are really there are not drawn.
+import { SERVER_TICK_RATE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_PRONE } from '../../shared/constants.js';
+import { raycastWorld } from '../../shared/collision.js';
+import { TEAMS } from '../../shared/deathmatch.js';
+import { WEAPONS } from '../../shared/defs.js';
+import { readReplay, CLIP, REV, HOW, STEP, CARD_S } from '../../shared/replaywire.js';
+import { createSurvivor } from '../render/models/characters.js';
+import { Samples } from './entities/samples.js';
+
+const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+const _ray = { t: -1, col: null, terrain: false };
+const _p = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+
+export class MatchReplay {
+  constructor(game) {
+    this.g = game;
+    this.on = false;
+    this.queue = [];
+    this.cast = [];
+    this.stage = null; // 'final', 'card', 'mvp'
+  }
+  begin(r) {
+    this.end();
+    this.queue = readReplay(r);
+    this.next();
+  }
+  // the next of what there is to see, or the end of it
+  next() {
+    this.clearCast();
+    const c = (this.clip = this.queue.shift());
+    if (!c || this.g.settings.killCam === false) return this.end();
+    if (!this.on) {
+      this.live = this.g.killcam;
+      this.live.stop();
+      this.g.killcam = this;
+      this.home = { p: this.g.camera.position.clone(), r: this.g.camera.rotation.clone() };
+      this.on = true;
+    }
+    this.stage = c.kind === CLIP.FINAL ? 'final' : 'card';
+    this.t = 0;
+    this.from = null; // (which way round the MVP is looked at from: look)
+    this.seat(c);
+  }
+  seat(c) {
+    const g = this.g;
+    this.at = 0;
+    this.ev = 0;
+    this.eye = null;
+    c.evs.sort((a, b) => a.t - b.t);
+    this.cast = c.actors.map((a) => {
+      const every = a.id === c.star ? 1 : STEP;
+      const s = new Samples(Math.max(2, a.at.length));
+      a.at.forEach(([x, y, z, yaw, pitch], k) => s.push(k * every, x, y, z, yaw, pitch));
+      const view = createSurvivor(a.id * 31 + 7, g.lookOf(a.id) ?? undefined);
+      view.object.visible = false;
+      if (!g.match?.ffa) view.setTeam?.(TEAMS[g.sideOf(a.id)]?.tint || 0);
+      g.scene.add(view.object);
+      return { id: a.id, a, s, every, view, item: -1, speed: 0, x: a.at[0]?.[0] || 0, z: a.at[0]?.[2] || 0 };
+    });
+    this.star = this.cast.find((q) => q.id === c.star) || null;
+  }
+  clearCast() {
+    for (const q of this.cast) {
+      this.g.scene.remove(q.view.object);
+      q.view.dispose?.();
+    }
+    this.cast = [];
+    this.star = null;
+  }
+  end() {
+    this.clearCast();
+    this.queue = [];
+    this.stage = null;
+    if (!this.on) return;
+    const g = this.g;
+    this.on = false;
+    g.killcam = this.live;
+    g.camera.position.copy(this.home.p);
+    g.camera.rotation.copy(this.home.r);
+    g.vmItem = undefined;
+  }
+  // ---- what Game asks of a kill cam
+  stop() {
+    if (this.on) this.skip(); // ([Space])
+  }
+  skip() {
+    if (this.stage === 'card' && this.clip.ticks) this.play();
+    else this.next();
+  }
+  play() {
+    this.stage = 'mvp';
+    this.t = 0;
+    this.at = 0;
+  }
+  reset() {
+    this.end();
+  }
+  note() {
+    return true; // (nothing of what goes on now is shown meanwhile)
+  }
+  record() {}
+  died() {}
+  pastOf() {
+    return null;
+  }
+  get third() {
+    return this.stage === 'card';
+  }
+  how(q, at = this.at) {
+    const l = q.a.at;
+    return l[Math.max(0, Math.min(l.length - 1, Math.floor(at / q.every)))];
+  }
+  get item() {
+    return this.third || !this.star ? 0 : this.how(this.star)[5];
+  }
+  get speed() {
+    return this.star?.speed || 0;
+  }
+  update(dt) {
+    const g = this.g;
+    if (!this.on) return;
+    if (!g.match?.over) return this.end();
+    this.t += dt;
+    if (this.stage === 'card') {
+      if (this.t < CARD_S) return;
+      if (!this.clip.ticks) return this.next();
+      return this.play();
+    }
+    this.at += dt * SERVER_TICK_RATE;
+    if (!this.star || this.at >= this.clip.ticks - 1) return this.next();
+    const E = this.clip.evs;
+    while (this.ev < E.length && E[this.ev].t <= this.at) this.again(E[this.ev++]);
+  }
+  again(e) {
+    const g = this.g;
+    if (e.k === REV.SHOT) {
+      if (e.by === this.clip.star) g.vm.fire(false);
+      g.replayShot({ ...e, shooter: e.by }, this.cast.find((q) => q.id === e.by)?.view, e.by === this.clip.star);
+    } else if (e.k === REV.WOUND) {
+      const q = this.cast.find((o) => o.id === e.id);
+      g.replayWound(q?.view, q ? e.y - this.how(q)[1] : 1, e);
+    } else if (e.k === REV.BLAST) g.effects.explosion(e.x, e.y, e.z, e.r, e.kind);
+    else if (e.k === REV.KILL && e.by === this.clip.star) {
+      const w = WEAPONS[e.weapon];
+      this.hits = (this.hits || 0) + 1;
+      g.matchHud?.replayKill(g.name(e.id), g.teamColor(e.id), { head: e.head, kind: w ? (w.melee ? 'blade' : 'gun') : 'blast' });
+    }
+  }
+  look(cam) {
+    const q = this.star;
+    if (!q) return;
+    if (this.third) {
+      // (stood before them, coming slowly round, from wherever there is room to: their card is under them, so they stand in the upper half)
+      q.s.sample(0, _at);
+      if (this.from === null) {
+        let far = -1;
+        for (const o of [0.5, -0.5, 0, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+          const room = Math.min(this.room(_at.yaw + Math.PI + o), this.room(_at.yaw + Math.PI + o - 0.35));
+          if (room > far + 0.3) [far, this.from] = [room, _at.yaw + Math.PI + o];
+        }
+      }
+      const a = this.from - this.t * 0.11, d = this.room(a);
+      const x = _at.x + Math.sin(a) * d, z = _at.z + Math.cos(a) * d;
+      cam.position.set(x, _at.y + 1.45, z);
+      cam.rotation.set(-Math.atan2(0.85, d), a, 0);
+      this.g.lights.flashFx(x, _at.y + 0.9, z, 9, 0.2); // (somebody holds a lamp to them)
+      return;
+    }
+    q.s.sample(this.at, _at);
+    const how = this.how(q)[6];
+    const eye = how & HOW.PRONE ? EYE_HEIGHT_PRONE : how & HOW.CROUCH ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
+    this.eye = (this.eye ?? eye) + (eye - (this.eye ?? eye)) * 0.2;
+    cam.position.set(_at.x, _at.y + this.eye, _at.z);
+    cam.rotation.set(_at.pitch, _at.yaw, 0);
+  }
+  // how far off them there is nothing in the way, this way round
+  room(a) {
+    raycastWorld(this.g.world, _at.x, _at.y + 1.4, _at.z, Math.sin(a), 0, Math.cos(a), 2.9, _ray);
+    return Math.max(0.9, (_ray.t < 0 ? 2.9 : _ray.t) - 0.35);
+  }
+  bodies(dt, time) {
+    if (!this.on) return;
+    this.g.entities.hidePlayers();
+    for (const q of this.cast) {
+      const card = this.third;
+      const at = card ? 0 : this.at;
+      const [, , , , , item, how] = this.how(q, at);
+      q.s.sample(at, _p);
+      q.view.object.visible = !(how & HOW.GONE) && (card ? q === this.star : q !== this.star);
+      if (item !== q.item && item) q.view.setWeapon((q.item = item));
+      const v = Math.min(9, Math.hypot(_p.x - q.x, _p.z - q.z) / Math.max(dt, 1e-3));
+      q.speed += ((card ? 0 : v) - q.speed) * Math.min(1, dt * 10);
+      [q.x, q.z] = [_p.x, _p.z];
+      q.view.object.position.set(_p.x, _p.y, _p.z);
+      q.view.object.rotation.set(0, _p.yaw, 0);
+      const low = card ? 0 : how;
+      q.view.update(dt, { speed: q.speed, sprint: q.speed > 5.5, crouch: !!(low & (HOW.CROUCH | HOW.PRONE)), prone: !!(low & HOW.PRONE), pitch: card ? 0 : _p.pitch, onGround: true, reloading: !card && !!(how & HOW.RELOAD), dead: !card && !!(how & HOW.DEAD), time });
+    }
+  }
+  // what the screen says about it (ui/match.js)
+  get show() {
+    if (!this.on) return null;
+    const c = this.clip, g = this.g;
+    return { stage: this.stage, id: c.star, name: g.name(c.star), mine: c.star === g.myId, color: g.teamColor(c.star), kills: c.kills, heads: c.heads, best: c.best, gun: this.star ? this.how(this.star)[5] : 0, ...g.match.teams.get(c.star) };
+  }
+}

@@ -34,6 +34,7 @@ const MAT_SURF = {
   canvas: SURF.CLOTH, canvas_mil: SURF.CLOTH, cloth: SURF.CLOTH, burlap: SURF.CLOTH, rope: SURF.CLOTH,
   earth: SURF.EARTH, dirt: SURF.EARTH, ash: SURF.EARTH,
   // what a prop's own model is made of (a blow on a prop is judged by the triangle it struck: render/wrecks.js)
+  bin: SURF.METAL, cabinwall: SURF.METAL, binlatch: SURF.METAL, seat: SURF.CLOTH, carpet: SURF.CLOTH, headrest: SURF.CLOTH,
   carpaint: SURF.METAL, aircraft: SURF.METAL, flat: SURF.METAL, wire: SURF.METAL, labels: SURF.METAL, stencil: SURF.METAL, plastic: SURF.METAL,
   tire: SURF.RUBBER, rubber: SURF.RUBBER, mattress: SURF.CLOTH, parachute: SURF.CLOTH, cardboard: SURF.WOOD, woodend: SURF.WOOD,
   bark_birch: SURF.WOOD, bark_dead: SURF.WOOD, pumpkin: SURF.EARTH, bone: SURF.STONE, flesh: SURF.EARTH, bottle: SURF.GLASS, bottle_brown: SURF.GLASS,
@@ -109,7 +110,7 @@ export function surfaceOf(col, terrain, ground = 'grass', structOf = null) {
 export const MARK = {
   SLASH_WOOD: 0, GOUGE_WOOD: 1, BRUISE_WOOD: 2, SCRATCH_STONE: 3, CHIP_STONE: 4, SCRAPE_METAL: 5, DENT_METAL: 6, CUT_EARTH: 7,
   DIVOT_EARTH: 8, TEAR_CLOTH: 9, CRACK_GLASS: 10, HOLE: 11, SCORCH: 12, STAB: 13, GASH_METAL: 14, SCUFF_RUBBER: 15,
-  HOLE_WOOD: 16, HOLE_STONE: 17, HOLE_METAL: 18, HOLE_GLASS: 19, SHARDS: 20, CRACK_PANE: 21, HOLE_BIG: 22, PITS: 23,
+  HOLE_WOOD: 16, HOLE_STONE: 17, HOLE_METAL: 18, HOLE_GLASS: 19, SHARDS: 20, CRACK_PANE: 21, HOLE_BIG: 22, PITS: 23, HOLE_STONE_B: 25, HOLE_WOOD_B: 26, HOLE_METAL_B: 27,
   REMNANT: 24, // what stays in a frame when its pane has gone: teeth of glass round the edge (laid over the whole opening)
 };
 // the materials a pane is made of: a building's and a lamp's, a vehicle's (see-through), an aircraft's canopy
@@ -138,6 +139,7 @@ const SHOT = {
   16: 1.35, // the mounted gun
 };
 export const shotScale = (weapon) => SHOT[weapon] ?? 1;
+const OTHER = { [MARK.HOLE_STONE]: MARK.HOLE_STONE_B, [MARK.HOLE_WOOD]: MARK.HOLE_WOOD_B, [MARK.HOLE_METAL]: MARK.HOLE_METAL_B }; // (a second one of each: no two side by side the same)
 export const SHOT_RAGGED = 2.5; // from this scale up the hole is the ragged one
 // An oblique shot leaves a graze: the hole drawn out along the way the bullet went, by 1 / cos of the angle, at most this
 export const GRAZE_MAX = 3;
@@ -153,7 +155,7 @@ export function shotMark(surf, weapon, cos = 1, r = 0.5, out = { cell: 0, w: 0, 
   // (glass stars the same whatever struck it; the ragged hole is drawn bigger than its cell's hole is)
   const size = (surf === SURF.GLASS ? m.w * Math.min(1.5, 0.8 + k * 0.2) : m.w * (ragged ? k * 0.9 : k)) * (0.85 + 0.3 * r);
   const graze = Math.min(GRAZE_MAX, 1 / Math.max(0.05, cos));
-  out.cell = ragged ? MARK.HOLE_BIG : m.cell;
+  out.cell = ragged ? MARK.HOLE_BIG : (r * 7.3) % 1 < 0.5 ? (OTHER[m.cell] ?? m.cell) : m.cell;
   out.h = size;
   out.w = size * (surf === SURF.GLASS ? 1 : graze);
   out.along = graze > 1.25 && surf !== SURF.GLASS;

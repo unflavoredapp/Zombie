@@ -98,7 +98,7 @@ g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x
 run(TDM.RESPAWN + 0.2);
 check('she comes back as the class she picked', ann.state.weapons[0] === GUNS[3].gun);
 check('...without what her level has not opened', ann.kit.side === 0 && ann.kit.camo === 0);
-check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.BOT && !ann.xpRun.some((n) => n), ann.pvp);
+check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.KILL && !ann.xpRun.some((n) => n), ann.pvp);
 ann.pvp = 1e5;
 g.match.pick(ann, { gun: 5, side: 2, camo: 6 });
 ann.tdm.guard = 0;
@@ -131,7 +131,8 @@ const lost = team(1).find((p) => p.alive);
 lost.tdm.guard = 0;
 g.damagePlayer(lost, 500, { kind: KILLER.PLAYER, id: won.id, weapon: ITEM.AK47, x: 0, z: 0 });
 check('the last kill ends the match', g.match.over > 0 && g.match.won === 0);
-run(TDM.BREAK + 1);
+run(2);
+run(g.match.over + 1); // (its replays first: server/replay.js)
 check('...the next is on the other map, everybody standing in it', mapOf(g.seed) === 1 && g.world.arena.name === MAPS[1] && [...g.players.values()].every((p) => p.alive && Math.abs(p.state.x) < g.world.arena.hx && Math.abs(p.state.z) < g.world.arena.hz) && told.some((b) => b[0] === S2C.WORLD_RESET));
 check('...and another begins, from nothing', g.match.over === 0 && g.match.won === -1 && g.match.score[0] + g.match.score[1] < 5 && g.timeLeft > TDM.TIME - 5);
 const bob = enter('Bob');
@@ -172,7 +173,7 @@ console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
 }
 // ---- ranks: six dashes to each, and the next after the sixth
 {
-  check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 25 && multiXp(4) === 75 && multiXp(20) === multiXp(6));
+  check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 100 && multiXp(4) === 200 && multiXp(20) === multiXp(6));
   const need = pvpInfo(0).need;
   check('six dashes under a rank, then the next rank with none', dashesOf(0) === 0 && dashesOf(need / 2) === 3 && dashesOf(need - 1) === 5 && dashesOf(need) === 0 && pvpInfo(need).level === 2);
 }
@@ -200,8 +201,9 @@ console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
   const v = rest.find((p) => p.alive);
   v.tdm.guard = 0;
   f.damagePlayer(v, 500, { kind: KILLER.PLAYER, id: cy.id, weapon: ITEM.AK47, x: 0, z: 0 });
-  check('...and whoever is first to the count wins it, and is paid', f.match.over > 0 && f.match.won === cy.id && cy.pvp === had + PVP_XP.BOT + PVP_XP.MATCH + PVP_XP.WIN, cy.pvp - had);
-  go(TDM.BREAK + 2);
+  check('...and whoever is first to the count wins it, and is paid', f.match.over > 0 && f.match.won === cy.id && cy.pvp === had + PVP_XP.KILL + PVP_XP.MATCH + PVP_XP.WIN, cy.pvp - had);
+  go(2);
+  go(f.match.over + 2);
   check('...then the next one starts, with nobody ahead', !f.match.over && cy.kills === 0 && mapOf(f.seed) === 0);
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');

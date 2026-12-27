@@ -60,23 +60,37 @@ export const methods = {
     this.effects.wound(x, y, z, dx, dy, dz, power, !!(flags & 1), !!(flags & 2), !!(flags & 4));
     if (flags & 2 && !(flags & 1)) this.audio.play(SOUND.METAL_HIT ?? SOUND.FLESH_HIT, { x, y, z, volume: 0.35 });
   },
-  remoteShot(ev) {
+  // the same two for the end of a match (game/matchreplay.js), where the bodies are its own
+  replayShot(ev, view, own) {
+    this.remoteShot(ev, own ? null : view, own);
+  },
+  replayWound(view, up, e) {
+    const { power } = caliberOf(e.weapon), head = !!(e.flags & 1), dead = !!(e.flags & 4);
+    view?.struck?.(e.dx, e.dz, power, up, head, dead);
+    this.effects.wound(e.x, e.y, e.z, e.dx, e.dy, e.dz, power, head, !!(e.flags & 2), dead);
+  },
+  // view: whose body it comes from, when that is not the shooter's own. own: from the eyes that are looking (their hands show the flash)
+  remoteShot(ev, view = undefined, own = false) {
     if (ev.weapon === MOUNTED_GUN) return this.gun.remoteShot(ev); // (from its muzzle, not from the gunner's hands)
     const def = WEAPONS[ev.weapon];
     if (!def) return;
-    const shooter = this.entities.ents.get(ev.shooter);
+    const from = view === undefined ? this.entities.ents.get(ev.shooter)?.view : view;
     let mx = ev.x;
     let my = ev.y - 0.15;
     let mz = ev.z;
-    if (shooter?.view) {
-      shooter.view.getMuzzleWorld(_v);
+    if (own) {
+      const h = handOf(ev, 0.8, _hand);
+      [mx, my, mz] = [h.x, h.y, h.z];
+    }
+    if (from) {
+      from.getMuzzleWorld(_v);
       mx = _v.x;
       my = _v.y;
       mz = _v.z;
       _v.set(mx, my, mz);
     } else _v.set(mx, my, mz);
     if (def.flame) return this.flamePuff(ev.shooter, ev, mx, my, mz, def);
-    if (!def.quiet) {
+    if (!def.quiet && !own) {
       this.effects.worldMuzzle(_v, def.rocket || def.bossMul ? 1.8 : def.pellets > 1 ? 1.3 : 1, ev.yaw, ev.pitch);
       this.lights.flashMuzzle(_v, 0.8);
     }
@@ -87,7 +101,7 @@ export const methods = {
       this.effects.backblast(mx - fx, my - fy, mz - fz, -fx, -fy, -fz);
       return;
     }
-    const hue = roundOf(this.match?.teams.get(ev.id)?.round).trace;
+    const hue = roundOf(this.match?.teams.get(ev.shooter)?.round).trace;
     if (def.skyflare) return; // (no bullet: the flare is a projectile of its own, game/skyflares.js)
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
     for (let i = 0; i < n; i++) {
@@ -248,7 +262,7 @@ export const methods = {
     this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range); // (a round with no weapon named is the mounted gun's)
     if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
     // (in a match, on through a thin or a soft wall, as the server has it: out of its other side in a puff, and on to what is behind)
-    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(this.match.teams.get(own ? this.myId : ev.id)?.round).wall) : null;
+    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(this.match.teams.get(own ? this.myId : ev.shooter)?.round).wall) : null;
     if (o) {
       const from = o.t;
       const x = ev.x + dx * from, y = ev.y + dy * from, z = ev.z + dz * from;

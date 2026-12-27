@@ -135,6 +135,7 @@ export class Pause {
     });
     this.fr = row(g, 'star', 'Friends', () => this.ui.friends.show());
     g = group('Progress');
+    this.ach = row(g, 'trophy', 'Achievements', () => this.ui.achPanel.show());
     this.spawnRow = row(g, 'hammer', 'Admin menu', () => this.ui.cb.onSpawn?.());
     this.spawnRow.b.hidden = true;
     this.spawnRow.hint.textContent = 'Wallhack · aimbot · guns';
@@ -294,6 +295,7 @@ export class Pause {
     const p = lastProgress();
     const pending = p?.pending || 0;
     const a = achievementsView();
+    this.ach.hint.textContent = a.loading || a.error ? '' : `${Object.keys(a.unlocked).length} / ${ACH_TOTAL}`;
     const s = socialState();
     const user = !!accountState().user;
     const unread = user ? unreadCount() : 0;

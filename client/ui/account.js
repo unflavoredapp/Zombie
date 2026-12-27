@@ -10,10 +10,10 @@ import { accountState, onAccountChange, refreshAccount, register, login, logout,
 
 // the four the leaderboard ranks, as it calls them (leaderboard.js): a tile each on the account and on a profile
 export const STAT_TILES = [
-  ['kills', 'Kills', 'skull'],
-  ['nights', 'Nights', 'moon'],
-  ['wins', 'Wins', 'car'],
-  ['revives', 'Revives', 'cross'],
+  ['pkills', 'Kills', 'skull'],
+  ['pheads', 'Headshots', 'headshot'],
+  ['pwins', 'Wins', 'trophy'],
+  ['previves', 'Revives', 'cross'],
 ];
 
 // one of STAT_TILES, its value under its icon and name
@@ -31,26 +31,8 @@ const day = (t) => {
   return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
-// what became of a game you played: its title, and good / bad for its colour
-function outcomeOf(m) {
-  if (!m.outcome) return ['Still going', ''];
-  if (m.outcome === 'victory') {
-    if (m.myOutcome === 'escaped') return ['Escaped', 'good'];
-    if (m.myOutcome === 'left_behind') return ['Left behind', ''];
-    return ['They escaped', ''];
-  }
-  if (m.outcome === 'wipe') return ['Wiped out', 'bad'];
-  if (m.outcome === 'interrupted') return ['Cut short', ''];
-  return ['Abandoned', ''];
-}
+const MODES = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest' };
 
-function whenIn(m) {
-  const d = m.lastDay | 0;
-  if (!d) return '';
-  if (m.lastPhase === 'night') return `Night ${d}`;
-  if (m.lastPhase === 'final_stand') return `Final stand, day ${d}`;
-  return `Day ${d}`;
-}
 
 export class AccountPanel extends Panel {
   constructor(ui, parent) {
@@ -361,12 +343,6 @@ export class AccountPanel extends Panel {
     }
     if (s) {
       const bits = [
-        ['Games', num(s.games)],
-        ['Deaths', num(s.deaths)],
-        ['Downed', num(s.downs)],
-        ['Headshots', num(s.headshots)],
-        ['Bosses', num(s.bossKills)],
-        ['Best day', s.bestDay ? num(s.bestDay) : '—'],
         ['Time played', duration(s.playSeconds)],
       ];
       for (const [label, value] of bits) {
@@ -382,20 +358,18 @@ export class AccountPanel extends Panel {
       return;
     }
     for (const m of recent) {
-      const [title, tone] = outcomeOf(m);
-      const row = el('div', 'gb-row ac-match' + (tone ? ' ' + tone : ''), this.matches);
+      const row = el('div', 'gb-row ac-match ' + (m.won ? 'good' : 'bad'), this.matches);
       const who = el('div', 'gb-who', row);
-      el('div', 'gb-name', who, title);
-      const meta = [whenIn(m), m.players ? `${m.players} player${m.players === 1 ? '' : 's'}` : '', m.seconds ? `you played ${duration(m.seconds)}` : '', ago(m.startedAt)];
-      el('div', 'gb-meta', who, meta.filter(Boolean).join(' · '));
+      el('div', 'gb-name', who, `${m.won ? 'Won' : 'Lost'} · ${MODES[m.mode] || m.mode}${m.mvp ? ' · MVP' : ''}`);
+      el('div', 'gb-meta', who, [`${m.players} player${m.players === 1 ? '' : 's'}`, `you played ${duration(m.seconds)}`, ago(m.endedAt)].join(' · '));
       const k = el('div', 'gb-seats', row);
       k.title = 'Your kills in it';
       svgEl('i', 'gb-ico', k, glyph('skull'));
       el('span', '', k, num(m.kills));
       const n = el('div', 'gb-seats', row);
-      n.title = 'Nights you saw through in it';
-      svgEl('i', 'gb-ico', n, glyph('moon'));
-      el('span', '', n, num(m.nights));
+      n.title = 'Of them to the head';
+      svgEl('i', 'gb-ico', n, glyph('headshot'));
+      el('span', '', n, num(m.headshots));
     }
   }
 }

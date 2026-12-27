@@ -1,6 +1,6 @@
-// The stats page (/stats, client/stats/): what the match records (002_matches.sql) say about the game as a whole, for
-// anyone to watch it grow, and a part only an admin sees. Everything is read from the tables the match store already
-// writes, so it needs no migration; the questions 003_analytics.sql already asks are asked as they are.
+// The stats page (/stats, client/stats/): what the matches people play against each other say about the game as a whole
+// (migrations/029: pvp_matches, pvp_players - server/pvprecord.js), with who plays and when from the match store's own
+// tables (002_matches.sql), and a part only an admin sees.
 //
 //   publicView(range)  totals since the first match, a series a day over the range, records, breakdowns
 //   adminView(range)   who comes back, how long they stay, signups, the server's health, each deploy's matches
@@ -41,6 +41,9 @@ export const label = (key) => OTHER_LABEL[key] || ZOMBIE_LABEL[key] || ITEM_LABE
 
 const num = (v) => (v === null || v === undefined ? 0 : +v || 0);
 const numOrNull = (v) => (v === null ? null : num(v)); // (null: nothing to count it over)
+const pct = (a, b) => (num(b) ? Math.round((100 * num(a)) / num(b)) : 0);
+const MODE_LABEL = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest' };
+const modeLabel = (k) => MODE_LABEL[k] || label(k);
 const r1 = (v) => Math.round(num(v) * 10) / 10;
 const iso = (d) => (d instanceof Date ? d.toISOString() : d ? new Date(d).toISOString() : null);
 const dayKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
@@ -87,30 +90,24 @@ export class PublicStats {
   // ---------------------------------------------------------------- what anyone sees
   async _public(range) {
     const since = PublicStats.since(range);
-    const [totals, daily, base, online, heat, outcomes, funnel, kinds, weapons, causes, bosses, teams, modes, records, top, recent] = await Promise.all([
+    const [totals, daily, base, online, heat, modes, weapons, records, top, recent] = await Promise.all([
       this.totals(),
       this.daily(since),
       this.before(since),
       this.online24h(),
       this.heatmap(since),
-      this.q(`SELECT COALESCE(outcome, 'playing') AS outcome, count(*) AS n FROM matches WHERE started_at >= $1 GROUP BY 1 ORDER BY 2 DESC`, [since]),
-      this.q(`SELECT night, reached, survived, wiped, escaped, survive_pct, avg_horde FROM analytics_night_funnel($1) WHERE night <= 30`, [since]),
-      this.q(`SELECT zombie, kills, share_pct FROM analytics_kills_by_type($1) LIMIT 12`, [since]),
-      this.q(`SELECT weapon, shots, hits, accuracy_pct, kills FROM analytics_weapons($1) WHERE kills > 0 OR shots > 0 LIMIT 10`, [since]),
-      this.q(`SELECT cause, deaths, downs FROM analytics_death_causes($1) LIMIT 8`, [since]),
-      this.q(`SELECT boss, nights, killed, kill_pct, wipe_pct FROM analytics_bosses($1)`, [since]),
-      this.q(`SELECT team, matches, victory_pct, avg_nights_survived, avg_minutes FROM analytics_by_team_size($1) WHERE team IS NOT NULL`, [since]),
+      this.q(`SELECT mode, count(*) AS matches, avg(seconds) / 60 AS minutes, count(*) FILTER (WHERE won = 0) AS a, count(*) FILTER (WHERE won = 1) AS b FROM pvp_matches WHERE ended_at >= $1 GROUP BY 1 ORDER BY 2 DESC`, [since]),
       this.q(
-        `SELECT COALESCE(settings->>'difficulty', 'nightfall') AS mode, count(*) AS matches, count(*) FILTER (WHERE outcome = 'victory') AS victories,
-                round(avg(nights_survived), 1) AS avg_nights
-           FROM matches WHERE started_at >= $1 GROUP BY 1 ORDER BY 2 DESC`,
+        `SELECT w.key AS weapon, sum((w.value->>'kills')::int) AS kills, sum((w.value->>'heads')::int) AS heads, sum((w.value->>'shots')::int) AS shots, sum((w.value->>'hits')::int) AS hits
+           FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id, jsonb_each(p.weapons) w WHERE m.ended_at >= $1 GROUP BY 1 HAVING sum((w.value->>'kills')::int) > 0 ORDER BY 2 DESC LIMIT 12`,
         [since]
       ),
       this.records(),
       this.topPlayers(since),
       this.q(
-        `SELECT ended_at, outcome, peak_players, last_day, nights_survived, kills, deaths, duration_s, COALESCE(settings->>'difficulty', 'nightfall') AS mode
-           FROM matches WHERE ended_at IS NOT NULL AND outcome NOT IN ('handoff') AND peak_players > 0 ORDER BY ended_at DESC LIMIT 12`
+        `SELECT m.ended_at, m.mode, m.seconds, m.people, m.bots, m.won, m.score_a, m.score_b, (SELECT sum(kills) FROM pvp_players p WHERE p.match_id = m.id) AS kills,
+                (SELECT name FROM pvp_players p WHERE p.match_id = m.id ORDER BY points DESC LIMIT 1) AS best
+           FROM pvp_matches m ORDER BY m.ended_at DESC LIMIT 12`
       ),
     ]);
     return {
@@ -123,67 +120,40 @@ export class PublicStats {
       daily,
       online24h: online,
       heatmap: heat,
-      outcomes: outcomes.map((r) => ({ outcome: r.outcome, n: num(r.n) })),
-      nights: funnel.map((r) => ({ night: r.night, reached: num(r.reached), survived: num(r.survived), wiped: num(r.wiped), escaped: num(r.escaped), survivePct: numOrNull(r.survive_pct), avgHorde: num(r.avg_horde) })),
-      killsByType: kinds.map((r) => ({ key: r.zombie, label: label(r.zombie), kills: num(r.kills), pct: num(r.share_pct) })),
-      weapons: weapons.map((r) => ({ key: r.weapon, label: label(r.weapon), shots: num(r.shots), hits: num(r.hits), accuracy: numOrNull(r.accuracy_pct), kills: num(r.kills) })),
-      deathCauses: causes.map((r) => ({ key: r.cause, label: label(r.cause), deaths: num(r.deaths), downs: num(r.downs) })),
-      bosses: bosses.map((r) => ({ key: r.boss, label: label(r.boss), nights: num(r.nights), killed: num(r.killed), killPct: num(r.kill_pct), wipePct: num(r.wipe_pct) })),
-      teams: teams.map((r) => ({ team: r.team, matches: num(r.matches), victoryPct: num(r.victory_pct), avgNights: num(r.avg_nights_survived), avgMinutes: num(r.avg_minutes) })),
-      modes: modes.map((r) => ({ key: r.mode, label: DIFF_LABEL[r.mode] || label(r.mode), matches: num(r.matches), victories: num(r.victories), avgNights: num(r.avg_nights) })),
+      modes: modes.map((r) => ({ key: r.mode, label: modeLabel(r.mode), matches: num(r.matches), minutes: r1(r.minutes), wins: [num(r.a), num(r.b)] })),
+      weapons: weapons.map((r) => ({ key: r.weapon, label: label(r.weapon), kills: num(r.kills), headPct: pct(r.heads, r.kills), shots: num(r.shots), accuracy: num(r.shots) ? Math.min(100, pct(r.hits, r.shots)) : null })),
       records,
       topPlayers: top,
-      recent: recent.map((r) => ({ endedAt: iso(r.ended_at), outcome: r.outcome, players: num(r.peak_players), lastDay: num(r.last_day), nights: num(r.nights_survived), kills: num(r.kills), deaths: num(r.deaths), minutes: r1(num(r.duration_s) / 60), mode: DIFF_LABEL[r.mode] || label(r.mode) })),
+      recent: recent.map((r) => ({ endedAt: iso(r.ended_at), mode: modeLabel(r.mode), people: num(r.people), bots: num(r.bots), won: r.won, score: [num(r.score_a), num(r.score_b)], kills: num(r.kills), best: r.best || '', minutes: r1(num(r.seconds) / 60) })),
     };
   }
 
-  // every number since the first match, as the stints add them up
+  // every number since the first match
   async totals() {
-    const [p, m] = await Promise.all([
+    const [p, m, w] = await Promise.all([
       this.q(
-        `SELECT count(DISTINCT ${WHO}) AS players, count(DISTINCT p.user_id) AS accounts,
-                COALESCE(sum(p.seconds), 0) / 3600 AS hours, COALESCE(sum(p.kills), 0) AS kills, COALESCE(sum(p.headshots), 0) AS headshots,
-                COALESCE(sum(p.shots), 0) AS shots, COALESCE(sum(p.boss_kills), 0) AS boss_kills, COALESCE(sum(p.nights_survived), 0) AS nights,
-                COALESCE(sum(p.deaths), 0) AS deaths, COALESCE(sum(p.downs), 0) AS downs, COALESCE(sum(p.revives_given), 0) AS revives,
-                COALESCE(sum(p.built), 0) AS built, COALESCE(sum(p.distance_m), 0) / 1000 AS km, COALESCE(sum(p.crafted), 0) AS crafted,
-                COALESCE(sum(p.caches_searched), 0) AS searched, COALESCE(sum(p.supplies_installed), 0) AS supplies,
-                COALESCE(sum(p.damage_dealt), 0) AS damage, COALESCE(sum(p.items_used), 0) AS used,
-                COALESCE(sum((p.stats->>'deerKilled')::numeric), 0) AS deer, count(*) FILTER (WHERE p.outcome = 'escaped') AS escaped
-           FROM match_players p`
+        `SELECT COALESCE(sum(kills), 0) AS kills, COALESCE(sum(heads), 0) AS heads, COALESCE(sum(deaths), 0) AS deaths, COALESCE(sum(revives), 0) AS revives, COALESCE(sum(flags), 0) AS flags,
+                COALESCE(sum(shots), 0) AS shots, COALESCE(sum(hits), 0) AS hits, count(*) FILTER (WHERE best_multi >= 3) AS triples FROM pvp_players`
       ),
-      this.q(
-        `SELECT count(*) AS matches, count(*) FILTER (WHERE outcome = 'victory') AS victories, min(started_at) AS first,
-                COALESCE(sum(structures_lost), 0) AS lost, max(peak_players) AS peak
-           FROM matches`
-      ),
+      this.q(`SELECT count(*) AS matches, min(ended_at) AS first, max(people) AS peak FROM pvp_matches`),
+      this.q(`SELECT count(DISTINCT ${WHO}) AS players, count(DISTINCT p.user_id) AS accounts, COALESCE(sum(p.seconds), 0) / 3600 AS hours FROM match_players p`),
     ]);
-    const a = p[0] || {};
-    const b = m[0] || {};
+    const a = p[0] || {}, b = m[0] || {}, c = w[0] || {};
     return {
-      players: num(a.players),
-      accounts: num(a.accounts),
-      guests: Math.max(0, num(a.players) - num(a.accounts)),
-      hours: r1(a.hours),
-      zombiesKilled: num(a.kills),
-      headshots: num(a.headshots),
-      shots: num(a.shots),
-      bossesKilled: num(a.boss_kills),
-      nightsSurvived: num(a.nights),
-      deaths: num(a.deaths),
-      downs: num(a.downs),
-      revives: num(a.revives),
-      built: num(a.built),
-      lost: num(b.lost),
-      km: r1(a.km),
-      crafted: num(a.crafted),
-      searched: num(a.searched),
-      supplies: num(a.supplies),
-      damage: Math.round(num(a.damage)),
-      itemsUsed: num(a.used),
-      deer: num(a.deer),
-      escaped: num(a.escaped),
+      players: num(c.players),
+      accounts: num(c.accounts),
+      guests: Math.max(0, num(c.players) - num(c.accounts)),
+      hours: r1(c.hours),
       matches: num(b.matches),
-      victories: num(b.victories),
+      kills: num(a.kills),
+      headshots: num(a.heads),
+      headPct: pct(a.heads, a.kills),
+      deaths: num(a.deaths),
+      revives: num(a.revives),
+      flags: num(a.flags),
+      shots: num(a.shots),
+      accuracy: Math.min(100, pct(a.hits, a.shots)),
+      triples: num(a.triples),
       peakInOneGame: num(b.peak),
       firstMatchAt: iso(b.first),
     };
@@ -191,15 +161,14 @@ export class PublicStats {
 
   // what came before the range, so the page can draw running totals from the first match on
   async before(since) {
-    const rows = await this.q(
-      `SELECT (SELECT count(*) FROM (SELECT ${WHO} FROM match_players p GROUP BY 1 HAVING min(p.joined_at) < $1) x) AS players,
-              (SELECT COALESCE(sum(kills), 0) FROM match_players WHERE joined_at < $1) AS kills,
-              (SELECT count(*) FROM matches WHERE started_at < $1) AS matches,
-              (SELECT COALESCE(sum(seconds), 0) / 3600 FROM match_players WHERE joined_at < $1) AS hours`,
-      [since]
-    );
-    const r = rows[0] || {};
-    return { players: num(r.players), kills: num(r.kills), matches: num(r.matches), hours: r1(r.hours) };
+    const r = (
+      await this.q(
+        `SELECT (SELECT count(*) FROM (SELECT ${WHO} FROM match_players p GROUP BY 1 HAVING min(p.joined_at) < $1) x) AS players,
+                (SELECT COALESCE(sum(p.kills), 0) FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id WHERE m.ended_at < $1) AS kills`,
+        [since]
+      )
+    )[0] || {};
+    return { players: num(r.players), kills: num(r.kills) };
   }
 
   // a row for every UTC day of the range (from the first match, if that is later), days without a match included
@@ -207,35 +176,21 @@ export class PublicStats {
     const rows = await this.q(
       `WITH lo AS (SELECT GREATEST($1::timestamptz, COALESCE((SELECT min(started_at) FROM matches), now())) AS at),
             days AS (SELECT generate_series(${DAY('(SELECT at FROM lo)')}, ${DAY('now()')}, interval '1 day')::date AS day),
-            m AS (SELECT ${DAY('started_at')} AS day, count(*) AS matches, count(*) FILTER (WHERE outcome = 'victory') AS victories
-                    FROM matches WHERE started_at >= $1 GROUP BY 1),
-            p AS (SELECT ${DAY('p.joined_at')} AS day, count(DISTINCT ${WHO}) AS players, sum(p.seconds) / 3600 AS hours,
-                         sum(p.kills) AS kills, sum(p.deaths) AS deaths, sum(p.nights_survived) AS nights
-                    FROM match_players p WHERE p.joined_at >= $1 GROUP BY 1),
+            m AS (SELECT ${DAY('ended_at')} AS day, count(*) AS matches FROM pvp_matches WHERE ended_at >= $1 GROUP BY 1),
+            k AS (SELECT ${DAY('m.ended_at')} AS day, sum(p.kills) AS kills, sum(p.heads) AS heads FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id WHERE m.ended_at >= $1 GROUP BY 1),
+            p AS (SELECT ${DAY('p.joined_at')} AS day, count(DISTINCT ${WHO}) AS players, sum(p.seconds) / 3600 AS hours FROM match_players p WHERE p.joined_at >= $1 GROUP BY 1),
             f AS (SELECT ${DAY('min(p.joined_at)')} AS day FROM match_players p GROUP BY ${WHO}),
             n AS (SELECT day, count(*) AS new_players FROM f GROUP BY 1),
             b AS (SELECT s.match_id, to_timestamp(floor(extract(epoch FROM s.at) / 120) * 120) AS at, max(s.players) AS n
                     FROM match_samples s WHERE s.at >= $1 GROUP BY 1, 2),
             c AS (SELECT ${DAY('at')} AS day, max(t) AS peak FROM (SELECT at, sum(n) AS t FROM b GROUP BY at) x GROUP BY 1)
-       SELECT days.day, COALESCE(m.matches, 0) AS matches, COALESCE(m.victories, 0) AS victories, COALESCE(p.players, 0) AS players,
-              COALESCE(n.new_players, 0) AS new_players, COALESCE(p.hours, 0) AS hours, COALESCE(p.kills, 0) AS kills,
-              COALESCE(p.deaths, 0) AS deaths, COALESCE(p.nights, 0) AS nights, COALESCE(c.peak, 0) AS peak
-         FROM days LEFT JOIN m USING (day) LEFT JOIN p USING (day) LEFT JOIN n USING (day) LEFT JOIN c USING (day)
+       SELECT days.day, COALESCE(m.matches, 0) AS matches, COALESCE(p.players, 0) AS players, COALESCE(n.new_players, 0) AS new_players, COALESCE(p.hours, 0) AS hours,
+              COALESCE(k.kills, 0) AS kills, COALESCE(k.heads, 0) AS heads, COALESCE(c.peak, 0) AS peak
+         FROM days LEFT JOIN m USING (day) LEFT JOIN k USING (day) LEFT JOIN p USING (day) LEFT JOIN n USING (day) LEFT JOIN c USING (day)
         ORDER BY days.day`,
       [since]
     );
-    return rows.map((r) => ({
-      day: dayKey(r.day),
-      matches: num(r.matches),
-      victories: num(r.victories),
-      players: num(r.players),
-      newPlayers: num(r.new_players),
-      hours: r1(r.hours),
-      kills: num(r.kills),
-      deaths: num(r.deaths),
-      nights: num(r.nights),
-      peak: num(r.peak),
-    }));
+    return rows.map((r) => ({ day: dayKey(r.day), matches: num(r.matches), players: num(r.players), newPlayers: num(r.new_players), hours: r1(r.hours), kills: num(r.kills), headshots: num(r.heads), peak: num(r.peak) }));
   }
 
   // players in a game, every 15 minutes of the last 24 hours (the most in each, from the 30 s samples)
@@ -263,55 +218,26 @@ export class PublicStats {
     return out;
   }
 
-  // the best of everything since the first match
+  // the best of everything since the first match: each the most one person did in one match
   async records() {
-    const one = (sql) => this.q(sql).then((r) => r[0] || null);
-    const perMatch = (expr, extra = '') =>
-      one(`SELECT max(p.name) AS name, ${expr} AS v, min(m.started_at) AS at
-             FROM match_players p JOIN matches m ON m.id = p.match_id ${extra}
-            GROUP BY p.match_id, ${WHO} ORDER BY 2 DESC NULLS LAST LIMIT 1`);
-    const [run, kills, heads, revives, walked, life, fastest, biggest, night, horde] = await Promise.all([
-      one(`SELECT m.nights_survived AS v, m.last_day, m.peak_players, m.started_at AS at, m.outcome,
-                  (SELECT string_agg(DISTINCT p.name, ', ') FROM match_players p WHERE p.match_id = m.id) AS names
-             FROM matches m WHERE m.outcome IS NOT NULL ORDER BY m.nights_survived DESC NULLS LAST, m.last_day DESC NULLS LAST, m.started_at LIMIT 1`),
-      perMatch('sum(p.kills)'),
-      perMatch('sum(p.headshots)'),
-      perMatch('sum(p.revives_given)'),
-      perMatch('sum(p.distance_m)'),
-      perMatch(`max((p.stats->>'longestLifeS')::real)`),
-      one(`SELECT m.duration_s AS v, m.peak_players, m.started_at AS at,
-                  (SELECT string_agg(DISTINCT p.name, ', ') FROM match_players p WHERE p.match_id = m.id) AS names
-             FROM matches m WHERE m.outcome = 'victory' AND m.duration_s > 0 ORDER BY m.duration_s LIMIT 1`),
-      one(`SELECT peak_players AS v, started_at AS at FROM matches ORDER BY peak_players DESC NULLS LAST, started_at LIMIT 1`),
-      one(`SELECT n.kills AS v, n.night, n.started_at AS at FROM match_nights n ORDER BY n.kills DESC NULLS LAST LIMIT 1`),
-      one(`SELECT n.horde_size AS v, n.night, n.started_at AS at FROM match_nights n ORDER BY n.horde_size DESC NULLS LAST LIMIT 1`),
-    ]);
-    const rec = (r, extra = {}) => (r && num(r.v) > 0 ? { value: num(r.v), at: iso(r.at), ...extra } : null);
-    return {
-      longestRun: rec(run, run ? { day: num(run.last_day), players: num(run.peak_players), outcome: run.outcome, names: run.names || '' } : {}),
-      mostKills: rec(kills, kills ? { name: kills.name } : {}),
-      mostHeadshots: rec(heads, heads ? { name: heads.name } : {}),
-      mostRevives: rec(revives, revives ? { name: revives.name } : {}),
-      farthestWalk: rec(walked, walked ? { name: walked.name, value: Math.round(num(walked.v)) } : {}),
-      longestLife: rec(life, life ? { name: life.name, value: Math.round(num(life.v)) } : {}),
-      fastestEscape: rec(fastest, fastest ? { value: Math.round(num(fastest.v)), players: num(fastest.peak_players), names: fastest.names || '' } : {}),
-      biggestGame: rec(biggest),
-      deadliestNight: rec(night, night ? { night: num(night.night) } : {}),
-      biggestHorde: rec(horde, horde ? { night: num(horde.night) } : {}),
+    const most = async (col) => {
+      const r = (await this.q(`SELECT p.name, p.${col} AS v, m.mode, m.ended_at AS at FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id ORDER BY p.${col} DESC, m.ended_at LIMIT 1`))[0];
+      return r && num(r.v) > 0 ? { value: num(r.v), name: r.name, mode: modeLabel(r.mode), at: iso(r.at) } : null;
     };
+    const keys = { mostKills: 'kills', bestStreak: 'best_streak', bestMulti: 'best_multi', mostHeadshots: 'heads', longestKill: 'longest', mostRevives: 'revives', mostFlags: 'flags', mostPoints: 'points' };
+    return Object.fromEntries(await Promise.all(Object.entries(keys).map(async ([k, col]) => [k, await most(col)])));
   }
 
-  // the range's best survivors, by the dead they put down
+  // the range's best players, by their kills
   async topPlayers(since, limit = 10) {
     const rows = await this.q(
-      `SELECT (array_agg(p.name ORDER BY p.joined_at DESC))[1] AS name, bool_or(p.user_id IS NOT NULL) AS account,
-              sum(p.kills) AS kills, sum(p.headshots) AS headshots, sum(p.nights_survived) AS nights, sum(p.revives_given) AS revives,
-              count(DISTINCT p.match_id) AS matches, sum(p.seconds) / 3600 AS hours
-         FROM match_players p WHERE p.joined_at >= $1
-        GROUP BY ${WHO} HAVING sum(p.kills) > 0 ORDER BY 3 DESC, 5 DESC LIMIT $2`,
+      `SELECT (array_agg(p.name ORDER BY m.ended_at DESC))[1] AS name, bool_or(p.user_id IS NOT NULL) AS account, sum(p.kills) AS kills, sum(p.deaths) AS deaths, sum(p.heads) AS heads,
+              sum(p.revives) AS revives, sum(p.flags) AS flags, count(*) AS matches, count(*) FILTER (WHERE p.won) AS wins, count(*) FILTER (WHERE p.mvp) AS mvps
+         FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id WHERE m.ended_at >= $1
+        GROUP BY ${WHO} HAVING sum(p.kills) > 0 ORDER BY 3 DESC, 4 LIMIT $2`,
       [since, limit]
     );
-    return rows.map((r) => ({ name: r.name, account: !!r.account, kills: num(r.kills), headshots: num(r.headshots), nights: num(r.nights), revives: num(r.revives), matches: num(r.matches), hours: r1(r.hours) }));
+    return rows.map((r) => ({ name: r.name, account: !!r.account, kills: num(r.kills), kd: Math.round((num(r.kills) / Math.max(1, num(r.deaths))) * 100) / 100, headPct: pct(r.heads, r.kills), wins: num(r.wins), matches: num(r.matches), mvps: num(r.mvps), revives: num(r.revives), flags: num(r.flags) }));
   }
 
   // ---------------------------------------------------------------- what only an admin sees

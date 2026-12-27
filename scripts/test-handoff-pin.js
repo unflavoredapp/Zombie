@@ -18,6 +18,7 @@
 //   - a game kept on an older build closes when its run is over, or at the first dawn after HANDOFF_PIN_MAX_HOURS
 //   - (Linux and Windows) the next deploy hands such a game on with the same build named, and the one after carries it on
 //     the same way; a server told to stop while it is bringing one back puts the save back
+import { WORLD } from '../shared/acts.js';
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, existsSync, symlinkSync, statSync, chmodSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,13 +96,13 @@ async function savedBy(root, pids) {
   return { body: encode(env), ids, shape: env.worldShape, version: env.stateVersion };
 }
 
-const oldmap = oldBuild('oldmap', [['shared/rail.js', 'C(b, CONT.TOOLBOX, ds * 0.7, 5.2,', 'C(b, CONT.TOOLBOX, ds * 0.7, 4.2,']]);
+const oldmap = oldBuild('oldmap', [['shared/arena.js', 'for (let x = -24; x <= 24; x += 6) B.box(x, 0,', 'for (let x = -24; x <= 24; x += 8) B.box(x, 0,']]);
 const oldver = oldBuild('oldver', [['server/handoff.js', 'process.env.HANDOFF_STATE_VERSION || 1', 'process.env.HANDOFF_STATE_VERSION || 7']]);
 const oldenum = oldBuild('oldenum', [['shared/items.js', '  NONE: 0,\n  // resources\n', '  NONE: 0,\n  OLD_TEST_ITEM: 990, // (an item this build no longer has)\n  // resources\n']]);
 // ...and one that also speaks another codec to its own client: the ids of ROOM and REJECT, a reject's reason, the close
 // codes (what this server's network thread writes to that game's players must be in it)
 const oldproto = oldBuild('oldproto', [
-  ['shared/rail.js', 'C(b, CONT.TOOLBOX, ds * 0.7, 5.2,', 'C(b, CONT.TOOLBOX, ds * 0.7, 4.2,'],
+  ['shared/arena.js', 'for (let x = -24; x <= 24; x += 6) B.box(x, 0,', 'for (let x = -24; x <= 24; x += 8) B.box(x, 0,'],
   ['shared/protocol.js', '  ROOM: 11,', '  ROOM: 41,'],
   ['shared/protocol.js', '  REJECT: 7,', '  REJECT: 47,'],
   ['shared/protocol.js', 'REJECT_REASON = { FULL: 1,', 'REJECT_REASON = { FULL: 21,'],
@@ -113,7 +114,7 @@ const onMap = await savedBy(oldmap.root, pids);
 const onProto = await savedBy(oldproto.root, pids);
 const onVer = await savedBy(oldver.root, pids);
 const onEnum = await savedBy(oldenum.root, pids);
-check('the first build before this one makes another map of the seed', onMap.shape !== worldPrint(worldFor(SEED, 1)).shape, onMap.shape);
+check('the first build before this one makes another map of the seed', onMap.shape !== worldPrint(worldFor(SEED, WORLD.ARENA)).shape, onMap.shape);
 check('the second writes saves of another state version', onVer.version === 7, String(onVer.version));
 check('the third has an item this build does not', !!onEnum.body);
 

@@ -16,17 +16,9 @@ const C = {
   moon: '#8fb4e0',
   brass: '#c9a54a',
 };
-const OUTCOME = {
-  victory: ['Escaped', C.sick],
-  wipe: ['Wiped out', C.blood],
-  abandoned: ['Abandoned', C.steel],
-  interrupted: ['Server restart', C.boneDim],
-  handoff: ['Carried to a new server', C.moon],
-  playing: ['Still going', C.amber],
-};
-const MODE_COLOR = { ember: C.amber, nightfall: C.blood, blackout: C.moon };
+const MODE_COLOR = { tdm: C.amber, ffa: C.blood, conquest: C.moon };
+const SIDES = ['Cutters', 'Salvors'];
 const RANGE_LABEL = { '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All time' };
-const PHASE_LABEL = { 0: 'Waiting', 1: 'Day', 2: 'Night', 3: 'Game over', 4: 'Escaped', 5: 'Crossing the bridge' };
 const REFRESH_MS = 30_000;
 
 const card = (parent, title, sub = '', cls = '') => {
@@ -55,12 +47,6 @@ const dateText = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-};
-const duration = (s) => {
-  s = Math.round(s);
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 };
 const running = (base, values) => {
   let t = base;
@@ -99,33 +85,25 @@ h('span', 'st-brand-a', brand, GAME.top);
 h('span', 'st-brand-b', brand, GAME.bottom);
 const live = h('div', 'st-live', head);
 const liveDot = h('i', 'st-dot', live);
-const liveTxt = h('span', '', live, 'Counting the living…');
+const liveTxt = h('span', '', live, 'Counting…');
 const play = h('a', 'st-play', head, 'Play now');
 play.href = '/';
 
 const hero = h('section', 'st-hero', root);
-h('div', 'st-kicker', hero, 'The body count');
+h('div', 'st-kicker', hero, 'Kill count');
 const heroNum = h('div', 'st-hero-n', hero, '0');
-const heroSub = h('div', 'st-hero-s', hero, 'zombies put down');
+const heroSub = h('div', 'st-hero-s', hero, 'kills');
 
 const tiles = h('section', 'st-tiles', root);
 const TILES = [
-  ['players', 'Survivors', (t) => `${fmt.int(t.accounts)} accounts · ${fmt.int(t.guests)} guests`],
-  ['matches', 'Runs started', (t) => `${fmt.int(t.victories)} ended in escape`],
-  ['hours', 'Hours survived', null, fmt.one],
-  ['nightsSurvived', 'Nights lived through', null],
-  ['escaped', 'Survivors escaped', null],
-  ['bossesKilled', 'Bosses slain', null],
-  ['headshots', 'Headshots', (t) => `${pctOf(t.headshots, t.shots)}% of shots fired`],
-  ['shots', 'Rounds fired', null],
-  ['deaths', 'Survivors lost', (t) => `${fmt.int(t.downs)} times knocked down`],
+  ['players', 'Players', (t) => `${fmt.int(t.accounts)} accounts · ${fmt.int(t.guests)} guests`],
+  ['matches', 'Matches played', null],
+  ['hours', 'Hours played', null, fmt.one],
+  ['headshots', 'Headshots', (t) => `${t.headPct}% of all kills`],
+  ['shots', 'Rounds fired', (t) => `${t.accuracy}% found somebody`],
+  ['flags', 'Flags taken', null],
   ['revives', 'Teammates revived', null],
-  ['km', 'Kilometres walked', null, fmt.one],
-  ['built', 'Barricades built', (t) => `${fmt.int(t.lost)} torn down by the horde`],
-  ['searched', 'Places searched', null],
-  ['crafted', 'Things crafted', null],
-  ['supplies', 'Car parts installed', null],
-  ['deer', 'Deer hunted', null],
+  ['triples', 'Triple kills or better', (t) => (t.triples === 1 ? '1 match with one' : `${fmt.int(t.triples)} matches with one`)],
 ];
 const tileEls = {};
 for (const [key, name, , format] of TILES) {
@@ -162,38 +140,31 @@ err.hidden = true;
 
 const grid = h('main', 'st-grid', root);
 const G = {};
-G.growPlayers = card(grid, 'Survivors, all told', 'Everyone who has ever played, as the count grew', 'st-half');
-G.growKills = card(grid, 'The dead, all told', 'Zombies put down since the first match', 'st-half');
+G.growKills = card(grid, 'Kills, all told', 'Since the first match', 'st-half');
+G.growPlayers = card(grid, 'Players, all told', 'Everyone who has ever played, as the count grew', 'st-half');
+G.weapons = card(grid, 'Deadliest guns', 'Kills, with headshots and accuracy', 'st-half');
+G.modes = card(grid, 'What people play', 'Matches in each mode', 'st-half');
+G.top = card(grid, 'Top players', 'Most kills in this range', 'st-wide');
+G.records = card(grid, 'Hall of records', 'The most one player has done in one match', 'st-wide');
 G.players = card(grid, 'Players a day', 'New faces on top of those coming back', 'st-half');
-G.matches = card(grid, 'Runs a day', 'Runs started, and how many got out alive', 'st-half');
-G.hours = card(grid, 'Hours played a day', '', 'st-third');
-G.killsDeaths = card(grid, 'Kills and losses a day', 'Zombies killed against survivors lost', 'st-third');
-G.peak = card(grid, 'Most playing at once', 'Busiest moment of each day', 'st-third');
+G.matches = card(grid, 'Matches a day', '', 'st-half');
+G.kills = card(grid, 'Kills a day', 'And how many were headshots', 'st-half');
+G.peak = card(grid, 'Most playing at once', 'Busiest moment of each day', 'st-half');
 G.online = card(grid, 'The last 24 hours', 'Players in a game, every 15 minutes', 'st-half');
-G.heat = card(grid, 'When the valley is busiest', 'Sessions begun, by hour of the week (your time)', 'st-half');
-G.outcomes = card(grid, 'How runs end', '', 'st-third');
-G.modes = card(grid, 'Difficulty picked', '', 'st-third');
-G.teams = card(grid, 'Escape rate by team size', 'Runs that ended in escape or wipe', 'st-third');
-G.nights = card(grid, 'How far teams get', 'Teams that reached each night, and how many saw the dawn', 'st-wide');
-G.kinds = card(grid, 'Zombies killed by kind', '', 'st-third');
-G.weapons = card(grid, 'Deadliest weapons', 'Kills, with accuracy', 'st-third');
-G.causes = card(grid, 'What kills survivors', 'Deaths, with knock-downs', 'st-third');
-G.records = card(grid, 'Hall of records', 'The best of every run so far', 'st-wide');
-G.top = card(grid, 'Top survivors', 'Most zombies killed in this range', 'st-half');
-G.bosses = card(grid, 'Bosses', 'How often each is put down', 'st-half');
-G.recent = card(grid, 'Latest runs', '', 'st-wide');
+G.heat = card(grid, 'When it is busiest', 'Sessions begun, by hour of the week (your time)', 'st-half');
+G.recent = card(grid, 'Latest matches', '', 'st-wide');
 
 const adminWrap = h('section', 'st-admin', root);
 adminWrap.hidden = true;
 
 const foot = h('footer', 'st-foot', root);
-foot.textContent = 'Numbers come from every match played on the live servers. Days are UTC days.';
+foot.textContent = 'Numbers come from every match played to its end on the live servers; bots are not counted. Days are UTC days.';
 
 // ---------------------------------------------------------------- filling it in
 function renderPublic(d) {
   const t = d.totals;
-  counter(heroNum, t.zombiesKilled);
-  heroSub.textContent = t.firstMatchAt ? `zombies put down since ${dateText(t.firstMatchAt)}` : 'zombies put down';
+  counter(heroNum, t.kills);
+  heroSub.textContent = t.firstMatchAt ? `kills since ${dateText(t.firstMatchAt)}` : 'kills';
   for (const [key, , sub] of TILES) {
     const e = tileEls[key];
     counter(e.n, t[key] || 0, e.format);
@@ -204,8 +175,8 @@ function renderPublic(d) {
   const days = d.daily;
   const labels = days.map((x) => x.day);
   const col = (k) => days.map((x) => x[k]);
-  lineChart(G.growPlayers, { labels, labelFormat: dayLabel, series: [{ name: 'Survivors', values: running(d.base.players, col('newPlayers')), color: C.amber, area: true }] });
-  lineChart(G.growKills, { labels, labelFormat: dayLabel, series: [{ name: 'Zombies killed', values: running(d.base.kills, col('kills')), color: C.blood, area: true }] });
+  lineChart(G.growPlayers, { labels, labelFormat: dayLabel, series: [{ name: 'Players', values: running(d.base.players, col('newPlayers')), color: C.amber, area: true }] });
+  lineChart(G.growKills, { labels, labelFormat: dayLabel, series: [{ name: 'Kills', values: running(d.base.kills, col('kills')), color: C.blood, area: true }] });
   barChart(G.players, {
     labels,
     labelFormat: dayLabel,
@@ -215,22 +186,13 @@ function renderPublic(d) {
       { name: 'New', values: col('newPlayers'), color: C.amber },
     ],
   });
-  barChart(G.matches, {
-    labels,
-    labelFormat: dayLabel,
-    stacked: true,
-    series: [
-      { name: 'Escaped', values: col('victories'), color: C.sick },
-      { name: 'Did not', values: days.map((x) => Math.max(0, x.matches - x.victories)), color: C.bloodDeep },
-    ],
-  });
-  lineChart(G.hours, { labels, labelFormat: dayLabel, format: fmt.one, series: [{ name: 'Hours', values: col('hours'), color: C.moon, area: true }] });
-  lineChart(G.killsDeaths, {
+  barChart(G.matches, { labels, labelFormat: dayLabel, legend: false, series: [{ name: 'Matches', values: col('matches'), color: C.moon }] });
+  lineChart(G.kills, {
     labels,
     labelFormat: dayLabel,
     series: [
-      { name: 'Zombies killed', values: col('kills'), color: C.blood, area: true },
-      { name: 'Survivors lost', values: col('deaths'), color: C.bone, dashed: true },
+      { name: 'Kills', values: col('kills'), color: C.blood, area: true },
+      { name: 'Headshots', values: col('headshots'), color: C.bone, dashed: true },
     ],
   });
   lineChart(G.peak, { labels, labelFormat: dayLabel, series: [{ name: 'At once', values: col('peak'), color: C.sick, area: true }] });
@@ -249,36 +211,19 @@ function renderPublic(d) {
   d.heatmap.forEach((v, i) => (local[(((i + off) % 168) + 168) % 168] += v));
   heatmap(G.heat, local);
 
-  donut(G.outcomes, d.outcomes.map((o) => ({ label: (OUTCOME[o.outcome] || [o.outcome])[0], value: o.n, color: (OUTCOME[o.outcome] || [, C.steel])[1] })), { caption: 'runs' });
-  donut(G.modes, d.modes.map((m) => ({ label: m.label, value: m.matches, color: MODE_COLOR[m.key] || C.steel })), { caption: 'runs' });
-  barChart(G.teams, {
-    labels: d.teams.map((x) => String(x.team)),
-    labelFormat: (v, _i, long) => (long ? `${v} player${v === '1' ? '' : 's'}` : v === '1' ? 'solo' : `${v}`),
-    format: fmt.pct,
-    legend: false,
-    height: 180,
-    series: [{ name: 'Escaped', values: d.teams.map((x) => x.victoryPct), color: C.sick }],
-  });
-  barChart(G.nights, {
-    labels: d.nights.map((x) => String(x.night)),
-    labelFormat: (v, _i, long) => (long ? `Night ${v}` : `N${v}`),
-    height: 220,
-    series: [
-      { name: 'Reached', values: d.nights.map((x) => x.reached), color: C.bloodDeep },
-      { name: 'Saw the dawn', values: d.nights.map((x) => x.survived + x.escaped), color: C.amber },
-    ],
-  });
-  hbars(G.kinds, d.killsByType.map((k) => ({ label: k.label, value: k.kills, note: `${k.pct}%` })));
-  hbars(G.weapons, d.weapons.filter((w) => w.kills > 0).slice(0, 8).map((w) => ({ label: w.label, value: w.kills, note: w.accuracy !== null && w.shots ? `${w.accuracy}% accuracy over ${fmt.short(w.shots)} shots` : '' })), { color: C.amber });
-  hbars(G.causes, d.deathCauses.map((c) => ({ label: c.label, value: c.deaths, note: `${fmt.int(c.downs)} knock-downs` })), { color: C.steel });
+  donut(G.modes, d.modes.map((m) => ({ label: `${m.label} · ${fmt.one(m.minutes)} min`, value: m.matches, color: MODE_COLOR[m.key] || C.steel })), { caption: 'matches' });
+  hbars(G.weapons, d.weapons.slice(0, 10).map((w) => ({ label: w.label, value: w.kills, note: [`${w.headPct}% headshots`, w.accuracy !== null && `${w.accuracy}% accuracy`].filter(Boolean).join(' · ') })), { color: C.amber });
 
   renderRecords(d.records);
-  table(G.top, ['', 'Survivor', 'Kills', 'Headshots', 'Nights', 'Revives', 'Runs'], d.topPlayers.map((p, i) => [`#${i + 1}`, p.name + (p.account ? ' ★' : ''), fmt.int(p.kills), fmt.int(p.headshots), fmt.int(p.nights), fmt.int(p.revives), fmt.int(p.matches)]));
-  table(G.bosses, ['Boss', 'Came', 'Put down', 'Kill rate', 'Wiped the team'], d.bosses.map((b) => [b.label, fmt.int(b.nights), fmt.int(b.killed), `${b.killPct}%`, `${b.wipePct}%`]));
+  table(
+    G.top,
+    ['', 'Player', 'Kills', 'K/D', 'Headshots', 'Wins', 'MVP', 'Flags', 'Revives', 'Matches'],
+    d.topPlayers.map((p, i) => [`#${i + 1}`, p.name + (p.account ? ' ★' : ''), fmt.int(p.kills), p.kd.toFixed(2), `${p.headPct}%`, fmt.int(p.wins), fmt.int(p.mvps), fmt.int(p.flags), fmt.int(p.revives), fmt.int(p.matches)])
+  );
   table(
     G.recent,
-    ['Ended', 'How', 'Players', 'Reached', 'Kills', 'Lost', 'Length', 'Difficulty'],
-    d.recent.map((r) => [ago(r.endedAt), { text: (OUTCOME[r.outcome] || [r.outcome])[0], color: (OUTCOME[r.outcome] || [, C.steel])[1] }, fmt.int(r.players), `Day ${r.lastDay}`, fmt.int(r.kills), fmt.int(r.deaths), `${fmt.one(r.minutes)} min`, r.mode])
+    ['Ended', 'Mode', 'Result', 'Players', 'Kills', 'Most points', 'Length'],
+    d.recent.map((r) => [ago(r.endedAt), r.mode, r.won < 0 ? 'Every man for himself' : `${SIDES[r.won] || '-'} won ${r.score[r.won]} to ${r.score[1 - r.won]}`, `${r.people}${r.bots ? ` + ${r.bots} bots` : ''}`, fmt.int(r.kills), r.best, `${fmt.one(r.minutes)} min`])
   );
 }
 
@@ -295,7 +240,7 @@ function renderLive(lv) {
     const a = h('a', 'st-game', nowWrap);
     a.href = `/?game=${encodeURIComponent(g.code)}`;
     h('div', 'st-game-n', a, g.name || 'A game');
-    h('div', 'st-game-s', a, `${g.players}/${g.max} · Day ${g.day || 1} · ${PHASE_LABEL[g.phase] || ''}`);
+    h('div', 'st-game-s', a, `${g.players}/${g.max} players`);
     h('div', 'st-game-j', a, 'Join');
   }
 }
@@ -313,16 +258,15 @@ function renderRecords(r) {
   };
   const any = Object.values(r).some(Boolean);
   if (!any) return h('div', 'ch-empty', el, 'Nothing yet');
-  if (r.longestRun) rec('Longest run', `${r.longestRun.value} night${r.longestRun.value === 1 ? '' : 's'}`, r.longestRun.names, r.longestRun.at);
-  if (r.mostKills) rec('Most kills in one run', fmt.int(r.mostKills.value), r.mostKills.name, r.mostKills.at);
-  if (r.fastestEscape) rec('Fastest escape', duration(r.fastestEscape.value), r.fastestEscape.names, r.fastestEscape.at);
-  if (r.longestLife) rec('Longest without dying', duration(r.longestLife.value), r.longestLife.name, r.longestLife.at);
-  if (r.mostHeadshots) rec('Most headshots in one run', fmt.int(r.mostHeadshots.value), r.mostHeadshots.name, r.mostHeadshots.at);
-  if (r.mostRevives) rec('Most revives in one run', fmt.int(r.mostRevives.value), r.mostRevives.name, r.mostRevives.at);
-  if (r.farthestWalk) rec('Farthest walked in one run', `${fmt.one(r.farthestWalk.value / 1000)} km`, r.farthestWalk.name, r.farthestWalk.at);
-  if (r.deadliestNight) rec('Bloodiest night', `${fmt.int(r.deadliestNight.value)} kills`, `on night ${r.deadliestNight.night}`, r.deadliestNight.at);
-  if (r.biggestHorde) rec('Biggest horde', `${fmt.int(r.biggestHorde.value)} zombies`, `on night ${r.biggestHorde.night}`, r.biggestHorde.at);
-  if (r.biggestGame) rec('Biggest game', `${r.biggestGame.value} players`, '', r.biggestGame.at);
+  const say = (k, title, text) => r[k] && rec(title, text(r[k].value), `${r[k].name} · ${r[k].mode}`, r[k].at);
+  say('mostKills', 'Most kills', fmt.int);
+  say('bestStreak', 'Longest streak', (v) => `${v} kills`);
+  say('bestMulti', 'Biggest multi-kill', (v) => `${v} in a row`);
+  say('mostHeadshots', 'Most headshots', fmt.int);
+  say('longestKill', 'Longest kill', (v) => `${v} m`);
+  say('mostPoints', 'Most points', fmt.int);
+  say('mostFlags', 'Most flags taken', fmt.int);
+  say('mostRevives', 'Most revives', fmt.int);
 }
 
 // rows: arrays of cells, each a string or { text, color }
@@ -356,15 +300,12 @@ function renderAdmin(a) {
     adminBuilt = {
       tiles: tilesEl,
       signups: card(g, 'New accounts a day', '', 'st-third'),
-      sessions: card(g, 'Session length', 'One player in one run', 'st-third'),
-      loyalty: card(g, 'Runs played per player', '', 'st-third'),
+      sessions: card(g, 'Session length', 'One player in one match', 'st-third'),
+      loyalty: card(g, 'Matches played per player', '', 'st-third'),
       retention: card(g, 'Do new players come back?', 'Of each day\'s new players: back the next day, and within a week', 'st-half'),
-      quits: card(g, 'When players walk out', 'Leaving a run that was still going, by the day they left on', 'st-half'),
       tick: card(g, 'Server tick time', 'Average and worst p99 a day (ms; a tick has 50)', 'st-half'),
-      ping: card(g, 'Ping and load', 'Average ping (ms), and the most zombies alive in one game', 'st-half'),
-      builds: card(g, 'Each deploy', 'Runs played on every build: how balance changes landed', 'st-wide'),
-      votes: card(g, 'How hard players say it is', 'End screen votes: 1 too easy … 5 too hard', 'st-half'),
-      pacing: card(g, 'Car part pacing', 'Minutes into a run each part is first found and installed', 'st-half'),
+      ping: card(g, 'Ping', 'Average ping (ms)', 'st-half'),
+      builds: card(g, 'Each deploy', 'Matches played on every build', 'st-wide'),
       regulars: card(g, 'Regulars', 'Most hours played in this range', 'st-wide'),
     };
   }
@@ -382,11 +323,11 @@ function renderAdmin(a) {
   tile(`${a.actives.stickiness}%`, 'Stickiness', 'daily ÷ monthly players');
   tile(fmt.int(a.actives.accounts), 'Accounts', `${fmt.int(a.actives.accountsWeek)} new this week`);
   tile(`${fmt.one(a.sessions.medianMinutes)} min`, 'Median session', `mean ${fmt.one(a.sessions.meanMinutes)} min`);
-  tile(`${a.bounce.pct}%`, 'Bounced', `of ${fmt.int(a.bounce.newPlayers)} new players: first run under 2 min`);
+  tile(`${a.bounce.pct}%`, 'Bounced', `of ${fmt.int(a.bounce.newPlayers)} new players: first match under 2 min`);
 
   barChart(A.signups, { labels: a.signups.map((x) => x.day), labelFormat: dayLabel, legend: false, series: [{ name: 'Accounts', values: a.signups.map((x) => x.n), color: C.amber }] });
   barChart(A.sessions, { labels: a.sessions.buckets.map((x) => x.label), legend: false, series: [{ name: 'Sessions', values: a.sessions.buckets.map((x) => x.n), color: C.moon }] });
-  barChart(A.loyalty, { labels: a.loyalty.map((x) => x.bucket), labelFormat: (v, _i, long) => (long ? `${v} runs` : v), legend: false, series: [{ name: 'Players', values: a.loyalty.map((x) => x.players), color: C.blood }] });
+  barChart(A.loyalty, { labels: a.loyalty.map((x) => x.bucket), labelFormat: (v, _i, long) => (long ? `${v} matches` : v), legend: false, series: [{ name: 'Players', values: a.loyalty.map((x) => x.players), color: C.blood }] });
   lineChart(A.retention, {
     labels: a.cohorts.map((x) => x.day),
     labelFormat: dayLabel,
@@ -394,15 +335,6 @@ function renderAdmin(a) {
     series: [
       { name: 'Back next day', values: a.cohorts.map((x) => pctOf(x.d1, x.newPlayers)), color: C.amber },
       { name: 'Back within a week', values: a.cohorts.map((x) => pctOf(x.d7, x.newPlayers)), color: C.sick },
-    ],
-  });
-  barChart(A.quits, {
-    labels: a.quits.map((x) => String(x.day)),
-    labelFormat: (v, _i, long) => (long ? `Day ${v}` : `D${v}`),
-    stacked: true,
-    series: [
-      { name: 'By day', values: a.quits.map((x) => x.byDay), color: C.amber },
-      { name: 'At night', values: a.quits.map((x) => x.byNight), color: C.moon },
     ],
   });
   lineChart(A.tick, {
@@ -419,13 +351,10 @@ function renderAdmin(a) {
     labelFormat: dayLabel,
     series: [
       { name: 'Ping (ms)', values: a.health.map((x) => x.pingMs), color: C.amber },
-      { name: 'Most zombies', values: a.health.map((x) => x.zombies), color: C.steel, dashed: true },
     ],
   });
-  table(A.builds, ['Build', 'First run', 'Runs', 'Escape rate', 'Avg nights', 'Avg length', 'Avg kills'], a.builds.map((b) => [b.build, dateText(b.first), fmt.int(b.matches), b.victoryPct === null ? '-' : `${b.victoryPct}%`, fmt.one(b.avgNights), `${fmt.one(b.avgMinutes)} min`, fmt.one(b.avgKills)]));
-  table(A.votes, ['Who', 'Votes', 'Avg', 'Too easy', 'Just right', 'Too hard'], a.votes.map((v) => [v.bucket, fmt.int(v.votes), fmt.one(v.avg), `${Math.round(v.tooEasy + v.easy)}%`, `${Math.round(v.justRight)}%`, `${Math.round(v.hard + v.tooHard)}%`]));
-  table(A.pacing, ['Part', 'Found in', 'Found at', 'Installed in', 'Installed at'], a.pacing.map((p) => [p.label, `${fmt.int(p.found)} runs`, p.foundMin === null ? '-' : `${fmt.one(p.foundMin)} min`, `${fmt.int(p.installed)} runs`, p.installedMin === null ? '-' : `${fmt.one(p.installedMin)} min`]));
-  table(A.regulars, ['Player', 'Hours', 'Runs', 'Days played', 'First seen', 'Last seen'], a.regulars.map((r) => [r.name + (r.account ? ' ★' : ' (guest)'), fmt.one(r.hours), fmt.int(r.matches), fmt.int(r.days), dateText(r.firstSeen), ago(r.lastSeen)]));
+  table(A.builds, ['Build', 'First match', 'Matches', 'Avg length'], a.builds.map((b) => [b.build, dateText(b.first), fmt.int(b.matches), `${fmt.one(b.avgMinutes)} min`]));
+  table(A.regulars, ['Player', 'Hours', 'Matches', 'Days played', 'First seen', 'Last seen'], a.regulars.map((r) => [r.name + (r.account ? ' ★' : ' (guest)'), fmt.one(r.hours), fmt.int(r.matches), fmt.int(r.days), dateText(r.firstSeen), ago(r.lastSeen)]));
 }
 
 // ---------------------------------------------------------------- asking the server

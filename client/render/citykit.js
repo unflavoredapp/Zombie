@@ -63,7 +63,7 @@ export function buildCity(world, add) {
     S.flush(add, (W.x0 + W.x1) / 2, (W.z0 + W.z1) / 2);
   }
   for (const R of C.rooms || []) {
-    room(S, R);
+    room(S, world.front ? { ...R, field: true } : R);
     S.flush(add, R.x, R.z);
   }
   for (const H of C.heaps || []) {

@@ -151,7 +151,6 @@ export const methods = {
     this.pvpXp = xp;
     if (!this.pvpKnown) return void (this.pvpKnown = loaded); // (what is on their record, not earned just now)
     if (xp <= was) return;
-    this.matchHud?.gain(xp - was);
     const now = pvpInfo(xp).level;
     if (now > pvpInfo(was).level) {
       this.matchHud?.rankUp(now);

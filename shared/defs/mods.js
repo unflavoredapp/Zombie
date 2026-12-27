@@ -21,6 +21,12 @@ export const SKINS = {
   [ITEM.SKIN_GOLD]: { camo: 'gold', color: 0xf0b83c },
   [ITEM.SKIN_MOLTEN]: { camo: 'molten', color: 0xff6a1c },
   [ITEM.SKIN_ABYSS]: { camo: 'abyss', color: 0x9050ff },
+  [ITEM.SKIN_BONE]: { camo: 'bone', color: 0xe6dcc4 },
+  [ITEM.SKIN_CARBON]: { camo: 'carbon', color: 0x3a3f46 },
+  [ITEM.SKIN_MEDIC]: { camo: 'medic', color: 0xf2f2f0 },
+  [ITEM.SKIN_HAZARD]: { camo: 'hazard', color: 0xf2b90c },
+  [ITEM.SKIN_CIRCUIT]: { camo: 'circuit', color: 0x18e0c8 },
+  [ITEM.SKIN_DIAMOND]: { camo: 'diamond', color: 0xbfe8ff },
 };
 export const LENSES = { [ITEM.LENS_RED]: 0xff4a3a, [ITEM.LENS_AMBER]: 0xffb040, [ITEM.LENS_GREEN]: 0x5aff70, [ITEM.LENS_BLUE]: 0x5a9aff, [ITEM.LENS_VIOLET]: 0xb86aff };
 export const DYES = { [ITEM.DYE_BLACK]: 0x3c3c40, [ITEM.DYE_CRIMSON]: 0xd8483c, [ITEM.DYE_FOREST]: 0x6aa04a, [ITEM.DYE_NAVY]: 0x4a70b8, [ITEM.DYE_GOLD]: 0xe8b040 };

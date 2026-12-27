@@ -207,7 +207,8 @@ check('...and undone it is as it was built', print(twin) === print(whole) && twi
 // ---- the end of it
 M.pay(1, 999);
 check('a side with no tickets left has lost', M.over > 0 && M.won === 0);
-run(12);
+run(2);
+run(M.over + 1); // (its replays first: server/replay.js)
 check('...and the next match starts whole, on the same ground', !M.over && M.score[0] > CQ.TICKETS - 10 && breachOf(g.world).log.length < 3 && M.flags.length === 5);
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

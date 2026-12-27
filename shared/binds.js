@@ -64,6 +64,7 @@ export const ACTIONS = [
   { id: 'ping', label: 'Ping', group: 'Communication', keys: ['KeyZ', 'Mouse1'] },
 
   { id: 'map', label: 'Field map', group: 'Interface', keys: ['KeyM', null], menu: true },
+  { id: 'achievements', label: 'Achievements', group: 'Interface', keys: ['KeyU', null], menu: true },
   { id: 'board', label: 'Leaderboard', group: 'Interface', keys: ['KeyL', null], menu: true },
   { id: 'players', label: 'Player list (hold)', group: 'Interface', keys: ['Tab', null], menu: true },
 ].map((a) => Object.freeze({ ctx: CTX_ANY, hold: false, menu: false, ...a, keys: Object.freeze(a.keys) }));

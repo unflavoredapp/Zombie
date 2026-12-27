@@ -3,7 +3,8 @@
 // fresh stone, bare steel), the shadow inside the cut and the bits standing up round it. Long marks lie along x.
 import { MARK, MARK_COLS, MARK_ROWS } from '../../../shared/surfaces.js';
 
-const CELL = 128;
+const CELL = 128; // (what the painters below count in)
+const PX = 2; // canvas pixels to each of those
 function rng(seed) {
   let a = seed >>> 0 || 1;
   return () => {
@@ -76,6 +77,101 @@ function cracks(c, r, cx, cy, n, r0, r1, col, w = 1) {
     }
     c.stroke();
   }
+}
+// ---- bullet holes, worked out a pixel at a time: how deep the surface is there, which way it slopes (the light comes from up and to the
+// left), what colour it has been broken down to. at(x, y): [r, g, b, a] for a point off the middle of the cell, in its units
+function pixels(c, at) {
+  const n = CELL * PX;
+  const t = document.createElement('canvas');
+  t.width = t.height = n;
+  const k = t.getContext('2d'), img = k.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const q = at((x + 0.5) / PX - 64, (y + 0.5) / PX - 64), o = (y * n + x) * 4;
+      for (let j = 0; j < 3; j++) img.data[o + j] = Math.max(0, Math.min(255, q[j]));
+      img.data[o + 3] = Math.max(0, Math.min(1, q[3])) * 255;
+    }
+  }
+  k.putImageData(img, 0, 0);
+  c.drawImage(t, 0, 0, CELL, CELL);
+}
+const step = (a, b, v) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// an outline that is no circle: a radius to every angle, `rag` of it up and down
+function edge(r, rad, rag) {
+  const w = [2, 3, 5, 8, 13].map((n) => [n, r() * 6.283, (r() - 0.3) / Math.sqrt(n)]);
+  return (a) => rad * (1 + rag * w.reduce((s, [n, p, k]) => s + k * Math.sin(a * n + p), 0));
+}
+function grain(r) {
+  const g = Array.from({ length: 4096 }, () => r());
+  const at = (x, y) => g[(((y & 63) << 6) | (x & 63)) & 4095];
+  return (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+  };
+}
+// plaster, brick, concrete: a small black hole at the bottom of a shallow crater, its floor broken stone, flakes gone round its lip, dust
+function bulletStone(c, r, k) {
+  const lip = edge(r, 31 * k, 0.34), pit = edge(r, 9, 0.22), n = grain(r);
+  const deep = (x, y) => {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x), l = lip(a);
+    return d > l ? 0 : (1 - d / l) ** 0.7 * 9 + (n(x * 0.35 + 40, y * 0.35) - 0.5) * 5 * Math.min(1, (l - d) / 4) + (n(x * 0.9, y * 0.9) - 0.5) * 1.6;
+  };
+  pixels(c, (x, y) => {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x), l = lip(a), p = pit(a);
+    const inside = 1 - step(l - 1.2, l + 0.6, d);
+    const slope = (deep(x + 0.7, y + 0.7) - deep(x - 0.7, y - 0.7)) * 0.5;
+    const lit = 1 - slope * 0.3 - (1 - step(p, l, d)) * 0.34;
+    const hole = 1 - step(p - 2.4, p + 1.6, d);
+    const v = 142 * lit * (0.86 + n(x * 0.6, y * 0.6) * 0.28) * (1 - hole);
+    if (inside > 0.02) return [v + 4 * (1 - hole), v * 0.96 + 4 * (1 - hole), v * 0.88 + 3 * (1 - hole), inside];
+    // (the soot and the dust round it, and a dark hair of shadow under the lip)
+    const soot = (1 - step(l, l + 22, d)) * 0.34 * (0.5 + n(x * 0.2, y * 0.2));
+    return [44, 41, 37, soot];
+  });
+  cracks(c, r, 64, 64, 4, 30 * k, 52 * k, 'rgba(38,34,30,0.55)', 0.7);
+}
+// wood: the hole, its edge torn into splinters that stand along the grain (x), pale where they broke
+function bulletWood(c, r) {
+  soft(c, 64, 64, 6, 34, 'rgba(24,15,8,0.5)', 'rgba(24,15,8,0)');
+  for (let i = 0; i < 34; i++) {
+    const side = r() < 0.5 ? -1 : 1, up = (r() - 0.5) * 20, len = (6 + r() * 26) * (1 - Math.abs(up) / 16), w = 0.8 + r() * 1.7;
+    const v = 0.7 + r() * 0.4;
+    c.fillStyle = r() < 0.7 ? rgba(198 * v, 164 * v, 112 * v, 0.95) : rgba(66, 44, 24, 0.9);
+    c.beginPath();
+    c.moveTo(64 + side * 5, 64 + up - w);
+    c.lineTo(64 + side * (9 + len), 64 + up * 1.2);
+    c.lineTo(64 + side * 5, 64 + up + w);
+    c.fill();
+  }
+  const rim = edge(r, 10.5, 0.3);
+  pixels(c, (x, y) => {
+    const e = rim(Math.atan2(y, x)), d = Math.hypot(x * 0.86, y);
+    return [30 * step(e - 5, e, d), 19 * step(e - 5, e, d), 10 * step(e - 5, e, d), 1 - step(e - 1, e + 1, d)];
+  });
+}
+// sheet metal: the paint gone in a ragged ring, bright steel rolled inwards, a clean black hole
+function bulletMetal(c, r, more) {
+  const paint = edge(r, 24 + more * 5, 0.26), rim = edge(r, 14.5, 0.06), hole = edge(r, 10.5, 0.1 + more * 0.1), n = grain(r);
+  pixels(c, (x, y) => {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x), P = paint(a), R = rim(a), H = hole(a);
+    if (d < H) {
+      const v = 16 * step(H - 3, H, d);
+      return [v, v, v, 1];
+    }
+    const lit = -(x + y) / (d * 1.414); // (1: facing the light. The lip is rolled in, so it is its far side that catches it)
+    if (d < R) {
+      const v = 128 - lit * 92 + n(x, y) * 24;
+      return [v, v * 1.01, v * 1.03, 1];
+    }
+    if (d < P) {
+      const v = 92 + lit * 16 + n(x * 0.8 + 9, y * 0.8) * 46 - (1 - step(R, R + 3, d)) * 40;
+      return [v, v * 0.99, v * 0.97, 1 - step(P - 1, P, d)];
+    }
+    return [14, 13, 12, (1 - step(P, P + 20, d)) * 0.42];
+  });
 }
 const PAINT = {
   [MARK.SLASH_WOOD](c, r) {
@@ -290,63 +386,12 @@ const PAINT = {
       c.stroke();
     }
   },
-  [MARK.HOLE_WOOD](c, r) {
-    // torn fibres round a dark hole, the grain's way (x)
-    soft(c, 64, 64, 10, 46, 'rgba(40,28,16,0.45)', 'rgba(40,28,16,0)');
-    for (let i = 0; i < 26; i++) {
-      const up = (r() - 0.5) * 30;
-      const len = 14 + r() * 34;
-      const side = r() < 0.5 ? -1 : 1;
-      c.strokeStyle = r() < 0.75 ? rgba(228 + r() * 20, 208 + r() * 20, 164 + r() * 20, 0.95) : rgba(60, 42, 24, 0.8);
-      c.lineWidth = 1 + r() * 1.8;
-      c.beginPath();
-      c.moveTo(64 + side * 8, 64 + up * 0.5);
-      c.lineTo(64 + side * (8 + len), 64 + up);
-      c.stroke();
-    }
-    blob(c, r, 64, 64, 20, 0.4, 12);
-    c.fillStyle = '#060403';
-    c.fill();
-  },
-  [MARK.HOLE_STONE](c, r) {
-    // a crater: a light ring of fresh stone, darker towards the hole, dust round it
-    soft(c, 64, 64, 18, 60, 'rgba(222,216,204,0.55)', 'rgba(222,216,204,0)');
-    blob(c, r, 64, 64, 34, 0.4, 12);
-    c.fillStyle = '#d6cebf';
-    c.fill();
-    blob(c, r, 64, 64, 24, 0.35, 11);
-    c.fillStyle = '#8c8478';
-    c.fill();
-    blob(c, r, 64, 65, 12, 0.3, 9);
-    c.fillStyle = '#12100e';
-    c.fill();
-    c.strokeStyle = 'rgba(30,26,22,0.6)';
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(64, 64, 25, Math.PI * 1.05, Math.PI * 1.95);
-    c.stroke();
-    cracks(c, r, 64, 64, 5, 30, 52, 'rgba(40,36,32,0.6)', 1.1);
-  },
-  [MARK.HOLE_METAL](c, r) {
-    // punched clean: a dimple, a bright bare rim, the hole
-    soft(c, 64, 64, 14, 56, 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0)');
-    c.fillStyle = 'rgba(112,68,42,0.85)';
-    blob(c, r, 64, 64, 31, 0.2, 14);
-    c.fill();
-    c.fillStyle = '#d4d8dc';
-    c.beginPath();
-    c.arc(64, 64, 26, 0, 6.3);
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.9)';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(64, 64, 22, Math.PI * 0.1, Math.PI * 0.9);
-    c.stroke();
-    c.fillStyle = '#020202';
-    c.beginPath();
-    c.arc(64, 64, 17, 0, 6.3);
-    c.fill();
-  },
+  [MARK.HOLE_WOOD]: (c, r) => bulletWood(c, r),
+  [MARK.HOLE_WOOD_B]: (c, r) => bulletWood(c, r),
+  [MARK.HOLE_STONE]: (c, r) => bulletStone(c, r, 1),
+  [MARK.HOLE_STONE_B]: (c, r) => bulletStone(c, r, 0.72),
+  [MARK.HOLE_METAL]: (c, r) => bulletMetal(c, r, 0),
+  [MARK.HOLE_METAL_B]: (c, r) => bulletMetal(c, r, 1),
   [MARK.HOLE_GLASS](c, r) {
     cracks(c, r, 64, 64, 13, 8, 62, 'rgba(238,246,252,0.95)', 2.2);
     c.strokeStyle = 'rgba(238,246,252,0.7)';
@@ -455,9 +500,10 @@ const PAINT = {
 
 const TALL = { [MARK.SLASH_WOOD]: 3.2, [MARK.GOUGE_WOOD]: 2.4, [MARK.SCRATCH_STONE]: 3.4, [MARK.SCRAPE_METAL]: 2.6, [MARK.GASH_METAL]: 1.8, [MARK.CUT_EARTH]: 2.6, [MARK.TEAR_CLOTH]: 3 };
 export function paintMarkAtlas(canvas = document.createElement('canvas')) {
-  canvas.width = CELL * MARK_COLS;
-  canvas.height = CELL * MARK_ROWS;
+  canvas.width = CELL * MARK_COLS * PX;
+  canvas.height = CELL * MARK_ROWS * PX;
   const c = canvas.getContext('2d');
+  c.scale(PX, PX);
   for (const k of Object.keys(PAINT)) {
     const cell = +k;
     c.save();

@@ -341,6 +341,7 @@ export class Game {
   }
   // a round into somebody (EVT.WOUND): what is seen of it goes by the round (shared/ballistics.js)
   wound(p, x, y, z, dx, dy, dz, weapon, flags) {
+    this.match?.replay.wound(p, x, y, z, dx, dy, dz, weapon, flags);
     this.emit(
       (w) => {
         w.u8(EVT.WOUND);

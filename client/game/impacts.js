@@ -424,6 +424,11 @@ export class Impacts {
         this.mark(h, PIT_MARK, dx, dy, dz, hash(h.z, h.y, h.x));
       }
     }
+    // and bits of all of it come down round there
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * 6.283, s = 2 + Math.random() * 9;
+      this.fx.chips.add(i % 3 ? 'grit' : 'scrap', x, y + 0.3, z, Math.cos(a) * s, 3 + Math.random() * 9, Math.sin(a) * s, 1 + Math.random() * 2.4, 0.35 + Math.random() * 0.4);
+    }
     // what is light rocks
     for (const col of g.world.staticGrid.query(x, z, reach, [])) {
       const prop = col.tag && typeof col.tag === 'object' && !col.tag.bare ? col.tag : null;

@@ -1,4 +1,5 @@
 // The HTTP API of the leaderboard and the stats page (index.js; stats.js / dbstats.js, publicstats.js).
+import { BOARD_STATS } from '../../shared/protocol.js';
 import { HttpError } from '../http.js';
 import { signedIn } from '../auth.js';
 import { PublicStats, RANGES } from '../publicstats.js';
@@ -16,10 +17,7 @@ export function statsRoutes(route, { db, auth, stats, lobby, cluster, log }) {
           name: r.name,
           me: false,
           here: false,
-          kills: r.kills,
-          nights: r.nights,
-          wins: r.wins,
-          revives: r.revives,
+          ...Object.fromEntries(BOARD_STATS.map((k) => [k, r[k]])),
           ranks: null,
         })),
       },

@@ -36,6 +36,7 @@ export const idKey = (id) => (typeof id === 'string' && ID.test((id = id.toLower
 const whole = (v) => (typeof v === 'number' && v > 0 ? Math.min(Math.floor(v), STAT_MAX) : 0);
 // a stored name, as handleJoin would have let it through (dbstats.js too)
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _\-.#]/gu, '').trim().slice(0, 16) : '') || 'Survivor';
+const OLD = ['kills', 'nights', 'wins', 'revives']; // (the campaign's: on no board now, and kept)
 const scored = (rec) => rec.xp > 0 || rec.pvp > 0 || (rec.prestige || 0) > 0 || (rec.perks && rec.perks.length) || rec.crossings > 0 || (rec.achPaid && rec.achPaid.length) || BOARD_STATS.some((k) => rec[k] > 0);
 const achStatsOf = (raw) => {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -76,7 +77,7 @@ export class PlayerStats {
     for (const [key, r] of Object.entries(players)) {
       if (!KEY.test(key) || !r || typeof r !== 'object') continue;
       const rec = { key, name: cleanName(r.name), seen: Number.isFinite(r.seen) && r.seen > 0 ? Math.floor(r.seen) : 0, on: 0 };
-      for (const k of BOARD_STATS) rec[k] = whole(r[k]);
+      for (const k of [...BOARD_STATS, ...OLD]) rec[k] = whole(r[k]);
       rec.xp = whole(r.xp);
       rec.pvp = whole(r.pvp);
       rec.prestige = Math.max(0, Math.min(60, whole(r.prestige)));
@@ -103,6 +104,7 @@ export class PlayerStats {
       if (!scored(rec)) continue;
       const out = (players[rec.key] = { name: rec.name });
       for (const k of BOARD_STATS) out[k] = rec[k];
+      for (const k of OLD) if (rec[k]) out[k] = rec[k];
       out.seen = rec.seen;
       out.xp = rec.xp;
       if (rec.pvp) out.pvp = rec.pvp;
@@ -158,7 +160,7 @@ export class PlayerStats {
     let rec = this.recs.get(key);
     if (!rec) {
       rec = { key, name, seen: 0, on: 0, xp: 0, pvp: 0, prestige: 0, perks: [], respecs: 0, best: 0, crossings: 0, achStats: {}, achPaid: [], achDay: 0 };
-      for (const k of BOARD_STATS) rec[k] = 0;
+      for (const k of [...BOARD_STATS, ...OLD]) rec[k] = 0;
       this.recs.set(key, rec);
     }
     if (rec.name !== name && scored(rec)) this.dirty = true;
@@ -177,7 +179,7 @@ export class PlayerStats {
 
   // stat: one of BOARD_STATS, 'xp' or 'crossings'
   bump(rec, stat, n = 1) {
-    if (!rec || !(COUNTED.includes(stat) || BOARD_STATS.includes(stat))) return;
+    if (!rec || !(COUNTED.includes(stat) || BOARD_STATS.includes(stat) || OLD.includes(stat))) return;
     rec[stat] = Math.min(STAT_MAX, rec[stat] + n);
     this.dirty = true;
   }
