@@ -71,6 +71,7 @@ export const methods = {
         p.renderTick = cmd.renderTick;
         p.renderFrac = cmd.renderFrac;
         if (!p.alive) continue;
+        if (this.match?.shape) cmd.buttons = this.match.shape(p, cmd.buttons); // (Search and Destroy: hands on the bomb)
         const events = [];
         // The client predicts with the same simulation, so its state only needs sending when the two can differ:
         // something other than a command touched ours since the last one, or its fingerprint says it got elsewhere
@@ -196,6 +197,7 @@ export const methods = {
         return this.match.spawnAt?.(p, k, k === AT.MATE ? r.u16() : 0);
       }
       if (act === ACT.SHOCK) return void this.match.shock(p, r.u16());
+      if (act === ACT.BOMB) return void this.match.hands?.(p, !!r.u8());
       if (act === ACT.VEHICLE && !this.match.rides) return;
       if (act !== ACT.VEHICLE && !this.match.may(act)) return;
     }

@@ -5,4 +5,4 @@ import { createFront } from './front.js';
 import { createValley } from './valley.js'; // (the big one, still being tried out)
 import { WORLD } from './acts.js';
 
-export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.VALLEY ? createValley(seed) : act === WORLD.FRONT ? createFront(seed) : createArena(seed));
+export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.VALLEY ? createValley(seed) : act === WORLD.FRONT ? createFront(seed) : createArena(seed, act));

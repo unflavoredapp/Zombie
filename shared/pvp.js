@@ -10,11 +10,11 @@ import { WEAPON_LIST } from './weapons/index.js';
 export { ROUNDS };
 
 // a kill is worth 50, one to the head 75 in all; a second within MULTI_S pays 100 more, a third 150 more, and so on up
-export const PVP_XP = { KILL: 50, HEAD: 25, MULTI: 50, REVIVE: 200, TAKE: 250, HELP: 120, WIN: 500, MATCH: 150, MVP: 250, ASSIST: 25, SPOT: 20, AGAIN: 5, HELPED: 75 };
+export const PVP_XP = { KILL: 50, HEAD: 25, MULTI: 50, REVIVE: 200, TAKE: 250, HELP: 120, WIN: 500, MATCH: 150, MVP: 250, ASSIST: 25, SPOT: 20, AGAIN: 5, HELPED: 75, ROUND: 60, ARM: 200, CUT: 300 };
 export const ASSIST_S = 8; // s after hurting somebody that their fall to one of ours is an assist
 // what it was for, on the wire (EVT.PAID) and on the screen
-export const PAID = ['Kill', 'Headshot', 'Multi-kill', 'Teammate revived', 'Flag taken', 'Flag pulled down', 'Victory', 'Match played', 'MVP', 'Challenge', 'Assist', 'Spotted', 'Spot assist', 'Performance'];
-export const WHY = { KILL: 0, HEAD: 1, MULTI: 2, REVIVE: 3, TAKE: 4, HELP: 5, WIN: 6, MATCH: 7, MVP: 8, CHALLENGE: 9, ASSIST: 10, SPOT: 11, HELPED: 12, PLAYED: 13 };
+export const PAID = ['Kill', 'Headshot', 'Multi-kill', 'Teammate revived', 'Flag taken', 'Flag pulled down', 'Victory', 'Match played', 'MVP', 'Challenge', 'Assist', 'Spotted', 'Spot assist', 'Performance', 'Round won', 'Bomb armed', 'Bomb defused'];
+export const WHY = { KILL: 0, HEAD: 1, MULTI: 2, REVIVE: 3, TAKE: 4, HELP: 5, WIN: 6, MATCH: 7, MVP: 8, CHALLENGE: 9, ASSIST: 10, SPOT: 11, HELPED: 12, PLAYED: 13, ROUND: 14, ARM: 15, CUT: 16 };
 export const MULTI_S = 4; // s between two kills that still make a double, and so on up
 export const multiXp = (n) => (n < 2 ? 0 : PVP_XP.MULTI * Math.min(6, n)); // on top, for the nth of them
 export const PVP_CAP = 50;

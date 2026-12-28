@@ -12,6 +12,7 @@ import { MAPS, mapOf } from './deathmatch.js';
 import { mulberry32 } from './rng.js';
 import { createKit } from './worldkit.js';
 import { WORLD } from './acts.js';
+import { tannery, TANNERY } from './tannery.js';
 import { POS_SCALE_WIDE } from './protocol.js';
 import { groundQueries } from './worldquery.js';
 import { heightSampler } from './heightfield.js';
@@ -203,9 +204,11 @@ function brickworks({ B, put, lights, SIZE }) {
   return { xs: [-16, -12, -8, -4, 3.5, 7.5, 11.5, 15.5], sx: 22.6, posts: [[-5.2, 0.2], [-11.5, 6.2], [-16.6, -8], [-9.8, -7.6], [-3.5, 12.6], [3.8, 14.8], [-15.6, 2.2], [-20.6, 8.6], [-6.4, -13.6], [-4.2, -10.8]] };
 }
 
-export function createArena(seed) {
-  const map = mapOf(seed);
-  const SIZE = SIZES[map];
+export function createArena(seed, act = WORLD.ARENA) {
+  const bomb = act === WORLD.BOMB; // (Search and Destroy's own: tannery.js)
+  const map = bomb ? 0 : mapOf(seed);
+  const SIZE = bomb ? TANNERY : SIZES[map];
+  const name = bomb ? TANNERY.name : MAPS[map];
   const rng = mulberry32((seed ^ 0x51ab7) >>> 0);
   // flat inside the fence, and low dunes past it
   const heights = new Float32Array(N * N);
@@ -226,22 +229,22 @@ export function createArena(seed) {
     fn(B.sub(-x, -z, ry + Math.PI), 1);
   };
 
-  const at = (map ? brickworks : breakersYard)({ B, put, parts, lights, SIZE });
+  const at = (bomb ? tannery : map ? brickworks : breakersYard)({ B, put, parts, lights, SIZE });
   // ---- where they come in, and what they go for
-  const ends = [[], []];
-  for (const z of at.xs) {
+  const ends = at.ends || [[], []];
+  for (const z of at.xs || []) {
     ends[0].push({ x: -at.sx, z, yaw: -PI / 2 });
     ends[1].push({ x: at.sx, z: -z, yaw: PI / 2 });
   }
-  const posts = at.posts.flatMap(([x, z]) => [{ x, z }, { x: -x, z: -z }]);
-  const zone = { id: ZONE.YARD, x: 0, z: 0, ry: 0, h: LEVEL, flat: 32, clear: 40, blend: 4, dirt: 1, name: MAPS[map] };
+  const posts = at.plan ? at.plan.flatMap((p) => [...p.hold, ...p.keep]).map(([x, z]) => ({ x, z })) : at.posts.flatMap(([x, z]) => [{ x, z }, { x: -x, z: -z }]);
+  const zone = { id: ZONE.YARD, x: 0, z: 0, ry: 0, h: LEVEL, flat: 32, clear: 40, blend: 4, dirt: 1, name };
   const { floorAt, rayTerrain } = groundQueries({ heightAt, mine: null, rail: null, ceiling: LEVEL + 8 });
   const road = { pts: Float32Array.from([-60, 70, 60, 70]), hs: Float32Array.from([heightAt(-60, 70), heightAt(60, 70)]), kind: 1, width: 3, name: 'Beach track', length: 120, spans: [] };
   const flat = new Float32Array(N * N).fill(99);
   return {
-    seed, kind: WORLD.ARENA, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
+    seed, kind: act, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
     heights, roadDist: flat, roadKind: new Uint8Array(N * N), heightAt, floorAt, mine: null,
-    arena: { ...SIZE, map, name: MAPS[map], spawns: ends, posts, level: LEVEL },
+    arena: { hx: SIZE.hx, hz: SIZE.hz, map, name, spawns: ends, posts, level: LEVEL, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt: () => 99, roadKindAt: () => 0, rayTerrain, isDeepWater: () => false,
     zoneAt: () => ZONE.YARD, zones: [zone], zoneById: { [ZONE.YARD]: zone }, roads: [road], highway: road,

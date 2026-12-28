@@ -51,7 +51,7 @@ const xpAt = (level) => {
 const num = (v) => (v === null || v === undefined ? 0 : +v || 0);
 const numOrNull = (v) => (v === null ? null : num(v)); // (null: nothing to count it over)
 const pct = (a, b) => (num(b) ? Math.round((100 * num(a)) / num(b)) : 0);
-const MODE_LABEL = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas' };
+const MODE_LABEL = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas', snd: 'Search and Destroy' };
 const modeLabel = (k) => MODE_LABEL[k] || label(k);
 const r1 = (v) => Math.round(num(v) * 10) / 10;
 const iso = (d) => (d instanceof Date ? d.toISOString() : d ? new Date(d).toISOString() : null);

@@ -10,7 +10,7 @@ import { MODE } from '../shared/deathmatch.js';
 import { POWERS } from './game/commands.js';
 
 const NAME = Object.fromEntries(Object.entries(ITEM).map(([k, v]) => [v, k.toLowerCase()]));
-const MODES = { [MODE.TDM]: 'tdm', [MODE.FFA]: 'ffa', [MODE.CONQUEST]: 'areas', [MODE.VALLEY]: 'conquest' };
+const MODES = { [MODE.TDM]: 'tdm', [MODE.FFA]: 'ffa', [MODE.CONQUEST]: 'areas', [MODE.VALLEY]: 'conquest', [MODE.BOMB]: 'snd' };
 const FAR = 80; // m: the postcard
 const weaponName = (w) => (ITEM_DEFS[w] ? NAME[w] : 'other');
 
