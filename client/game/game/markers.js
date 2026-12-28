@@ -262,8 +262,9 @@ export const methods = {
         if ((d > CQ.RADIUS || floor) && this.project(at.x, at.y + 3.6, at.z, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: LETTERS[k], name: '', sub: `${Math.round(d)}m${floor}`, cls: `o${f.owner}${f.held || (f.on[0] && f.owner !== 0) || (f.on[1] && f.owner !== 1) ? ' busy' : ''}`, scale: Math.max(0.7, 1 - d / 900) });
       });
     }
+    this.bombs.live && this.bombs.markers((x, y, z, icon, sub, cls) => this.project(x, y, z, sc) && wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon, name: '', sub, cls, scale: 1 }), this.killcam.live ? this.camera.position : rp);
     // the kill cam: nothing but where we were
-    if (this.killcam.on) {
+    if (this.killcam.on && !this.killcam.live) {
       wm.length = cm.length = 0;
       return; // (the tape has a tag of its own for where we were: ui/match.js _tape)
     }
@@ -351,6 +352,8 @@ export const methods = {
       backways: this.world.backways,
       car: this.world.car,
       arena: !!this.world.arena,
+      sites: this.world.arena?.bomb?.sites,
+      bomb: this.bombs.live && this.bombs.on.is !== 0 && (this.bombs.attacking || this.bombs.on.is === 2) ? this.bombs.on : null,
       flags: this.world.front && this.conn.front ? this.world.front.flags.map((f, k) => ({ x: f.x, z: f.z, name: f.name, letter: LETTERS[k], owner: this.conn.front[k]?.owner ?? 2 })) : null,
       pings: this.pings,
       crates,

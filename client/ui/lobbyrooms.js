@@ -9,9 +9,11 @@ import { seatsText } from './games.js';
 import yardPic from './art/map-yard.jpg';
 import brickPic from './art/map-brickworks.jpg';
 import frontPic from './art/map-front.jpg';
+import bombPic from './art/card-snd.jpg';
+import { TANNERY } from '../../shared/tannery.js';
 
 const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
-const mapName = (g) => (g.mode === MODE.VALLEY ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : MAPS[mapOf(g.seed)]);
+const mapName = (g) => (g.mode === MODE.VALLEY ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : g.mode === MODE.BOMB ? TANNERY.name : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
 const ROWS = 12; // at least this many lines, so that the list keeps its shape
@@ -19,6 +21,7 @@ const KINDS = [
   ['', 'All rooms', () => true],
   ['tdm', 'Team', (g) => !g.mode],
   ['ffa', 'Free-for-all', (g) => g.mode === MODE.FFA],
+  ['snd', 'Search and Destroy', (g) => g.mode === MODE.BOMB],
   ['conquest', 'Conquest', (g) => flagMode(g.mode)],
 ];
 
@@ -105,7 +108,7 @@ export class MapPreview {
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    this.put(flagMode(g.mode) ? frontPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
+    this.put(g.mode === MODE.BOMB ? bombPic : flagMode(g.mode) ? frontPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
   }
   idle() {
     this.put(MAP_PICS[this.turn], 'In rotation', MAPS[this.turn], 'The map changes every match');

@@ -58,6 +58,7 @@ export const methods = {
       const ffa = !!this.conn.match?.ffa;
       this.ui.notify(this.world.arena.name.toUpperCase(), 'big', 4);
       const cq = !!this.conn.match?.conquest;
+      if (this.world.arena.bomb) return; // (its rounds say it: ui/bombhud.js)
       this.ui.notify(ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[cq ? MODE.CONQUEST : MODE.TDM].goal}`, 'sub', 5);
     }
   },

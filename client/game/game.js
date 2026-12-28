@@ -1,6 +1,7 @@
 // Client game orchestrator: the Game builds every subsystem of a game in play (constructor) and runs its frame
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
 import { KillCam } from './killcam.js';
+import { BombGame, readBomb } from './bomb.js';
 import { MatchReplay } from './matchreplay.js';
 import * as THREE from 'three';
 import { Lasers } from './lasers.js';
@@ -174,6 +175,7 @@ export class Game {
     this.discoverT = 0;
     this.debugCam = null;
     this.killcam = new KillCam(this);
+    this.bombs = new BombGame(this); // (Search and Destroy)
     this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)
     this.nkVx = this.nkVz = 0; // (nunchucks: the eye's velocity last frame, and what their sounds remember)
@@ -204,6 +206,7 @@ export class Game {
       looks: (ids) => this.onLooks(ids),
       breaches: () => this.breaches?.sync(),
       replay: (r) => this.endReplay.begin(r), // (a match is over: its last kill, and the MVP)
+      bomb: (r) => this.bombs.tell(readBomb(r)),
       front: (now, was) => this.onFront(now, was), // (Conquest's flags)
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),
@@ -289,7 +292,7 @@ export class Game {
       for (const ev of evs) if (ev.type === 'fire' || ev.type === 'melee') attacked = true;
       this.onLocalEvents(evs, st);
     };
-    buttons = this.warHud?.shape(buttons) ?? buttons;
+    buttons = this.bombs.shape(this.warHud?.shape(buttons) ?? buttons);
     this.admins.aim(dt, buttons);
     const ran = this.prediction.step(dt, buttons, inp.yaw, inp.pitch, onEvents, this.inputBuffer);
     if (ran > 0) inp.clearLatch();

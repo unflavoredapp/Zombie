@@ -195,6 +195,25 @@ export class MatchMap {
       eg.fill();
       eg.stroke();
     }
+    // the two sites, and the bomb where it is known
+    for (const s of [...(d.sites || []), ...(d.bomb ? [{ ...d.bomb, name: '' }] : [])]) {
+      const p = on(s.x, s.z);
+      clampEdge(p);
+      eg.fillStyle = s.name ? 'rgba(9, 11, 14, 0.85)' : '#ff4a2c';
+      eg.strokeStyle = s.name ? '#e8c25a' : '#fff';
+      eg.lineWidth = 1.5 * u;
+      const h = (s.name ? 8 : 5) * u;
+      eg.beginPath();
+      eg.rect(p[0] - h, p[1] - h, h * 2, h * 2);
+      eg.fill();
+      eg.stroke();
+      if (!s.name) continue;
+      eg.fillStyle = '#fff';
+      eg.font = `700 ${12 * u}px Arial Narrow, Arial, sans-serif`;
+      eg.textAlign = 'center';
+      eg.textBaseline = 'middle';
+      eg.fillText(s.name, p[0], p[1] + 0.5 * u);
+    }
     // whom one of us has marked through the glasses
     for (const m of d.marked || []) {
       const p = on(m.x, m.z);

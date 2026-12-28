@@ -362,6 +362,18 @@ export const LOCAL = {
   heal: { bank: 'heal', vol: 0.35, bus: 'ui', jit: 0, send: 0 },
   bandage: { bank: 'bandage', vol: 0.5, rec: R_BANDAGE },
   ui_click: { bank: 'ui_click', vol: 0.35, bus: 'ui', jit: 0.02, send: 0 },
+  // Search and Destroy (game/bomb.js)
+  bomb_key: { bank: 'bomb_key', vol: 0.3, bus: 'ui', jit: 0, send: 0 },
+  bomb_beep: { bank: 'bomb_beep', vol: 0.45, bus: 'ui', jit: 0, send: 0 },
+  bomb_live: { bank: 'bomb_live', vol: 0.45, bus: 'ui', jit: 0, send: 0 },
+  bomb_alarm: { bank: 'bomb_alarm', vol: 0.32, bus: 'ui', jit: 0, send: 0 },
+  bomb_switch: { bank: 'switch', vol: 0.6, bus: 'ui', jit: 0.02, send: 0 },
+  case_latch: { bank: 'switch', vol: 0.45, bus: 'ui', jit: 0.04, send: 0 },
+  case_down: { bank: 'land', vol: 0.5, bus: 'ui', jit: 0.03, send: 0 },
+  wire_snip: { bank: 'wire_snip', vol: 0.75, bus: 'ui', jit: 0.03, send: 0 },
+  round_go: { bank: 'notify', vol: 0.4, bus: 'ui', jit: 0, send: 0 },
+  round_won: { bank: 'achieve', vol: 0.45, bus: 'ui', jit: 0, send: 0 },
+  round_lost: { bank: 'card_round_lose', vol: 0.45, bus: 'ui', jit: 0, send: 0 },
   ui_hover: { bank: 'ui_hover', vol: 0.12, bus: 'ui', jit: 0.03, send: 0 },
   // a hold-to-act key down, and a hold broken off (game/holdring.js)
   hold_press: { bank: 'hold_press', vol: 0.3, bus: 'ui', jit: 0.03, send: 0 },

@@ -168,7 +168,7 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, conquest: flagMode(mode), score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, conquest: flagMode(mode), bomb: mode === MODE.BOMB, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
@@ -178,6 +178,9 @@ export class Connection {
             this.match = m;
             break;
           }
+          case S2C.BOMB:
+            this.h.bomb?.(r);
+            break;
           case S2C.REPLAY:
             this.h.replay?.(r);
             break;
@@ -314,6 +317,7 @@ export class Connection {
         if (args[0] === AT.MATE) w.u16(args[1]);
         break;
       case ACT.LIFT:
+      case ACT.BOMB:
         w.u8(args[0]);
         break;
       case ACT.SPOT:

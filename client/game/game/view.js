@@ -141,6 +141,7 @@ export const methods = {
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY + this.ropes.bob, rp.z);
       const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + this.strafeRoll(dt, s) * bobK + (this.vm.crawlRoll || 0) * this.lay * bobK + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
       cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
+      this.bombs.look(cam, rp.y);
       // nunchucks: the view goes with the strikes - a sprung nod, turn and roll from the moves and from what they hit
       // (ViewModel's rig, as of last frame). "Weapon look sway" off leaves the view still
       const nk = this.vm.itemId === ITEM.NUNCHAKU && this.settings.weaponSway !== false ? this.vm.nk?.core : null;
@@ -222,7 +223,7 @@ export const methods = {
     const self = this.self;
     const cam = this.camera;
     // ADS zoom
-    const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
+    const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
     const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * Math.min(1, dt * 12);
@@ -325,6 +326,7 @@ export const methods = {
   // the deathmatch's: up over where we fell and a step back (as far as there is room), turning to whoever did it
   matchDeathCam(dt) {
     const cam = this.camera;
+    if (this.bombs.overlook(cam)) return; // (nobody of ours left up: over the bomb)
     const rp = this.renderPos;
     const e = this.killedBy && this.entities.ents.get(this.killedBy.id);
     if (e) {

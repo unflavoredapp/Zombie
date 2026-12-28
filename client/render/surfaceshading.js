@@ -29,6 +29,7 @@ const SURF = {
   logwall: { tone: 0.2, streak: 0.2, stain: [0.7, 0.74, 0.58, 0.5] },
   concrete: { tone: 0.16, streak: 0.3, stain: [0.66, 0.68, 0.6, 0.6] },
   concrete_pale: { tone: 0.12, streak: 0.22, stain: [0.78, 0.79, 0.74, 0.45] },
+  hazard: { tone: 0.14, streak: 0.2, stain: [0.6, 0.55, 0.45, 0.6] }, // (worn yellow paint: a bomb site's square)
   brick: { tone: 0.16, streak: 0.14, stain: [0.62, 0.6, 0.58, 0.55] },
   shingles: { tone: 0.2, streak: 0, stain: [0.8, 0.84, 0.72, 0.4], layer: { kind: 'moss', col: 0x4a5a26, col2: 0x7e7c5c, cover: -0.42, detail: 1.3, macro: 3.2, soft: 0.16, ground: 0, run: 0, up: 0, shade: [5, 0.5], fx: 0.85 } },
   tin: { tone: 0.14, streak: 0.14, gloss: 0.3, stain: [0.8, 0.78, 0.72, 0.4], layer: { ...RUST, cover: -0.42, detail: 1.2, macro: 2.6, soft: 0.05, ground: 0.45, run: 0.3, shade: [3.2, 0.8], fx: 0.6 } },

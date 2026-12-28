@@ -8,7 +8,7 @@ import { HI, MID, LO } from './synth-blocks.js';
 import { GUNS, gunshot, rpgLaunch, rpgDraw, rpgLoad, reloadRemote, reloadStart, reloadEnd, shellInsert, boltCycle, pump, crossbowShot, xbowCock, xbowLoad, dryClick, weaponSwitch, swing } from './synth-weapons.js';
 import { zGrowl, zAttack, zDeath, zPain, zRunner, zTank, zSpit, zLeaper, zRoper, zBoomer, zBat, batFlap, zBoss, shadeWhisper, shadeFreeze, shadeShriek, screecherScream, babyCry, zpGrowl, catMeow, catPurr, dogBark, dogHowl, dogSnarl, zCrawler, dogYelp, deerSnort, deerBleat, deerScream, hoofbeat, humanHurt, humanDeath, breath } from './synth-creatures.js';
 import { fleshHit, headshotWet, woodHit, woodBreak, metalHit, glassBreak, hammerBuild, explosion, slam, acidSizzle, fireWhoosh, campfireAdd, crateLand, graveStir, graveBurst, carPart, carStart } from './synth-world.js';
-import { throwSnd, leapSnd, pickupSnd, craftSnd, bandageSnd, healChime, achieveChime, uiClick, uiHover, holdPress, holdCancel, cardPlay, cardDraw, cardFlip, cardShuffle, cardBurn, cardRoundWin, cardRoundLose, heartbeat, jumpSnd, landSnd, flashlightClick, clawSnd, notifySnd, chatBlip, radioSquelch, installPart, eatSnd, canOpenSnd, drinkSnd, buildFail, mateDownAlarm, playerDeathLocal, footstep, heavyStep } from './synth-foley.js';
+import { throwSnd, leapSnd, pickupSnd, craftSnd, bandageSnd, healChime, achieveChime, uiClick, bombKey, bombBeep, bombLive, bombAlarm, wireSnip, uiHover, holdPress, holdCancel, cardPlay, cardDraw, cardFlip, cardShuffle, cardBurn, cardRoundWin, cardRoundLose, heartbeat, jumpSnd, landSnd, flashlightClick, clawSnd, notifySnd, chatBlip, radioSquelch, installPart, eatSnd, canOpenSnd, drinkSnd, buildFail, mateDownAlarm, playerDeathLocal, footstep, heavyStep } from './synth-foley.js';
 import { loopFire, loopRadioStatic, loopAcid, loopZombieIdle, loopBossBreath, loopGenerator, loopPlane, loopCalliope, loopRocket } from './synth-loops.js';
 import { plane, hordeHorn, dawnSfx } from './synth-events.js';
 
@@ -133,6 +133,11 @@ export const SFX_DEFS = [
   { bank: 'bandage', n: 1, sr: HI, gen: bandageSnd },
   { bank: 'heal', n: 1, sr: HI, gen: healChime },
   { bank: 'ui_click', n: 1, sr: HI, gen: uiClick },
+  { bank: 'bomb_key', n: 1, sr: HI, gen: bombKey },
+  { bank: 'bomb_beep', n: 1, sr: HI, gen: bombBeep },
+  { bank: 'bomb_live', n: 1, sr: HI, gen: bombLive },
+  { bank: 'bomb_alarm', n: 1, sr: HI, gen: bombAlarm },
+  { bank: 'wire_snip', n: 1, sr: HI, gen: wireSnip },
   { bank: 'ui_hover', n: 1, sr: HI, gen: uiHover },
   { bank: 'hold_press', n: 1, sr: HI, gen: holdPress },
   { bank: 'hold_cancel', n: 1, sr: HI, gen: holdCancel },

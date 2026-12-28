@@ -95,6 +95,7 @@ export class GameBrowser extends Panel {
 // ---------------------------------------------------------------- Create game
 const WHAT = {
   conquest: 'Two teams of twenty-four over five flags in the terminal, the jumbo jet and the tunnels',
+  snd: 'Two teams of eight, one life a round. Arm the bomb at A or B, or keep them from it. First to five rounds',
   tdm: 'Two teams of six. The first to 75 kills has it',
   ffa: 'Everybody against everybody. The first to 25 kills has it',
 };

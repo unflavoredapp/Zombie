@@ -227,7 +227,6 @@ export class BombMatch extends Deathmatch {
       if (g.timeLeft <= 0) {
         this.phase = PH.LIVE;
         this.clock(SND.TIME);
-        g.sound(SOUND.ROUND ?? SOUND.DAWN, 0, 0, 0, 0);
         this.shout();
       }
     } else if (this.phase === PH.LIVE) {

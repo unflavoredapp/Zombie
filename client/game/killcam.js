@@ -40,7 +40,23 @@ export class KillCam {
     if (!g.match) return false;
     this.log.push([g.latestTick, what, args]);
     while (this.log.length && this.log[0][0] < g.latestTick - KEPT) this.log.shift();
-    return this.on;
+    return this.replaying;
+  }
+  // (on, and what is seen is of the past)
+  get replaying() {
+    return this.on && !this.live;
+  }
+  // Out until the next round (game/bomb.js): the eyes of a teammate who is still up, as it happens. 0: nobody's
+  watch(id) {
+    if (id === (this.live || 0) || (id && this.replaying)) return;
+    if (!id) return void (this.live && this.stop());
+    const g = this.g;
+    if (!this.on) this.home = { p: g.camera.position.clone(), r: g.camera.rotation.clone() };
+    this.live = this.killer = id;
+    this.eye = undefined;
+    this.on = true;
+    this.at = g.renderTick;
+    g.vmItem = undefined;
   }
   // once a frame while we are up: where we are and how
   record() {
@@ -78,7 +94,7 @@ export class KillCam {
   }
   // how far through it is (ui/match.js _tape), and where we stood in the picture
   get tape() {
-    if (!this.on) return null;
+    if (!this.replaying) return null;
     const from = this.from ?? this.at;
     let you = null;
     if (this.body) {
@@ -100,6 +116,7 @@ export class KillCam {
       this.wait = null;
       return this.stop();
     }
+    if (this.live) return void (this.at = g.renderTick);
     const w = this.wait;
     if (w && !this.on && g.time >= w.t) this.start(w);
     if (!this.on) return;
@@ -115,6 +132,7 @@ export class KillCam {
   start(w) {
     const g = this.g;
     this.wait = null;
+    this.live = 0;
     this.killer = w.killer;
     this.gunItem = -1;
     const lead = (g.match.conquest ? LEAD : SHORT) * SERVER_TICK_RATE;
@@ -136,6 +154,7 @@ export class KillCam {
     if (!this.on) return void (this.on = false);
     const g = this.g;
     this.on = false;
+    this.live = 0;
     if (this.hold && !again) g.conn.action(ACT.SPAWN_AT, AT.GO);
     if (!again) this.hold = false;
     g.camera.position.copy(this.home.p);
@@ -168,7 +187,7 @@ export class KillCam {
   // what the player e was like at the moment shown (their record then), or null
   pastOf(e) {
     const p = e.past;
-    if (!this.on || !p?.length) return null;
+    if (!this.replaying || !p?.length) return null;
     let k = p.length - 1;
     while (k > 0 && p[k][0] > this.at) k--;
     return p[k][1];
@@ -184,6 +203,13 @@ export class KillCam {
     if (!this.on) return;
     const e = g.entities.ents.get(this.killer);
     if (e?.view) e.view.object.visible = false;
+    if (this.live) {
+      // (how fast they go, for the hands: view.js)
+      const d = e ? Math.hypot(e.rx - (this.lx ?? e.rx), e.rz - (this.lz ?? e.rz)) / Math.max(dt, 1e-3) : 0;
+      this.speed = (this.speed || 0) + (Math.min(8, d) - (this.speed || 0)) * Math.min(1, dt * 8);
+      if (e) [this.lx, this.lz] = [e.rx, e.rz];
+      return;
+    }
     this.me.sample(Math.min(this.at, this.fell), _me);
     if (!this.body) {
       this.body = createSurvivor(g.myId * 31 + 7, g.lookOf(g.myId) ?? undefined);

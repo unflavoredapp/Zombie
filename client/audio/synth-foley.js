@@ -95,6 +95,35 @@ export function uiClick(sr, rng) {
   addNorm(out, noise(sr, rng, 0.004, { hp: 3000, a: 0.0001, d: 0.001 }), sr, 0, 0.4);
   return finish(out, sr, 0.9, 0.0001, 0.005);
 }
+// the bomb of Search and Destroy: its keys, its tick, what it says once it is live, and a wire going
+const tones = (sr, dur, list) => {
+  const out = alloc(sr, dur);
+  for (const [at, hz, len, vol, hard = 3] of list) {
+    const c = new Float32Array(Math.floor(len * sr));
+    for (let i = 0; i < c.length; i++) {
+      const t = i / sr, e = Math.min(1, t / 0.002, (len - t) / 0.006);
+      c[i] = Math.tanh(Math.sin(TAU * hz * t) * hard) * e;
+    }
+    addNorm(out, c, sr, at, vol);
+  }
+  return finish(out, sr, 0.8, 0.0005, 0.004);
+};
+export const bombKey = (sr) => tones(sr, 0.12, [[0, 1760, 0.075, 0.7, 1.4]]);
+export const bombBeep = (sr) => tones(sr, 0.13, [[0, 2350, 0.085, 0.8, 1.6]]);
+export const bombLive = (sr) => tones(sr, 0.5, [[0, 1480, 0.08, 0.7, 1.6], [0.12, 1480, 0.08, 0.7, 1.6], [0.24, 2350, 0.2, 0.8, 1.6]]);
+export const bombAlarm = (sr) => tones(sr, 1.0, [0, 0.25, 0.5, 0.75].map((t, k) => [t, k % 2 ? 740 : 980, 0.2, 0.8, 2.2]));
+export function wireSnip(sr, rng) {
+  const out = alloc(sr, 0.16);
+  addNorm(out, noise(sr, rng, 0.006, { hp: 2600, a: 0.0001, d: 0.0015 }), sr, 0, 0.5);
+  addNorm(out, noise(sr, rng, 0.03, { hp: 1500, a: 0.0002, d: 0.006 }), sr, 0.028, 1);
+  const c = new Float32Array(Math.floor(0.09 * sr));
+  for (let i = 0; i < c.length; i++) {
+    const t = i / sr;
+    c[i] = (Math.sin(TAU * 3150 * t) + 0.6 * Math.sin(TAU * 4720 * t)) * Math.exp(-t / 0.014);
+  }
+  addNorm(out, c, sr, 0.03, 0.35);
+  return finish(out, sr, 0.9, 0.0001, 0.01);
+}
 export function uiHover(sr) {
   const out = alloc(sr, 0.03);
   for (let i = 0; i < out.length; i++) {

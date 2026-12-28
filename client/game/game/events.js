@@ -22,13 +22,15 @@ export const methods = {
           g.craftSoundT = g.time;
         }
         // (HORDE_HORN / DAWN / PLANE are always played 2D by the audio engine)
-        if (g.killcam.on) return; // (what goes on meanwhile is not heard over the replay)
+        if (g.killcam.on && !g.killcam.live) return; // (what goes on meanwhile is not heard over the replay)
         g.audio.play(snd, { x, y, z });
         if (snd === SOUND.MELEE_HIT) nkRemoteHit(g, x, y, z); // (a survivor's nunchucks come off what they struck)
       },
       shot(ev) {
         if (g.killcam.note('shot', [{ ...ev }])) return;
-        g.remoteShot(ev);
+        // (out of the eyes of whoever fires: their hands)
+        if (g.killcam.live && ev.shooter === g.killcam.live) (g.remoteShot(ev, null, true), g.vm.fire(false));
+        else g.remoteShot(ev);
       },
       impact(kind, x, y, z, nx, ny, nz, own) {
         if (g.killcam.note('impact', [kind, x, y, z, nx, ny, nz])) return;

@@ -165,6 +165,43 @@ export function poseHand(digits, side) {
   return g;
 }
 
+/**
+ * A hand whose digits move from one frame to the next (render/models/bombhands.js): the same mesh as poseHand's, its vertices put where the
+ * digits have them now, in place. side: 1 right, -1 left.
+ */
+export class LiveHand {
+  constructor(digits, side) {
+    this.side = side;
+    this.geometry = poseHand(digits, side);
+    this.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    this.geometry.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+  }
+  set(digits) {
+    const { P, N, joints, W } = hand;
+    const { M } = handBones(digits);
+    const p = this.geometry.attributes.position.array, q = this.geometry.attributes.normal.array, s = this.side;
+    for (let i = 0, n = P.length / 3; i < n; i++) {
+      const a = i * 3, x = P[a], y = P[a + 1], z = P[a + 2], nx = N[a], ny = N[a + 1], nz = N[a + 2];
+      let ox = 0, oy = 0, oz = 0, mx = 0, my = 0, mz = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = W[i * 4 + k];
+        if (!w) continue;
+        const e = M[joints[i * 4 + k]].elements;
+        ox += w * (e[0] * x + e[4] * y + e[8] * z + e[12]);
+        oy += w * (e[1] * x + e[5] * y + e[9] * z + e[13]);
+        oz += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
+        mx += w * (e[0] * nx + e[4] * ny + e[8] * nz);
+        my += w * (e[1] * nx + e[5] * ny + e[9] * nz);
+        mz += w * (e[2] * nx + e[6] * ny + e[10] * nz);
+      }
+      const l = Math.hypot(mx, my, mz) || 1;
+      p[a] = ox * s, p[a + 1] = oy, p[a + 2] = oz;
+      q[a] = (mx / l) * s, q[a + 1] = my / l, q[a + 2] = mz / l;
+    }
+    this.geometry.attributes.position.needsUpdate = this.geometry.attributes.normal.needsUpdate = true;
+  }
+}
+
 let mat = null;
 /** Skin and a fingerless tactical glove, both drawn in the hand's own space */
 export function handMaterial() {

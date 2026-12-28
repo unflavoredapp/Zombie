@@ -224,6 +224,8 @@ const DEFS = {
   concrete: () => surface('concrete'),
   // fresh concrete, pale: a tunnel's portal and the inside of its gallery (in a cutting's shade the plain one is black)
   concrete_pale: () => surface('concrete_pale', { color: new THREE.Color(3.8, 3.7, 3.5) }, 'concrete'),
+  // the yellow a bomb site is painted on the ground with (shared/tannery.js)
+  hazard: () => surface('hazard', { color: new THREE.Color(6, 4.1, 0.45) }, 'concrete'),
   brick: () => surface('brick'),
   shingles: () => surface('shingles'),
   tin: () => surface('tin'),

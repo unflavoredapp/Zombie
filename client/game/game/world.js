@@ -187,6 +187,7 @@ export const methods = {
     this.flags = this.world.front ? new FlagsView(this.scene, this.world) : null; // (Conquest's)
     this.endReplay.end();
     this.killcam.reset();
+    this.bombs.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
     this.jet = this.world.front?.jet ? createAirliner(this.world.front.jet) : null; // (the airport's)
     if (this.jet) this.scene.add(this.jet);
