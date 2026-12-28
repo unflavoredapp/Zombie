@@ -26,10 +26,6 @@
 //   kick       optional: first-person [unused, camera shake] (client/game/game/shots.js; default 0.06). The burst is `flash` in the model's vm
 
 import aa12 from './aa12.js';
-import g34 from './g34.js';
-import honeyBadger from './honey-badger.js';
-import sak21 from './sak21.js';
-import h6 from './h6.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -38,7 +34,10 @@ import dbShotgun from './db-shotgun.js';
 import deagle from './deagle.js';
 import flamethrower from './flamethrower.js';
 import flareGun from './flare-gun.js';
+import g34 from './g34.js';
+import h6 from './h6.js';
 import hammer from './hammer.js';
+import honeyBadger from './honey-badger.js';
 import huntingRifle from './hunting-rifle.js';
 import knife from './knife.js';
 import m4a1 from './m4a1.js';
@@ -48,16 +47,13 @@ import nunchaku from './nunchaku.js';
 import pistol from './pistol.js';
 import revolver from './revolver.js';
 import rpg from './rpg.js';
+import sak21 from './sak21.js';
 import shotgun from './shotgun.js';
 import spikedBat from './spiked-bat.js';
 
 // (in item id order, whatever order the lines are in)
 export const WEAPON_LIST = [
   aa12,
-  g34,
-  honeyBadger,
-  sak21,
-  h6,
   ak47,
   atRifle,
   bat,
@@ -66,7 +62,10 @@ export const WEAPON_LIST = [
   deagle,
   flamethrower,
   flareGun,
+  g34,
+  h6,
   hammer,
+  honeyBadger,
   huntingRifle,
   knife,
   m4a1,
@@ -76,6 +75,7 @@ export const WEAPON_LIST = [
   pistol,
   revolver,
   rpg,
+  sak21,
   shotgun,
   spikedBat,
 ].sort((a, b) => a.id - b.id);

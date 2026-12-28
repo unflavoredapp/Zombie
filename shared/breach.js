@@ -45,6 +45,7 @@ export const HALF = { [POWER.GRENADE]: 1.05, [POWER.ROCKET]: 1.45 };
 const WIDE = 28; // (e.r)
 const SCRAP = 0.28; // a strip narrower than this does not stay up
 export const PROP = 0x8000; // (an entry of the log that is a prop: its place in world.props, with this bit)
+const LOOSE = 4.6; // m: a heap of rubble comes down for a blast from further off, any blast
 // props a blast takes with it, besides the light ones a blow can rock (surfaces.js)
 export const BLOWN = new Set([...Object.keys(LIGHT_PROPS), 'suitcases', 'baggage_cart', 'stroller', 'sandbags', 'sandbag_nest', 'triage_tent', 'shopping_cart', 'reception_desk', 'traffic_cones']);
 for (const k of ['streetlight', 'traffic_light', 'satellite_dish', 'fence_chain', 'fence']) BLOWN.delete(k); // (what fences a map in, or stands high over it)
@@ -86,12 +87,13 @@ export function broken(world, x, y, z, power) {
   const walls = [];
   const props = new Map();
   if (!B.props) B.props = new Map(world.props.map((p, k) => [p, k]));
-  for (const c of world.staticGrid.query(x, z, reach + 0.5, [])) {
+  for (const c of world.staticGrid.query(x, z, LOOSE + 0.5, [])) {
     if (y < c.y0 - reach || y > c.y1 + reach) continue;
     const dx = x - c.x, dz = z - c.z;
     const lx = Math.max(0, Math.abs(dx * c.c - dz * c.s) - c.hx), lz = Math.max(0, Math.abs(dx * c.s + dz * c.c) - c.hz);
     const d = Math.hypot(lx, lz);
-    if (d > reach) continue;
+    const heap = c.tag === 'rubble';
+    if (d > (heap ? LOOSE : reach)) continue;
     if (typeof c.tag === 'object' && c.tag) {
       const k = BLOWN.has(c.tag.type) ? B.props.get(c.tag) : undefined;
       if (k !== undefined && k < PROP) props.set(k, Math.min(d, props.get(k) ?? 99));
@@ -100,6 +102,10 @@ export function broken(world, x, y, z, power) {
     const i = B.indexOf.get(c);
     if (i === undefined || NEED[B.walls[i].part.mat] > power) continue;
     const { ux, uz, half } = lineOf(B.walls[i].part);
+    if (heap) {
+      walls.push({ i, along: 0, y: Math.round(((c.y0 + c.y1) / 2) * 100), r: 50, d }); // (it comes down whole)
+      continue;
+    }
     const along = Math.max(-half, Math.min(half, dx * ux + dz * uz));
     walls.push({ i, along: Math.round(along * 100), y: Math.round(Math.max(c.y0, Math.min(c.y1, y)) * 100), r: Math.round(HALF[power] * 20), d });
   }

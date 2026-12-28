@@ -36,10 +36,6 @@
 // viewmodel and an icon.
 import { HAND_POSES } from './hands.js';
 import aa12 from './aa12.js';
-import g34 from './g34.js';
-import honeyBadger from './honey-badger.js';
-import sak21 from './sak21.js';
-import h6 from './h6.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -50,8 +46,11 @@ import decoy from './decoy.js';
 import flamethrower from './flamethrower.js';
 import flareGun from './flare-gun.js';
 import flare from './flare.js';
+import g34 from './g34.js';
 import grenade from './grenade.js';
+import h6 from './h6.js';
 import hammer from './hammer.js';
+import honeyBadger from './honey-badger.js';
 import huntingRifle from './hunting-rifle.js';
 import knife from './knife.js';
 import m4a1 from './m4a1.js';
@@ -63,16 +62,13 @@ import pipebomb from './pipebomb.js';
 import pistol from './pistol.js';
 import revolver from './revolver.js';
 import rpg from './rpg.js';
+import sak21 from './sak21.js';
 import shotgun from './shotgun.js';
 import spikedBat from './spiked-bat.js';
 import walkie from './walkie.js';
 
 const HELD_ITEMS = [
   aa12,
-  g34,
-  honeyBadger,
-  sak21,
-  h6,
   ak47,
   atRifle,
   bat,
@@ -83,8 +79,11 @@ const HELD_ITEMS = [
   flamethrower,
   flareGun,
   flare,
+  g34,
   grenade,
+  h6,
   hammer,
+  honeyBadger,
   huntingRifle,
   knife,
   m4a1,
@@ -96,6 +95,7 @@ const HELD_ITEMS = [
   pistol,
   revolver,
   rpg,
+  sak21,
   shotgun,
   spikedBat,
   walkie,

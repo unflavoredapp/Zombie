@@ -204,6 +204,7 @@ export const M = {
 };
 
 // ================================================================== part collection
+const MOVING = new Set(['mag', 'pump', 'bolt', 'charge', 'slide', 'cyl', 'barrels']);
 export class PartSet {
   constructor(split, hi) {
     this.split = split;
@@ -213,7 +214,7 @@ export class PartSet {
     this.meta = { muzzle: null, leftHand: null };
   }
   get(name) {
-    const key = this.split || (this.loose && name === 'mag') ? name : 'body'; // (loose: the magazine apart, the rest as one)
+    const key = this.split || (this.loose && MOVING.has(name)) ? name : 'body'; // (loose: what a reload seen from outside moves apart, the rest as one)
     let mb = this.map.get(key);
     if (!mb) {
       mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });

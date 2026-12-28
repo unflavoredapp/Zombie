@@ -71,7 +71,7 @@ export function createWorldWeapon(itemId) {
   return group;
 }
 
-/** The same gun in two, for a reload seen from outside: { body, mag (geometries), at: where the magazine goes }, or null for one without. */
+/** The same gun taken apart, for the hands of somebody seen from outside: { body (geometry), parts: { name: { geometry, pivot } }, meta }. */
 export function gunApart(itemId) {
   const d = getWorldData(itemId);
   if (!d) return null;
@@ -79,8 +79,8 @@ export function gunApart(itemId) {
     const P = new PartSet(false, false);
     P.loose = true;
     BUILDERS[itemId](P);
-    const parts = finishParts(P);
-    d.apart = parts.mag ? { body: parts.body.geometry, mag: parts.mag.geometry, at: parts.mag.pivot } : null;
+    const { body, ...parts } = finishParts(P);
+    d.apart = body ? { body: body.geometry, parts, meta: P.meta } : null;
   }
   return d.apart;
 }

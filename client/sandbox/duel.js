@@ -6,7 +6,7 @@ import { loadSoldiers } from '../render/models/soldiers.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
 import { GUNS } from '../../shared/pvp.js';
-const q = new URLSearchParams(location.search), guns = (q.get('guns') || '137,136,138,135,61,63,64,134').split(',').map(Number);
+const q = new URLSearchParams(location.search), guns = (q.get('guns') || '137,136,138,135,60,61,63,64,134,62').split(',').map(Number);
 await loadSoldiers();
 const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 R.setSize(innerWidth, innerHeight);
@@ -37,7 +37,8 @@ men.forEach((m, k) => {
   m.object.traverse((o) => (o.castShadow = o.isMesh));
   S.add(m.object);
 });
-const POSE = [{}, {}, { crouch: true }, {}, { crouch: true }, {}, {}, { crouch: true }];
+const POSE = [{}, {}, { crouch: true }, {}, {}, { crouch: true }, {}, {}, { crouch: true }, {}];
+const relOf = (g) => (WEAPONS[g].reloadEach ? WEAPONS[g].reload * 3 : WEAPONS[g].reload), LEAD = 1.75; // (three shells of a tube; s of shooting first)
 // the muzzle's flash
 const cv = document.createElement('canvas');
 cv.width = cv.height = 128;
@@ -51,7 +52,7 @@ const light = new THREE.PointLight(0xffb050, 3, 4);
 fire.visible = light.visible = false;
 S.add(fire, light);
 let lit = 0, time = 0, gun = -1, shot = 0, who = -1;
-const DT = 1 / 48, spans = guns.map((g) => 1.3 + WEAPONS[g].reload + 0.35), starts = [0];
+const DT = 1 / 48, spans = guns.map((g) => LEAD + relOf(g) + 0.4), starts = [0];
 for (const s of spans) starts.push(starts[starts.length - 1] + s * 2);
 window.__length = starts[starts.length - 1];
 const v = new THREE.Vector3(), look = new THREE.Vector3(0, 1.3, 0), eye = new THREE.Vector3(0, 1.6, 6);
@@ -67,7 +68,7 @@ function tick() {
   const at = (time - starts[k]) % spans[k], w = time - starts[k] < spans[k] ? 0 : 1;
   const cut = w !== who;
   if (cut) (who = w), (shot = 0);
-  const firing = at > 0.3 && at < 1.15;
+  const firing = at > 0.3 && at < (D.auto ? 1.3 : 0.75 + D.rate);
   if (firing && at > 0.3 + shot * Math.max(D.rate, 0.09)) {
     shot++;
     men[w].fire();
@@ -80,7 +81,7 @@ function tick() {
   } else if ((lit -= DT) < 0) fire.visible = light.visible = false;
   men.forEach((m, i) => {
     m._inst._seen = true;
-    const st = { speed: 0, sprint: false, crouch: false, pitch: 0, onGround: true, reloading: i === w && at > 1.3 && at < 1.3 + D.reload, dead: false, ...(i === w ? POSE[k % POSE.length] : {}) };
+    const st = { speed: 0, sprint: false, crouch: false, pitch: 0, onGround: true, reloading: i === w && at > LEAD && at < LEAD + relOf(g), dead: false, ...(i === w ? POSE[k % POSE.length] : {}) };
     m.update(DT, { ...st, time });
   });
   // round whoever is at it: from their left, by the front, to their right

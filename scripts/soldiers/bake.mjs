@@ -9,11 +9,15 @@ const { humanP } = S; const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const B = '/tmp/dl/rb/Assets/Avatars/Professions/', OUT = process.env.OUT || '/home/claude/zombie/client/models/soldiers/';
 export const SOLDIER_P = { hipY: 0.925, hipW: 0.1, thighLen: 0.398, shinLen: 0.395, spineLen: 0.13, chestLen: 0.2, neckOff: 0.223, neckLen: 0.105, headR: 0.11, shoulderW: 0.21, uarmLen: 0.286, farmLen: 0.271, handLen: 0.17, depth: 0.14 };
 const P = humanP({ ...SOLDIER_P });
-const names = ['__fx', 'root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'clavL', 'uarmL', 'farmL', 'handL', 'clavR', 'uarmR', 'farmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
-const parent = [-1, 0, 1, 2, 3, 4, 5, 6, 4, 8, 9, 10, 4, 12, 13, 14, 2, 16, 17, 2, 19, 20];
+const names = ['__fx', 'root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'clavL', 'uarmL', 'farmL', 'handL', 'clavR', 'uarmR', 'farmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'twistL', 'twistR'];
+const parent = [-1, 0, 1, 2, 3, 4, 5, 6, 4, 8, 9, 10, 4, 12, 13, 14, 2, 16, 17, 2, 19, 20, 10, 14];
 const at = [[0, 0, 0], [0, 0, 0], [0, P.hipY, 0], [0, P.spineY, 0], [0, P.chestY, 0], [0, P.neckY, 0], [0, P.headY, 0], [0, P.headY + P.headR * 0.42, -P.headR * 0.12]];
 for (const s of [-1, 1]) at.push([s * 0.04, P.shoulderY + 0.01, 0], [s * P.shoulderW, P.shoulderY, 0], [s * P.shoulderW, P.elbowY, 0], [s * P.shoulderW, P.wristY, 0]);
 for (const s of [-1, 1]) at.push([s * P.hipW, P.thighY, 0], [s * P.hipW, P.kneeY, 0], [s * P.hipW, P.ankleY, 0]);
+for (const s of [-1, 1]) at.push([s * P.shoulderW, P.elbowY - P.farmLen * 0.6, 0]); // (the forearm's turn: soldiers.js)
+// three joints a finger, thumb first: where they are is taken from the first soldier (the bones are everybody's)
+const FING = (s, f, q) => 24 + (s < 0 ? 0 : 15) + f * 3 + q;
+for (const s of [-1, 1]) for (let f = 0; f < 5; f++) for (let q = 0; q < 3; q++) names.push(`f${s < 0 ? 'L' : 'R'}${f}${q}`), parent.push(q ? FING(s, f, q - 1) : s < 0 ? 11 : 15), at.push(null);
 const DOWN = V(0, -1, 0);
 // atlas cells (of 2048): [x, y, w, h] by the material's part
 const CELL = { body: [0, 0, 1024, 1024], head: [1024, 0, 1024, 1024], equipment: [0, 1024, 1024, 512], vest: [0, 1536, 1024, 512], helmet: [1024, 1024, 1024, 512], pistol: [1024, 1536, 512, 512], combat_knife: [1024, 1536, 512, 512], opacity: [1536, 1536, 512, 512] };
@@ -76,21 +80,19 @@ function bake(id, vested) {
     console.log(id, n, 'forearm twist', (tw * 57.3).toFixed(0));
     M[`${n}_Forearm`] = [10 + k, about(j('Forearm'), Rf2, E)];
     M[`${n}_Hand`] = [11 + k, about(j('Hand'), Rh, W)];
-    // the fingers shut round a grip: each joint bent toward the palm (at -s x)
+    // the fingers at rest, a little bent toward the palm (at -s x), the thumb beside them: the game closes them (render/models/characters/fingers.js)
     for (let f = 0; f < 5; f++) {
       let R = Rh.clone(), where = about(j('Hand'), Rh, W);
-      const bend = s > 0 ? (f ? (f === 1 ? [0.72, 0.95, 0.6] : [1.12, 1.35, 0.85]) : [0.15, 0.55, 0.55]) : f ? [0.62, 0.8, 0.5] : [-0.25, 0.15, 0.25]; // (the right on a grip, its index at the trigger; the left open round a fore-end)
       for (let q = 0; q < 3; q++) {
-        const name = `${n}_Finger${f}${q || ''}`, src = J[name]; if (!src) break;
+        const name = `${n}_Finger${f}${q || ''}`, src = J[name], id2 = FING(s, f, q); if (!src) { console.log('no', name); break; }
         const to = src.clone().applyMatrix4(where);
-        const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -s * bend[q]);
+        const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -s * [0.35, 0.45, 0.3][q]);
         if (!f) {
-          // the thumb, each joint of it laid along a line: over the grip and forward on its far side; or up the near side of a fore-end
-          const next = J[`${n}_Finger0${q + 1}`], along = (next ? next.clone().sub(src) : J[`${n}_Finger02`].clone().sub(J[`${n}_Finger01`])).normalize();
-          const cur = along.applyQuaternion(q < 2 ? R : R.clone()); const line = (s > 0 ? [[-0.62, -0.74, 0.12], [-0.6, -0.72, 0.36], [-0.3, -0.92, 0.2]] : [[0.3, -0.62, -0.72], [0.62, -0.42, -0.66], [0.72, -0.3, -0.62]])[q];
-          turn.setFromUnitVectors(cur, V(...line).normalize());
+          const next = J[`${n}_Finger0${q + 1}`], along = (next ? next.clone().sub(src) : J[`${n}_Finger02`].clone().sub(J[`${n}_Finger01`])).normalize().applyQuaternion(R);
+          const l = [[0.35, -0.66, -0.66], [0.5, -0.66, -0.55], [0.5, -0.7, -0.5]][q]; turn.setFromUnitVectors(along, V(-s * l[0], l[1], l[2]).normalize());
         }
-        R = turn.multiply(R); where = about(src, R, to); M[name] = [11 + k, where];
+        R = turn.multiply(R); at[id2] ||= to.toArray(); const o = V(...at[id2]); if (o.distanceTo(to) > 0.004) console.log('   joint off by', name, o.distanceTo(to).toFixed(4));
+        where = about(src, R, to); M[name] = [id2, where];
       }
     }
     const T = V(...at[16 + g]), K = V(...at[17 + g]), F = V(...at[18 + g]);
@@ -116,6 +118,8 @@ function bake(id, vested) {
     p.fromBufferAttribute(pa, i).applyMatrix4(bind); nn.fromBufferAttribute(na, i).applyMatrix3(nm).normalize();
     acc.set(0, 0, 0); an.set(0, 0, 0); const w = {}; let sum = 0;
     for (let k = 0; k < 4; k++) { const wt = sw.getComponent(i, k); if (!wt) continue; const [bi, m] = bones[si.getComponent(i, k)]; sum += wt; acc.addScaledVector(q.copy(p).applyMatrix4(m), wt); an.addScaledVector(q.copy(nn).applyMatrix3(m3.setFromMatrix4(m)), wt); w[bi] = (w[bi] || 0) + wt; }
+    // the forearm's lower half goes round with the hand
+    for (const [fa, tw] of [[10, 22], [14, 23]]) if (w[fa]) { const y = acc.y / (sum || 1), t = Math.min(1, Math.max(0, (P.elbowY - 0.05 - y) / (P.farmLen * 0.72))), m = w[fa] * t; w[tw] = m; w[fa] -= m; }
     acc.divideScalar(sum || 1); an.normalize();
     const e = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4), es = e.reduce((a, x) => a + x[1], 0) || 1; while (e.length < 4) e.push([0, 0]);
     const key = [acc.x, acc.y, acc.z, an.x, an.y, an.z, u, v].map((x) => x.toFixed(4)).join();
@@ -131,12 +135,12 @@ function glb(id, near, far, image) {
   const add = (arr, type, comp, target, minmax) => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength); views.push({ buffer: 0, byteOffset: off, byteLength: b.length, ...(target ? { target } : {}) }); const pad = (4 - (b.length % 4)) % 4; bufs.push(b, Buffer.alloc(pad)); off += b.length + pad; const n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type]; const a = { bufferView: views.length - 1, componentType: comp, count: arr.length / n, type }; if (minmax) { a.min = [Infinity, Infinity, Infinity]; a.max = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < arr.length; i++) { a.min[i % 3] = Math.min(a.min[i % 3], arr[i]); a.max[i % 3] = Math.max(a.max[i % 3], arr[i]); } } acc.push(a); return acc.length - 1; };
   const g = near, attr = { POSITION: add(new Float32Array(g.pos), 'VEC3', 5126, 34962, true), NORMAL: add(new Float32Array(g.nor), 'VEC3', 5126, 34962), TEXCOORD_0: add(new Float32Array(g.uv), 'VEC2', 5126, 34962), JOINTS_0: add(new Uint8Array(g.ji), 'VEC4', 5121, 34962), WEIGHTS_0: add(new Float32Array(g.jw), 'VEC4', 5126, 34962) };
   const i0 = add(new Uint32Array(near.idx), 'SCALAR', 5125, 34963), i1 = add(new Uint32Array(far), 'SCALAR', 5125, 34963);
-  const inv = new Float32Array(22 * 16); at.forEach((a, i) => new THREE.Matrix4().makeTranslation(-a[0], -a[1], -a[2]).toArray(inv, i * 16));
+  const inv = new Float32Array(names.length * 16); at.forEach((a, i) => new THREE.Matrix4().makeTranslation(-a[0], -a[1], -a[2]).toArray(inv, i * 16));
   const ib = add(inv, 'MAT4', 5126);
   views.push({ buffer: 0, byteOffset: off, byteLength: image.length }); bufs.push(image, Buffer.alloc((4 - (image.length % 4)) % 4)); off += image.length + ((4 - (image.length % 4)) % 4);
   const nodes = names.map((n, i) => ({ name: n, translation: parent[i] < 0 ? at[i] : at[i].map((x, k) => x - at[parent[i]][k]), children: parent.map((p, k) => (p === i ? k : -1)).filter((k) => k >= 0) })).map((n) => (n.children.length ? n : (delete n.children, n)));
   nodes.push({ name: id, mesh: 0, skin: 0 }, { name: id + '_far', mesh: 1, skin: 0 });
-  const doc = { asset: { version: '2.0', generator: 'bake.mjs', copyright: 'Microsoft Rocketbox avatar library, (c) 2020 Microsoft, MIT License' }, scene: 0, scenes: [{ nodes: [0, 22] }], nodes, skins: [{ joints: names.map((_, i) => i), inverseBindMatrices: ib, skeleton: 0 }], meshes: [{ name: 'near', primitives: [{ attributes: attr, indices: i0, material: 0 }] }, { name: 'far', primitives: [{ attributes: attr, indices: i1, material: 0 }] }], materials: [{ name: id, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.85 } }], textures: [{ source: 0, sampler: 0 }], samplers: [{ magFilter: 9729, minFilter: 9987 }], images: [{ mimeType: 'image/jpeg', bufferView: views.length - 1 }], accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
+  const doc = { asset: { version: '2.0', generator: 'bake.mjs', copyright: 'Microsoft Rocketbox avatar library, (c) 2020 Microsoft, MIT License' }, scene: 0, scenes: [{ nodes: [0, names.length] }], nodes, skins: [{ joints: names.map((_, i) => i), inverseBindMatrices: ib, skeleton: 0 }], meshes: [{ name: 'near', primitives: [{ attributes: attr, indices: i0, material: 0}] }, { name: 'far', primitives: [{ attributes: attr, indices: i1, material: 0}] }], materials: [{ name: id, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.85 } }], textures: [{ source: 0, sampler: 0 }], samplers: [{ magFilter: 9729, minFilter: 9987 }], images: [{ mimeType: 'image/jpeg', bufferView: views.length - 1 }], accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
   let js = Buffer.from(JSON.stringify(doc)); js = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 32)]); const bin = Buffer.concat(bufs); const h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + js.length + bin.length, 8); h.writeUInt32LE(js.length, 12); h.writeUInt32LE(0x4e4f534a, 16); const h2 = Buffer.alloc(8); h2.writeUInt32LE(bin.length, 0); h2.writeUInt32LE(0x004e4942, 4);
   return Buffer.concat([h, js, h2, bin]);
 }
