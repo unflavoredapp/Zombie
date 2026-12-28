@@ -21,6 +21,8 @@ const CTX_ANY = 'any';
 const CTX_HANDS = 'hands';
 const CTX_BUILD = 'build';
 
+// old: the campaign's (its inventory, its hammer, its lists): not in this game. Kept, for the binds people have saved, and shown and
+// answered nowhere (KEYS: the ones that are).
 // hold: a held action, a button the simulation reads for as long as it is down (Input turns those into BTN bits);
 // the rest act once, as they are pressed. menu: still answered while the controls are off (the inventory, the map
 // or the pause menu is up) - the key that opened something shuts it again.
@@ -29,46 +31,47 @@ export const ACTIONS = [
   { id: 'back', label: 'Move back', group: 'Movement', keys: ['KeyS', 'ArrowDown'], hold: true },
   { id: 'left', label: 'Strafe left', group: 'Movement', keys: ['KeyA', 'ArrowLeft'], hold: true },
   { id: 'right', label: 'Strafe right', group: 'Movement', keys: ['KeyD', 'ArrowRight'], hold: true },
-  { id: 'jump', label: 'Jump · vault · throw off', group: 'Movement', keys: ['Space', null], hold: true },
+  { id: 'jump', label: 'Jump · climb over', group: 'Movement', keys: ['Space', null], hold: true },
   { id: 'sprint', label: 'Sprint', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'], hold: true },
   { id: 'crouch', label: 'Crouch', group: 'Movement', keys: ['ControlLeft', 'KeyC'], hold: true },
   { id: 'prone', label: 'Go prone · get up', group: 'Movement', keys: ['KeyX', null], hold: true, ctx: CTX_HANDS },
 
-  { id: 'fire', label: 'Fire · attack · place', group: 'Combat', keys: ['Mouse0', null], hold: true },
+  { id: 'fire', label: 'Fire', group: 'Combat', keys: ['Mouse0', null], hold: true },
   // (on a trackpad a right click can't be held while you click to fire: the left thumb rests on Alt, the fingers on WASD)
-  { id: 'aim', label: 'Aim · heavy swing · leap', group: 'Combat', keys: ['Mouse2', 'AltLeft'], hold: true },
-  { id: 'reload', label: 'Reload · flourish (nunchucks)', group: 'Combat', keys: ['KeyR', null], hold: true, ctx: CTX_HANDS },
+  { id: 'aim', label: 'Aim down the sights', group: 'Combat', keys: ['Mouse2', 'AltLeft'], hold: true },
+  { id: 'reload', label: 'Reload', group: 'Combat', keys: ['KeyR', null], hold: true, ctx: CTX_HANDS },
   { id: 'slot1', label: 'Primary weapon', group: 'Combat', keys: ['Digit1', null] },
-  { id: 'slot2', label: 'Pistol', group: 'Combat', keys: ['Digit2', null] },
-  { id: 'slot3', label: 'Melee', group: 'Combat', keys: ['Digit3', null] },
-  { id: 'slot4', label: 'Throwable (again: the next kind)', group: 'Combat', keys: ['Digit4', null] },
+  { id: 'slot2', label: 'Sidearm', group: 'Combat', keys: ['Digit2', null] },
+  { id: 'slot3', label: 'Knife', group: 'Combat', keys: ['Digit3', null] },
+  { id: 'slot4', label: 'Grenade', group: 'Combat', keys: ['Digit4', null] },
   { id: 'lastWeapon', label: 'Last weapon', group: 'Combat', keys: ['KeyQ', null], ctx: CTX_HANDS },
-  { id: 'drop', label: 'Drop weapon', group: 'Combat', keys: ['KeyG', null], ctx: CTX_HANDS },
+  { id: 'drop', label: 'Drop weapon', group: 'Combat', keys: ['KeyG', null], ctx: CTX_HANDS, old: true },
 
-  { id: 'interact', label: 'Interact · pick up', group: 'Inventory & items', keys: ['KeyE', null], ctx: CTX_HANDS },
-  { id: 'inventory', label: 'Inventory & crafting', group: 'Inventory & items', keys: ['KeyI', null], menu: true },
-  { id: 'heal', label: 'Quick heal', group: 'Inventory & items', keys: ['KeyH', null] },
-  { id: 'drink', label: 'Energy drink', group: 'Inventory & items', keys: ['KeyB', null] },
-  { id: 'flashlight', label: 'Flashlight', group: 'Inventory & items', keys: ['KeyF', null] },
+  { id: 'interact', label: 'Use · revive · plant or defuse', group: 'Combat', keys: ['KeyE', null], ctx: CTX_HANDS },
+  { id: 'inventory', label: 'Inventory & crafting', group: 'Inventory & items', keys: ['KeyI', null], menu: true, old: true },
+  { id: 'heal', label: 'Quick heal', group: 'Inventory & items', keys: ['KeyH', null], old: true },
+  { id: 'drink', label: 'Energy drink', group: 'Inventory & items', keys: ['KeyB', null], old: true },
+  { id: 'flashlight', label: 'Flashlight', group: 'Combat', keys: ['KeyF', null] },
 
-  { id: 'slot5', label: 'Hammer (build mode)', group: 'Building', keys: ['Digit5', null] },
-  { id: 'buildNext', label: 'Next structure', group: 'Building', keys: ['KeyR', 'KeyE'], ctx: CTX_BUILD },
-  { id: 'buildPrev', label: 'Previous structure', group: 'Building', keys: ['KeyQ', null], ctx: CTX_BUILD },
-  { id: 'demolish', label: 'Demolish · remove', group: 'Building', keys: ['KeyX', null], ctx: CTX_BUILD },
+  { id: 'slot5', label: 'Hammer (build mode)', group: 'Building', keys: ['Digit5', null], old: true },
+  { id: 'buildNext', label: 'Next structure', group: 'Building', keys: ['KeyR', 'KeyE'], ctx: CTX_BUILD, old: true },
+  { id: 'buildPrev', label: 'Previous structure', group: 'Building', keys: ['KeyQ', null], ctx: CTX_BUILD, old: true },
+  { id: 'demolish', label: 'Demolish · remove', group: 'Building', keys: ['KeyX', null], ctx: CTX_BUILD, old: true },
   // held: the piece turns in small steps (the wheel turns it, a right click 15°) instead of the 45° clicks
-  { id: 'buildFine', label: 'Fine rotate (hold)', group: 'Building', keys: ['KeyT', null], hold: true, ctx: CTX_BUILD },
+  { id: 'buildFine', label: 'Fine rotate (hold)', group: 'Building', keys: ['KeyT', null], hold: true, ctx: CTX_BUILD, old: true },
 
   { id: 'chat', label: 'Chat', group: 'Communication', keys: ['KeyY', 'Enter'] },
   { id: 'talk', label: 'Push to talk', group: 'Communication', keys: ['KeyV', null] },
-  { id: 'slot6', label: 'Walkie-talkie (fire held: talk to everyone)', group: 'Communication', keys: ['Digit6', null] },
+  { id: 'slot6', label: 'Walkie-talkie (fire held: talk to everyone)', group: 'Communication', keys: ['Digit6', null], old: true },
   { id: 'ping', label: 'Ping', group: 'Communication', keys: ['KeyZ', 'Mouse1'] },
 
-  { id: 'map', label: 'Field map', group: 'Interface', keys: ['KeyM', null], menu: true },
-  { id: 'achievements', label: 'Achievements', group: 'Interface', keys: ['KeyU', null], menu: true },
-  { id: 'board', label: 'Leaderboard', group: 'Interface', keys: ['KeyL', null], menu: true },
-  { id: 'players', label: 'Player list (hold)', group: 'Interface', keys: ['Tab', null], menu: true },
-].map((a) => Object.freeze({ ctx: CTX_ANY, hold: false, menu: false, ...a, keys: Object.freeze(a.keys) }));
+  { id: 'map', label: 'Big minimap', group: 'Interface', keys: ['KeyM', null], menu: true },
+  { id: 'achievements', label: 'Achievements', group: 'Interface', keys: ['KeyU', null], menu: true, old: true },
+  { id: 'board', label: 'Leaderboard', group: 'Interface', keys: ['KeyL', null], menu: true, old: true },
+  { id: 'players', label: 'Scoreboard (hold)', group: 'Interface', keys: ['Tab', null], menu: true },
+].map((a) => Object.freeze({ ctx: CTX_ANY, hold: false, menu: false, old: false, ...a, keys: Object.freeze(a.keys) }));
 
+export const KEYS = ACTIONS.filter((a) => !a.old);
 export const ACTION = Object.freeze(Object.fromEntries(ACTIONS.map((a) => [a.id, a])));
 
 // action -> [primary, secondary]
@@ -177,7 +180,7 @@ export function conflictsIn(binds, action, code) {
   const out = [];
   if (!code) return out;
   for (const a of ACTIONS) {
-    if (a.id === action || sharesOk(action, a.id)) continue;
+    if (a.id === action || a.old || sharesOk(action, a.id)) continue;
     const ks = binds[a.id] || [];
     for (let slot = 0; slot < 2; slot++) if (ks[slot] === code) out.push({ action: a.id, slot });
   }
@@ -211,7 +214,7 @@ export function fromOverrides(over) {
   for (const a of ACTIONS) {
     if (own.has(a.id)) continue;
     const ks = out[a.id];
-    for (let s = 0; s < 2; s++) if (ks[s] && ACTIONS.some((b) => own.has(b.id) && !sharesOk(a.id, b.id) && out[b.id].includes(ks[s]))) ks[s] = null;
+    for (let s = 0; s < 2; s++) if (ks[s] && ACTIONS.some((b) => !a.old && !b.old && own.has(b.id) && !sharesOk(a.id, b.id) && out[b.id].includes(ks[s]))) ks[s] = null;
     if (ks[0] === null && ks[1] !== null) [ks[0], ks[1]] = [ks[1], null]; // (a lone bind is the primary)
   }
   return out;

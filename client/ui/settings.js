@@ -1,10 +1,9 @@
 // The settings panel (shared by splash and pause menu). How the settings are kept: settingsstore.js.
 import { el, svgEl, lsGet, lsSet, button, iconButton, replay } from './dom.js';
 import { glyph } from './icons.js';
-import { loadRecord, clearRecord } from './records.js';
 import { QUALITY, grassRadius } from '../render/renderer.js';
 import { KeybindsSection } from './keybinds.js';
-import { ACTIONS } from '../../shared/binds.js';
+import { KEYS as ACTIONS } from '../../shared/binds.js';
 import { isDefault, onBindsChange } from '../game/binds.js';
 import './ux-settings.css';
 import { DEFAULT_SETTINGS } from './settingsstore.js';
@@ -17,7 +16,7 @@ const pct = (v) => Math.round(v * 100) + '%';
 
 // The panel's tabs, down its left side, named for what a player looks for: each with a line of what is in it (sum) and
 // a line at the top of its page (desc). A { head } entry in rows starts a sub-group within the tab. Keys & controls and
-// Your record draw their own pages (keybinds.js, _recordTab).
+// draws its own page (keybinds.js).
 const TABS = [
   {
     id: 'display',
@@ -62,7 +61,7 @@ const TABS = [
     id: 'audio',
     label: 'Audio & voice',
     icon: 'speaker',
-    sum: 'Volumes, motifs, push to talk',
+    sum: 'Volumes, push to talk',
     desc: 'How loud each part of the mix is, and how your voice goes out.',
     rows: [
       { head: 'Volume' },
@@ -71,7 +70,6 @@ const TABS = [
       { k: 'sfxVolume', label: 'Effects', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
       { k: 'voiceVolume', label: 'Voice chat', type: 'range', min: 0, max: 2, step: 0.01, fmt: pct },
       { head: 'Music' },
-      { k: 'motifs', label: 'Special motifs', type: 'toggle', hint: 'A few notes in the music for each kind of special: strings as one appears, piano as it closes in. Learn them and you hear what is coming' },
       { head: 'Voice chat' },
       { k: 'pushToTalk', label: 'Push to talk', type: 'toggle', hint: 'Off = open mic' },
       { k: 'voiceDuck', label: 'Lower game for voices', type: 'toggle', hint: 'Music and effects step back while someone you can hear is talking' },
@@ -106,10 +104,8 @@ const TABS = [
       { head: 'On screen' },
       { k: 'highlight', label: 'Interaction highlight', type: 'seg', options: ['off', 'subtle', 'strong'], hint: 'A faint outline on what you can use, while you look at it up close' },
       { k: 'keyHints', label: 'Key hints', type: 'toggle', hint: 'Names a key when it would help, until you have used it twice' },
-      { k: 'tutorial', label: 'Tutorial tips', type: 'toggle', hint: 'Walks you through your first playthrough, and names the key for perks, achievements and the bestiary the first time each matters' },
       { k: 'showFps', label: 'Show FPS counter', type: 'toggle' },
       { k: 'hudScale', label: 'HUD size', type: 'range', min: 0.75, max: 1.5, step: 0.05, fmt: pct, hint: 'Text and blocks on screen while you play. On a small window the HUD folds to a compact layout' },
-      { k: 'heardRings', label: 'Noise rings', type: 'toggle', hint: 'When your noise wakes the dead: a ring on the minimap as far as it carried, and the ones it woke lit up. Off: only the first time for each kind of noise' },
       { head: 'Achievements' },
       { k: 'achBanners', label: 'Unlock banners', type: 'toggle', hint: 'A banner at the top of the screen when you unlock an achievement' },
       { k: 'achSound', label: 'Unlock sound', type: 'toggle', hint: 'A chime when you unlock one' },
@@ -129,13 +125,13 @@ const TABS = [
       },
       {
         label: 'Trackpad / one hand',
-        what: 'Aim, sprint and crouch on toggle, drop needs a hold',
-        set: { aimMode: 'toggle', sprintMode: 'toggle', crouchMode: 'toggle', holdToDrop: true },
+        what: 'Aim, sprint and crouch on toggle',
+        set: { aimMode: 'toggle', sprintMode: 'toggle', crouchMode: 'toggle' },
       },
     ],
     rows: [
       { head: 'Motion & camera', note: 'for motion sickness' },
-      { k: 'cameraShake', label: 'Camera shake', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct, hint: "Explosions, a Tank's footfalls, hits and crashes. 0% holds the view still" },
+      { k: 'cameraShake', label: 'Camera shake', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct, hint: 'Explosions, hits and crashes. 0% holds the view still' },
       { k: 'viewBob', label: 'View bob', type: 'toggle', hint: 'The view rises and falls with each stride, and rides the water when you swim' },
       { k: 'weaponSway', label: 'Weapon look sway', type: 'toggle', hint: 'The gun trails behind fast turns; off also keeps small landings from dipping the view' },
       { k: 'reduceFlashes', label: 'Reduce flashes', type: 'toggle', hint: 'Muzzle flashes, blasts and lightning drawn far dimmer' },
@@ -143,10 +139,8 @@ const TABS = [
       { k: 'aimMode', label: 'Aim', type: 'seg', options: ['hold', 'toggle'], hint: 'Toggle: one press aims, the next lets go (so does a weapon switch)' },
       { k: 'sprintMode', label: 'Sprint', type: 'seg', options: ['hold', 'toggle'], hint: 'Toggle: one press runs until you stop moving or press it again' },
       { k: 'crouchMode', label: 'Crouch', type: 'seg', options: ['hold', 'toggle'], hint: 'Toggle: one press crouches, the next stands you up' },
-      { k: 'holdToDrop', label: 'Hold to drop weapon', type: 'toggle', hint: 'The drop key has to be held a moment, so a stray press in a fight keeps your gun. Off = a press drops it' },
     ],
   },
-  { id: 'record', label: 'Your record', icon: 'trophy', sum: '', apart: true },
 ];
 const TAB_KEY = 'stn.settingsTab';
 // the tabs as they were named before they were regrouped (a page remembered from then still opens)
@@ -199,17 +193,13 @@ export class SettingsPanel {
       else {
         pane = el('section', 'set-sec', this.main);
         this._paneHead(pane, tab.label, tab.desc);
-        if (tab.id === 'record') this._recordTab(pane);
-        else {
-          if (tab.presets) this._presets(pane, tab.presets);
-          for (const row of tab.rows) row.head ? this._group(pane, row) : this._row(pane, row, tab.id);
-        }
+        if (tab.presets) this._presets(pane, tab.presets);
+        for (const row of tab.rows) row.head ? this._group(pane, row) : this._row(pane, row, tab.id);
       }
       pane.classList.add('set-pane');
       pane.setAttribute('role', 'tabpanel');
       this.tabs[tab.id] = { btn, pane, count, sum, tab };
     }
-    this.recSum = this.tabs.record.sum;
     const remembered = lsGet(TAB_KEY, '');
     this.select(OLD_TABS[remembered] || (TAB_IDS.includes(remembered) ? remembered : TABS[0].id));
 
@@ -314,24 +304,6 @@ export class SettingsPanel {
         this.sync();
       });
       return { p, b };
-    });
-  }
-
-  // not a setting, but this is where a player looks for it: wiping the personal record (records.js).
-  // It takes two clicks: the first only arms the button.
-  _recordTab(rs) {
-    this.recRow = el('div', 'set-row set-rec', rs);
-    this.recHint = el('small', 'set-hint', el('label', 'set-label', this.recRow, 'Personal bests & run history'));
-    const rc = el('div', 'set-ctl', this.recRow);
-    this.recKeep = el('button', 'btn btn-ghost', rc, 'Keep it');
-    this.recClear = el('button', 'btn btn-ghost btn-danger', rc);
-    this.recKeep.type = this.recClear.type = 'button';
-    this.recKeep.addEventListener('click', () => this._syncRecord());
-    this.recClear.addEventListener('click', () => {
-      if (!this.recArmed) return this._syncRecord(true);
-      clearRecord();
-      this._syncRecord();
-      this.ui.splash.syncRecord();
     });
   }
 
@@ -444,7 +416,7 @@ export class SettingsPanel {
     this.allArmed = on;
     this.allAsk.hidden = !on;
     this.allBtn.hidden = this.changedHere.hidden = on;
-    this.resetTab.hidden = on || this.tab === 'record';
+    this.resetTab.hidden = on;
   }
 
   // the amber bar and the row's own reset on each changed row, the counts on the tabs, and the foot's reset
@@ -476,8 +448,8 @@ export class SettingsPanel {
     const name = id === 'keys' ? 'keys' : this.tabs[id].tab.label;
     this.resetTab.textContent = `Reset ${name}` + (n ? ` (${n})` : '');
     this.resetTab.disabled = !n;
-    this.resetTab.hidden = this.allArmed || id === 'record';
-    this.changedHere.textContent = id === 'record' ? '' : n ? `${n} changed here ·` : 'All defaults here ·';
+    this.resetTab.hidden = this.allArmed;
+    this.changedHere.textContent = n ? `${n} changed here ·` : 'All defaults here ·';
     this.changedHere.classList.toggle('some', !!n);
   }
 
@@ -485,23 +457,6 @@ export class SettingsPanel {
     const s = this.ui.settings;
     for (const k in this.inputs) this.inputs[k].sync(s);
     this._syncChanged();
-    this._syncRecord();
-  }
-
-  _syncRecord(armed = false) {
-    const { runs, escapes } = loadRecord().total;
-    const n = `${runs} run${runs === 1 ? '' : 's'}`;
-    this.recArmed = armed;
-    this.recRow.classList.toggle('armed', armed);
-    this.recKeep.hidden = !armed;
-    this.recClear.textContent = armed ? 'Yes, clear it' : 'Clear record';
-    this.recClear.disabled = !runs;
-    this.recSum.textContent = runs ? `${n} · clear it here` : 'No runs yet';
-    this.recHint.textContent = armed
-      ? `Erase ${n} and your bests for good?`
-      : runs
-        ? `${n}, ${escapes} escape${escapes === 1 ? '' : 's'}. Kept in this browser only.`
-        : 'Nothing recorded yet. Kept in this browser only.';
   }
 
   show(tab) {

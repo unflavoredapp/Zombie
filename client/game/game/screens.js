@@ -76,6 +76,7 @@ export const methods = {
 
   // relock: false when something else that needs the cursor is taking over (another of the kit screens' tabs)
   toggleInventory(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === ui.inventoryOpen) return;
     this.shutScreens('map', 'board', 'bestiary', 'cards'); // the inventory wants the pointer free as well
@@ -99,7 +100,7 @@ export const methods = {
   screenGo(id) {
     const ui = this.ui;
     const up = { inventory: ui.inventoryOpen, map: ui.mapOpen, perks: ui.progress.visible, achievements: ui.achPanel.visible };
-    if (up[id] || !(id in up)) return;
+    if (up[id] || !(id in up) || this.match) return; // (a match has none of them)
     screenLeft();
     if (ui.pauseOpen && (up.map || up.perks || up.achievements)) {
       if (id !== 'inventory') {
@@ -170,6 +171,7 @@ export const methods = {
   // (the map, the leaderboard, the bestiary, Dead Hand opened from the menu), it is the menu again, not the game: the
   // mouse is not taken back (that would be the menu's "Back to the game") and the input stays off.
   toggleMap(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === ui.mapOpen) return;
     if (open) this.shutScreens('inventory', 'perks', 'achievements', 'board', 'bestiary', 'cards'); // (the inventory: another tab of the same screen, screenGo)
@@ -182,6 +184,7 @@ export const methods = {
   // The leaderboard [L]: it takes clicks (which list, which column), so it frees the pointer the way the map does.
   // relock: false when something else that needs the cursor is taking over
   toggleBoard(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === ui.boardOpen) return;
     if (open) this.shutScreens('map', 'bestiary', 'cards');
@@ -193,6 +196,7 @@ export const methods = {
   // The bestiary [J] (and the pause menu's button): it scrolls, so it frees the pointer as the leaderboard does.
   // relock: false when something else that needs the cursor is taking over
   toggleBestiary(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === ui.bestiaryOpen || (open && this.state !== 'playing')) return;
     if (open) this.shutScreens('map', 'board', 'roster', 'spawn', 'cards');
@@ -227,6 +231,7 @@ export const methods = {
 
   // relock: false when something else that needs the cursor is taking over
   togglePerks(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === !!this.perksUp || (open && (this.state !== 'playing' || this.cine || this.overlay || ui.pauseOpen))) return;
     if (open) this.shutScreens('map', 'board', 'bestiary', 'roster', 'spawn', 'cards', 'inventory', 'achievements'); // (the inventory: another tab of the same screen, screenGo)
@@ -241,6 +246,7 @@ export const methods = {
   // The pledge window (server/pledge.js) as the server sees it for us. Its panel opens by itself once a window, when
   // there are Skulls to spend; the Pledge key [O] brings it back, and it goes when the window shuts.
   onPledge(m) {
+    if (this.match) return;
     const ui = this.ui;
     ui.pledge.set(m);
     if (!m.open) {
@@ -257,6 +263,7 @@ export const methods = {
   // The pledge panel: it takes clicks, so it frees the pointer as the Perks panel does. relock: false when something
   // else that needs the cursor is taking over
   togglePledge(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === ui.pledgeOpen || (open && (this.state !== 'playing' || this.cine || this.overlay || ui.pauseOpen))) return;
     if (open) this.shutScreens('map', 'board', 'bestiary', 'roster', 'spawn', 'cards', 'inventory', 'perks', 'achievements');
@@ -271,6 +278,7 @@ export const methods = {
   // (achPanel.onHide). achUp: open from here, not over a menu. relock: false when something else that needs the cursor
   // is taking over
   toggleAchievements(open, relock = true) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open === !!this.achUp || (open && (this.state !== 'playing' || this.cine || this.overlay || ui.pauseOpen))) return;
     if (open) this.shutScreens('map', 'board', 'bestiary', 'roster', 'spawn', 'cards', 'perks', 'inventory'); // (the inventory: another tab of the same screen, screenGo)
@@ -302,6 +310,7 @@ export const methods = {
   // under the end screen. view: the one to open it on ('table', 'deck', 'chooser', ...; null: the one it would pick).
   // relock: false when something else that needs the cursor is taking over
   toggleCards(open, relock = true, view = null) {
+    if (open && this.match) return; // (the campaign's)
     const ui = this.ui;
     if (open && (this.state !== 'playing' || this.cine || this.overlay)) return;
     if (open) {

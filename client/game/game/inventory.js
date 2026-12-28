@@ -172,6 +172,7 @@ export const methods = {
       onHoverStructure: (t) => this.pointBuildMenu(t),
       onSelectThrowable: (item) => this.conn.action(ACT.SELECT_THROWABLE, item),
       onCloseInventory: () => this.state === 'playing' && this.toggleInventory(false),
+      onLoadout: () => this.toggleLoadout(true),
       onSpawn: () => {
         if (!this.admin) return;
         this.ui.showPause(false);

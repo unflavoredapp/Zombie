@@ -17,7 +17,6 @@ import { LoadoutView } from './loadout.js';
 import { dropTip } from './unlocks.js';
 import { ProfilePage } from './profilepage.js';
 import { GAME } from '../../shared/brand.js';
-import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
 import { glyph, itemIcon } from './icons.js';
 import { RoomList, MapPreview } from './lobbyrooms.js';
@@ -25,11 +24,12 @@ import './ux-lobby.css';
 import { kitAt, onKit } from '../net/pvpkit.js';
 import { GameBrowser, GameCreator, gameText, seatsText } from './games.js';
 import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../net/lobby.js';
-import { serverPath } from '../net/api.js';
 import { accountState, onAccountChange, refreshAccount } from '../net/account.js';
 import { playingFriends, unreadCount, onSocialChange } from '../net/friends.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
-import { CharacterCard, releaseStage, lobbyRef } from './picker.js';
+import { releaseStage, lobbyRef } from './picker.js';
+import { fetchRecord } from '../net/pvprecord.js';
+import { num } from './format.js';
 
 // the count on a button (unread messages): '' hides it
 function setBadge(b, n) {
@@ -91,13 +91,13 @@ export class Splash {
       return b;
     };
     // Friends (signed in only): how many of them are playing, and the messages nobody has read
-    this.friendsBtn = tile(tools, 'people', '', () => this.ui.friends.show(), 'sp-icon sp-friends');
+    this.friendsBtn = tile(tools, 'people', '', () => this.setPage('friends'), 'sp-icon sp-friends');
     this.friendsTxt = this.friendsBtn.txt;
     this.friendsBadge = el('b', 'sp-badge', this.friendsBtn, '');
     this.friendsBadge.hidden = true;
     onSocialChange(() => this._syncFriends());
     // Settings (Keys & controls is a tab in it)
-    const gear = tile(tools, 'gear', '', () => this.ui.settingsPanel.show(), 'sp-icon sp-settings');
+    const gear = tile(tools, 'gear', '', () => this.setPage('settings'), 'sp-icon sp-settings');
     gear.title = 'Settings, and Keys & controls';
     gear.setAttribute('aria-label', 'Settings');
     const main = (this.main = el('div', 'sp-main', page));
@@ -105,8 +105,14 @@ export class Splash {
     const pagePlay = el('div', 'lby-page play', main);
     const hero = (this.hero = el('div', 'lby-hero', pagePlay));
     this.heroView = el('div', 'lby-hero-v', hero);
-    this.heroView.title = 'Change who you play as';
-    this.heroView.addEventListener('click', () => this.character.panel.show());
+    // what you have done so far, under them: the way to the rest of it is the profile
+    this.heroStats = button('lby-stats', hero);
+    this.heroStats.title = 'Your stats';
+    this.heroStats.addEventListener('click', () => {
+      this.profile.tab = 'info';
+      this.setPage('profile');
+    });
+    this.heroStats.hidden = true;
     const colPlay = el('div', 'lby-play', pagePlay);
     const pageRooms = el('div', 'lby-page rooms', main);
     const colRooms = el('div', 'lby-col lby-mid', pageRooms);
@@ -115,6 +121,7 @@ export class Splash {
     const pageLoadout = el('div', 'lby-page loadout', main);
     this.loadout = new LoadoutView(pageLoadout);
     this.pages = { play: pagePlay, loadout: pageLoadout, rooms: pageRooms, profile: this.profile.root };
+    this.pageOn = 'play';
 
     // the invitation, on a page opened from a game's link
     const inv = (this.invite = el('div', 'sp-invite', colPlay));
@@ -185,7 +192,7 @@ export class Splash {
       this._syncAs();
     });
     this.name.addEventListener('click', () => {
-      if (this.name.readOnly) this.ui.accountPanel.show();
+      if (this.name.readOnly) this.setPage('account');
     });
     this.name.addEventListener('blur', () => this._syncAs());
     // what they go into a match with, and the way to change it
@@ -198,10 +205,6 @@ export class Splash {
     this.kitSub = el('span', 'lby-kit-sub', kitCard, '');
     onKit(() => this._syncKit());
 
-    // who that is (picker.js): their picture, with the next and the one before at its sides; it opens the picker
-    this.character = new CharacterCard(ui, hero, root);
-    this.character.onChange = () => this._syncAs();
-
     // the other ways in
     const alt = el('div', 'sp-alt', colPlay);
     this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.playPvp());
@@ -213,9 +216,9 @@ export class Splash {
       this._syncRank(v);
       this._syncWho();
     });
-    this.browseBtn = tile(alt, 'search', 'Browse', () => this.browser.show());
+    this.browseBtn = tile(alt, 'search', 'Browse', () => this.setPage('rooms'));
     this.browseN = el('b', 'sp-count', this.browseBtn, '');
-    tile(alt, 'plus', 'Create', () => this.creator.show());
+    tile(alt, 'plus', 'Create', () => this.setPage('create'));
 
     // Who you are, in one card (account.js, progress.js): a guest is asked to sign in, once; signed in, the name
     // (the way to the account), the level and the XP to the next, and the runs on the record
@@ -224,14 +227,14 @@ export class Splash {
     this.avatar.setAttribute('aria-hidden', 'true');
     const wt = el('div', 'sp-who-txt', who);
     this.whoName = button('sp-who-nm', wt, '');
-    this.whoName.addEventListener('click', () => this.ui.accountPanel.show());
+    this.whoName.addEventListener('click', () => this.setPage('account'));
     this.whoSub = el('div', 'sp-who-sub', wt, '');
     this.xp = el('div', 'sp-xp', wt);
     this.xpFill = el('i', '', this.xp);
     this.xp.hidden = true;
     this.signBtn = button('btn btn-ghost sp-sign', who, 'Sign in');
     this.signBtn.title = 'Sign in or make an account: stats kept on the server, friends';
-    this.signBtn.addEventListener('click', () => this.ui.accountPanel.show());
+    this.signBtn.addEventListener('click', () => this.setPage('account'));
     // ...and their things under it: the level and the perks to pick (lit while one is waiting), the loadout, the
     // achievements. A guest who has played sees them too, as quiet links: what this browser has kept for them.
     const mine = (this.mine = el('div', 'sp-mine', this.profile.side));
@@ -239,35 +242,14 @@ export class Splash {
 
     this.err = el('div', 'sp-err', colPlay, '');
     this.err.hidden = true;
-    const st = (this.status = el('div', 'sp-status', page));
-    this.dot = el('i', 'dot', st);
-    this.statusTxt = el('span', '', st, 'Contacting server…');
-
-    this.rooms = new RoomList(colRooms, this, () => this.creator.show(), (g) => this.preview.look(g));
+    this.rooms = new RoomList(colRooms, this, () => this.setPage('create'), (g) => this.preview.look(g));
     // the bar's tabs
-    const tab = (text, fn) => button('lby-navb', nav, text).addEventListener('click', fn);
-    this.pageTabs = Object.fromEntries([['play', 'Play'], ['loadout', 'Loadout'], ['profile', 'Profile'], ['rooms', 'Rooms']].map(([id, text]) => {
+    this.pageTabs = Object.fromEntries([['play', 'Play'], ['loadout', 'Loadout'], ['profile', 'Profile'], ['achievements', 'Achievements'], ['ranking', 'Ranking'], ['rooms', 'Rooms']].map(([id, text]) => {
       const b = button('lby-navb', nav, text);
       b.addEventListener('click', () => this.setPage(id));
       return [id, b];
     }));
-    tab('Achievements', () => this.ui.achPanel.show());
-    tab('Ranking', () => this._showLeaderboard());
-    tab('Account', () => this.ui.accountPanel.show());
     foot.append(kitCard, form);
-
-    // More: the rest, as words
-    const more = el('nav', 'sp-more', page);
-    more.setAttribute('aria-label', 'More');
-    el('span', 'sp-more-l', more, 'More');
-    const link = (text, fn) => {
-      const b = button('sp-link sp-more-a', more, text);
-      b.addEventListener('click', fn);
-      return b;
-    };
-    // (/stats, client/stats/), in a tab of its own
-    const gs = link('Match stats ↗', () => window.open(serverPath('/stats'), '_blank', 'noopener'));
-    gs.title = 'Kills, guns, top players and records, in a new tab';
 
     onAccountChange(() => {
       this._syncAccount();
@@ -281,6 +263,16 @@ export class Splash {
     this.gone = false; // ...and it is not there (any more)
     this.offline = false;
     this.joining = false;
+    // the panels that are pages here (setPage): each laid over the room under the bar, whichever way it was opened
+    new ResizeObserver(() => this._place()).observe(main);
+    window.addEventListener('resize', () => this._place());
+    queueMicrotask(() => {
+      const seen = new MutationObserver(() => this._docked());
+      for (const p of Object.values(this.docks())) {
+        p.root.classList.add('dockable');
+        seen.observe(p.root, { attributes: true, attributeFilter: ['hidden'] });
+      }
+    });
     this.setPage('play');
     this.next = ''; // a game to go on into once this is up (a friend's, picked in another game: FriendsPanel.join)
     this.boardRequest = 0;
@@ -389,13 +381,47 @@ export class Splash {
     return !!this.code && !this.gone;
   }
 
+  // the panels that are pages of the lobby, by the page's name, and the tab each is under
+  docks() {
+    const ui = this.ui;
+    return { achievements: ui.achPanel, ranking: ui.board, settings: ui.settingsPanel, friends: ui.friends, account: ui.accountPanel, create: this.creator };
+  }
+  _open(id, on) {
+    const p = this.docks()[id];
+    if (!p || p.root.hidden === !on) return;
+    if (id === 'ranking') on ? this._showLeaderboard() : this._hideLeaderboard();
+    else on ? p.show() : p.hide();
+  }
+  // where a panel goes: over the page's own room, whatever the window's size
+  _place() {
+    if (this.root.hidden) return;
+    const r = this.main.getBoundingClientRect(), s = this.ui.root.style;
+    for (const [k, v] of [['x', r.left], ['y', r.top], ['w', r.width], ['h', r.height]]) s.setProperty(`--dock-${k}`, `${v.toFixed(1)}px`);
+  }
+  // one of them has been opened or shut by something else (a link in another, Esc): the page goes with it
+  _docked() {
+    if (this.root.hidden) return;
+    const D = this.docks();
+    const up = Object.keys(D).filter((k) => !D[k].root.hidden);
+    const other = up.find((k) => k !== this.pageOn);
+    if (other) this.setPage(other);
+    else if (D[this.pageOn] && !up.length) this.setPage(this.pageWas || 'play');
+  }
+
   setPage(id) {
+    if (this.pages[id]) this.pageWas = id;
     if (id === 'profile') this.profile.show();
     if (this.loadout.up && id !== 'loadout') this.loadout.hide();
     this.pageOn = id;
     dropTip();
-    for (const k in this.pages) {
-      this.pages[k].hidden = k !== id;
+    this.root.dataset.page = id;
+    for (const k in this.docks()) if (k !== id) this._open(k, false);
+    this._open(id, true);
+    this._place();
+    const tab = { account: 'profile', create: 'rooms' }[id] || id;
+    for (const k in this.pages) this.pages[k].hidden = k !== id;
+    for (const k in this.pageTabs) {
+      const id = tab;
       this.pageTabs[k].classList.toggle('on', k === id);
       if (k === id) this.pageTabs[k].setAttribute('aria-current', 'page');
       else this.pageTabs[k].removeAttribute('aria-current');
@@ -411,7 +437,7 @@ export class Splash {
     const frame = (now) => {
       if (this.root.hidden) return;
       this.raf = requestAnimationFrame(frame);
-      if (now - last < 30 || (this.pageOn !== 'play' && this.pageOn !== 'profile') || this.character.panel.visible || this.joining) return;
+      if (now - last < 30 || (this.pageOn !== 'play' && this.pageOn !== 'profile') || this.joining) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const view = this.pageOn === 'profile' ? this.profile.view : this.heroView;
@@ -572,9 +598,6 @@ export class Splash {
       if (this.root.hidden) return;
       this.offline = false;
       this.creator.setLimits(lobby.maxPlayers, lobby.defaultPlayers);
-      const n = lobby.games;
-      this.statusTxt.textContent = n ? `${n} game${n === 1 ? '' : 's'} running · ${lobby.players} player${lobby.players === 1 ? '' : 's'} online` : 'No games running · start one';
-      this.status.className = 'sp-status online' + (this.invited && this.game?.phase === PHASE.NIGHT ? ' night' : '');
       // (the public games, the ones Browse lists)
       const open = Array.isArray(lobby.list) ? lobby.list.length : 0;
       this.rooms.set(lobby.list);
@@ -585,8 +608,6 @@ export class Splash {
       this.browseN.textContent = '';
       this.rooms.set([], true);
       this.offline = true;
-      this.statusTxt.textContent = 'Server offline';
-      this.status.className = 'sp-status offline';
     }
     this._syncInvite();
     this._syncBtn();
@@ -633,10 +654,11 @@ export class Splash {
     this._syncRank(lastProgress());
     fetchProgress().catch(() => {}); // (what the run just played earned: the button says if a pick is waiting)
     this.syncRecord();
-    this.character.show();
+    this._syncStats();
     this._stand().catch((err) => console.warn('lobby: nobody to draw', err)); // (the lobby works without)
     this._measure();
     replay(this.root, 'in');
+    this._place();
     clearInterval(this._iv);
     this._poll();
     this._iv = setInterval(() => this._poll(), 3000);
@@ -645,6 +667,23 @@ export class Splash {
       const code = this.next;
       this.next = '';
       setTimeout(() => !this.root.hidden && this.join(code), 0);
+    }
+  }
+
+  // the four numbers under the soldier
+  async _syncStats() {
+    try {
+      const t = (await fetchRecord()).total;
+      this.heroStats.hidden = !t?.matches;
+      if (!t?.matches) return;
+      this.heroStats.textContent = '';
+      for (const [v, k] of [[(t.kills / Math.max(1, t.deaths)).toFixed(2), 'K/D'], [num(t.kills), 'Kills'], [`${Math.round((100 * t.wins) / t.matches)}%`, 'Wins'], [`${Math.round((100 * t.heads) / Math.max(1, t.kills))}%`, 'Headshots']]) {
+        const c = el('span', '', this.heroStats);
+        el('b', '', c, v);
+        el('i', '', c, k);
+      }
+    } catch {
+      this.heroStats.hidden = true;
     }
   }
 
@@ -657,10 +696,8 @@ export class Splash {
     this.joining = false;
     this.browser.hide();
     this.creator.hide();
-    if (this.pageOn === 'loadout') this.setPage('play');
+    this.setPage('play');
     if (this.loadout.thumbs) import('./gunstage.js').then((m) => m.dropGunStage()); // (a match makes its own, if it is asked for)
-    this.character.panel.hide();
-    this.character.panel.creator.close(); // (an edit not saved is kept for the next time it opens)
     releaseStage(); // (the picker's renderer: not needed in play)
   }
 }

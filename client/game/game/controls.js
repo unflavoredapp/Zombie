@@ -100,6 +100,7 @@ export const methods = {
     if (this.match && !this.match.over && code === 'KeyB' && !ui.isTyping()) return void this.toggleLoadout(true);
     if (this.match?.conquest && !this.self.alive && code === 'Digit0') return void this.nextSpawn();
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
+    if (this.match && has('map') && !ui.isTyping()) return void document.body.classList.toggle('big-map');
     if (has('pledge') && !ui.isTyping()) {
       if (ui.pledgeOpen) this.togglePledge(false);
       else if (ui.pledge.view.open && !ui.pauseOpen) this.togglePledge(true);

@@ -9,7 +9,7 @@
 // Enter picks the first of them. Afterwards the rows that changed flash, and the line under the title says what
 // happened to them ("Ping: now on G"). A hands key and a build key may be the same (shared/binds.js sharesOk): no
 // prompt for those.
-import { BIND_GROUPS, ACTIONS, ACTION, isBindCode, mouseCode } from '../../shared/binds.js';
+import { BIND_GROUPS, KEYS as ACTIONS, ACTION, isBindCode, mouseCode } from '../../shared/binds.js';
 import { bindsOf, allBinds, keyName, bindLabel, setBind, planBind, resetBind, resetAllBinds, conflictsFor, isDefault, onBindsChange } from '../game/binds.js';
 import { bindsSync, onBindsSync } from '../net/accountbinds.js';
 import { accountState } from '../net/account.js';
@@ -20,9 +20,10 @@ const NOTE = 'Click a key to change it · Esc cancels · Backspace clears';
 // the rows of the old Controls list that are no bind: [what, () => its key caps]
 const FIXED = [
   ['Menu, and back out of any screen', () => ['Esc']],
-  ['Cycle weapons (hammer out: structures)', () => ['Mouse wheel']],
-  ['Hold: search, revive, start the car', () => [bindLabel('interact')]],
-  ['Hit trees for wood, wrecks for scrap', () => ['Melee', bindLabel('fire')]],
+  ['Next weapon', () => ['Mouse wheel']],
+  ['Loadout', () => ['B']],
+  ['Watch the kill cam again', () => ['R']],
+  ['Skip the kill cam', () => ['Space']],
 ];
 const SUPPRESS_MS = 700; // after a mouse button is taken: the rest of that click is swallowed too
 
@@ -66,6 +67,7 @@ export class KeybindsSection {
     }
     // (a box per group: its pinned name leaves with its last row)
     for (const g of BIND_GROUPS) {
+      if (!ACTIONS.some((x) => x.group === g)) continue;
       const box = this._cols(list, g, true);
       for (const a of ACTIONS.filter((x) => x.group === g)) this._row(box, a);
     }

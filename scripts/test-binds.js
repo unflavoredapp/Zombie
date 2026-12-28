@@ -56,8 +56,8 @@ const memStore = () => {
   const store = memStore();
   B.loadBinds(store);
   check('nothing stored: the defaults, never changed', eq(B.allBinds(), Object.fromEntries(ACTIONS.map((a) => [a.id, [...a.keys]]))) && B.bindsUpdatedAt() === 0);
-  check('lookups: KeyW is forward, Mouse0 is fire, KeyR is reload and next structure', eq(B.actionsOf('KeyW'), ['forward']) && eq(B.actionsOf('Mouse0'), ['fire']) && eq(B.actionsOf('KeyR'), ['reload', 'buildNext']) && eq(B.actionsOf('KeyN'), []));
-  check('text: [E], Left Ctrl / C, [B]', B.bindTag('interact') === '[E]' && B.bindPair('crouch') === 'Left Ctrl / C' && B.bindTag('drink') === '[B]' && eq(B.actionsOf('KeyB'), ['drink']) && eq(B.actionsOf('Tab'), ['players']));
+  check('lookups: KeyW is forward, Mouse0 is fire, KeyR is reload', eq(B.actionsOf('KeyW'), ['forward']) && eq(B.actionsOf('Mouse0'), ['fire']) && eq(B.actionsOf('KeyR'), ['reload']) && eq(B.actionsOf('KeyN'), []));
+  check('text: [E], Left Ctrl / C; and a key of the campaign does nothing', B.bindTag('interact') === '[E]' && B.bindPair('crouch') === 'Left Ctrl / C' && eq(B.actionsOf('KeyI'), []) && eq(B.actionsOf('KeyL'), []) && eq(B.actionsOf('KeyU'), []) && eq(B.actionsOf('Tab'), ['players']));
 
   let heard = 0;
   const off = B.onBindsChange(() => heard++);
@@ -70,12 +70,12 @@ const memStore = () => {
 
   // collisions
   check('Z is taken by ping: putting it on drop says so', eq(B.conflictsFor('drop', 'KeyZ'), [{ action: 'ping', slot: 0 }]));
-  check('...a hands key on a build action is no collision (R on demolish shares with reload)', eq(B.conflictsFor('demolish', 'KeyR'), [{ action: 'buildNext', slot: 0 }]) && !B.conflictsFor('demolish', 'KeyR').some((c) => c.action === 'reload'));
-  check('...fine rotate onto X collides with demolish, onto Q with previous structure only (not last weapon), onto G with nothing (drop is of the hands)', eq(B.conflictsFor('buildFine', 'KeyX'), [{ action: 'demolish', slot: 0 }]) && eq(B.conflictsFor('buildFine', 'KeyQ'), [{ action: 'buildPrev', slot: 0 }]) && eq(B.conflictsFor('buildFine', 'KeyG'), []) && eq(B.conflictsFor('drop', 'KeyT'), []) && eq(B.conflictsFor('chat', 'KeyT'), [{ action: 'buildFine', slot: 0 }]));
+  check('...the keys the campaign had are free: I, U, L and G collide with nothing', ['KeyI', 'KeyU', 'KeyL', 'KeyG'].every((k) => eq(B.conflictsFor('ping', k), [])));
+
   const moved = B.setBind('drop', 0, 'KeyZ', { mode: 'swap', storage: store });
   check('swap: drop gets Z, ping gets G (what drop had)', eq(B.bindsOf('drop'), ['KeyZ', null]) && eq(B.bindsOf('ping'), ['KeyG', 'Mouse1']) && eq(moved, [{ action: 'ping', slot: 0, code: 'KeyG' }]), JSON.stringify([B.bindsOf('drop'), B.bindsOf('ping'), moved]));
   const plan = B.planBind(B.allBinds(), 'interact', 0, 'KeyF', 'swap');
-  check("a swap that would collide again gives nothing: E onto flashlight would clash with next structure's E", plan.moved.length === 1 && plan.moved[0].action === 'flashlight' && plan.moved[0].code === null && B.bindsOf('interact')[0] === 'KeyE', JSON.stringify(plan.moved));
+  check('a swap: E onto the flashlight, its F for what had E', plan.moved.length === 1 && plan.moved[0].action === 'flashlight' && plan.moved[0].code === 'KeyE' && B.bindsOf('interact')[0] === 'KeyE', JSON.stringify(plan.moved));
   const moved2 = B.setBind('heal', 0, 'Mouse1', { mode: 'replace', storage: store });
   check('use here: heal gets MMB and ping is left without it', eq(B.bindsOf('heal'), ['Mouse1', null]) && eq(B.bindsOf('ping'), ['KeyG', null]) && moved2.length === 1 && moved2[0].code === null);
   B.setBind('crouch', 0, 'Mouse3', { storage: store });
@@ -128,19 +128,19 @@ const memStore = () => {
   check('fromOverrides / toOverrides round-trip', eq(toOverrides(fromOverrides({ fire: ['KeyF', null], flashlight: ['Mouse0', null] })), { fire: ['KeyF', null], flashlight: ['Mouse0', null] }));
   // a player's own bind beats a new default: B was theirs for something else before the drink came along
   const mine = fromOverrides({ flashlight: ['KeyB', null] });
-  check("a player's own bind on B wins: flashlight stays on B, the drink is left with no key (not two actions on one)", eq(mine.flashlight, ['KeyB', null]) && eq(mine.drink, [null, null]), JSON.stringify([mine.flashlight, mine.drink]));
+  check('a bind on a key the campaign had is theirs, and nothing of it is moved', eq(mine.flashlight, ['KeyB', null]) && eq(mine.drink, ['KeyB', null]));
   const second = fromOverrides({ ping: ['KeyZ', 'KeyB'] });
-  check('...on their secondary too; and nothing else of the defaults moves', eq(second.drink, [null, null]) && eq(second.map, ['KeyM', null]));
+  check('...nor by their secondary', eq(second.ping, ['KeyZ', 'KeyB']) && eq(second.map, ['KeyM', null]));
   check('...a default that collides with nothing they chose is kept (B free: the drink on B)', eq(fromOverrides({ flashlight: ['KeyN', null] }).drink, ['KeyB', null]) && eq(fromOverrides(null).drink, ['KeyB', null]));
   check('...a hands key with a build key is no collision (Q for interact keeps last weapon / back on Q)', eq(fromOverrides({ interact: ['KeyQ', null] }).buildPrev, ['KeyQ', null]));
-  const lone = fromOverrides({ heal: ['Mouse1', null] });
-  check('...an action that gives up its primary keeps its secondary as the primary (ping: Z, MMB -> Z)', eq(lone.ping, ['KeyZ', null]) && eq(fromOverrides({ heal: ['KeyZ', null] }).ping, ['Mouse1', null]));
-  check('...and what is kept for the player then says so (the drink unbound is an override of its own)', eq(toOverrides(mine), { flashlight: ['KeyB', null], drink: [null, null] }), JSON.stringify(toOverrides(mine)));
+  const lone = fromOverrides({ talk: ['Mouse1', null] });
+  check('...an action that gives up its primary keeps its secondary as the primary (ping: Z, MMB -> Z)', eq(lone.ping, ['KeyZ', null]) && eq(fromOverrides({ talk: ['KeyZ', null] }).ping, ['Mouse1', null]));
+  check('...and what is kept for the player is what they set', eq(toOverrides(mine), { flashlight: ['KeyB', null] }), JSON.stringify(toOverrides(mine)));
   // ...and through the client's store: a browser that kept flashlight on B before the update
   const st = memStore();
   st.setItem('stn.binds', JSON.stringify({ v: 1, at: 777, binds: { flashlight: ['KeyB', null] } }));
   B.loadBinds(st);
-  check('...loaded from this browser: B is the flashlight alone, the drink unbound', eq(B.actionsOf('KeyB'), ['flashlight']) && !B.hasBind('drink') && B.bindTag('drink') === '[unbound]');
+  check('...loaded from this browser: B is the flashlight alone', eq(B.actionsOf('KeyB'), ['flashlight']));
   B.loadBinds(memStore());
   check('the server keeps good overrides', checkOverrides({ forward: ['ArrowUp', null], crouch: ['Mouse3', 'KeyC'] }).ok && checkOverrides({}).ok);
   const bad = [null, [], 'x', { nope: ['KeyW', null] }, { forward: ['KeyW'] }, { forward: ['Escape', null] }, { forward: [5, null] }, { forward: 'KeyW' }, { forward: ['<script>', null] }, { __proto__: { forward: ['KeyW', null] }, constructor: ['KeyW', null] }];
@@ -180,10 +180,6 @@ const memStore = () => {
   check('...and Up moves', inp.sample() === BTN.FWD);
   fire('win', 'keyup', { code: 'ArrowUp' });
   inp.clearLatch();
-  fire('win', 'keydown', { code: 'KeyT' });
-  check('T held: fine rotate is held, and it sends no button to the server (the client turns the piece)', inp.held('buildFine') && inp.sample() === 0);
-  fire('win', 'keyup', { code: 'KeyT' });
-  check('...and let go of', !inp.held('buildFine'));
   fire('win', 'keydown', { code: 'KeyV' });
   B.setBind('talk', 0, 'KeyB', { storage: memStore() });
   fire('win', 'keyup', { code: 'KeyV' });
@@ -199,10 +195,10 @@ const memStore = () => {
   check('...and Left Ctrl no longer does', inp.sample() === 0);
   fire('win', 'keyup', { code: 'ControlLeft' });
   inp.enabled = false;
-  fire('win', 'keydown', { code: 'KeyI' });
-  fire('win', 'keydown', { code: 'KeyG' });
-  check('controls off (the inventory up): its own key still answers, a key of play does not', keys.includes('inventory') && !keys.includes('drop'));
-  fire('win', 'keyup', { code: 'KeyI' });
+  fire('win', 'keydown', { code: 'KeyM' });
+  fire('win', 'keydown', { code: 'KeyZ' });
+  check('controls off (a screen up): the big minimap still answers, a key of play does not', keys.includes('map') && !keys.includes('ping'));
+  fire('win', 'keyup', { code: 'KeyM' });
   inp.enabled = true;
   fire('win', 'keydown', { code: 'KeyD' });
   inp.handlers.isTyping = () => true;

@@ -55,6 +55,7 @@ const CALLBACKS = [
   'onChatSend',
   'onSettings',
   'onResume',
+  'onLoadout',
   'onLeave',
   'onUiSound',
   'onPeers', // () -> { room, players: [{ id, name, account, self }] } while in a game, else null (the friends panel)
@@ -77,7 +78,7 @@ export { DEFAULT_SETTINGS };
 export class UI {
   constructor(rootEl, callbacks = {}) {
     this.root = rootEl;
-    rootEl.classList.add('stn-ui');
+    rootEl.classList.add('stn-ui', 'arcade'); // (arcade: the shooter's slate, yellow and lettering, ux-lobby.css)
     rootEl.insertAdjacentHTML('afterbegin', SVG_DEFS);
     this.cb = {};
     for (const k of CALLBACKS) this.cb[k] = typeof callbacks[k] === 'function' ? callbacks[k] : NOOP;

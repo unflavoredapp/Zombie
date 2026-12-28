@@ -1,5 +1,5 @@
 // The Esc menu: a rail down the left edge with the world left in view, because the game never stops for it (no
-// "paused" or "resume" anywhere on it). One big "Back to the game", then the rows in three groups (Squad, Progress,
+// "paused" or "resume" anywhere on it). One big "Back to the game", then the rows in three groups (Squad, Match,
 // Options), and Leave apart at the foot, saying what leaving costs and who is down and needs a hand. Leave asks once
 // - "Stay" picked first, where the pointer already is - instead of being held. A red bar across the top says when you
 // are being hit behind the menu. The arrow keys move through the rows and stop at the ends, → on Invite picks Copy
@@ -10,8 +10,6 @@ import { el, svgEl, button, replay } from './dom.js';
 import { glyph } from './icons.js';
 import { accountState, onAccountChange } from '../net/account.js';
 import { unreadCount, onSocialChange, socialState } from '../net/friends.js';
-import { achievementsView, onAchievements, ACH_TOTAL } from '../net/achievements.js';
-import { lastProgress, onProgress } from '../net/progress.js';
 import './ux-pause.css'; // the Esc menu (Pause)
 
 // how long the "You're taking hits" bar stays up after the last hit
@@ -134,8 +132,12 @@ export class Pause {
       this._copy();
     });
     this.fr = row(g, 'star', 'Friends', () => this.ui.friends.show());
-    g = group('Progress');
-    this.ach = row(g, 'trophy', 'Achievements', () => this.ui.achPanel.show());
+    g = group('Match');
+    this.kitRow = row(g, 'grid', 'Loadout', () => {
+      this.ui.cb.onResume();
+      this.ui.cb.onLoadout?.();
+    });
+    this.kitRow.hint.textContent = 'Guns · attachments · camos';
     this.spawnRow = row(g, 'hammer', 'Admin menu', () => this.ui.cb.onSpawn?.());
     this.spawnRow.b.hidden = true;
     this.spawnRow.hint.textContent = 'Wallhack · aimbot · guns';
@@ -190,8 +192,6 @@ export class Pause {
 
     // the hints on the right of the rows, kept as what they stand for changes
     const sync = () => this._syncHints();
-    onProgress(sync);
-    onAchievements(sync);
     onSocialChange(sync);
     onAccountChange(sync);
 
@@ -262,7 +262,7 @@ export class Pause {
     if (list.length) parts.push(`${list.filter((p) => p.status === 'alive' || p.status === 'downed').length} alive of ${list.length}`);
     else {
       const n = this.ui.cb.onPeers?.()?.players?.length || 0;
-      if (n) parts.push(`${n} survivor${n === 1 ? '' : 's'}`);
+      if (n) parts.push(`${n} player${n === 1 ? '' : 's'}`);
     }
     this.sub.textContent = parts.join(' · ');
   }
@@ -277,7 +277,7 @@ export class Pause {
     this.askQ.textContent = room ? `Leave ${room.name}?` : 'Leave this game?';
     let cost = 'Leaves at once.';
     if (!me || me.status === 'alive' || me.status === 'downed') cost += ' A bot takes your place.';
-    if (list.length && !others.length) cost += ' You’re the only one here, so the run ends.';
+    if (list.length && !others.length) cost += ' You’re the only one here, so the match ends.';
     else if (room) cost += ` Back in with ${room.code}.`;
     if (this.cost.textContent !== cost) this.cost.textContent = cost;
     const down = others.filter((p) => p.status === 'downed').map((p) => p.name || '???');
@@ -292,10 +292,6 @@ export class Pause {
       if (n) el('b', 'pm-n', hint, n > 99 ? '99+' : String(n));
       if (text) el('span', '', hint, text);
     };
-    const p = lastProgress();
-    const pending = p?.pending || 0;
-    const a = achievementsView();
-    this.ach.hint.textContent = a.loading || a.error ? '' : `${Object.keys(a.unlocked).length} / ${ACH_TOTAL}`;
     const s = socialState();
     const user = !!accountState().user;
     const unread = user ? unreadCount() : 0;
@@ -459,7 +455,6 @@ export class Pause {
         if (this.ui.invitePanel.visible) this.ui.invitePanel.hide();
         if (this.ui.friends.visible) this.ui.friends.hide();
         if (this.ui.accountPanel.visible) this.ui.accountPanel.hide();
-        if (this.ui.progress.visible && !this.ui.inventoryOpen) this.ui.progress.hide();
       }
     }
   }

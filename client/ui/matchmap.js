@@ -117,7 +117,7 @@ export class MatchMap {
     const { x, z, yaw, y = 0 } = d.self;
     const w = this.at;
     if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
-    const want = d.self.riding ? RIDE : world.front ? WALK : YARD;
+    const want = (d.self.riding ? RIDE : world.front ? WALK : YARD) * (document.body.classList.contains('big-map') ? 1.9 : 1); // ([M]: more of it, and large)
     this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
     const range = Math.min(this.range, this.span * 0.7), a = this.at;
     const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;

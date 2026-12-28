@@ -22,6 +22,7 @@ const subs = new Set();
 function index() {
   byCode = new Map();
   for (const a of ACTIONS) {
+    if (a.old) continue;
     for (const c of binds[a.id]) {
       if (!c) continue;
       const l = byCode.get(c);
