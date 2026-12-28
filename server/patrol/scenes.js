@@ -561,6 +561,11 @@ export const scenes = {
 
   // ---------------------------------------------------------------- after a car that does not stop
   *chase(u, c) {
+    // (nobody at the wheel any more: whoever is left of a crew is met where they stand)
+    if (!c.driver) {
+      if (c.crew) yield* this.fight(u, c, 'chase');
+      return this.over_(u.call);
+    }
     const T = this.traffic, rng = this.rng, d = c.driver, call = u.call, V = { s: this.street(c), n: d.name.split(' ')[1], c: this.looks(c), p: c.plate, x: d.warrant };
     for (const q of [u.o]) if (!q.car) yield* this.getIn(u);
     this.tally_.chases++;

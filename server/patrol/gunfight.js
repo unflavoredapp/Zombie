@@ -169,6 +169,7 @@ export const gunfight = {
         if (f.peek < -0.2) this.trigger(d, f, 0.3 + rng() * 0.4);
       } },
       rush: { ok: () => !d.car && M.ammo > 0 && f.mark && far(f.mark, d) < 24 && d.hurt !== 1, w: () => M.mad * 1.4, go: () => 1 + rng() * 2.2, tick: () => {
+        if (!f.mark) return true; // (nobody left to go for)
         d.look_ = null;
         d.to = far(f.mark, d) > 3 ? { x: f.mark.x, z: f.mark.z, v: 3.4 } : null;
         this.trigger(d, f, 0.45);
