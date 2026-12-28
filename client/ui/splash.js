@@ -42,7 +42,7 @@ function setBadge(b, n) {
 const TILES = [
   { id: 'valley', name: 'Conquest', sub: '24 v 24 · Kestrel Valley', pic: valleyPic },
   { id: 'conquest', name: 'Capture Areas', sub: '24 v 24 · the airport', pic: frontPic },
-  { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Tannery Row', pic: bombPic },
+  { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Lantern Steps', pic: bombPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
 ];

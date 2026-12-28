@@ -224,8 +224,25 @@ const DEFS = {
   concrete: () => surface('concrete'),
   // fresh concrete, pale: a tunnel's portal and the inside of its gallery (in a cutting's shade the plain one is black)
   concrete_pale: () => surface('concrete_pale', { color: new THREE.Color(3.8, 3.7, 3.5) }, 'concrete'),
-  // the yellow a bomb site is painted on the ground with (shared/tannery.js)
+  // the yellow a bomb site is painted on the ground with (shared/oldtown.js)
   hazard: () => surface('hazard', { color: new THREE.Color(6, 4.1, 0.45) }, 'concrete'),
+  // the old town's (shared/oldtown.js): limewash, shutters, roof tiles, paving, pots and what grows in them
+  lime_cream: () => surface('lime_cream', { color: new THREE.Color(1.15, 1.08, 0.94) }, 'plaster'),
+  lime_ochre: () => surface('lime_ochre', { color: new THREE.Color(1.12, 0.84, 0.48) }, 'plaster'),
+  lime_rose: () => surface('lime_rose', { color: new THREE.Color(1.08, 0.7, 0.58) }, 'plaster'),
+  lime_sand: () => surface('lime_sand', { color: new THREE.Color(0.98, 0.86, 0.66) }, 'plaster'),
+  lime_blue: () => surface('lime_blue', { color: new THREE.Color(0.72, 0.86, 0.95) }, 'plaster'),
+  shut_green: () => surface('shut_green', { color: new THREE.Color(0.34, 0.62, 0.42) }, 'plaster'),
+  shut_blue: () => surface('shut_blue', { color: new THREE.Color(0.24, 0.46, 0.68) }, 'plaster'),
+  shut_red: () => surface('shut_red', { color: new THREE.Color(0.72, 0.2, 0.15) }, 'plaster'),
+  shut_brown: () => surface('shut_brown', { color: new THREE.Color(0.42, 0.26, 0.16) }, 'plaster'),
+  rooftile: () => surface('rooftile', { color: new THREE.Color(2.6, 1.05, 0.62) }, 'shingles'),
+  cobble: () => surface('cobble', { color: new THREE.Color(1.5, 1.32, 1.16) }, 'stone'),
+  flag: () => surface('flag', { color: new THREE.Color(1.9, 1.75, 1.5) }, 'concrete'),
+  step: () => surface('step', { color: new THREE.Color(2.7, 2.55, 2.25) }, 'concrete'),
+  pot: () => surface('pot', { color: new THREE.Color(0.8, 0.36, 0.22) }, 'plaster'),
+  leaf: () => surface('leaf', { color: new THREE.Color(0.2, 0.36, 0.13) }, 'plaster'),
+  bloom: () => surface('bloom', { color: new THREE.Color(0.85, 0.2, 0.3) }, 'plaster'),
   brick: () => surface('brick'),
   shingles: () => surface('shingles'),
   tin: () => surface('tin'),

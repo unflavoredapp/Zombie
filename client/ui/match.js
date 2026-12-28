@@ -121,6 +121,7 @@ export class MatchHud {
     let rival = null;
     if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
+    this.bombs = m.bomb; // (armed and cut: what flags are elsewhere)
     const goal = m.bomb ? SND.WIN : m.conquest ? CQ.TICKETS : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
     const has = allowed(kit, level, challenges());
@@ -218,7 +219,7 @@ export class MatchHud {
     playerCard(el('div', 'match-kc-card', this.mvp), r);
     if (r.stage === 'final') return;
     const row = el('div', 'match-mvp-n', this.mvp);
-    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, 'flags'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
+    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, this.bombs ? 'bombs' : 'flags'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
     for (const [v, t] of n) {
       if (!v && t !== 'kills' && t !== 'deaths') continue;
       const d = el('div', '', row);

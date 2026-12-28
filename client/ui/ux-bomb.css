@@ -29,3 +29,5 @@
 .stn-ui .snd-eyes em { font-style: normal; color: #b7c4d3; font-size: calc(15 * var(--u)); }
 .stn-ui .wmk.bomb .wmk-ico { color: #ff5a3c; }
 body.snd-hands .stn-ui :is(.xh, .crosshair, .weap) { visibility: hidden; }
+/* out, and looking through a teammate's eyes: our own empty hands and health are nobody's business */
+body.snd-watch .stn-ui :is(.vitals, .weap, .inf-stack) { visibility: hidden; }

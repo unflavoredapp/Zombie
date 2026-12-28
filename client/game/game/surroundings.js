@@ -200,12 +200,12 @@ export const methods = {
     const self = this.self;
     const cam = this.camera;
     const g = this.global;
-    const cycle = this.debugCycle ?? cine?.cycle ?? (this.world.front ? 0.24 : this.world.arena ? 0.36 : undefined) ?? // (the yard: a low sun off the sea, all match)
+    const cycle = this.debugCycle ?? cine?.cycle ?? (this.world.front ? 0.24 : this.world.arena ? (this.world.arena.bomb ? 0.27 : 0.36) : undefined) ?? // (the yard: a low sun off the sea, all match)
       Environment.cycleFor(g.phase, g.timeLeft, g.day, g.phaseLen);
     if (!g.finale) this.global.timeLeft = Math.max(0, g.timeLeft - dt);
     else if (!g.escapeStalled) this.global.escapeT = Math.max(0, g.escapeT - dt); // a stalled warm-up stands still
-    this.env.bright = this.world.front ? 1.6 : this.world.arena ? 1.15 : 1;
-    if (this.world.arena) this.weather.force ||= this.world.front ? { fog: 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : { fog: 0.6, wind: 0.35, rain: 0, bolts: 0, cloud: 0.35, noBolts: true, arena: true }; // (the yard has one weather)
+    this.env.bright = this.world.front ? 1.6 : this.world.arena ? (this.world.arena.bomb ? 1.55 : 1.15) : 1;
+    if (this.world.arena) this.weather.force ||= this.world.front ? { fog: 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : this.world.arena.bomb ? { fog: 0.12, wind: 0.3, rain: 0, bolts: 0, cloud: 0.05, noBolts: true, arena: true } : { fog: 0.6, wind: 0.35, rain: 0, bolts: 0, cloud: 0.35, noBolts: true, arena: true }; // (the yard has one weather)
     else if (this.weather.force?.arena) this.weather.force = null;
     const weather = this.weather.update(dt, g, time, cam.position);
     if (weather.kind !== this.weatherKind) {

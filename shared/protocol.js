@@ -50,7 +50,7 @@
 //   73: the replays at a match's end (S2C.REPLAY, shared/replaywire.js); EVT.PAID; the leaderboard's stats are the matches' own
 //   75: the picture and its border: the last two bytes of ACT.CLASS, a byte after the card's in S2C.MATCH
 //   76: what is on each gun: the sidearm's camo and rounds and what is on each gun (shared/attach.js, two bytes), the light's colour and its camo, the last six bytes of ACT.CLASS; s.parts after s.fit in the self state; both guns' and the light's camo at the end of each row of S2C.STYLE; the sidearm's rounds, a byte after the picture's in S2C.MATCH
-//   77: Search and Destroy (map 8, shared/bomb.js): S2C.BOMB, ACT.BOMB; the bomb and the cutters in the hands (shared/defs ITEM.BOMB, ITEM.CUTTERS)
+//   77: Search and Destroy (map 8, shared/bomb.js): S2C.BOMB, ACT.BOMB
 export const PROTOCOL_VERSION = 77;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick

@@ -48,7 +48,7 @@ export class BombGame {
     if (!was || was.phase !== b.phase || was.is !== b.is) g.global.timeLeft = b.left;
     if (was && b.phase === PH.PREP && was.phase !== PH.PREP) {
       g.faced = false;
-      g.killcam.watch(0);
+      g.killcam.watch?.(0);
       g.killcam.last = null;
       this.stop(false);
       g.audio.playLocal('notify', { volume: 0.7 });
@@ -228,6 +228,7 @@ export class BombGame {
   }
   watch() {
     const g = this.g, cam = g.killcam;
+    if (!cam.watch) return; // (the match is over: its last replay has the camera)
     if (g.self.alive || !this.live || g.match.over) {
       if (cam.live) cam.watch(0);
       return;

@@ -1,4 +1,4 @@
-// Search and Destroy (map 8: shared/tannery.js, shared/bomb.js): the match rules of deathmatch.js played in rounds. One side carries a bomb to one of
+// Search and Destroy (map 8: shared/oldtown.js, shared/bomb.js): the match rules of deathmatch.js played in rounds. One side carries a bomb to one of
 // two sites and arms it, the other keeps it from them or cuts it in time. Whoever falls is out until the next round, and watches (client
 // game/killcam.js watch). The score is rounds won. What the bots make of it: server/bombbots.js.
 import { ITEM, SOUND, KILLER } from '../shared/defs.js';

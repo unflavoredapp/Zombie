@@ -2,7 +2,7 @@
 // from them. Eight a side, one life a round, the first side to win five.
 export const SND = {
   SIDE: 8, WIN: 5, SWAP: 4 /* rounds, and the sides change places */,
-  PREP: 7, TIME: 105, FUSE: 40, END: 6,
+  PREP: 7, TIME: 300, FUSE: 40, END: 6,
   ARM: 4.2 /* s to arm it: the hands' own time, render/models/weapons/bomb.js */, CUT: 6.4 /* ...and to cut it */,
   SITE: 2.7 /* m about the middle of a site it can be put down in */, REACH: 1.7, PICK: 1.3,
   BLAST: 11, SLACK: 0.6, /* m one may shift at it */

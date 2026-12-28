@@ -780,6 +780,7 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 
 - **Modes** (`shared/deathmatch.js` MODES): team deathmatch, six a side, first to `TDM.KILLS`; free-for-all, eight or more, first to
   `TDM.FFA_KILLS`. A room has one (`room.mode`), picked on the title screen or under Create. Bots fill every empty place.
+- **Search and Destroy** (`shared/bomb.js`, `server/bombmatch.js`, `server/bombbots.js`, `client/game/bomb.js`, `client/ui/bombhud.js`): rounds laid over the deathmatch. Its map is `shared/oldtown.js`, drawn as a list of streets on 2 m squares with a height each: every other square is filled with houses, and the ground is raised under the streets (`townGround`), so there is one floor everywhere for feet and for the bots' grid. `scripts/test-bomb.js` holds the rules and the distances.
 - **Maps** (`shared/arena.js`): Breaker's Yard and The Brickworks, each the same turned by half a turn. The world's seed says which
   (`mapOf`), and they take turns: a match that ends begins the next on the other one (`Deathmatch.nextSeed`, then `startGame`).
 - **The match** (`server/deathmatch.js`, `Game.match`, null in the campaign) keeps the score, spawns, and thinks for the bots.

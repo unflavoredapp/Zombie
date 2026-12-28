@@ -14,7 +14,10 @@ export const bombBots = {
   brief() {
     const g = this.g, P = g.world.arena.bomb, rng = g.rng;
     // (the site that has worked, rather)
-    this.plan = { site: rng() < 0.5 ? 0 : 1, go: 7 + rng() * 14, fake: rng() < 0.3 };
+    // and when: straight in, after a while, or late, once those who wait have grown restless - and then maybe at the other site after all
+    const how = rng(), go = how < 0.35 ? 8 + rng() * 8 : how < 0.8 ? 20 + rng() * 22 : 48 + rng() * 32;
+    this.seenOne = this.seenK = -1;
+    this.plan = { site: rng() < 0.5 ? 0 : 1, go, fake: rng() < 0.3, turn: go > 30 && rng() < 0.4 ? go - 17 : 0 };
     const bots = (team) => [...g.players.values()].filter((p) => p.bot && p.team === team).sort(() => rng() - 0.5);
     bots(this.atk).forEach((p, k) => {
       p.bot.sd = { way: k < 4 ? 0 : k < 6 ? 2 : k === 6 ? 1 : 0, lurk: k === 6, step: 0, keep: k };
@@ -110,8 +113,9 @@ export const bombBots = {
       const d = P.sites.map((q) => near(q, c.state));
       if (Math.min(...d) < 24) this.plan.site = d[0] < d[1] ? 0 : 1;
     }
-    const site = sd.lurk && this.plan.fake ? 1 - this.plan.site : this.plan.site;
-    if (sd.to !== site) (sd.to = site), (sd.step = Math.min(sd.step || 0, 1));
+    if (this.plan.turn && t > this.plan.turn) (this.plan.turn = 0), (this.plan.site = 1 - this.plan.site);
+    const site = sd.lurk && this.plan.fake && !mine && t < this.plan.go + 6 ? 1 - this.plan.site : this.plan.site;
+    if (sd.to !== site) (sd.to = site), (sd.step = 0);
     const S = P.sites[site], way = P.plan[site].ways[sd.way];
     const inside = near(S, s) < 9;
     if (mine) {
@@ -170,6 +174,8 @@ export const bombBots = {
     if (foe) return void (b.go = false);
     // it has been seen at the other site (two of them at least, by anybody): over there, all but one
     const at = this.seenAt();
+    // (those in the middle go at the first of them)
+    if (sd.site === 2 && this.seenOne >= 0) (sd.site = this.seenOne), (sd.spot = sd.keep % 6);
     if (at >= 0 && at !== sd.site && !(sd.keep % 3 === 0 && sd.site !== 2)) (sd.site = at), (sd.spot = sd.keep % 6);
     if (this.chase(p, b.role === 'rusher' || b.role === 'flanker' ? 14 : 6)) return;
     const k = sd.site === 2 ? P.mid[sd.spot % P.mid.length] : P.plan[sd.site].hold[sd.spot % 6];
@@ -189,8 +195,9 @@ export const bombBots = {
     for (const q of g.players.values()) if (q.bot && q.alive && q.team !== this.atk && q.bot.foe) seen.add(q.bot.foe);
     for (const id of seen) {
       const f = g.players.get(id);
-      if (f) for (const k of [0, 1]) if (near(S[k], f.state) < 17) n[k]++;
+      if (f) for (const k of [0, 1]) if (near(S[k], f.state) < 27) n[k]++;
     }
+    this.seenOne = n[0] + n[1] ? (n[0] >= n[1] ? 0 : 1) : -1;
     return (this.seenK = Math.max(...n) < 2 ? -1 : n[0] >= n[1] ? 0 : 1);
   },
   // the bot of a side that is nearest to it

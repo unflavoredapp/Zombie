@@ -70,6 +70,7 @@ export const methods = {
     this.bombs.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     document.body.classList.toggle('snd-hands', this.bombs.busy);
+    document.body.classList.toggle('snd-watch', !!this.killcam.live);
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt, this.camera.position);

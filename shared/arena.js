@@ -12,7 +12,7 @@ import { MAPS, mapOf } from './deathmatch.js';
 import { mulberry32 } from './rng.js';
 import { createKit } from './worldkit.js';
 import { WORLD } from './acts.js';
-import { tannery, TANNERY } from './tannery.js';
+import { oldtown, townGround, TOWN } from './oldtown.js';
 import { POS_SCALE_WIDE } from './protocol.js';
 import { groundQueries } from './worldquery.js';
 import { heightSampler } from './heightfield.js';
@@ -205,10 +205,10 @@ function brickworks({ B, put, lights, SIZE }) {
 }
 
 export function createArena(seed, act = WORLD.ARENA) {
-  const bomb = act === WORLD.BOMB; // (Search and Destroy's own: tannery.js)
+  const bomb = act === WORLD.BOMB; // (Search and Destroy's own: oldtown.js)
   const map = bomb ? 0 : mapOf(seed);
-  const SIZE = bomb ? TANNERY : SIZES[map];
-  const name = bomb ? TANNERY.name : MAPS[map];
+  const SIZE = bomb ? TOWN : SIZES[map];
+  const name = bomb ? TOWN.name : MAPS[map];
   const rng = mulberry32((seed ^ 0x51ab7) >>> 0);
   // flat inside the fence, and low dunes past it
   const heights = new Float32Array(N * N);
@@ -216,7 +216,7 @@ export function createArena(seed, act = WORLD.ARENA) {
     const x = i * GRID_STEP - HALF;
     const z = j * GRID_STEP - HALF;
     const out = Math.max(0, Math.max(Math.abs(x) - SIZE.hx, Math.abs(z) - SIZE.hz) - 5);
-    heights[j * N + i] = LEVEL + Math.min(1, out / 30) * (2.2 + 2 * Math.sin(x * 0.07 + 1) * Math.cos(z * 0.06));
+    heights[j * N + i] = LEVEL + (bomb ? townGround(x, z) : 0) + Math.min(1, out / 30) * (2.2 + 2 * Math.sin(x * 0.07 + 1) * Math.cos(z * 0.06));
   }
   const heightAt = heightSampler(heights, N, HALF);
   const kit = createKit({ rng, heightAt, half: HALF });
@@ -229,7 +229,7 @@ export function createArena(seed, act = WORLD.ARENA) {
     fn(B.sub(-x, -z, ry + Math.PI), 1);
   };
 
-  const at = (bomb ? tannery : map ? brickworks : breakersYard)({ B, put, parts, lights, SIZE });
+  const at = (bomb ? oldtown : map ? brickworks : breakersYard)({ B, put, parts, lights, SIZE, LEVEL });
   // ---- where they come in, and what they go for
   const ends = at.ends || [[], []];
   for (const z of at.xs || []) {

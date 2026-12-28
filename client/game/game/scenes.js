@@ -19,7 +19,7 @@ export const methods = {
     if (yard) {
       // the yard: a slow way round it, from over its wall, looking down on the hull
       this.menuAngle += dt * 0.035;
-      cam.position.set(Math.sin(this.menuAngle) * 25, yard.level + 7.5, Math.cos(this.menuAngle) * 17);
+      cam.position.set(Math.sin(this.menuAngle) * (yard.bomb ? 34 : 25), yard.level + (yard.bomb ? 19 : 7.5), Math.cos(this.menuAngle) * (yard.bomb ? 30 : 17)); // (the old town: from over its roofs)
       cam.lookAt(0, yard.level + 1.5, 0);
     } else if (this.tour.ready) cut = this.tour.update(dt, cam);
     else {
