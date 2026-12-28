@@ -66,8 +66,23 @@ export function createWorldWeapon(itemId) {
     group.add(f);
   }
   if (d.meta.leftHand) group.userData.leftHand = d.meta.leftHand.clone();
+  if (d.meta.magGrab) group.userData.magGrab = d.meta.magGrab.clone();
   group.userData.tris = d.tris;
   return group;
+}
+
+/** The same gun in two, for a reload seen from outside: { body, mag (geometries), at: where the magazine goes }, or null for one without. */
+export function gunApart(itemId) {
+  const d = getWorldData(itemId);
+  if (!d) return null;
+  if (d.apart === undefined) {
+    const P = new PartSet(false, false);
+    P.loose = true;
+    BUILDERS[itemId](P);
+    const parts = finishParts(P);
+    d.apart = parts.mag ? { body: parts.body.geometry, mag: parts.mag.geometry, at: parts.mag.pivot } : null;
+  }
+  return d.apart;
 }
 
 /** Triangle count of the cached world model (debug). */
@@ -1659,7 +1674,7 @@ export class ViewModel {
       st.w = win(u, 0.08, 0.18, 0.93, 0.99);
       st.pose = u < 0.6 ? 'xbowString' : 'pinch';
       st.poleA = XBOW_HAUL_POLE; // the elbow up and out while it hauls the string, the forearm off the tiller
-    } else if (kind === 'rifle' && !cur.cfg.bolt) {
+    } else if (kind === 'rifle' && (!cur.cfg.bolt || cur.cfg.boxMag)) {
       // canted over to show the well; the old magazine is rocked forward out of its catch, stripped down and away; the
       // new one comes up, stops short as its lip finds the well, and is slapped home; then the bolt. Every blow is felt
       // through the gun (jolt), and it hangs a little while only one hand has it
@@ -1697,7 +1712,7 @@ export class ViewModel {
       parts.mag.quaternion.premultiply(_qLips);
       const pull = smoothstep(0.8, 0.84, u) * (1 - smoothstep(0.86, 0.88, u)) * (right && !dry ? 0 : 1);
       const travel = cur.cfg.chargeTravel ?? 0.1;
-      parts.charge.position.z = parts.charge.userData.base.z + pull * travel;
+      if (parts.charge) parts.charge.position.z = parts.charge.userData.base.z + pull * travel;
       // A: on the magazine (follows it), B: on the charging handle
       st.a.copy(meta.magGrab).sub(parts.mag.userData.base).applyQuaternion(parts.mag.quaternion).add(parts.mag.position);
       st.a.x -= 0.02;

@@ -10,7 +10,7 @@ import { isLookKey } from '../../../../shared/appearance.js';
 import { CHARACTERS } from '../../../../shared/characters.js';
 import { MeshBuilder, instantiateRig, setFx, getCharacterMaterial, getPropMaterial, ikTwoBone, mulberry32, clamp, lerp, smooth, color } from '../skinning.js';
 import { CR } from '../charTextures.js';
-import { createWorldWeapon, getNunchakuGeo } from '../weapons.js';
+import { createWorldWeapon, getNunchakuGeo, gunApart } from '../weapons.js';
 import { createBackpack, WORN_AT } from '../backpack.js';
 
 import { NunchakuTP } from '../nunchaku.js';
@@ -60,7 +60,16 @@ const TILT = 0.24, BLADE = 0.5;
 const _qMountInvSoldier = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF - TILT, 0, 0));
 const CUP = new THREE.Vector3(0.046, -0.088, 0.002);
 const LEFT_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.38, 1.22, 'ZYX'));
-const LEFT_QP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.75, 0.35, 0.35, 'ZYX'));
+const LEFT_QP = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF - 0.5, 0.3, 0.1, 'YXZ')); // (round the other hand's fingers)
+const CUP_P = new THREE.Vector3(0.058, -0.082, 0.004);
+// a reload (solveReload), by how far through it is: the left hand to the magazine, down with it, to a pouch on the vest, up with another, a push
+// home, and back to the fore-end. MAG_Q: that hand round a magazine; POUCH: chest space
+const MAG_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF - 0.25, 0.25, 0, 'YXZ'));
+const POUCH_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9, -0.55, 0.5, 'YXZ'));
+const POUCH = new THREE.Vector3(-0.1, -0.13, -0.235);
+const CUP_MAG = new THREE.Vector3(0.036, -0.084, 0);
+const _rlH = new THREE.Vector3(), _rlA = new THREE.Vector3(), _rlB = new THREE.Vector3(), _rlQ = new THREE.Quaternion(), _rlQ2 = new THREE.Quaternion();
+const step = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
 const _qMountInvGun = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF, 0, 0));
 const _qMountInvMelee = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -285,6 +294,7 @@ class SurvivorInstance {
         this.mount.add(w);
         this.muzzle = w.getObjectByName('muzzle') || null;
         this.leftGrip = w.userData && w.userData.leftHand ? w.userData.leftHand : null;
+        this.magGrab = w.userData?.magGrab || null;
         // how far the butt reaches behind the grip (weapon space +Z)
         const wm = w.getObjectByName('weaponMesh');
         if (wm && !wm.geometry.boundingBox) wm.geometry.computeBoundingBox();
@@ -450,6 +460,8 @@ class SurvivorInstance {
     this.airW += ((s.onGround === false ? 1 : 0) - this.airW) * (1 - Math.exp(-dt * 12));
     this.runW += ((s.sprint && speed > 4 ? 1 : 0) - this.runW) * k;
     this.reloadW += ((s.reloading ? 1 : 0) - this.reloadW) * k;
+    this.relT = s.reloading ? (this.relT || 0) + dt : 0;
+    this.relU = s.reloading ? Math.min(1, this.relT / ((WEAPONS[this.item]?.reload || 2) * 0.97)) : 1; // (how far through it)
     this.swimW += ((s.swim ? 1 : 0) - this.swimW) * (1 - Math.exp(-dt * 5));
     this.swimPh += dt * (1.8 + 1.6 * clamp(speed / 2, 0, 1));
     this.talkW += ((s.talk ? 1 : 0) - this.talkW) * k;
@@ -534,6 +546,7 @@ class SurvivorInstance {
     else o.set(p);
     this.applyPose(o);
     if (ik) this.solveArms(s, time);
+    if (this.soldier) this.drawMag();
     else if (s.cradle && s.pet && !this.zombie && !s.dead) this.solvePet(time);
     if (s.reach && !this.zombie && !s.dead) this.solveReach(s.reach);
     if (s.feet && !this.zombie && !s.dead && this.sitW > 0.02) this.solveFeet(s.feet, this.sitW);
@@ -1016,8 +1029,14 @@ class SurvivorInstance {
         wy = lerp(wy, 0.85 + 0.08 * sw, run);
         _grip.lerp(_off.set(0.13, cy - 0.29 + 0.012 * Math.abs(sw), -0.24), run);
       }
-      wx += rl * -0.35;
-      wz += rl * 0.5;
+      if (this.soldier) {
+        wx += rl * 0.2;
+        wz -= rl * 0.42;
+        _grip.y -= rl * 0.05;
+      } else {
+        wx += rl * -0.35;
+        wz += rl * 0.5;
+      }
       _grip.z += kick * 0.05;
       wx += kick * 0.12;
     } else if (hold === HOLD_PISTOL) {
@@ -1027,7 +1046,12 @@ class SurvivorInstance {
         _grip.y -= 0.22 * run;
         _grip.z += 0.2 * run;
       }
-      wx += rl * -0.5;
+      if (this.soldier) {
+        wx += rl * 0.4;
+        wz -= rl * 0.35;
+        _grip.x += rl * 0.03;
+        _grip.z += rl * 0.12;
+      } else wx += rl * -0.5;
       _grip.z += kick * 0.06;
       wx += kick * 0.3;
     } else if (hold === HOLD_MELEE) {
@@ -1107,7 +1131,7 @@ class SurvivorInstance {
       if (this.leftGrip) _lh.copy(this.leftGrip);
       else if (hold === HOLD_RIFLE) _lh.set(0, -0.03, -0.3);
       else _lh.set(0, -0.05, 0.02);
-      if (rl > 0.01) {
+      if (rl > 0.01 && !this.soldier) {
         // reach for the magazine / ammo
         _lh.lerp(_off.set(0, this.soldier ? -0.05 : -0.12, -0.14), rl * (0.5 + 0.5 * Math.sin(time * 6)));
       }
@@ -1119,9 +1143,9 @@ class SurvivorInstance {
       _T2.z += 0.05;
       if (this.soldier) {
         const pist = hold === HOLD_PISTOL && rl < 0.5; // (round the right hand, not under a fore-end)
-        if (pist) _T2.set(-0.012, -0.012, -0.012).applyQuaternion(_qW).add(_grip);
+        if (pist) _T2.set(0.004, -0.018, -0.018).applyQuaternion(_qW).add(_grip);
         else _T2.copy(_lh);
-        _T2.sub(_off.copy(CUP).applyQuaternion(_qH.copy(_qW).multiply(pist ? LEFT_QP : LEFT_Q)));
+        _T2.sub(_off.copy(pist ? CUP_P : CUP).applyQuaternion(_qH.copy(_qW).multiply(pist ? LEFT_QP : LEFT_Q)));
       }
       // the crawl's other hand: out ahead on the ground and back under the chest
       if (go > 0.01) _T2.lerp(_off.set(-0.24, cy + 0.12 - 0.2 * ca, -0.3 + 0.07 * Math.max(0, Math.cos(this.phase))), go);
@@ -1129,25 +1153,84 @@ class SurvivorInstance {
       twoHand = true;
       _T2.set(-0.1, cy - 0.15, -0.35);
     }
-    if (twoHand) {
+    // (running with a pistol the left arm swings free; one that reloads has it all over the place)
+    const free = this.soldier && hold === HOLD_PISTOL ? run * (1 - rl) : 0;
+    if (twoHand && free < 0.98) {
+      if (this.soldier) _qH.copy(_qW).multiply(hold === HOLD_PISTOL ? LEFT_QP : LEFT_Q);
+      else _qH.setFromEuler(_e.set(wx + HALF * 0.9, wy, wz - 1.2, 'YXZ')); // palm up under the handguard
+      if (this.soldier && rl > 0.01) this.solveReload(rl);
       _S.set(-P.shoulderW, cy, 0);
       _pole.set(-0.8, -1, 0.1);
       ikTwoBone(_S, _T2, P.uarmLen, P.farmLen, _pole, _qU, _qL);
       const clavL = b[CLAV_L].quaternion;
       _qTmp.copy(clavL).invert().multiply(_qU);
+      _rlQ.copy(clavL).multiply(_qTmp).multiply(_qL).invert().multiply(_qH);
+      if (free > 0) {
+        _qTmp.slerp(b[UARM_L].quaternion, free);
+        _qL.slerp(b[FARM_L].quaternion, free);
+        _rlQ.slerp(b[HAND_L].quaternion, free);
+      }
       b[UARM_L].quaternion.copy(_qTmp);
       b[FARM_L].quaternion.copy(_qL);
-      // left hand: palm up under the handguard
-      _e.set(wx + HALF * 0.9, wy, wz - 1.2, 'YXZ');
-      if (this.soldier) _qH.copy(_qW).multiply(hold === HOLD_PISTOL && rl < 0.5 ? LEFT_QP : LEFT_Q);
-      else _qH.setFromEuler(_e);
-      _qTmp.copy(clavL).multiply(b[UARM_L].quaternion).multiply(_qL).invert().multiply(_qH);
-      b[HAND_L].quaternion.copy(_qTmp);
+      b[HAND_L].quaternion.copy(_rlQ);
     } else if (hold === HOLD_MELEE) {
       // guard: left fist up near the chest
       b[UARM_L].rotation.set(0.5 - b[SPINE].rotation.x - b[CHEST].rotation.x, 0, -0.25);
       b[FARM_L].rotation.set(1.6, 0, 0);
     }
+  }
+
+  /** The left hand through a reload: _T2 (the wrist) and _qH (the hand) moved from the fore-end by w, in chest space; the magazine goes with it. */
+  solveReload(w) {
+    const u = this.relU, g = this.magGrab || _off.set(0, this.hold === HOLD_PISTOL ? -0.05 : -0.04, this.hold === HOLD_PISTOL ? 0.02 : -0.12);
+    // on the gun: the magazine where it sits, drawn down out of the well and pushed back up into it
+    const out = step(0.13, 0.21, u) * (1 - step(0.56, 0.645, u)), slap = step(0.68, 0.71, u) * (1 - step(0.74, 0.77, u));
+    _rlA.copy(g);
+    _rlA.y -= out * 0.13 + slap * 0.05 - (u > 0.71 && u < 0.76 ? 0.03 : 0);
+    _rlA.z += out * 0.03;
+    _rlA.applyQuaternion(_qW).add(_grip);
+    _rlQ2.copy(_qW).multiply(MAG_Q);
+    const pouch = step(0.2, 0.33, u) * (1 - step(0.41, 0.55, u));
+    _rlA.lerp(_rlB.copy(POUCH), pouch);
+    _rlQ2.slerp(POUCH_Q, pouch);
+    _rlA.sub(_rlB.copy(CUP_MAG).applyQuaternion(_rlQ2)); // the wrist
+    const on = w * step(0.0, 0.11, u) * (1 - step(0.8, 0.95, u));
+    _T2.lerp(_rlA, on);
+    _qH.slerp(_rlQ2, on);
+    this.magHeld = (u > 0.13 && u < 0.32) || (u > 0.4 && u < 0.64);
+    this.magGone = u >= 0.32 && u <= 0.4;
+  }
+
+  /** The magazine apart from the gun while it is being changed (after the arms are solved). */
+  drawMag() {
+    const on = this.soldier && this.reloadW > 0.3 && this.weapon && !this.zombie && !this.s.dead && this.relU < 0.66 && this.relU > 0.13;
+    const wm = this.weapon?.getObjectByName('weaponMesh');
+    if (!on) {
+      if (this.magMesh?.visible) {
+        this.magMesh.visible = false;
+      }
+      if (this.magWas) {
+        this.magWas.mesh.geometry = this.magWas.geometry;
+        this.magWas = null;
+      }
+      return;
+    }
+    const a = gunApart(this.item);
+    if (!a || !wm) return;
+    if (!this.magMesh) {
+      this.magMesh = new THREE.Mesh(a.mag, wm.material);
+      this.bones[HAND_L].add(this.magMesh);
+    }
+    if (this.magWas?.mesh !== wm) this.magWas = { mesh: wm, geometry: wm.geometry };
+    wm.geometry = a.body;
+    const m = this.magMesh;
+    m.geometry = a.mag;
+    m.material = wm.material;
+    m.visible = !this.magGone;
+    // in the hand as the hand has it on the gun: the grip's middle at CUP_MAG, turned back by MAG_Q
+    _rlQ.copy(MAG_Q).invert();
+    m.quaternion.copy(_rlQ);
+    m.position.copy(a.at).sub(this.magGrab || a.at).applyQuaternion(_rlQ).add(CUP_MAG);
   }
 
   // Both hands out to two points of the world (s.reach: { l, r }, Vector3s or null): the grips of a moped's bars,

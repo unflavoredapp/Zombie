@@ -29,7 +29,8 @@ const across = q.get('across') === '1'; // (poses along the top)
 const cols = across ? poses.length : cams.length, rows = across ? cams.length : poses.length, w = innerWidth / cols, h = innerHeight / rows, C = new THREE.PerspectiveCamera(30, w / h, 0.05, 50);
 R.setScissorTest(true);
 const v = new THREE.Vector3();
-poses.forEach((name, r) => {
+poses.forEach((full, r) => {
+  const [name, at] = full.split('@');
   const sv = createSurvivor(3, +(q.get('who') || 0));
   sv.setWeapon(+(q.get('item') || 137));
   sv.setStyle?.(+(q.get('fit') || 0), 0, 0, 0);
@@ -37,19 +38,19 @@ poses.forEach((name, r) => {
   S.add(sv.object);
   const st = { speed: 0, sprint: false, crouch: false, pitch: 0, onGround: true, reloading: false, dead: false, ...POSES[name] };
   let time = 0;
-  for (; time < T; ) {
+  for (; time < (at ? +at + 0.6 : T); ) {
     time += 1 / 60;
     sv.object.position.z -= (st.speed || 0) / 60;
     sv.object.updateMatrixWorld(true);
     sv._inst._seen = true;
-    sv.update(1 / 60, { ...st, time });
+    sv.update(1 / 60, { ...st, ...(at && st.reloading && time < 0.6 ? { reloading: false } : {}), time });
   }
   sv.object.updateMatrixWorld(true);
   cams.forEach((cn, c) => {
     const [yaw, pitch] = CAMS[cn], low = /prone|crawl/.test(name), i = sv._inst;
-    if (close) (i.weapon || i.bones[15]).getWorldPosition(v), v.add(new THREE.Vector3(0, 0, -0.12).applyQuaternion(i.weapon.getWorldQuaternion(new THREE.Quaternion())));
+    if (close) (i.weapon || i.bones[15]).getWorldPosition(v), v.add(new THREE.Vector3(0, 0, +(q.get('z') || -0.12)).applyQuaternion(i.weapon.getWorldQuaternion(new THREE.Quaternion())));
     else v.set(0, low ? 0.35 : /slide|crouch/.test(name) ? 0.65 : 0.95, low ? 0.2 : 0).applyMatrix4(sv.object.matrixWorld);
-    const d = close ? 1.35 : low ? 4.2 : 4.1;
+    const d = close ? +(q.get('d') || 1.35) : low ? 4.2 : 4.1;
     C.position.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(d).add(v);
     C.lookAt(v);
     const cx = across ? r : c, cy = across ? c : r;
@@ -58,7 +59,7 @@ poses.forEach((name, r) => {
     R.render(S, C);
     const b = document.createElement('b');
     b.style.cssText = `left:${cx * w + 6}px;top:${cy * h + 4}px`;
-    b.textContent = `${name} · ${cn}`;
+    b.textContent = `${full} · ${cn}`;
     document.getElementById('l').append(b);
   });
   S.remove(sv.object);

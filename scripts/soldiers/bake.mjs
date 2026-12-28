@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 globalThis.window = globalThis; globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, set src(v) {} }) };
 const THREE = await import('three'); const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js');
 const { MeshoptSimplifier } = await import('/tmp/bake/t/node_modules/meshoptimizer/index.js').catch(() => import('/tmp/bake/t/node_modules/meshoptimizer/meshopt_simplifier.js')); await MeshoptSimplifier.ready;
-const S = await import('/tmp/lobby/client/render/models/characters/skeleton.js');
+const S = await import('/home/claude/zombie/client/render/models/characters/skeleton.js');
 const { humanP } = S; const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const B = '/tmp/dl/rb/Assets/Avatars/Professions/', OUT = process.env.OUT || '/tmp/lobby/client/models/soldiers/';
+const B = '/tmp/dl/rb/Assets/Avatars/Professions/', OUT = process.env.OUT || '/home/claude/zombie/client/models/soldiers/';
 export const SOLDIER_P = { hipY: 0.925, hipW: 0.1, thighLen: 0.398, shinLen: 0.395, spineLen: 0.13, chestLen: 0.2, neckOff: 0.223, neckLen: 0.105, headR: 0.11, shoulderW: 0.21, uarmLen: 0.286, farmLen: 0.271, handLen: 0.17, depth: 0.14 };
 const P = humanP({ ...SOLDIER_P });
 const names = ['__fx', 'root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'clavL', 'uarmL', 'farmL', 'handL', 'clavR', 'uarmR', 'farmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -83,8 +83,13 @@ function bake(id, vested) {
       for (let q = 0; q < 3; q++) {
         const name = `${n}_Finger${f}${q || ''}`, src = J[name]; if (!src) break;
         const to = src.clone().applyMatrix4(where);
-        const axis = f ? V(0, 0, 1) : V(0, 0.75 * s, 0.66).normalize();
-        const turn = new THREE.Quaternion().setFromAxisAngle(axis, -s * bend[q]);
+        const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -s * bend[q]);
+        if (!f) {
+          // the thumb, each joint of it laid along a line: over the grip and forward on its far side; or up the near side of a fore-end
+          const next = J[`${n}_Finger0${q + 1}`], along = (next ? next.clone().sub(src) : J[`${n}_Finger02`].clone().sub(J[`${n}_Finger01`])).normalize();
+          const cur = along.applyQuaternion(q < 2 ? R : R.clone()); const line = (s > 0 ? [[-0.62, -0.74, 0.12], [-0.6, -0.72, 0.36], [-0.3, -0.92, 0.2]] : [[0.3, -0.62, -0.72], [0.62, -0.42, -0.66], [0.72, -0.3, -0.62]])[q];
+          turn.setFromUnitVectors(cur, V(...line).normalize());
+        }
         R = turn.multiply(R); where = about(src, R, to); M[name] = [11 + k, where];
       }
     }

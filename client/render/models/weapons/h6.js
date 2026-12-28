@@ -20,7 +20,20 @@ function build(P) {
   P.meta.sight = new THREE.Vector3(0, 0.118, 0.0);
   P.meta.boltKnob = new THREE.Vector3(0.048, 0.038, -0.13);
   P.meta.eject = new THREE.Vector3(0.02, 0.076, -0.1);
+  P.pivot('mag', new THREE.Vector3(0, 0.045, -0.145));
+  P.meta.magGrab = new THREE.Vector3(0, -0.03, -0.145);
+  P.meta.chargeKnob = P.meta.boltKnob.clone();
   P.meta.port = new THREE.Vector3(0.01, 0.085, -0.11);
 }
 
-export default { id: ITEM.H6, build, vm: { ...rifle.vm, recoil: { z: 0.04, rx: 0.075, ry: 0.012 } } };
+export default {
+  id: ITEM.H6,
+  build,
+  vm: { ...rifle.vm, boxMag: true, rackRight: true, chargeTravel: 0, magPose: 'm4Mag',
+    rPose: 'h6Grip', rGrip: { p: [0, 0, 0], q: new THREE.Quaternion(0.5215, -0.0754, -0.0705, 0.8470) }, lGrip: { q: new THREE.Quaternion(0.1543, 0.2520, 0.4990, 0.8147), pose: 'h6Support' }, recoil: { z: 0.04, rx: 0.075, ry: 0.012 } },
+  // (fitted to the modelled hands: scripts/clip/fit-hand.js)
+  poses: {
+    h6Grip: {curl: [[0.3, 0.55, 0.47], [0.25, 1.65, 1.16], [1.11, 1.17, 0.89], [0.76, 1.17, 0.76]], spreads: [-0.3, 0.035, 0.07, 0.03], thumb: [[0.146, -0.835, -0.531], [0.259, -0.604, -0.754]], tmcp: [-0.033, -0.0337, -0.0226], center: [-0.0438, -0.093, -0.0216]},
+    h6Support: {curl: [[1, 0.09, 0.06], [1.15, 0.86, 0.56], [1.3, 1.25, 0.81], [1.63, 0.51, 0.33]], spreads: [-0.056, -0.022, 0.02, 0.063], thumb: [[-0.696, -0.335, -0.635], [-0.795, -0.432, -0.425]], tmcp: [-0.0275, -0.0586, -0.0187], center: [-0.0438, -0.0831, -0.0093]},
+  },
+};

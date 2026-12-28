@@ -36,7 +36,7 @@ import { ITEM, ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
 import { ViewModel, createWorldWeapon, worldWeaponTris, viewModelTris, handTris, VM_DEBUG } from '../render/models/weapons.js';
 import { createCat } from '../render/models/cat.js';
 import { nkScript } from './nk-script.js';
-import { FaceLatch } from '../game/facelatch.js';
+const FaceLatch = null; // (the campaign's: not on this branch)
 import { whenHand } from '../render/models/weapons/handmodel.js';
 // (a frozen picture is drawn once: with the modelled hand, not before it is here)
 await Promise.race([new Promise((r) => whenHand(r)), new Promise((r) => setTimeout(r, 4000))]);
