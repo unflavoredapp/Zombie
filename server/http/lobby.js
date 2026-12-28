@@ -102,7 +102,7 @@ export function lobbyRoutes(app, { lobby, store, builds, auth, stats, netMetrics
         const user = token ? auth.userForToken(token).catch(() => null) : null;
         Promise.resolve(user)
           .then(async (u) => {
-            if (o.quick === true) return lobby.quickMatch({ ip, mode });
+            if (o.quick === true) return lobby.quickMatch({ ip, mode, map: o.on === 0 || o.on === 1 ? o.on : -1 });
             return lobby.make({ name: o.name, host: o.host, inviteOnly: o.inviteOnly === true, maxPlayers: o.maxPlayers, difficulty, startAct, mode, bots: o.bots }, { ip, maker: u ? `u:${u.id}` : `ip:${ip}` });
           })
           .then(async (made) => {

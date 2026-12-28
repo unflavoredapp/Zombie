@@ -136,7 +136,7 @@ export class Game {
     this.thawAt = 0; // a game brought over waits, still, for its players until then (ms on the wall's clock; 0: it runs)
     this.frozenAt = 0; // ...since then (ms on the wall's clock)
     // (opts.prepared: the valley built ahead, while the last server was still playing the game: prepareWorld)
-    this.setWorld(restore ? restore.game.seed : opts.seed ?? randomSeed(), restore?.game.act ?? this.startAct, opts.prepared);
+    this.setWorld(restore ? restore.game.seed : opts.seed ?? (opts.firstMap >= 0 ? ((randomSeed() & ~1) | (1 - opts.firstMap)) >>> 0 : randomSeed()), restore?.game.act ?? this.startAct, opts.prepared);
     if (restore && !sameWorld(restore, this.worldPrint)) throw new HandoffError(`this build makes another valley of seed ${this.seed}`, { world: true });
     this.rng = mulberry32(this.seed ^ 0xabcdef);
 

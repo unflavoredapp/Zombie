@@ -14,7 +14,7 @@ const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
 const mapName = (g) => (g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
-const ROWS = 12; // at least this many lines, so that the list keeps its shape
+const ROWS = 8; // at least this many lines, so that the list keeps its shape
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
 const STANDING = [[MODE.BOMB, 'snd', `${TOWN.name}, day and night`, 16], [MODE.TDM, 'tdm', 'Six on six, no waiting', 12], [MODE.FFA, 'ffa', 'Every one for themselves', 10]];
 const STATE = { open: ['go', '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>'], wait: ['hold', '<svg viewBox="0 0 10 10"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>'], full: ['no', '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2.2"/></svg>'] };
@@ -32,7 +32,7 @@ export class RoomList {
     this.splash = splash;
     this.games = [];
     this.kind = '';
-    const root = el('section', 'lby-rooms', parent);
+    const root = (this.root = el('section', 'lby-rooms', parent));
     root.setAttribute('aria-label', 'Rooms');
     const head = el('div', 'lby-tabs', root);
     this.tabs = KINDS.map(([id, text]) => {

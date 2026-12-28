@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'" />
+    <title>oneshotGG</title>
+    <link rel="stylesheet" href="launcher.css" />
+  </head>
+  <body>
+    <header>
+      <h1>oneshot<b>GG</b></h1>
+      <span id="ver"></span>
+      <button id="min" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M1 9h10" /></svg></button>
+      <button id="x" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.500 1.5l-9 9" /></svg></button>
+    </header>
+    <nav>
+      <button data-page="news" class="on">News</button>
+      <button data-page="keys">Controls</button>
+      <button data-page="opts">Options</button>
+      <button id="folder">Log file</button>
+    </nav>
+    <main>
+      <div id="art"><p>Search &amp; Destroy</p><h2>Lantern Steps</h2><span>8 v 8. One life a round.<br />Arm it, or cut the wires.</span></div>
+      <section id="news"><h3>Latest news and updates</h3><div id="list"></div></section>
+      <section id="keys" hidden>
+        <h3>Controls</h3>
+        <dl>
+          <dt>W A S D</dt><dd>Move</dd><dt>Shift</dt><dd>Sprint</dd><dt>Left / right mouse</dt><dd>Shoot / aim</dd><dt>R</dt><dd>Reload</dd>
+          <dt>E</dt><dd>Arm or cut the bomb</dd><dt>B</dt><dd>Loadout</dd><dt>Tab</dt><dd>Scoreboard</dd><dt>Esc</dt><dd>Menu</dd><dt>F11</dt><dd>Full screen on or off</dd>
+        </dl>
+        <p>Change any of them in the lobby, under Settings.</p>
+      </section>
+      <section id="opts" hidden>
+        <h3>Options</h3>
+        <label><input type="checkbox" id="full" /> Play on the whole screen</label>
+        <p>Off, the game opens in a window. F11 switches while you play.</p>
+        <p>Graphics, sound and keys are in the lobby, under Settings.</p>
+      </section>
+    </main>
+    <footer>
+      <div id="bars">
+        <div class="row"><span>Current</span><div class="bar"><i id="now"></i></div><b id="nowN">0%</b></div>
+        <p id="say">Getting ready</p>
+        <div class="row"><span>Total</span><div class="bar"><i id="all"></i></div><b id="allN">0%</b></div>
+        <p id="stage">&nbsp;</p>
+      </div>
+      <div id="go">
+        <button id="launch" disabled>Launch</button>
+        <button id="check" disabled>Check files</button>
+      </div>
+    </footer>
+    <script src="launcher.js"></script>
+  </body>
+</html>

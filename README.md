@@ -1,6 +1,10 @@
-# CombatArms (FPS only)
+# oneshotGG
 
-This branch is the shooter on its own: Team Deathmatch, Free-for-all and 24v24 Conquest, with bots in every empty place. The zombie campaign was taken out of it; what is written about the campaign further down describes the other branches.
+An online shooter for Windows: Search and Destroy, Team Deathmatch and Free-for-all, with bots in every empty place. `desktop/` is the launcher and the app round it (Electron); the game itself is the three.js client and the Node server below.
+
+    npm run build && node desktop/pack.js <folder>
+
+puts everything but the Windows parts into a folder: beside it go Electron's files (its .exe renamed oneshotGG.exe), `node/node.exe` (Node 24, x64) and `game/node_modules`. Accounts, settings and the log are in `<folder>/data`.
 
 # Ztranded
 

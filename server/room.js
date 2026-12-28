@@ -39,7 +39,7 @@ export class Room {
   // the save (Lobby.prepare). from: that save as it was claimed ({ meta, body }), kept until the game is up. pin: the
   // build whose code runs this game instead of this server's ({ id, dir, client, since }: builds.js), because this
   // server's could not read its save
-  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = WORLD.ARENA, mode = 0, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
+  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
     this.lobby = lobby;
     this.code = code;
     this.name = name; // as its maker called it ('' for one a quick join made)
@@ -95,7 +95,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all() };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, firstMap, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all() };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;

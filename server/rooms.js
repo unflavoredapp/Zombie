@@ -11,7 +11,7 @@
 // while (find).
 import { WORLD, isMatchAct } from '../shared/acts.js';
 import { SND } from '../shared/bomb.js';
-import { TDM, MODES, MODE, actOf } from '../shared/deathmatch.js';
+import { TDM, MODES, MODE, actOf, mapOf } from '../shared/deathmatch.js';
 import { botsOf } from './botcount.js';
 import { Worker } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
@@ -183,7 +183,7 @@ export class Lobby {
   }
 
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
-  create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, bots = 0, quick = false, maker = '', code = null } = {}) {
+  create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
     const most = startAct === WORLD.BOMB ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
     const seats = this.seatsFor(Math.min(+maxPlayers || (this.maxPlayers === MAX_PLAYERS ? most : this.maxPlayers), most)); // (MAX_PLAYERS in the environment makes every quick game that small)
@@ -196,6 +196,7 @@ export class Lobby {
       difficulty,
       startAct,
       mode,
+      firstMap,
       bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
       maker,
@@ -224,16 +225,18 @@ export class Lobby {
   }
   // The Play button's (lobby.js POST /api/games, quick): a public match with a place in it, or a new one. Nobody's one game at
   // a time is spent on it (maker), but an address can still only make so many
-  async quickMatch({ ip = '', mode = 0 } = {}) {
+  // map: 0 or 1 (shared/deathmatch.js MAPS), the one to be on to begin with; -1: either
+  async quickMatch({ ip = '', mode = 0, map = -1 } = {}) {
     const act = actOf(mode);
-    const room = this.quickPick(act, mode);
-    return room ? { room } : this.make({ startAct: act, mode, quick: true }, { ip });
+    const room = this.quickPick(act, mode, map);
+    return room ? { room } : this.make({ startAct: act, mode, quick: true, firstMap: map }, { ip });
   }
-  quickPick(act = WORLD.ARENA, mode = 0) {
+  quickPick(act = WORLD.ARENA, mode = 0, map = -1) {
     let best = null;
     let bestKey = -1;
     for (const room of this.rooms.values()) {
       if (room.inviteOnly || room.startAct !== act || room.mode !== mode || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
+      if (map >= 0 && room.st.seed && mapOf(room.st.seed) !== map) continue;
       const ending = room.st.phase === PHASE.GAMEOVER || room.st.phase === PHASE.VICTORY;
       const key = (ending ? 0 : 1000) + room.open;
       if (key > bestKey) {

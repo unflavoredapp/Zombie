@@ -8,6 +8,10 @@ import yardPic from './art/card-tdm.jpg';
 import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
+import townPic from './art/map-oldtown.jpg';
+import groundPic from './art/map-yard.jpg';
+import worksPic from './art/map-brickworks.jpg';
+import { Channel } from './channel.js';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
 import { partIn } from '../../shared/attach.js';
@@ -37,6 +41,12 @@ function setBadge(b, n) {
   b.textContent = n > 99 ? '99+' : n ? String(n) : '';
 }
 
+// the maps to pick from, and what is played on each (on: which of the two yards)
+const GROUNDS = [
+  { id: 'town', name: 'Lantern Steps', pic: townPic, modes: ['snd'] },
+  { id: 'yard', name: "Breaker's Yard", pic: groundPic, modes: ['tdm', 'ffa'], on: 0 },
+  { id: 'brick', name: 'The Brickworks', pic: worksPic, modes: ['tdm', 'ffa'], on: 1 },
+];
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
   { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Lantern Steps', pic: bombPic },
@@ -142,26 +152,47 @@ export class Splash {
     this.invMeta = el('div', 'sp-inv-meta', inv, '');
 
     this.preview = new MapPreview(colSide);
-    // what to play: a picture each
-    const tiles = (this.modes = el('div', 'lby-tiles', colPlay));
-    const kept = lsGet('stn.mode', '');
-    this.mode = TILES.some((t) => t.id === kept) ? kept : 'snd';
-    this.modeBtns = TILES.map((t) => {
-      const b = button('lby-tile', tiles);
-      const img = el('img', '', b);
-      img.src = t.pic;
-      img.alt = '';
-      const x = el('span', 'lby-tile-t', b);
-      el('b', '', x, t.name);
-      el('span', '', x, t.sub);
-      b.addEventListener('click', () => {
-        this.mode = t.id;
-        lsSet('stn.mode', t.id);
-        this._syncBtn();
-      });
-      b.addEventListener('dblclick', () => this._join());
-      return [t.id, b];
-    });
+    // what to play, ticked: any of the modes on any of the maps
+    const pick = (this.modes = el('div', 'qj', colPlay));
+    const banner = el('div', 'qj-top', pick);
+    banner.style.backgroundImage = `url(${townPic})`;
+    el('b', '', banner, 'Quick join');
+    this.qjSub = el('span', '', banner, '');
+    let kept = {};
+    try {
+      kept = JSON.parse(lsGet('stn.quick', '') || '{}') || {};
+    } catch {}
+    this.want = { modes: new Set(TILES.map((t) => t.id).filter((id) => !kept.modes?.length || kept.modes.includes(id))), maps: new Set(GROUNDS.map((t) => t.id).filter((id) => !kept.maps?.length || kept.maps.includes(id))) };
+    if (!this.plans().length) for (const [k, l] of [['modes', TILES], ['maps', GROUNDS]]) l.forEach((t) => this.want[k].add(t.id));
+    const colM = el('div', 'qj-modes', pick), colG = el('div', 'qj-maps', pick);
+    el('h3', '', colM, 'Mode');
+    const gh = el('h3', '', colG, 'Map');
+    const all = button('qj-all', gh, 'Select all');
+    all.addEventListener('click', () => (TILES.forEach((t) => this.want.modes.add(t.id)), GROUNDS.forEach((t) => this.want.maps.add(t.id)), this._keepWant()));
+    const grid = el('div', 'qj-grid', colG);
+    const box = (b, set, id) => {
+      b.setAttribute('role', 'checkbox');
+      b.addEventListener('click', () => (set.has(id) ? set.delete(id) : set.add(id), this._keepWant()));
+      return { b, set, id };
+    };
+    this.boxes = [
+      ...TILES.map((t) => {
+        const b = button('qj-mode', colM);
+        el('i', 'qj-box', b);
+        const x = el('span', '', b);
+        el('b', '', x, t.name);
+        el('em', '', x, t.sub);
+        return box(b, this.want.modes, t.id);
+      }),
+      ...GROUNDS.map((t) => {
+        const b = button('qj-map', grid);
+        b.style.backgroundImage = `url(${t.pic})`;
+        el('b', '', b, t.name);
+        el('i', 'qj-box', b);
+        el('em', '', b, t.modes.map((m) => ({ snd: 'S&D', tdm: 'TDM', ffa: 'FFA' }[m])).join(' · '));
+        return box(b, this.want.maps, t.id);
+      }),
+    ];
 
     // under the cards: what you take in, and the big button
     const foot = el('div', 'lby-go', colPlay);
@@ -253,7 +284,9 @@ export class Splash {
 
     this.err = el('div', 'sp-err', colPlay, '');
     this.err.hidden = true;
+    this.channel = null;
     this.rooms = new RoomList(colRooms, this, () => this.setPage('create'), (g) => this.preview.look(g));
+    this.channel = new Channel(this.rooms.root, () => ({ name: this.playerName(), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level }));
     // the bar's tabs
     nav.remove();
     const go = (id, b) => (b.addEventListener('click', () => this.setPage(id)), [id, b]);
@@ -486,19 +519,31 @@ export class Splash {
     if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
   }
 
+  // every mode ticked that can be played on a map that is: [mode, on]
+  plans() {
+    return TILES.filter((t) => this.want.modes.has(t.id)).flatMap((t) => GROUNDS.filter((q) => this.want.maps.has(q.id) && q.modes.includes(t.id)).map((q) => [t.id, q.on]));
+  }
+  _keepWant() {
+    lsSet('stn.quick', JSON.stringify({ modes: [...this.want.modes], maps: [...this.want.maps] }));
+    this._syncBtn();
+  }
+
   _join() {
     if (this.invited) this.join(this.code);
     else this.playPvp();
   }
 
   // the big button: the server finds a match with a place in it, or starts one, and we go in by its code
-  async playPvp(mode = this.mode) {
+  // mode: one kind of match, on any map; else one of what is ticked
+  async playPvp(mode = '') {
     if (this.joining || this.finding) return;
+    const plans = this.plans(), plan = typeof mode === 'string' && mode ? [mode] : plans[Math.floor(Math.random() * plans.length)];
+    if (!plan) return this.setPage('play');
     this.finding = true;
     this.err.hidden = true;
     this._syncBtn();
     try {
-      const g = await quickMatch(typeof mode === 'string' ? mode : this.mode);
+      const g = await quickMatch(...plan);
       this.finding = false;
       if (!this.root.hidden) this.join(g.code);
     } catch (err) {
@@ -527,13 +572,20 @@ export class Splash {
 
   _syncBtn() {
     const full = this.invited && !!this.game?.full;
-    this.joinBtn.disabled = this.joining || this.finding || full;
+    this.joinBtn.disabled = this.joining || this.finding || full || (!this.invited && !this.plans().length);
     this.modes.hidden = this.invited;
-    for (const [id, b] of this.modeBtns) b.classList.toggle('on', id === this.mode);
-    for (const [, b] of this.modeBtns) b.disabled = this.joining || this.finding;
-    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Play' : full ? 'Game full' : 'Join game';
-    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : TILES.find((t) => t.id === this.mode).name;
-    this.quickSub.textContent = this.finding ? 'Finding a match…' : this.joining ? 'Loading…' : TILES.find((t) => t.id === this.mode).name;
+    for (const { b, set, id } of this.boxes) {
+      b.classList.toggle('on', set.has(id));
+      b.setAttribute('aria-checked', String(set.has(id)));
+      b.disabled = this.joining || this.finding;
+    }
+    // (a map with none of the ticked modes on it is dimmed)
+    this.boxes.forEach(({ b, id }) => b.classList.toggle('off', GROUNDS.some((g) => g.id === id && !g.modes.some((m) => this.want.modes.has(m)))));
+    const n = this.plans().length, names = TILES.filter((t) => this.plans().some(([m]) => m === t.id)).map((t) => t.name), what = names.length === TILES.length ? 'Any mode' : names.join(' or ') || 'Nothing to play';
+    this.qjSub.textContent = n ? 'You go into a match with a place in it, or a new one' : 'Pick a mode and a map it is played on';
+    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
+    this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : what;
+    this.quickSub.textContent = this.finding ? 'Finding a match…' : this.joining ? 'Loading…' : what;
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
 
@@ -696,6 +748,7 @@ export class Splash {
     this._poll();
     this._iv = setInterval(() => this._poll(), 3000);
     this.preview.run(true);
+    this.channel.run(true);
     if (this.next) {
       const code = this.next;
       this.next = '';
@@ -724,6 +777,7 @@ export class Splash {
     if (this.ui.boardOpen && this.ui.board.lobbyMode) this._hideLeaderboard();
     this.root.hidden = true;
     this.preview.run(false);
+    this.channel.run(false);
     clearInterval(this._iv);
     this._iv = 0;
     this.joining = false;
