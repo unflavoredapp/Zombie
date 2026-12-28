@@ -89,8 +89,6 @@ export const methods = {
       if (!ui.inventoryOpen && !ui.isTyping()) this.toggleSpawn(!ui.spawnOpen);
       return;
     }
-    if (this.match?.command && this.cmd.on) return; // (game/commander.js hears its own)
-    if (this.match && !ui.isTyping() && this.warHud?.key(code)) return;
     if (this.homeT > 0 && (code === 'Enter' || code === 'NumpadEnter') && !ui.isTyping()) return void this.goHome();
     // the deathmatch: the class to come back as, picked while dead
     if (this.killcam.live && !ui.isTyping() && (has('fire') || has('aim') || code === 'Space')) return void this.nextEyes(has('aim') ? -1 : 1);
@@ -101,7 +99,6 @@ export const methods = {
     }
     // [B]: what to come back with. Never put in the way of the kill cam: it is asked for
     if (this.match && !this.match.over && code === 'KeyB' && !ui.isTyping()) return void this.toggleLoadout(true);
-    if (this.match?.conquest && !this.self.alive && code === 'Digit0') return void this.nextSpawn();
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
     if (this.match && has('map') && !ui.isTyping()) return void document.body.classList.toggle('big-map');
     if (has('pledge') && !ui.isTyping()) {

@@ -138,6 +138,7 @@ export class BombMatch extends Deathmatch {
   }
   // the bomb is a job for both hands, and nobody leaves before the round is on. (Client: game/bomb.js shape says the same)
   shape(p, buttons) {
+    if (p.tdm?.staged) return 0;
     if (this.over) return buttons;
     if (this.phase === PH.PREP) return buttons & ~HELD;
     return p.tdm?.arm ? (buttons & ~HELD) | BTN.CROUCH : buttons;
@@ -217,6 +218,7 @@ export class BombMatch extends Deathmatch {
     const g = this.g;
     if (g.phase !== PHASE.DAY) return;
     if (this.over > 0) return super.update(dt);
+    this.stages();
     this.chat.update();
     if (this.bomb.is !== this.wasIs) this.chat.bomb(this.bomb.is, this.wasIs), (this.wasIs = this.bomb.is);
     this.replay.record();

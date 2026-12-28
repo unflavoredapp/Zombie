@@ -28,7 +28,7 @@ export const methods = {
   // the pinned player list): the pointer is free for it, and the game's keys and buttons are off
   screenUp() {
     const ui = this.ui;
-    return ui.inventoryOpen || ui.mapOpen || ui.boardOpen || ui.bestiaryOpen || ui.cardsOpen || ui.spawnOpen || ui.rosterPinned || ui.pledgeOpen || this.perksUp || this.achUp || !!this.loadout?.visible || !!this.deployUp || !!this.cmd?.up;
+    return ui.inventoryOpen || ui.mapOpen || ui.boardOpen || ui.bestiaryOpen || ui.cardsOpen || ui.spawnOpen || ui.rosterPinned || ui.pledgeOpen || this.perksUp || this.achUp || !!this.loadout?.visible || !!this.deployUp;
   },
 
   // A screen that takes the pointer has gone up or down (the map, the leaderboard, the bestiary, the spawn menu): the
@@ -216,7 +216,7 @@ export const methods = {
       this.loadout ||= new LoadoutScreen(ui.modalLayer, () => this.pvpXp || 0);
       this.loadout.onHide = () => this.loadoutShut(this.loadoutRelock);
       this.shutScreens('map', 'board', 'bestiary', 'roster', 'spawn', 'inventory', 'perks', 'achievements');
-      this.loadout.show(this.self.alive && !this.deployUp);
+      this.loadout.show(this.self.alive);
       this.loadoutRelock = true;
       this.pointerForPanel(true, false);
     } else {

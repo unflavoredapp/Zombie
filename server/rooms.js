@@ -9,10 +9,9 @@
 // link gets you in). Either way its code is the way in. An invite-only game's code is long enough not to be found by
 // guessing, and an address that keeps asking for codes that are not there is told every code is not there for a
 // while (find).
-import { WORLD, isMatchAct, isFrontAct } from '../shared/acts.js';
+import { WORLD, isMatchAct } from '../shared/acts.js';
 import { SND } from '../shared/bomb.js';
 import { TDM, MODES, MODE, actOf } from '../shared/deathmatch.js';
-import { CQ } from '../shared/conquest.js';
 import { botsOf } from './botcount.js';
 import { Worker } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
@@ -186,7 +185,7 @@ export class Lobby {
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
   create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, bots = 0, quick = false, maker = '', code = null } = {}) {
     if (!this.canCreate) return BUSY;
-    const most = mode === MODE.COMMAND ? 2 : isFrontAct(startAct) ? CQ.SIDE * 2 : startAct === WORLD.BOMB ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
+    const most = startAct === WORLD.BOMB ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
     const seats = this.seatsFor(Math.min(+maxPlayers || (this.maxPlayers === MAX_PLAYERS ? most : this.maxPlayers), most)); // (MAX_PLAYERS in the environment makes every quick game that small)
     const room = new Room(this, {
       code: code || this.newCode(inviteOnly ? PRIVATE_CODE : PUBLIC_CODE),

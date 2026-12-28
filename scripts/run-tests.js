@@ -8,7 +8,7 @@
 // usage: node scripts/run-tests.js              the per-PR set (npm test)
 //        node scripts/run-tests.js --nightly    only the nightly sweeps (npm run test:nightly)
 //        node scripts/run-tests.js --all        both
-//        node scripts/run-tests.js test-conquest.js ...   just these steps
+//        node scripts/run-tests.js test-bomb.js ...   just these steps
 import { readdirSync, writeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';

@@ -182,15 +182,6 @@ export const methods = {
         this.match.dirty = true;
         this.killPlayer(p, { kind: KILLER.WORLD, force: true });
         break;
-      case 'flag': {
-        // /flag <a-e>: beside that flag of Conquest
-        const f = this.match?.flags?.['abcde'.indexOf(String(args[1]).toLowerCase())];
-        if (!f) return this.sendChat(p, 0, CHATF.SYSTEM, 'Usage: /flag a-e (in Conquest)');
-        s.x = f.x + 1.5;
-        s.z = f.z + 1.5;
-        land(this, p, f.y + 1);
-        break;
-      }
       case 'bots':
         // /bots [on|off]: whether the bots move and shoot
         this.bots.still = args[1] === 'on' ? false : args[1] === 'off' ? true : !this.bots.still;

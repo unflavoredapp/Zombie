@@ -8,7 +8,7 @@ import { PFLAG, PSTAT } from '../../shared/protocol.js';
 import { currentWeapon } from '../../shared/playersim.js';
 import { createSurvivor } from '../render/models/characters.js';
 import { ACT } from '../../shared/protocol.js';
-import { AT, HOLD_MAX } from '../../shared/conquest.js';
+import { AT, HOLD_MAX } from '../../shared/comeback.js';
 import { Samples, KEEP } from './entities/samples.js';
 
 const FALL = 0.85; // s we see ourselves go down first
@@ -136,7 +136,7 @@ export class KillCam {
     this.live = 0;
     this.killer = w.killer;
     this.gunItem = -1;
-    const lead = (g.match.conquest ? LEAD : SHORT) * SERVER_TICK_RATE;
+    const lead = SHORT * SERVER_TICK_RATE;
     this.at = Math.max(w.tick - lead, this.me.first() + 1, g.entities.ents.get(w.killer).samples.first() + 1);
     this.from = this.at;
     this.end = w.tick + TAIL * SERVER_TICK_RATE;
@@ -156,7 +156,8 @@ export class KillCam {
     const g = this.g;
     this.on = false;
     this.live = 0;
-    if (this.hold && !again) g.conn.action(ACT.SPAWN_AT, AT.GO);
+    // (but for Search and Destroy the deploy screen is next, and says when: game/hud.js deployNow)
+    if (this.hold && !again && (!g.match || g.match.bomb || g.match.over)) g.conn.action(ACT.SPAWN_AT, AT.GO);
     if (!again) this.hold = false;
     g.camera.position.copy(this.home.p);
     g.camera.rotation.copy(this.home.r);

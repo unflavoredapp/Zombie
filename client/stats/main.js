@@ -101,7 +101,7 @@ const TILES = [
   ['hours', 'Hours played', null, fmt.one],
   ['headshots', 'Headshots', (t) => `${t.headPct}% of all kills`],
   ['shots', 'Rounds fired', (t) => `${t.accuracy}% found somebody`],
-  ['flags', 'Flags taken', null],
+  ['flags', 'Bombs armed or cut', null],
   ['revives', 'Teammates revived', null],
   ['triples', 'Triple kills or better', (t) => (t.triples === 1 ? '1 match with one' : `${fmt.int(t.triples)} matches with one`)],
 ];
@@ -265,7 +265,7 @@ function renderRecords(r) {
   say('mostHeadshots', 'Most headshots', fmt.int);
   say('longestKill', 'Longest kill', (v) => `${v} m`);
   say('mostPoints', 'Most points', fmt.int);
-  say('mostFlags', 'Most flags taken', fmt.int);
+  say('mostFlags', 'Most bombs armed or cut', fmt.int);
   say('mostRevives', 'Most revives', fmt.int);
 }
 

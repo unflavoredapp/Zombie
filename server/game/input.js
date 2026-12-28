@@ -1,7 +1,6 @@
 // What a client sends to play: its commands (handleInput queues them, processInputs runs them through the shared
 // simulation and checks its prediction, handleSimEvent acts on what the simulation says happened) and its actions
 // (handleAction: one ACT each - [E], drops, crafting, building, the inventory's moves, pings, waypoints...).
-import { AT } from '../../shared/conquest.js';
 import { SERVER_TICK_RATE, CMD_RATE, PHASE, SLOT_THROW, BTN } from '../../shared/constants.js';
 import { ITEM, ITEM_DEFS, ZTYPE, AMMO_ITEMS, SOUND, EVT, NOTIFY, KILLER, THROW_ITEMS } from '../../shared/defs.js';
 import { readSlot, ACT, CAR_ID, readInput, qpos, dqpos, dqangle16, dqpitch, PING_KIND } from '../../shared/protocol.js';
@@ -194,10 +193,9 @@ export const methods = {
       if (act === ACT.SPAWN_AT) {
         const k = r.u8();
         if (this.match.watches(p, k)) return;
-        return this.match.spawnAt?.(p, k, k === AT.MATE ? r.u16() : 0);
+        return this.match.spawnAt?.(p, k);
       }
       if (act === ACT.SHOCK) return void this.match.shock(p, r.u16());
-      if (act === ACT.COMMAND) return void this.match.command?.(p, r.u8(), r.u8(), r.i16() / 32, r.i16() / 32);
       if (act === ACT.BOMB) return void this.match.hands?.(p, !!r.u8());
       if (act === ACT.VEHICLE && !this.match.rides) return;
       if (act !== ACT.VEHICLE && !this.match.may(act)) return;

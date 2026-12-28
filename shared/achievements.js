@@ -22,7 +22,7 @@ import { PARTS, PART_SLOTS } from './attach.js';
 //   the first ten are the campaign's (kills to days), kept for the numbers they hold on the wire; of those only `days` still counts here.
 //   A match's (server/pvprecord.js), all of them against the other side:
 //   pkills  kills            pheads    of them to the head      previves  teammates brought back    pwins    matches won
-//   pmatch  matches played   pflags    flags taken              pmvp      times MVP                 pmulti   doubles and better
+//   pmatch  matches played   pflags    bombs armed and cut              pmvp      times MVP                 pmulti   doubles and better
 //   kauto   by assault rifle ksmg      submachine gun           kshot     shotgun                   ksnipe   hunting rifle, crossbow
 //   kpistol sidearm          kknife    knife                    kblast    grenade or rocket         klong    from LONG_SHOT m and more
 export const ACH_STATS = ['kills', 'nights', 'escapes', 'headshots', 'revives', 'crafted', 'salvaged', 'trees', 'distance', 'days',
@@ -75,9 +75,9 @@ export const ACHIEVEMENTS = [
   C(618, 'pmatch_5', 'bronze', 'pmatch', 5, 'Reporting In', 'Play 5 matches to the end.', 'people'),
   C(619, 'pmatch_50', 'silver', 'pmatch', 50, 'Regular', 'Play 50 matches to the end.', 'people'),
   C(620, 'pmatch_250', 'platinum', 'pmatch', 250, 'Lifer', 'Play 250 matches to the end.', 'people'),
-  C(621, 'pflags_1', 'bronze', 'pflags', 1, 'Planted', 'Take a flag in Conquest.', 'flag'),
-  C(622, 'pflags_25', 'silver', 'pflags', 25, 'Ground Taker', 'Take 25 flags in Conquest.', 'flag'),
-  C(623, 'pflags_100', 'gold', 'pflags', 100, 'The Terminal Is Ours', 'Take 100 flags in Conquest.', 'flag'),
+  C(621, 'pflags_1', 'bronze', 'pflags', 1, 'Planted', 'Arm or cut a bomb.', 'flag'),
+  C(622, 'pflags_25', 'silver', 'pflags', 25, 'Bomb Squad', 'Arm or cut 25 bombs.', 'flag'),
+  C(623, 'pflags_100', 'gold', 'pflags', 100, 'Red Wire, Blue Wire', 'Arm or cut 100 bombs.', 'flag'),
   C(624, 'pmvp_1', 'silver', 'pmvp', 1, 'Star of the Show', 'Be the MVP of a match.', 'star'),
   C(625, 'pmvp_10', 'platinum', 'pmvp', 10, 'Everybody Watch This', 'Be the MVP of 10 matches.', 'star'),
   C(626, 'pmulti_5', 'bronze', 'pmulti', 5, 'Two for One', 'Get 5 double kills or better.', 'bolt'),

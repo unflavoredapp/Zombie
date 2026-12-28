@@ -2,7 +2,7 @@
 // (room-worker.js), the sockets seated in it, the traffic between the two packed one message per batch each way
 // (wire.js), the records it keeps on the leaderboard (stats.js), and what happens to it when the server goes down
 // (handoff.js). The lobby (rooms.js) makes, finds, lists and restores them.
-import { WORLD, isMatchAct, isFrontAct } from '../shared/acts.js';
+import { WORLD, isMatchAct } from '../shared/acts.js';
 import { MODE } from '../shared/deathmatch.js';
 import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';
@@ -51,8 +51,8 @@ export class Room {
     this.difficulty = difficultyOf(difficulty).id; // Ember, Nightfall or Blackout (a quick join, and a save from before this, is Nightfall)
     // the map every run of it begins on: 1 the island, 2 the mainland (acts.js MAINLAND_START). A game that starts on
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
-    this.startAct = isFrontAct(startAct) || startAct === WORLD.BOMB ? startAct : WORLD.ARENA;
-    this.mode = this.startAct === WORLD.BOMB ? MODE.BOMB : this.startAct === WORLD.VALLEY ? (mode === MODE.COMMAND ? mode : MODE.VALLEY) : this.startAct === WORLD.FRONT ? MODE.CONQUEST : this.startAct === WORLD.ARENA && mode === MODE.FFA ? MODE.FFA : MODE.TDM; // (which kind of match: shared/deathmatch.js MODE)
+    this.startAct = startAct === WORLD.BOMB ? startAct : WORLD.ARENA;
+    this.mode = this.startAct === WORLD.BOMB ? MODE.BOMB : mode === MODE.FFA ? MODE.FFA : MODE.TDM; // (which kind of match: shared/deathmatch.js MODE)
     this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;

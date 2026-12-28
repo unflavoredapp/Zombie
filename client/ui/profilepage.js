@@ -166,7 +166,7 @@ export class ProfilePage {
     fact(this.facts, 'Time played', duration(t.seconds));
     fact(this.facts, 'MVP', num(t.mvps));
     fact(this.facts, 'Teammates revived', num(t.revives));
-    fact(this.facts, 'Flags taken', num(t.flags));
+    fact(this.facts, 'Bombs armed or cut', num(t.flags));
     if (this.tab === 'card') return;
     if (!t.matches) return void el('p', 'pp-none', this.body, 'Play a match to its end and your record starts here.');
     this[this.tab](d, t);

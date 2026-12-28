@@ -94,8 +94,6 @@ export class GameBrowser extends Panel {
 
 // ---------------------------------------------------------------- Create game
 const WHAT = {
-  conquest: 'Two teams of twenty-four over five flags in the terminal, the jumbo jet and the tunnels',
-  command: 'Conquest from above, against another commander or the server: four squads of six, five flags. You send them, they find their own cover',
   snd: 'Two teams of eight, one life a round. Arm the bomb at A or B, or keep them from it. First to five rounds',
   tdm: 'Two teams of six. The first to 75 kills has it',
   ffa: 'Everybody against everybody. The first to 25 kills has it',
@@ -107,7 +105,7 @@ export class GameCreator extends Panel {
     this.splash = splash;
     this.sub.textContent = 'you get a link to send your friends';
     this.inviteOnly = false;
-    this.mode = 'conquest'; // (shared/deathmatch.js MODES)
+    this.mode = 'snd'; // (shared/deathmatch.js MODES)
 
     const nameRow = el('label', 'set-row', this.body);
     const nl = el('span', 'set-label', nameRow, 'Name');
@@ -122,7 +120,7 @@ export class GameCreator extends Panel {
     const mdl = el('span', 'set-label', modeRow, 'Mode');
     this.modeHint = el('span', 'set-hint', mdl, '');
     const modeSeg = el('div', 'set-seg', modeRow);
-    this.modeBtns = ['conquest', 'valley', 'tdm', 'ffa'].map((id) => {
+    this.modeBtns = ['snd', 'tdm', 'ffa'].map((id) => {
       const m = MODES.find((o) => o.id === id);
       const b = button('seg-btn', modeSeg, `${m.name} ${m.short === 'FFA' ? '' : m.short}`.trim());
       b.addEventListener('click', () => {

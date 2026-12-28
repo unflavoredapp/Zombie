@@ -284,13 +284,6 @@ export class SpawnMenu {
     };
     this.bots = this.toggle(into, 'Freeze the bots', 'They stand still and hold fire', flip);
     this.list('match', 'Freeze the bots', 'Or wake them', glyph('person'), ['stop', 'pause', 'wake', 'bots'], flip);
-    this.flagsH = el('h3', 'adm-h', into, 'Go to a flag');
-    this.flags = el('div', 'adm-flags', into);
-    for (const l of 'ABCDE') {
-      const run = () => this.send(`/flag ${l.toLowerCase()}`, `Flag ${l}`);
-      button('adm-flag', this.flags, l).addEventListener('click', run);
-      this.list('match', `Flag ${l}`, 'Go there, in Conquest', glyph('flag'), ['teleport', 'tp', 'go'], run);
-    }
     this.part(into, 'Watch the others');
     const watch = el('div', 'adm-acts', into);
     this.act(watch, 'match', 'Watch the next player', 'Again for the one after', 'people', '/spectate next', ['spectate']);
@@ -314,7 +307,6 @@ export class SpawnMenu {
     this.find();
     this.level.value = String(pvpInfo(this.xp ?? pvpXp()).level);
     this.levelN.textContent = this.level.value;
-    this.flags.hidden = this.flagsH.hidden = !document.body.classList.contains('in-front');
     this.paint();
     // (on the next tick, so that the key that opened it is not typed into it)
     setTimeout(() => this.open && this.input.focus({ preventScroll: true }), 0);

@@ -61,7 +61,6 @@ export const medics = {
     q.tdm.guard = g.time + MEDIC.GUARD;
     g.sound(SOUND.REVIVE, at.x, at.y + 0.6, at.z, 40);
     for (let k = 0; k < 3; k++) g.impact(IMPACT.SPARK, at.x, at.y + 0.5, at.z);
-    this.raised?.(q); // (Conquest: the ticket they cost is given back)
     this.reward(by, PVP_XP.REVIVE, WHY.REVIVE);
     this.chat.say(q, 'thanks', { n: by.name }, 1);
     if (by.tdm) by.tdm.revives = (by.tdm.revives || 0) + 1;

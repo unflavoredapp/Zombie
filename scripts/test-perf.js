@@ -56,9 +56,9 @@ const sphere = new THREE.Sphere();
 // it that are see-through, each a draw call of its own when in sight; the terrain's vertices. Mainland Layout 12
 // (issue #232) set the mainland's: 6.73 M triangles, 0.79 M a view, 216 see-through pieces, 1025 x 1025 vertices.
 const BUDGET = {
-  terminal: { tris: 7.0e6, view: 0.84e6, single: 230, grid: 1025 },
+  town: { tris: 7.0e6, view: 0.84e6, single: 230, grid: 1025 },
 };
-for (const [name, act, eyes] of [['terminal', WORLD.FRONT, 40]]) {
+for (const [name, act, eyes] of [['town', WORLD.BOMB, 40]]) {
   const world = worldFor(seed, act);
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();

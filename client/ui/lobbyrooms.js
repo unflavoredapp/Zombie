@@ -1,29 +1,28 @@
 // The room list in the middle of the lobby (splash.js): every public game on the server, a row each, by kind. A click on a row goes in,
 // and the map it is on is shown beside the list (MapPreview) while the pointer or the focus is on it.
 import { PHASE } from '../../shared/constants.js';
-import { MODES, MODE, flagMode, MAPS, mapOf } from '../../shared/deathmatch.js';
-import { FRONT_NAME } from '../../shared/conquest.js';
+import { MODES, MODE, MAPS, mapOf } from '../../shared/deathmatch.js';
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
 import { seatsText } from './games.js';
 import yardPic from './art/map-yard.jpg';
 import brickPic from './art/map-brickworks.jpg';
-import frontPic from './art/map-front.jpg';
 import bombPic from './art/map-oldtown.jpg';
 import { TOWN } from '../../shared/oldtown.js';
 
 const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
-const mapName = (g) => (g.mode === MODE.VALLEY || g.mode === MODE.COMMAND ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
+const mapName = (g) => (g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
 const ROWS = 12; // at least this many lines, so that the list keeps its shape
+// always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
+const STANDING = [[MODE.BOMB, 'snd', `${TOWN.name}, day and night`, 16], [MODE.TDM, 'tdm', 'Six on six, no waiting', 12], [MODE.FFA, 'ffa', 'Every one for themselves', 10]];
+const STATE = { open: ['go', '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>'], wait: ['hold', '<svg viewBox="0 0 10 10"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>'], full: ['no', '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2.2"/></svg>'] };
 const KINDS = [
   ['', 'All rooms', () => true],
-  ['tdm', 'Team', (g) => !g.mode],
+  ['tdm', 'Team Deathmatch', (g) => !g.mode],
   ['ffa', 'Free-for-all', (g) => g.mode === MODE.FFA],
   ['snd', 'Search and Destroy', (g) => g.mode === MODE.BOMB],
-  ['command', 'Commander', (g) => g.mode === MODE.COMMAND],
-  ['conquest', 'Conquest', (g) => flagMode(g.mode) && g.mode !== MODE.COMMAND],
 ];
 
 export class RoomList {
@@ -45,7 +44,7 @@ export class RoomList {
       return [id, b];
     });
     const th = el('div', 'lby-tr lby-th', root);
-    for (const t of ['No.', 'Room', 'Mode', 'Map', 'Players', 'State']) el('span', '', th, t);
+    for (const t of ['No.', '', 'Room name', 'Mode', 'Map', 'Players', 'State']) el('span', '', th, t);
     this.body = el('div', 'lby-body', root);
     const foot = el('div', 'lby-foot', root);
     this.note = el('span', 'lby-note', foot, '');
@@ -65,7 +64,8 @@ export class RoomList {
 
   render() {
     const pick = KINDS.find(([id]) => id === this.kind)[2];
-    const list = this.games.filter(pick).sort((a, b) => b.players - a.players);
+    const stand = this.offline ? [] : STANDING.filter(([m]) => !this.games.some((g) => (g.mode | 0) === m && !g.full)).map(([m, id, name, max]) => ({ code: '', stand: id, name, mode: m, players: 0, max, phase: -1, seed: 0 }));
+    const list = [...this.games.filter(pick).sort((a, b) => b.players - a.players), ...stand.filter(pick)];
     const key = JSON.stringify([this.kind, this.offline, list.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.day, g.seed, g.mode])]);
     if (key === this.key) return;
     this.key = key;
@@ -78,18 +78,21 @@ export class RoomList {
       r.disabled = g.full;
       r.title = g.full ? 'Every seat is taken' : `Join ${g.name}`;
       el('span', '', r, String(i + 1).padStart(3, '0'));
+      const [cls, ico] = STATE[g.full ? 'full' : g.stand ? 'wait' : 'open'];
+      svgEl('i', `lby-st ${cls}`, r, ico);
       el('span', 'lby-name', r, g.name);
       el('span', 'lby-mode', r, MODES[g.mode | 0].name);
-      el('span', '', r, mapName(g));
-      el('span', '', r, seatsText(g));
-      el('span', 'lby-state', r, g.full ? 'Full' : g.phase === PHASE.DAY ? 'Playing' : 'Waiting');
-      r.addEventListener('click', () => this.splash.join(g.code));
+      el('span', '', r, g.stand && g.mode !== MODE.BOMB ? 'By turns' : mapName(g));
+      el('span', '', r, g.stand ? `0/${g.max}` : seatsText(g));
+      el('span', 'lby-state', r, g.full ? 'Full' : g.stand ? 'Ready' : g.phase === PHASE.DAY ? 'Playing' : 'Waiting');
+      r.classList.toggle('on', !g.stand && !g.full);
+      r.addEventListener('click', () => (g.stand ? this.splash.playPvp(g.stand) : this.splash.join(g.code)));
       for (const e of ['pointerenter', 'focus']) r.addEventListener(e, () => this.onLook(g));
       for (const e of ['pointerleave', 'blur']) r.addEventListener(e, () => this.onLook(null));
       if (g.code === had) r.focus({ preventScroll: true });
     });
     for (let i = list.length; i < ROWS; i++) el('div', 'lby-tr empty', this.body);
-    this.note.textContent = this.offline ? 'The server is not answering' : list.length ? `${list.length} room${list.length === 1 ? '' : 's'} open` : 'No rooms open. Quick Join starts one, with bots.';
+    this.note.textContent = this.offline ? 'The server is not answering' : this.games.length ? `${this.games.length} room${this.games.length === 1 ? '' : 's'} open` : 'Click a room to go in. Bots fill it until people come.';
   }
 }
 
@@ -109,7 +112,7 @@ export class MapPreview {
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    this.put(g.mode === MODE.BOMB ? bombPic : flagMode(g.mode) ? frontPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
+    this.put(g.mode === MODE.BOMB ? bombPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
   }
   idle() {
     this.put(MAP_PICS[this.turn], 'In rotation', MAPS[this.turn], 'The map changes every match');

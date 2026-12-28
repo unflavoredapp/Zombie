@@ -132,7 +132,7 @@ export class LoadoutView {
       if (at.muzzle[0] < at.mag[0]) list.reverse();
       const xs = list.map((id) => at[id][0]), gap = Math.min(w * 0.2, 170);
       for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gap);
-      const past = Math.max(0, xs[xs.length - 1] - w * 0.92);
+      const past = Math.max(0, xs[xs.length - 1] - w * (y < h / 2 ? 0.7 : 0.92));
       list.forEach((id, i) => {
         const { b, line } = this.pins[id], [px, py] = at[id], x = Math.max(w * 0.07 + i * gap, xs[i] - past);
         b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;

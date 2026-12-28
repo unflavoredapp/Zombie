@@ -3,7 +3,7 @@
 import { Game } from '../server/game.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, KILLER } from '../shared/defs.js';
-import { AT, HOLD_MAX } from '../shared/conquest.js';
+import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { C2S, S2C, ACT, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
 import { readReplay, CLIP, REV, HOW, CARD_S } from '../shared/replaywire.js';
 import { PVP_XP, multiXp } from '../shared/pvp.js';

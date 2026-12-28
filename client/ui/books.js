@@ -115,8 +115,8 @@ export function chips(parent, list, kind, max = 99) {
 }
 
 // ---------------------------------------------------------------- achievements: what is close
-const STAT_LABEL = { pkills: 'Kills', pheads: 'Headshots', previves: 'Revives', pwins: 'Wins', pmatch: 'Matches played', pflags: 'Flags taken', pmvp: 'MVP', pmulti: 'Double kills or better', kauto: 'Assault rifles', ksmg: 'MP5', kshot: 'Shotguns', ksnipe: 'Hunting rifle and crossbow', kpistol: 'Sidearms', kknife: 'Knife', kblast: 'Explosives', klong: 'Long shots', days: 'Days played' };
-const STAT_WORD = { pkills: ['kill', 'kills'], pheads: ['headshot', 'headshots'], previves: ['revive', 'revives'], pwins: ['win', 'wins'], pmatch: ['match', 'matches'], pflags: ['flag', 'flags'], pmvp: ['time', 'times'], pmulti: ['more', 'more'], kauto: ['kill', 'kills'], ksmg: ['kill', 'kills'], kshot: ['kill', 'kills'], ksnipe: ['kill', 'kills'], kpistol: ['kill', 'kills'], kknife: ['kill', 'kills'], kblast: ['kill', 'kills'], klong: ['kill', 'kills'], days: ['day', 'days'] };
+const STAT_LABEL = { pkills: 'Kills', pheads: 'Headshots', previves: 'Revives', pwins: 'Wins', pmatch: 'Matches played', pflags: 'Bombs armed or cut', pmvp: 'MVP', pmulti: 'Double kills or better', kauto: 'Assault rifles', ksmg: 'MP5', kshot: 'Shotguns', ksnipe: 'Hunting rifle and crossbow', kpistol: 'Sidearms', kknife: 'Knife', kblast: 'Explosives', klong: 'Long shots', days: 'Days played' };
+const STAT_WORD = { pkills: ['kill', 'kills'], pheads: ['headshot', 'headshots'], previves: ['revive', 'revives'], pwins: ['win', 'wins'], pmatch: ['match', 'matches'], pflags: ['bomb', 'bombs'], pmvp: ['time', 'times'], pmulti: ['more', 'more'], kauto: ['kill', 'kills'], ksmg: ['kill', 'kills'], kshot: ['kill', 'kills'], ksnipe: ['kill', 'kills'], kpistol: ['kill', 'kills'], kknife: ['kill', 'kills'], kblast: ['kill', 'kills'], klong: ['kill', 'kills'], days: ['day', 'days'] };
 // the camo an achievement opens (shared/pvp.js CAMOS `by`), or null
 export const rewardOf = (a) => CAMOS[a.camo] || CAMOS.find((c) => c.by === a.id) || null;
 // ...and whatever it opens, in words, or ''

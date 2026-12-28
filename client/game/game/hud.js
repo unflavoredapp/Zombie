@@ -1,5 +1,4 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
-import { AT, CQ, LETTERS, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, pvpInfo } from '../../../shared/pvp.js';
@@ -13,6 +12,8 @@ import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
 import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
 import { el } from '../../ui/dom.js';
+import { AT } from '../../../shared/comeback.js';
+import { TDM } from '../../../shared/deathmatch.js';
 import { MatchHud } from '../../ui/match.js';
 import { BombHud } from '../../ui/bombhud.js';
 import { crosshairGap } from '../aimview.js';
@@ -45,11 +46,11 @@ export const methods = {
   // Whose eyes we look out of while we are not on our feet (Search and Destroy has its own: bomb.js), or, an admin, whom we have asked to see
   watchOn() {
     const cam = this.killcam, asked = this.match && this.inventory.spectate;
-    if (!cam.watch || !this.match || this.match.command) return;
+    if (!cam.watch || !this.match) return;
     if (asked) {
       if (this.entities.ents.get(asked)?.samples) cam.watch(asked);
     } else if (!this.bombs.live) {
-      const free = !this.self.alive && !this.match.over && !cam.wait && !cam.replaying && this.deadFor > 1.1;
+      const free = !this.self.alive && !this.deployUp && (this.gone || this.deadFor > 2) && !this.match.over && !cam.wait && !cam.replaying && this.deadFor > 1.1;
       if (!free) {
         if (cam.live) cam.watch(0);
         this.eyesOf = 0;
@@ -75,7 +76,7 @@ export const methods = {
   },
   // the nearest of our own who are up; with everybody for themselves, whoever did it, and then the rest
   watchable() {
-    const ffa = !this.match.conquest && this.isEnemy([...this.match.teams.keys()].find((id) => id !== this.myId) || 0) && ![...this.match.teams.keys()].some((id) => id !== this.myId && !this.isEnemy(id));
+    const ffa = this.isEnemy([...this.match.teams.keys()].find((id) => id !== this.myId) || 0) && ![...this.match.teams.keys()].some((id) => id !== this.myId && !this.isEnemy(id));
     const by = this.killedBy?.id, at = this.renderPos, out = [];
     for (const id of this.match.teams.keys()) {
       const e = id !== this.myId && (ffa || !this.isEnemy(id)) && this.entities.ents.get(id);
@@ -103,6 +104,8 @@ export const methods = {
     this.watchFallen(m);
     if ((!m || m.over) && this.loadout?.visible) this.toggleLoadout(false);
     this.deployNow(m);
+    this.matchHud.onKit ||= (n) => this.matchKey(n);
+    this.matchHud.onLoadout ||= () => this.toggleLoadout(true);
     // (whatever is picked, here or in the loadout, the server hears of at once)
     this.kitWatch ||= onKit(() => this.match?.teams.has(this.myId) && this.sendKit());
     if (m && !this.kitSent && m.teams.has(this.myId)) {
@@ -115,55 +118,61 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: (!!this.killcam.live && !!m?.bomb) || !!m?.command });
-    this.cmd.draw(dt);
+    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
     this.bombs.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);
     document.body.classList.toggle('snd-watch', !!this.killcam.live);
     this.admins.draw();
-    this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
-    this.lifts?.update(dt, this.camera.position);
-    this.warHud?.update(dt);
-    this.valley?.update(this.time);
   },
 
-  // the deploy screen of Conquest (ui/deploy.js): once the kill cam is done with us, and as we come in, before we have set foot anywhere
+  // the deploy screen (ui/deploy.js): as we come into a match, and after each fall once the kill cam is done. In Search and Destroy whoever
+  // falls watches the rest of the round instead
   deployNow(m) {
-    const H = this.matchHud;
-    H.onKit ||= (n) => this.matchKey(n);
-    H.onLoadout ||= () => this.toggleLoadout(true);
-    H.onDeploy ||= (at, id = 0) => {
-      this.spawnAt = at;
-      this.conn.action(ACT.SPAWN_AT, at, id);
-      this.audio.playLocal('ui_click', { volume: 0.5 });
-      this.fresh = false;
-      this.input.requestLock(); // (on their click, or the browser says no; the screen gives it back if it is still up)
+    const D = this.matchHud.deploy;
+    D.on ||= {
+      go: () => {
+        this.gone = true;
+        this.sendKit();
+        this.conn.action(ACT.SPAWN_AT, AT.GO);
+        this.ready = true;
+        this.audio.playLocal('ui_click', { volume: 0.5 });
+        this.input.requestLock(); // (on their click, or the browser says no)
+      },
+      gunsmith: () => this.toggleLoadout(true),
+      again: () => this.killcam.replay(),
+      menu: () => this.goHome(),
+      xp: () => this.pvpXp || 0,
     };
-    if (!m || m.over || !m.conquest || m.command || !m.teams.has(this.myId)) {
-      this.fresh = m?.conquest && !m.command ? true : undefined; // (a match about to begin: they pick where)
-      this.staged = false;
-    } else if (this.fresh !== false && !this.staged && this.self.alive) {
-      this.staged = this.fresh = true;
+    if (!m || !m.teams.has(this.myId) || this.state !== 'playing') this.ready = this.staged = false;
+    else if (this.self.alive && !this.ready && !this.staged) {
+      this.staged = true;
+      this.stagedT = this.time;
       this.conn.action(ACT.SPAWN_AT, AT.HOLD);
     }
     const cam = this.killcam;
-    const up = !!m?.conquest && !m.command && !m.over && this.state === 'playing' && (this.self.alive ? !!this.fresh : !cam.on && !cam.wait && this.deadFor > 0.9);
+    // (alive and not yet gone in; the server lets nobody pick for ever)
+    const first = this.self.alive && this.staged && !this.ready;
+    if (first && this.time - this.stagedT > 39) this.ready = true;
+    if (!this.self.alive && this.deadFor < 0.3) this.asked = this.gone = false;
+    const fell = !!m && !m.bomb && !this.self.alive && (!cam.on || cam.live) && !cam.wait && this.deadFor > 0.7 && !this.gone;
+    if (fell && !this.asked) (this.asked = true), this.conn.action(ACT.SPAWN_AT, AT.HOLD);
+    const up = !!m && !m.over && this.state === 'playing' && m.teams.has(this.myId) && !this.loadout?.visible && !this.ui.pauseOpen && ((first && !this.ready) || fell);
     if (up === !!this.deployUp) return;
     this.deployUp = up;
     if (up) this.shutScreens('map', 'board', 'bestiary', 'roster', 'inventory');
-    this.pointerForPanel(up, true);
+    if (!this.loadout?.visible && !this.ui.pauseOpen) this.pointerForPanel(up, true);
   },
-  deployData() {
-    const side = this.sideOf(this.myId);
-    const mates = [];
-    for (const e of this.entities.ents.values()) {
-      const t = this.match.teams.get(e.id);
-      if (!t || e.id === this.myId || t.team !== side || e.q[5] & PFLAG.DEAD) continue;
-      mates.push({ id: e.id, name: this.name(e.id), x: e.rx, y: e.ry, z: e.rz, hot: t.hot });
+  deployData(m) {
+    const side = this.sideOf(this.myId), mates = [], up = [0, 0], all = [0, 0];
+    for (const [id, t] of m.teams) {
+      all[t.team]++;
+      if (this.players.get(id)?.status === PSTATUS.ALIVE) up[t.team]++;
+      const e = id !== this.myId && !m.ffa && t.team === side && this.entities.ents.get(id);
+      if (e && !(e.q[5] & PFLAG.DEAD)) mates.push({ x: e.rx, z: e.rz, yaw: e.ryaw });
     }
-    return { world: this.world, side, front: this.conn.front, mates, back: Math.max(0, Math.ceil((this.self.alive ? 0 : CQ.RESPAWN) - this.deadFor)), again: this.killcam.more };
+    return { world: this.world, m, side, up, all, mates, here: this.renderPos, alive: this.self.alive, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), left: this.global.timeLeft, again: !this.self.alive && this.killcam.more, atk: this.bombs.on?.atk };
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
@@ -179,7 +188,7 @@ export const methods = {
     if (!A) return;
     let best = null;
     let bd = 2.5;
-    for (const at of [...A.spawns.flat(), ...(this.world.front?.flags.flatMap((f) => f.spawns) || [])]) {
+    for (const at of A.spawns.flat()) {
       const d = Math.hypot(at.x - s.x, at.z - s.z);
       if (d < bd) [bd, best] = [d, at];
     }
@@ -227,35 +236,6 @@ export const methods = {
     const left = this.shocking ? Math.max(0, 1 - (this.time - this.shocking.t) / MEDIC.CHARGE) : 1;
     this.prompt = this.shocking ? `Charging ${'▮'.repeat(Math.round((1 - left) * 8)).padEnd(8, '▯')} stay close` : `${bindTag('interact')} Shock ${this.name(best.id)} back up`;
     return true;
-  },
-  // [0] in Conquest: the next place to come back to - the best one, the base, each flag that is ours, then beside one of ours who is up
-  // (the nearest few to where we fell)
-  nextSpawn() {
-    const mine = this.sideOf(this.myId);
-    const far = (id) => {
-      const e = this.entities.ents.get(id);
-      return e ? Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z) : 9999;
-    };
-    const bot = (id) => (/ \[BOT\]$/.test(this.players.get(id)?.name || '') ? 1 : 0);
-    const mates = [...this.players].filter(([id, p]) => id !== this.myId && p.status === PSTATUS.ALIVE && this.sideOf(id) === mine).map(([id]) => id).sort((a, b) => bot(a) - bot(b) || far(a) - far(b)).slice(0, 5);
-    const open = [[AT.AUTO], [AT.BASE], ...(this.conn.front || []).flatMap((f, k) => (f.owner === mine ? [[k]] : [])), ...mates.map((id) => [AT.MATE, id])];
-    const now = open.findIndex(([k, id]) => k === (this.spawnAt ?? AT.AUTO) && (k !== AT.MATE || id === this.spawnMate));
-    [this.spawnAt, this.spawnMate] = open[(now + 1) % open.length];
-    this.conn.action(ACT.SPAWN_AT, this.spawnAt, this.spawnMate);
-    this.audio.playLocal('ui_click', { volume: 0.4 });
-  },
-  // a flag has changed hands (Connection.front)
-  onFront(now, was) {
-    const mine = this.sideOf(this.myId);
-    if (!was || mine === undefined || now.length !== was.length || this.match?.over) return;
-    now.forEach((f, k) => {
-      if (f.owner === was[k].owner) return;
-      const name = `${LETTERS[k]} · ${this.world.front.flags[k].name}`;
-      if (f.owner === mine) this.ui.notify(`${name} is ours`, 'toast', 3);
-      else if (f.owner !== NOBODY) this.ui.notify(`${name} is theirs`, 'toast', 3);
-      else if (was[k].owner === mine) this.ui.notify(`We are losing ${name}`, 'toast', 3);
-      if (f.owner !== NOBODY) this.audio.playLocal(f.owner === mine ? 'kill_ding' : 'notify', { volume: 0.6 });
-    });
   },
   matchKey(n) {
     if (GUNS[n - 1]?.level <= pvpInfo(this.pvpXp).level) setKit({ gun: n - 1 });

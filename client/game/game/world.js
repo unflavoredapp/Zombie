@@ -1,20 +1,15 @@
 // Game: the world in play - built (at once, or a step at a time behind the splash), swapped for the next map, taken
 // down - and the trees in it chopped, shot apart and grown back.
 import { Breaches } from '../breaches.js';
-import { FlagsView } from '../flags.js';
-import { LiftsView } from '../lifts.js';
-import { createAirliner, dropAirliner } from '../../render/airliner.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
-import { WORLD, isPlaneAct, isFrontAct } from '../../../shared/acts.js';
+import { WORLD, isPlaneAct } from '../../../shared/acts.js';
 import { setAct, wordsOf } from '../act.js';
 import { usePos } from '../../../shared/protocol.js';
 import { Crows } from '../../render/crows.js';
 import { treeAt, fellTree, regrowTrees, cutTree, treeFoot, treeTop } from '../../../shared/felling.js';
 import { strippedKey } from '../harvest.js';
 import { Impacts } from '../impacts.js';
-import { ValleyView } from '../valleyview.js';
-import { WarHud } from '../warhud.js';
 import { textureSteps } from '../../render/textures.js';
 import { terrainSteps } from '../../render/terrain.js';
 import { caveSteps, noFoliage } from '../../render/cave.js';
@@ -116,7 +111,7 @@ export const methods = {
   loadWorldSoon(seed, act = WORLD.ISLAND) {
     this.finishBuild();
     if (this.seed === seed && this.act === act && this.world) return Promise.resolve();
-    const b = (this.building = { pre: textureSteps(isPlaneAct(act) || isFrontAct(act)), steps: this.buildWorld(seed, act), done: null });
+    const b = (this.building = { pre: textureSteps(isPlaneAct(act)), steps: this.buildWorld(seed, act), done: null });
     return new Promise((done) => {
       b.done = done;
       const slice = () => {
@@ -184,16 +179,9 @@ export const methods = {
     this.handcar.setWorld(this.world);
     this.ropes.setWorld(this.world);
     this.vehicles.setWorld(this.world);
-    this.flags = this.world.front ? new FlagsView(this.scene, this.world) : null; // (Conquest's)
     this.endReplay.end();
     this.killcam.reset();
     this.bombs.reset();
-    this.cmd.reset();
-    this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
-    this.jet = this.world.front?.jet ? createAirliner(this.world.front.jet) : null; // (the airport's)
-    if (this.jet) this.scene.add(this.jet);
-    this.warHud ||= new WarHud(this);
-    this.valley = this.world.turbines ? new ValleyView(this.scene, this.world) : null; // (the big valley's blades and wires)
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
     if (this.railway) this.scene.add(this.railway);
     this.bridge = this.world.bridge ? new BridgeView(this.scene, this.world) : null; // (the mainland: the bridge the car came over)
@@ -207,7 +195,7 @@ export const methods = {
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
     const t3 = performance.now();
     yield;
-    this.foliage = this.world.cave || (this.world.arena && !this.world.front) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave || (this.world.arena) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);
@@ -268,14 +256,6 @@ export const methods = {
       this.water.geometry.dispose();
       this.water.material.dispose();
     }
-    this.flags?.dispose();
-    this.flags = null;
-    if (this.jet) dropAirliner(this.jet);
-    this.jet = null;
-    this.lifts?.dispose();
-    this.lifts = null;
-    this.valley?.dispose();
-    this.valley = null;
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();

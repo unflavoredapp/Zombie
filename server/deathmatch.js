@@ -11,7 +11,7 @@ import { ITEM, WEAPONS, FIT, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js
 import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
-import { AT, HOLD_MAX } from '../shared/conquest.js';
+import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
 import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
@@ -41,6 +41,8 @@ const LOOK_AT_IT = 11; // s of the board, after them
 // (all: an admin has asked for all of it, /unlock)
 const ALL = new Set(ACHIEVEMENTS.map((a) => a.id));
 const doneOf = (p) => (p.allOpen && p.admin ? ALL : p.account ? p.achDone : p.achPaid) || null;
+
+const STAGE_MAX = 40; // s
 
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
@@ -249,6 +251,9 @@ export class Deathmatch {
     this.g.damagePlayer(p, f.dps * BURN_STEP, { kind: KILLER.PLAYER, id: f.by, weapon: f.weapon, fire: true, x: p.state.x, z: p.state.z });
   }
 
+  stages() {
+    for (const p of this.g.players.values()) if (p.tdm?.staged && this.g.time > p.tdm.staged) this.unstage(p);
+  }
   // p is dead. by: whoever did it, if anybody
   died(p, by, head = false, weapon = 0) {
     if (!p.tdm) return;
@@ -326,6 +331,7 @@ export class Deathmatch {
   update(dt) {
     const g = this.g;
     if (g.phase !== PHASE.DAY) return;
+    this.stages();
     this.chat.update();
     if (this.over > 0) {
       this.over -= dt;
@@ -393,8 +399,25 @@ export class Deathmatch {
   watches(p, at) {
     if (at !== AT.HOLD && at !== AT.GO) return false;
     if (!p.alive && p.tdm) p.tdm.holdT = at === AT.HOLD ? (p.tdm.fellT ?? 0) + HOLD_MAX : 0;
-    else if (at === AT.HOLD) this.stage?.(p);
+    else if (p.tdm) at === AT.HOLD ? this.stage(p) : this.unstage(p);
     return true;
+  }
+  // just come in, and still picking what to carry (client/ui/deploy.js): nothing hurts them and they stay where they are, STAGE_MAX s at the most
+  stage(p) {
+    if (p.tdm.staged || p.tdm.stagedOnce || (p.tdm.shotT ?? -99) >= (p.tdm.bornT ?? 0)) return;
+    p.tdm.stagedOnce = true;
+    p.tdm.staged = this.g.time + STAGE_MAX;
+  }
+  unstage(p) {
+    if (!p.tdm.staged) return;
+    p.tdm.staged = 0;
+    p.tdm.bornT = this.g.time;
+    p.tdm.guard = this.g.time + TDM.GUARD;
+    this.equip(p);
+  }
+  // what of somebody's keys counts (game/input.js)
+  shape(p, buttons) {
+    return p.tdm?.staged ? 0 : buttons;
   }
   holds(p) {
     return !p.alive && !this.over && (p.tdm?.holdT || 0) > this.g.time;

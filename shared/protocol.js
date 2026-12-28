@@ -53,7 +53,8 @@
 //   77: Search and Destroy (map 8, shared/bomb.js): S2C.BOMB, ACT.BOMB
 //   78: PLAYER field 9: PSTAT.AIM (down the sights) and SLIDE, for whoever looks out of their eyes
 //   79: Commander (shared/command.js): S2C.COMMAND, ACT.COMMAND
-export const PROTOCOL_VERSION = 79;
+//   81: oneshotGG: three modes alone (TDM, FFA, Search and Destroy, which is mode 2 now); Conquest, Capture Areas and Commander are gone (80 was Patrol, on its own branch)
+export const PROTOCOL_VERSION = 81;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

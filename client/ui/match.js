@@ -1,12 +1,11 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
+import { Deploy } from './deploy.js';
 import { el, svgEl, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
-import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT } from '../../shared/conquest.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
-import { Deploy } from './deploy.js';
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { roundIcon } from './roundicon.js';
@@ -36,19 +35,6 @@ export class MatchHud {
     });
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
-    // Conquest: how the five flags stand under the score, and the one we are standing on
-    this.flags = el('div', 'match-flags', this.root);
-    this.pips = LETTERS.map((t) => {
-      const p = el('div', 'match-flag', this.flags);
-      const fill = el('i', '', p);
-      el('b', '', p, t);
-      return { p, fill };
-    });
-    this.away = el('div', 'match-away', this.root);
-    this.away.hidden = true;
-    this.taking = el('div', 'match-taking', this.root);
-    this.takeT = el('span', '', this.taking);
-    this.takeFill = el('i', '', el('div', 'match-take-bar', this.taking));
     // what a kill of ours says, one over the other, under the crosshair
     this.pops = el('div', 'match-pops', this.root);
     // both teams, best first: held up with the player list's key, and at the end
@@ -98,7 +84,7 @@ export class MatchHud {
     const go = button('match-custom', this.kit, 'Customize loadout');
     el('span', 'kbd', go, 'B');
     go.addEventListener('click', () => this.onLoadout?.());
-    this.deploy = new Deploy(this.root, this.kit, (at, id) => this.onDeploy?.(at, id));
+    this.deploy = new Deploy(this.root);
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
     this.endS = el('div', 'match-end-s', this.end);
@@ -108,32 +94,28 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
       document.body.classList.toggle('in-match', on);
     }
-    document.body.classList.toggle('in-front', !!m?.conquest);
-    this.deploy.update(on && !!deploy, deploy);
+    this.deploy.update(on ? deploy : null);
     if (!on) return;
     // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
     let rival = null;
     if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
-    this.bombs = m.bomb; // (armed and cut: what flags are elsewhere)
-    const goal = m.bomb ? SND.WIN : m.conquest ? CQ.TICKETS : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
+    const goal = m.bomb ? SND.WIN : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
     const has = allowed(kit, level, challenges());
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
     const t = clock(Math.max(0, Math.ceil(left)));
     this._board(m, me, mine, players, (board || m.over) && !replay && !(m.over && this.waitFor()), talking); // (every frame: it has a key of its own)
-    this._away(m.conquest && !m.over && alive ? area : null, here);
-    this._front(m.conquest && !m.over ? front : null, mine, spots, here, alive);
-    const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
+    const back = Math.max(0, Math.ceil(TDM.RESPAWN - dead));
     if (!m.over) this.overT = performance.now();
     this._tape(tape);
-    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -189,7 +171,7 @@ export class MatchHud {
       playerCard(this.kcCard, killer);
     }
     const when = m.bomb ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
-    this.deadT.textContent = [when, !cam && again && 'R watch again', !m.conquest && 'B loadout'].filter(Boolean).join(' · ');
+    this.deadT.textContent = [when, !cam && again && 'R watch again', 'B loadout'].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
       c.classList.toggle('locked', GUNS[k].level > level);
@@ -219,7 +201,7 @@ export class MatchHud {
     playerCard(el('div', 'match-kc-card', this.mvp), r);
     if (r.stage === 'final') return;
     const row = el('div', 'match-mvp-n', this.mvp);
-    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, this.bombs ? 'bombs' : 'flags'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
+    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, 'bombs'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
     for (const [v, t] of n) {
       if (!v && t !== 'kills' && t !== 'deaths') continue;
       const d = el('div', '', row);
@@ -242,47 +224,6 @@ export class MatchHud {
     this.rk = performance.now() - (this.rkT || 0) < 4000 ? (this.rk || 0) + 1 : 1;
     this.rkT = performance.now();
     this.kill(name, color, { ...how, multi: this.rk });
-  }
-
-  // off the ground the battle is fought on: how long is left to come back onto it (the server counts the same)
-  _away(area, here) {
-    const out = area && (here.x < area[0] || here.z < area[1] || here.x > area[2] || here.z > area[3]);
-    const now = performance.now() / 1000;
-    if (!out) this.awayT = now;
-    if (this.away.hidden === !!out) this.away.hidden = !out;
-    const left = out ? String(Math.max(0, Math.ceil(CQ.AWAY - (now - this.awayT)))) : '';
-    if (left !== this.awayKey) this.away.textContent = out ? `Get back to the terminal: ${left}` : '';
-    this.awayKey = left;
-  }
-
-  _front(front, mine, spots, here, alive) {
-    this.names = spots?.map((s) => s.name);
-    if (this.flags.hidden === !!front) this.flags.hidden = !front;
-    let on = null;
-    front?.forEach((f, k) => {
-      const { p, fill } = this.pips[k];
-      const side = f.take < 0 ? 0 : 1;
-      const key = `${f.owner}|${f.take}|${f.held}|${mine}`;
-      if (this.pips[k].key !== key) {
-        this.pips[k].key = key;
-        p.style.setProperty('--team', f.owner === NOBODY ? '#c9c4b4' : TEAMS[f.owner].color);
-        p.classList.toggle('none', f.owner === NOBODY);
-        p.classList.toggle('held', f.held);
-        fill.style.background = TEAMS[side].color;
-        fill.style.height = `${Math.abs(f.take)}%`;
-      }
-      if (alive && spots && Math.hypot(spots[k].x - here.x, spots[k].z - here.z) < CQ.RADIUS && Math.abs(spots[k].y - here.y) < LEVEL_GAP) on = [f, k];
-    });
-    const key = on ? `${on[1]}|${on[0].take}|${on[0].held}|${on[0].owner}` : '';
-    if (key === this.takeKey) return;
-    this.takeKey = key;
-    this.taking.hidden = !on;
-    if (!on) return;
-    const [f, k] = on;
-    const full = f.owner === mine && Math.abs(f.take) === 100;
-    this.takeT.textContent = `${LETTERS[k]} · ${this.names?.[k] || ''}: ${f.held ? 'contested' : full ? 'ours' : f.owner === 1 - mine ? 'pulling theirs down' : 'taking it'}`;
-    this.takeFill.style.width = `${Math.abs(f.take)}%`;
-    this.takeFill.style.background = TEAMS[f.take < 0 ? 0 : 1].color;
   }
 
   // a kill of ours: who, and what it makes it (several at once, a run of them without dying)
@@ -337,7 +278,7 @@ export class MatchHud {
   _board(m, me, mine, players, on, talking) {
     if (this.board.hidden === !!on) this.board.hidden = !on;
     this.root.classList.toggle('tally', !!on && m.over);
-    this.board.className = `match-board${m.conquest ? ' big flags' : ''}${m.ffa ? ' ffa' : ''}${m.over ? ' final' : ''}`;
+    this.board.className = `match-board${m.ffa ? ' ffa' : ''}${m.over ? ' final' : ''}`;
     if (!on || !players) return void (this.bkey = '');
     const list = [];
     for (const [id, t] of m.teams) {
@@ -366,7 +307,6 @@ export class MatchHud {
         el('span', '', row, p.ping === 'bot' ? '-' : String(p.ping));
         for (const v of [p.kills, p.assists, p.deaths]) el('span', '', row, String(v | 0));
         if (!m.ffa) el('span', 'rev', row, String(p.revives | 0));
-        if (m.conquest) el('span', 'flg', row, String(p.takes | 0));
       }
     });
   }

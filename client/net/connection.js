@@ -1,8 +1,7 @@
 // WebSocket connection + binary message framing.
-import { AT } from '../../shared/conquest.js';
 import { readBreach } from './decode.js';
 import { writeSlot, C2S, S2C, ACT, ROOMF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, writeInput, readBoard, writeCards, readCards, qpos } from '../../shared/protocol.js';
-import { MODE, flagMode } from '../../shared/deathmatch.js';
+import { MODE } from '../../shared/deathmatch.js';
 import { NIGHTFALL } from '../../shared/difficulty.js';
 import { CHARACTER_NONE } from '../../shared/characters.js';
 import { writeLook, readLook } from '../../shared/appearance.js';
@@ -34,7 +33,6 @@ export class Connection {
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
     this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit, parts: [primary, pistol], lamp } (S2C.STYLE)
     this.breaches = []; // what has been blown open in the match, in order (shared/breach.js)
-    this.front = null; // Conquest's flags: [{ owner, held (both sides on it), on: [first, second], take: -100..100 }]
     this.match = null; // the deathmatch: { ffa, score, over, won (a team, or in a free-for-all an id; -1: nobody), teams: id -> { team, klass (their gun), level (0: a bot), dashes (of six: shared/pvp.js), deaths } } (S2C.MATCH)
     this.held = null; // messages waiting for release() (hold)
   }
@@ -168,7 +166,7 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, conquest: flagMode(mode), bomb: mode === MODE.BOMB, command: mode === MODE.COMMAND, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
@@ -178,9 +176,6 @@ export class Connection {
             this.match = m;
             break;
           }
-          case S2C.COMMAND:
-            this.h.command?.(r);
-            break;
           case S2C.BOMB:
             this.h.bomb?.(r);
             break;
@@ -190,17 +185,6 @@ export class Connection {
           case S2C.BREACHES: {
             this.breaches = Array.from({ length: r.u16() }, () => readBreach(r));
             this.h.breaches?.(true);
-            break;
-          }
-          case S2C.FRONT: {
-            const f = [];
-            for (let n = r.u8(); n > 0; n--) {
-              const b = r.u8();
-              f.push({ owner: b & 3, held: !!(b & 4), on: [!!(b & 8), !!(b & 16)], take: r.u8() - 100 });
-            }
-            const was = this.front;
-            this.front = f;
-            this.h.front?.(f, was);
             break;
           }
           case S2C.STYLE:
@@ -317,7 +301,6 @@ export class Connection {
         break;
       case ACT.SPAWN_AT:
         w.u8(args[0]);
-        if (args[0] === AT.MATE) w.u16(args[1]);
         break;
       case ACT.COMMAND:
         w.u8(args[0]);

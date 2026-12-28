@@ -218,7 +218,8 @@ class CharacterStage {
     }
     // (all of them, whichever way the space is short: 2.1 m of height, 1.5 of width)
     const t = Math.tan((c.fov * Math.PI) / 360);
-    const d = Math.max(1.05 / t, 0.75 / (t * c.aspect));
+    // (tall: a narrow place, where the ends of the gun may run off it)
+    const d = Math.max((kit.tall ? 1.02 : 1.05) / t, (kit.tall ? 0.46 : 0.75) / (t * c.aspect));
     c.position.set(0, 1.12, d);
     c.lookAt(0, 0.93, 0);
     this.renderer.render(this.scene, c);

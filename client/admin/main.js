@@ -885,7 +885,6 @@ function gameView(el, code) {
     const opts = d.players.length ? d.players.map((p) => [String(p.id), p.held ? `${p.name} (held)` : p.name]) : [['', 'No players']];
     setOptions(giveTo, opts);
     const running = x && (x.phase === 1 || x.phase === 2);
-    for (const b of quick.children) b.disabled = !running || !d.players.length;
     giveGo.disabled = !running || !d.players.length;
     clear(detailFacts);
     const fact = (k, v) => (h('dt', '', detailFacts, k), h('dd', '', detailFacts, v));

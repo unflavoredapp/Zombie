@@ -489,7 +489,8 @@ function frame(now) {
   const t1 = performance.now();
   // (nothing is drawn while the scene's shader programs are being built in the background: Game.prewarm)
   if (game.post && !game.warm?.hold && !game.building) {
-    renderer.render(game.post, game.state === 'playing');
+    // (behind the deploy screen the match is a backdrop: a frame in four is enough)
+    if (!game.deployUp || !(game.behind = ((game.behind || 0) + 1) % 4)) renderer.render(game.post, game.state === 'playing');
     showScene();
     // a few seconds into a shot of the walk, faded all the way in, the shaders all built
     if (!touchMode() && !stillKept && game.state === 'menu' && !game.warm && game.tour?.t > 6 && ui.splash.cutK === 0) keepStill();

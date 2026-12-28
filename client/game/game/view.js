@@ -227,7 +227,7 @@ export const methods = {
     const seen = (this.seenNow = this.killcam.on && !this.killcam.third ? this.killcam.seen : null);
     const aiming = seen ? seen.aim : self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
-    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(seen ? seen.fit >> 8 : partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[seen ? this.killcam.item : currentWeapon(s)] ?? ADS_ZOOM_ANY) : seen ? baseFov * (seen.slide ? 1.1 : seen.sprint ? 1.06 : 1) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
+    const targetFov = aiming ? baseFov * (partIn(seen ? seen.fit >> 8 : partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[seen ? this.killcam.item : currentWeapon(s)] ?? ADS_ZOOM_ANY) : seen ? baseFov * (seen.slide ? 1.1 : seen.sprint ? 1.06 : 1) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * (1 - Math.exp(-dt * (aiming ? 19 : 14)));
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
@@ -237,7 +237,7 @@ export const methods = {
     // The sprint fov is wider than the hip one and must not speed the turn up; settled at the hip it is the setting alone
     this.aimT += ((aiming ? 1 : 0) - this.aimT) * (1 - Math.exp(-dt * 19));
     if (!aiming && this.aimT < 0.001) this.aimT = 0;
-    const zoom = this.warHud?.glass || this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
+    const zoom = this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
     this.aimSway(dt, s, buttons, aiming && !seen, wdef);
     this.input.sensitivity = (this.settings.sensitivity || 1) * zoom * (1 + (AIM_SENS * (this.settings.aimSensitivity || 1) - 1) * this.aimT);
     return aiming;
@@ -265,7 +265,7 @@ export const methods = {
     }
     const stroking = this.cat.holding && !!(buttons & BTN.ATTACK) && !this.ui.inventoryOpen && !this.ui.mapOpen; // (the cat in our arms, the fire button held)
     this.cat.update(dt, stroking);
-    this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.bombs.busy && !this.warHud?.glass && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
+    this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.bombs.busy && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: again ? this.killcam.speed || 0 : hspeed, sprint: !again && !!s.sprinting, onGround: again || !!s.onGround, crouch: !!s.crouch, prone: s.crouch === 2, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
     const seen = this.seenNow;
@@ -336,7 +336,6 @@ export const methods = {
   // the deathmatch's: up over where we fell and a step back (as far as there is room), turning to whoever did it
   matchDeathCam(dt) {
     const cam = this.camera;
-    if (this.cmd.above && this.cmd.see(cam, 0)) return; // (the commander's, over the town)
     if (this.bombs.overlook(cam)) return; // (nobody of ours left up: over the bomb)
     const rp = this.renderPos;
     const e = this.killedBy && this.entities.ents.get(this.killedBy.id);
@@ -365,7 +364,7 @@ export const methods = {
       damage: this.damageFx,
       lowHealth,
       infected: self.zombie ? 1 : 0,
-      dead: this.cmd.on ? 0 : self.alive ? (s.downed ? 0.35 : 0) : this.match ? 0.3 : 1,
+      dead: self.alive ? (s.downed ? 0.35 : 0) : this.match ? 0.3 : 1,
       exposure: this.env.exposure * (self.zombie ? 1.6 : 1),
       rays: this.env.rays,
       beam: this.beamState(),
