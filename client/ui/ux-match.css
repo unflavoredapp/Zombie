@@ -125,7 +125,7 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .match-kc-at svg { display: block; width: 100%; height: 100%; }
 .stn-ui .arm-grid.pic .arm-ico, .stn-ui .arm-grid.border .arm-ico { position: relative; width: 4.6em; height: 4.6em; }
 .stn-ui .arm-grid.pic .arm-ico svg { width: 100%; height: 100%; }
-.stn-ui .match-kc-card.arm-own { position: sticky; top: 0; z-index: 2; margin: 1em 0 0; }
+.stn-ui .match-kc-card.arm-own { margin: 1em 0 0; }
 .pf { display: block; }
 .pf .pf-glow { animation: cc-breathe 1.6s ease-in-out infinite; }
 .pf .pf-march { animation: pf-march 1.4s linear infinite; }
