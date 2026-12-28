@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { writeFile, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { BOARD_STATS, BOARDF, BOARD_TOP } from '../shared/protocol.js';
+import { pvpInfo } from '../shared/pvp.js';
 import { levelOf, fitPerks, canPrestige } from '../shared/progress.js';
 
 // what a browser sends: a UUID, as crypto.randomUUID writes one. Anything else is nobody (bots, tests, junk)
@@ -280,7 +281,7 @@ export class PlayerStats {
     if (me) picked.add(me);
     const rows = [];
     for (const rec of picked) {
-      const row = { name: rec.name, flags: (rec === me ? BOARDF.ME : 0) | (here.has(rec) ? BOARDF.HERE : 0), level: levelOf(rec.xp) };
+      const row = { name: rec.name, flags: (rec === me ? BOARDF.ME : 0) | (here.has(rec) ? BOARDF.HERE : 0), level: pvpInfo(rec.pvp || 0).level };
       for (const k of BOARD_STATS) row[k] = rec[k];
       if (rec === me) row.ranks = BOARD_STATS.map((k, i) => (me[k] ? ahead[i] + 1 : 0));
       rows.push(row);

@@ -3,6 +3,7 @@
 import { Breaches } from '../breaches.js';
 import { FlagsView } from '../flags.js';
 import { LiftsView } from '../lifts.js';
+import { createAirliner, dropAirliner } from '../../render/airliner.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
 import { WORLD, isPlaneAct, isFrontAct } from '../../../shared/acts.js';
@@ -187,6 +188,8 @@ export const methods = {
     this.endReplay.end();
     this.killcam.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
+    this.jet = this.world.front?.jet ? createAirliner(this.world.front.jet) : null; // (the airport's)
+    if (this.jet) this.scene.add(this.jet);
     this.warHud ||= new WarHud(this);
     this.valley = this.world.turbines ? new ValleyView(this.scene, this.world) : null; // (the big valley's blades and wires)
     this.railway = buildRailway(this.world); // (the ballast, sleepers and rails of the line)
@@ -265,6 +268,8 @@ export const methods = {
     }
     this.flags?.dispose();
     this.flags = null;
+    if (this.jet) dropAirliner(this.jet);
+    this.jet = null;
     this.lifts?.dispose();
     this.lifts = null;
     this.valley?.dispose();

@@ -196,6 +196,13 @@ export function createKit({ rng, heightAt, half }) {
         staticGrid.add(col);
       }
     }
+    // what stops a body and a shot, and is drawn elsewhere
+    solid(lx, ly, lz, sx, sy, sz, tag) {
+      const col = makeBox(this.wx(lx, lz), this.wz(lx, lz), this.y0 + ly, this.y0 + ly + sy, sx, sz, this.ry, COL.STATIC);
+      col.tag = tag;
+      staticGrid.add(col);
+      return col;
+    }
     cyl(lx, ly, lz, r, h, mat, o = {}) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);

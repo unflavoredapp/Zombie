@@ -32,7 +32,7 @@ export class Breaches {
     const d = breach(g.world, e);
     if (d) {
       g.nav.patch(d.gone, d.added);
-      for (const t of g.match?.towers || []) for (const c of d.gone) t.patch(c.x, c.z);
+      for (const t of g.match?.towers || []) for (const c of d.gone) t.patch(c.x, c.z, c.y0, c.y1);
       if (d.part) g.match.opened?.(d.hole, by);
       if (d.prop?.type === 'barrel') this.fuses.push({ x: d.prop.x, y: d.prop.y + 0.5, z: d.prop.z, t: g.time + BARREL.fuse + g.rng() * 0.15, by });
     }
@@ -54,6 +54,9 @@ export class Breaches {
   }
   update() {
     const g = this.g;
+    // (the bots' ways about the hole, a little of the work each tick: one blast is no reason for everybody to stand still)
+    for (const t of g.match?.towers || []) t.work();
+    g.match?.routes?.work(2);
     for (let k = this.fuses.length - 1; k >= 0; k--) {
       const f = this.fuses[k];
       if (g.time < f.t) continue;

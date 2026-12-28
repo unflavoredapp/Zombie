@@ -1,19 +1,16 @@
-// The battlefield of Conquest (map 6, shared/conquest.js): the terminal of map 3's airport, a jumbo jet through its wall and a level of its
-// own under it (airport/field.js, airport/jumbo.js), with two bases, five flags and the vehicles of each side put down on its ramps. Where they are is asked for in metres here and moved to the nearest open
+// The battlefield of Conquest (map 6, shared/conquest.js): the terminal of map 3's airport, a jumbo jet at its wall and a level of its
+// own under it (airport/field.js, airport/jumbo.js), with two bases and five flags. Everybody goes on foot: no cars, no helicopters. Where they are is asked for in metres here and moved to the nearest open
 // ground, so that nothing stands in a wall whatever the seed dressed the place with.
 import { createAirport } from './airport.js';
 import { WORLD } from './acts.js';
 import { ZONE } from './defs.js';
 import { CQ, FLAG_NAMES, FRONT_NAME } from './conquest.js';
-import { VEH } from './vehicles.js';
 import { CONC_C, DOWN, LEVEL } from './airport/layout.js';
-import { fieldPlan, FIELD_MOUTHS, LIFTS, CAR, JUMBO, FLAG_SPOTS, FIELD_BASES, AREA } from './airport/field.js';
-import { buildJumbo } from './airport/jumbo.js';
+import { fieldPlan, FIELD_MOUTHS, LIFTS, CAR, JUMBO, JETWAY, FLAG_SPOTS, FIELD_BASES, AREA } from './airport/field.js';
+import { buildJumbo, BRIDGE, JET } from './airport/jumbo.js';
 import { mulberry32 } from './rng.js';
 import { COL, makeBox, raycastWorld } from './collision.js';
 
-// what a base has: [kind, metres to its right, metres behind its middle]
-const PARK = [[VEH.CAR, -7, 0], [VEH.HELI, 16, 6]];
 const _q = [];
 const BAYS = [8, 15.5, 23, 31]; // m from a flag along its concourse to each wall across it
 const DOOR = 1.7;
@@ -36,14 +33,26 @@ function build({ kit, seed }) {
   };
   const rng = mulberry32((seed ^ 0x747) >>> 0);
   // the jet, its hull and its wings
-  sweep(JUMBO.x, JUMBO.z, JUMBO.ry, 5.4, 37.5);
-  sweep(460, JUMBO.z, 0, 13, 28);
-  sweep(484, JUMBO.z, 0, 12, 16);
-  const j = new Builder(JUMBO.x, JUMBO.z, JUMBO.ry, LEVEL);
+  sweep(JUMBO.x, JUMBO.z, JUMBO.ry, 5.4, 39);
+  sweep(JUMBO.x + 2, JUMBO.z, 0, 15, 29);
+  sweep(484, JETWAY.z + 2, 0, 17, 9);
+  const up = LEVEL + JET.F, was = new Set(staticGrid.query(JUMBO.x, JUMBO.z, 60, []));
+  const j = new Builder(JUMBO.x, JUMBO.z, JUMBO.ry, up);
   j.zone = ZONE.AP_TERMINAL;
-  buildJumbo(j, { rng });
+  buildJumbo(j, { rng, hall: JUMBO.x - JETWAY.x });
+  // What of it is walked on, and what stands on that, for the bots' map of the ground (server/nav.js: a cell of it is one floor, and here that is
+  // the jet's): deck, a floor up there; lev, the height of the floor a wall stands on; aside, no wall to anybody on that floor
+  for (const c of staticGrid.query(JUMBO.x, JUMBO.z, 60, [])) {
+    if (was.has(c)) continue;
+    const lz = JUMBO.x - c.x, lx = c.z - JUMBO.z; // (the jet's own way of seeing it)
+    if (c.tag === 'dark') {
+      if (Math.abs(lx) < 4.5) c.aside = true;
+    } else if (c.y1 - c.y0 < 0.45 && c.y1 < up + 0.2 && c.tag === 'metal') c.deck = true;
+    else if (c.y0 < LEVEL + 0.1 && Math.abs(lx - BRIDGE.x) < 1.7 && lz < -14) c.aside = true; // (what the bridge stands on)
+    else c.lev = Math.min(up + 0.12, c.y0);
+  }
   // between check-in and the jet's nose, and before the lift: freight to get behind, taller than a man
-  for (const [x, z, sx, sz, mat] of [[506.4, -135.4, 2.6, 1.2, 'metal'], [507.6, -121.4, 1.2, 2.6, 'rust'], [512.6, -127.6, 1.2, 3, 'metal'], [503.2, -138.6, 1.2, 2, 'olive'], [504.4, -118.4, 2.2, 1.2, 'olive'], [521, -142.8, 0.5, 2.8, 'metal']]) {
+  for (const [x, z, sx, sz, mat] of [[507.4, -135.4, 2.6, 1.2, 'metal'], [507.6, -121.4, 1.2, 2.6, 'rust'], [512.6, -127.6, 1.2, 3, 'metal'], [503.2, -138.6, 1.2, 2, 'olive'], [504.4, -118.4, 2.2, 1.2, 'olive'], [521, -142.8, 0.5, 2.8, 'metal']]) {
     sweep(x, z, 0, sx / 2 + 0.3, sz / 2 + 0.3, () => false);
     new Builder(x, z, 0, LEVEL).box(0, 0.12, 0, sx, 2.05, sz, mat);
   }
@@ -86,6 +95,7 @@ export function createFront(seed) {
     }
     return true;
   };
+  const up = LEVEL + JET.F + 0.12;
   const taken = [];
   // the open spot nearest to (x, z) with r m clear round it, and `apart` m from the ones given out before it
   // (sky: nothing hangs over it either, a wing or a roof: what is put down there would stand on top of that)
@@ -189,27 +199,27 @@ export function createFront(seed) {
     return { x, z };
   };
   const floor = (x, z, under) => (under ? w.mine.floorOf(x, z) : w.floorAt(x, z, level + 1));
-  const flags = FLAG_SPOTS.map(([x, z, under], i) => ({ ...(under ? nearUnder(x, z, 1.1) : near(x, z, 1.4)), y: 0, under: !!under, name: FLAG_NAMES[i], spawns: [] }));
-  for (const f of flags) f.y = floor(f.x, f.z, f.under);
+  // (up: the one in the jet, on the floor of its cabin)
+  const flags = FLAG_SPOTS.map(([x, z, under], i) => (under === 'up' ? { x, z, y: up, under: false, up: true, name: FLAG_NAMES[i], spawns: [] } : { ...(under ? nearUnder(x, z, 1.1) : near(x, z, 1.4)), y: 0, under: !!under, name: FLAG_NAMES[i], spawns: [] }));
+  for (const f of flags) if (!f.up) f.y = floor(f.x, f.z, f.under);
   const bases = FIELD_BASES.map((b) => {
     const yaw = Math.atan2(-(b.to[0] - b.x), -(b.to[1] - b.z));
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const cars = [];
-    for (const [vk, lx, lz] of PARK) {
-      const at = near(b.x + lx * c + lz * s, b.z - lx * s + lz * c, vk === VEH.HELI ? 6 : 2.8, vk === VEH.HELI ? 6 : 2.8, true);
-      taken.push({ ...at, r: vk === VEH.HELI ? 6 : 2.5 });
-      cars.push({ vk, ...at, yaw });
-    }
     const spawns = [];
     for (let k = 0; k < CQ.SIDE; k++) {
       const at = near(b.x + ((k % 8) - 3.5) * 2.4 * c + (9 + (k >> 3) * 3) * s, b.z - ((k % 8) - 3.5) * 2.4 * s + (9 + (k >> 3) * 3) * c, 0.8, 1.3, true);
       taken.push({ ...at, r: 0 });
       spawns.push({ ...at, yaw });
     }
-    return { x: b.x, z: b.z, yaw, cars, spawns };
+    return { x: b.x, z: b.z, yaw, cars: [], spawns };
   });
   // (who comes back on a flag: about it, on its own floor, with nothing between)
-  for (const f of flags) for (let k = 0; k < 60 && f.spawns.length < 10; k++) {
+  for (const f of flags) if (f.up) for (let k = 0; k < 14 && f.spawns.length < 10; k++) {
+    // (down both aisles)
+    const x = f.x + ((k >> 1) - 3) * 1.6, z = f.z + (k % 2 ? 2 : -2);
+    if (!w.staticGrid.query(x, z, 0.5, _q).some((c) => c.y0 < up + 1.8 && c.y1 > up + 0.3 && Math.abs(x - c.x) < (Math.abs(c.s) > 0.7 ? c.hz : c.hx) + 0.4 && Math.abs(z - c.z) < (Math.abs(c.s) > 0.7 ? c.hx : c.hz) + 0.4)) f.spawns.push({ x, z, y: up, yaw: Math.atan2(x - f.x, z - f.z) });
+  }
+  for (const f of flags) if (!f.up) for (let k = 0; k < 60 && f.spawns.length < 10; k++) {
     const a = k * 2.4, d = 7.5 - (k % 5) * 1.2;
     const x = Math.round((f.x + Math.sin(a) * d) * 4) / 4, z = Math.round((f.z + Math.cos(a) * d) * 4) / 4;
     if (!(f.under ? roomUnder(x, z, 0.5) : room(x, z, 0.5)) || f.spawns.some((q) => Math.hypot(q.x - x, q.z - z) < 1.2)) continue;
@@ -223,6 +233,6 @@ export function createFront(seed) {
   // (what a match's world is asked for: shared/arena.js. front: the client tells the big field from the yards by it)
   w.arena = { hx: w.half, hz: w.half, map: 0, name: FRONT_NAME, spawns: bases.map((b) => b.spawns), posts: flags, level, front: true };
   // (lifts: the middle of each car, its door's way, and its floor above and below)
-  w.front = { flags, bases, area: AREA, lifts: LIFTS.map((l) => ({ x: l.x, z: l.z, d: l.d, ry: Math.atan2(l.d[0], l.d[1]), r: CAR, top: LEVEL + 0.12, low: LEVEL - DOWN })) };
+  w.front = { jet: { ...JUMBO, y: LEVEL + JET.F }, flags, bases, area: AREA, lifts: LIFTS.map((l) => ({ x: l.x, z: l.z, d: l.d, ry: Math.atan2(l.d[0], l.d[1]), r: CAR, top: LEVEL + 0.12, low: LEVEL - DOWN })) };
   return w;
 }

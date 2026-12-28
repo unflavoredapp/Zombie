@@ -4,6 +4,7 @@
 import { ZONE, CONT } from '../defs.js';
 import { LEVEL, SOUTH_HALL, CORE, NORTH_HALL, CONC_A, CONC_B, CONC_C, CONC_D, POD, OLD_TOWER, MOUTHS } from './layout.js';
 import { strokes } from './letters.js';
+import { JETWAY } from './field.js';
 
 const PI = Math.PI;
 const FL = 0.12; // a room's floor over the ground
@@ -86,7 +87,7 @@ export function buildTerminal({ rng, kit, ck, weed, field = null }) {
     const R = groundRoom(b, 0, 0, w, d, h, 'concrete', {
       n: [gap(13, 7, 3.6)],
       s: [gap(x + w / 2 - 506.5, 7.4, 3.6), win(3.4, 3.4, 0.8, 3.4)],
-      w: [gap(z + d / 2 + 158, 7, 3.6), win(14, 6, 1.6, 4), win(28, 6, 1.6, 4), field ? gap(42, 9.4, 5.6) : hole(42, 6, 1.6, 4), door(56, 1.6)],
+      w: [gap(z + d / 2 + 158, 7, 3.6), win(14, 6, 1.6, 4), win(28, 6, 1.6, 4), field ? win(42, 6, 1.6, 4) : hole(42, 6, 1.6, 4), field ? gap(z + d / 2 - JETWAY.z, 2.9, 2.7) : door(56, 1.6)],
       e,
     }, { roof: 'flat', roofMat: 'roofing', floorMat: 'concrete', lino: true, tint: 1 });
     void top;

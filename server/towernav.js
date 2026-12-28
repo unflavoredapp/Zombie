@@ -8,6 +8,9 @@ const R = 0.36; // a body, with a little to spare
 const LIFT_COST = 26; // m of walking a ride is worth
 const KEEP = 20; // ways kept
 const NEXT = [[1, 0, S], [-1, 0, S], [0, 1, S], [0, -1, S], [1, 1, S * 1.42], [1, -1, S * 1.42], [-1, 1, S * 1.42], [-1, -1, S * 1.42]];
+const DX = NEXT.map((q) => q[0]), DZ = NEXT.map((q) => q[1]), COST = NEXT.map((q) => q[2]);
+const RINGS = 256; // (of a quarter metre: more than the dearest step, a ride)
+let _cells = new Int32Array(1 << 17), _next = new Int32Array(1 << 17);
 const _q = [];
 
 export class TowerNav {
@@ -18,7 +21,10 @@ export class TowerNav {
     this.h = Math.floor((T.hd * 2) / S);
     this.n = T.n + 1; // (and the roof)
     this.per = this.w * this.h;
-    this.ways = new Map();
+    this.ways = new Map(); // goal -> { d, ver }
+    this.ver = 0; // (goes up when a wall is holed: the ways are made again, one at a time)
+    this.holes = []; // floors to look at again: [k, i0, j0]
+    this.made = 0;
     this.scan();
   }
   local(x, z) {
@@ -77,36 +83,62 @@ export class TowerNav {
     };
     for (const [a, b] of this.stairs) join(a, b, 6.5);
     for (let a = 0; a < this.n; a++) for (let b = a + 1; b < this.n; b++) join(this.cars[a], this.cars[b], LIFT_COST);
+    this.joins = new Uint8Array(this.per * this.n); // (the cells a flight or the car goes on from)
+    for (const q of this.up.keys()) this.joins[q] = 1;
     // (the ways out of it on the ground: open cells on its rim)
     this.doors = [];
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) if ((i === 0 || j === 0 || i === this.w - 1 || j === this.h - 1) && this.open[j * this.w + i]) this.doors.push(j * this.w + i);
   }
   // m from every cell to the nearest of `goals`
   field(key, goals) {
-    let d = this.ways.get(key);
-    if (d) return d;
-    d = new Float32Array(this.per * this.n).fill(FAR);
-    // (rings of a quarter metre: near enough to in order)
-    const rings = [];
-    const add = (q, v) => ((rings[(v * 4) | 0] ||= []).push(q), (d[q] = v));
-    for (const q of goals) if (q >= 0) add(q, 0);
-    for (let r = 0; r < rings.length; r++) for (let n = 0; rings[r] && n < rings[r].length; n++) {
-      const p = rings[r][n], v = d[p];
-      if (((v * 4) | 0) < r) continue;
-      const k = (p / this.per) | 0, o = p - k * this.per, i = o % this.w, j = (o / this.w) | 0;
-      for (const [a, b, c] of NEXT) {
-        const x = i + a, y = j + b;
-        if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
-        const q = p + b * this.w + a;
-        if (!this.open[q] || v + c >= d[q] || (a && b && !(this.open[p + a] && this.open[p + b * this.w]))) continue;
-        add(q, v + c);
+    // (only so many made in a tick, by all who ask: until its turn comes the way from before the hole does, or none: null)
+    const was = this.ways.get(key);
+    if (was && (was.ver === this.ver || this.made >= 1)) return was.d;
+    this.late = this.made >= 2;
+    if (this.late) return null;
+    this.made++;
+    const { per, w, h, open, up } = this;
+    const d = new Float32Array(per * this.n).fill(FAR);
+    // (rings of a quarter metre, each a chain of cells: near enough to in order)
+    const head = new Int32Array(RINGS).fill(-1);
+    let cells = _cells, next = _next, left = 0, n = 0;
+    const add = (q, v) => {
+      if (n === cells.length) {
+        const c = new Int32Array(n * 2), x = new Int32Array(n * 2);
+        c.set(cells);
+        x.set(next);
+        _cells = cells = c;
+        _next = next = x;
       }
-      for (const [q, c] of this.up.get(p) || []) if (v + c < d[q]) add(q, v + c);
+      const r = ((v * 4) | 0) & (RINGS - 1);
+      cells[n] = q;
+      next[n] = head[r];
+      head[r] = n++;
+      d[q] = v;
+      left++;
+    };
+    for (const q of goals) if (q >= 0) add(q, 0);
+    for (let r = 0; left > 0; r++) for (let e; (e = head[r & (RINGS - 1)]) >= 0; ) {
+      head[r & (RINGS - 1)] = next[e];
+      left--;
+      const p = cells[e], v = d[p];
+      if (((v * 4) | 0) !== r) continue;
+      const o = p % per, i = o % w, j = (o / w) | 0;
+      for (let k = 0; k < 8; k++) {
+        const a = DX[k], b = DZ[k], x = i + a, y = j + b;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const q = p + b * w + a, c = v + COST[k];
+        if (!open[q] || c >= d[q] || (k > 3 && !(open[p + a] && open[p + b * w]))) continue;
+        add(q, c);
+      }
+      if (this.joins[p]) for (const [q, c] of up.get(p)) if (v + c < d[q]) add(q, v + c);
     }
     if (this.ways.size >= KEEP) this.ways.delete(this.ways.keys().next().value);
-    this.ways.set(key, d);
+    this.ways.delete(key);
+    this.ways.set(key, { d, ver: this.ver });
     return d;
   }
+  // (late: null only because it is not this one's turn yet)
   floorOf(y) {
     return Math.max(0, Math.min(this.n - 1, Math.round((y - this.T.y0) / this.T.storey)));
   }
@@ -114,6 +146,7 @@ export class TowerNav {
   dir(x, y, z, gx, gy, gz, leave, out) {
     const { T } = this;
     let d;
+    this.late = false;
     if (leave) d = this.field('out', this.doors);
     else {
       const [lx, lz] = this.local(gx, gz);
@@ -121,6 +154,7 @@ export class TowerNav {
       if (g < 0) return null;
       d = this.field(g, [g]);
     }
+    if (!d) return null;
     const [lx, lz] = this.local(x, z);
     out.lift = -1;
     const to = (ax, az, m) => {
@@ -179,12 +213,30 @@ export class TowerNav {
     const o = q % this.per;
     return to(-T.hw + ((o % this.w) + 0.5) * S, -T.hd + (((o / this.w) | 0) + 0.5) * S, m);
   }
-  // a wall of it has been holed: the cells round there looked at again
-  patch(x, z) {
+  // A wall of it has been holed at a height between y0 and y1: the cells round there are looked at again, a floor at a time (work)
+  patch(x, z, y0 = -1e9, y1 = 1e9) {
     if (!this.has(x, z, 1.5)) return;
     const [lx, lz] = this.local(x, z), i0 = Math.floor((lx + this.T.hw) / S), j0 = Math.floor((lz + this.T.hd) / S);
-    for (let k = 0; k < this.n; k++) for (let j = Math.max(0, j0 - 6); j <= Math.min(this.h - 1, j0 + 6); j++) for (let i = Math.max(0, i0 - 6); i <= Math.min(this.w - 1, i0 + 6); i++) this.look(this.world, this.T, k, i, j);
+    for (let k = 0; k < this.n; k++) {
+      const y = this.T.y0 + k * this.T.storey;
+      if (y1 < y - 0.3 || y0 > y + 1.8 || this.holes.some(([a, b, c]) => a === k && Math.abs(b - i0) < 3 && Math.abs(c - j0) < 3)) continue;
+      this.holes.push([k, i0, j0]);
+    }
+  }
+  // once a tick
+  work() {
+    this.made = 0;
+    const h = this.holes.shift();
+    if (!h) return;
+    const [k, i0, j0] = h;
+    let changed = false;
+    for (let j = Math.max(0, j0 - 6); j <= Math.min(this.h - 1, j0 + 6); j++) for (let i = Math.max(0, i0 - 6); i <= Math.min(this.w - 1, i0 + 6); i++) {
+      const q = k * this.per + j * this.w + i, was = this.open[q];
+      this.look(this.world, this.T, k, i, j);
+      if (this.open[q] !== was) changed = true;
+    }
+    if (!changed) return;
     this.link();
-    this.ways.clear();
+    this.ver++;
   }
 }

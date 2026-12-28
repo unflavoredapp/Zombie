@@ -10,6 +10,7 @@
 // seconds, a row per player at most per write (flush). The rest - games, deaths, downs, headshots, the furthest day,
 // time played - come with each stint of a match as it ends (addStint, from matchstore.js).
 import { BOARD_STATS, BOARDF, BOARD_TOP } from '../shared/protocol.js';
+import { pvpInfo } from '../shared/pvp.js';
 import { levelOf, PRESTIGE_MAX, xpForLevel, prestigeAt } from '../shared/progress.js';
 import { idKey, cleanPerks, cleanName } from './stats.js';
 import { ACH_STATS, ACH_STAT_MAX } from '../shared/achievements.js';
@@ -209,7 +210,7 @@ export class DbStats {
     if (me) want.push(me.key);
     const tops = BOARD_STATS.map((k) => `(SELECT key FROM player_stats WHERE ${k} > 0 ORDER BY ${k} DESC, last_seen DESC LIMIT ${BOARD_TOP})`).join(' UNION ');
     const [rows, total, ranks] = await Promise.all([
-      this.db.query(`SELECT key, name, xp, ${BOARD_STATS.join(', ')} FROM player_stats WHERE key IN (${tops}) OR key = ANY($1::text[])`, [want]),
+      this.db.query(`SELECT key, name, xp, pvp_xp, ${BOARD_STATS.join(', ')} FROM player_stats WHERE key IN (${tops}) OR key = ANY($1::text[])`, [want]),
       this.db.query(`SELECT count(*)::int AS n FROM player_stats WHERE ${BOARD_STATS.map((k) => `${k} > 0`).join(' OR ')}`),
       me ? this.db.query(`SELECT ${BOARD_STATS.map((k) => `(SELECT count(*)::int FROM player_stats o WHERE o.${k} > s.${k}) AS ${k}`).join(', ')}, ${BOARD_STATS.map((k) => `s.${k} AS my_${k}`).join(', ')} FROM player_stats s WHERE s.key = $1`, [me.key]) : null,
     ]);
@@ -218,7 +219,7 @@ export class DbStats {
     const seen = new Set();
     const row = (key, name, vals) => {
       seen.add(key);
-      const r = { name, flags: (me && key === me.key ? BOARDF.ME : 0) | (hereKeys.has(key) ? BOARDF.HERE : 0), level: levelOf(vals.xp || 0) };
+      const r = { name, flags: (me && key === me.key ? BOARDF.ME : 0) | (hereKeys.has(key) ? BOARDF.HERE : 0), level: pvpInfo(vals.pvp_xp || vals.pvp || 0).level };
       for (const k of BOARD_STATS) r[k] = Math.max(0, vals[k] | 0);
       if (r.flags & BOARDF.ME) {
         const mine = ranks?.rows[0];
@@ -315,7 +316,7 @@ export class DbStats {
       username: r.username,
       since: r.created_at,
       xp,
-      level: levelOf(xp),
+      level: pvpInfo(r.pvp_xp || 0).level,
       prestige: r.prestige || 0,
       perks: cleanPerks(r.perks, xp, r.prestige || 0),
       pvp: r.pvp_xp || 0,

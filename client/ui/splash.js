@@ -23,7 +23,6 @@ import { glyph, itemIcon } from './icons.js';
 import { RoomList, MapPreview } from './lobbyrooms.js';
 import './ux-lobby.css';
 import { kitAt, onKit } from '../net/pvpkit.js';
-import { loadRecord } from './records.js';
 import { GameBrowser, GameCreator, gameText, seatsText } from './games.js';
 import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../net/lobby.js';
 import { serverPath } from '../net/api.js';
@@ -210,7 +209,10 @@ export class Splash {
     this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
     this.armBadge = el('i', 'sp-rank');
     this.armBtn.prepend(this.armBadge);
-    onProgress((v) => this._syncRank(v));
+    onProgress((v) => {
+      this._syncRank(v);
+      this._syncWho();
+    });
     this.browseBtn = tile(alt, 'search', 'Browse', () => this.browser.show());
     this.browseN = el('b', 'sp-count', this.browseBtn, '');
     tile(alt, 'plus', 'Create', () => this.creator.show());
@@ -338,18 +340,17 @@ export class Splash {
   _syncWho() {
     const user = accountState().user;
     const v = lastProgress();
-    const { total: t } = loadRecord();
     this.who.classList.toggle('on', !!user);
     this.signBtn.hidden = !!user;
     this.whoName.disabled = !user;
     this.whoName.title = user ? 'Your account: stats, last games, signing out' : '';
-    const runs = t.runs ? `${t.runs} run${t.runs === 1 ? '' : 's'} · ${t.escapes} escaped` : '';
+    const at = pvpInfo(v?.pvp?.xp || 0); // (the rank of the matches, as everywhere else)
     if (user) {
       this.avatar.textContent = (user.username || '?').slice(0, 1).toUpperCase();
       this.whoName.textContent = user.username;
-      this.whoSub.textContent = [v ? `${v.prestige ? `Prestige ${v.prestige} · ` : ''}Level ${v.level}` : '', runs].filter(Boolean).join(' · ') || 'Your account';
+      this.whoSub.textContent = v ? `${rankName(at.level)} · Level ${at.level}` : 'Your account';
       this.xp.hidden = !v;
-      if (v) this.xpFill.style.width = `${Math.round(Math.max(0, Math.min(1, v.frac || 0)) * 100)}%`;
+      if (v) this.xpFill.style.width = `${Math.round(at.frac * 100)}%`;
     } else {
       this.avatar.textContent = '?';
       this.whoName.textContent = 'Playing as a guest';
@@ -357,7 +358,7 @@ export class Splash {
       this.xp.hidden = true;
     }
     // (a new guest sees only the Sign in; one who has played can still get to what this browser kept)
-    const played = !!t.runs || (v?.xp | 0) > 0 || !!v?.pending;
+    const played = (v?.pvp?.xp | 0) > 0;
     this.mine.hidden = !user && !played;
     this.mine.classList.toggle('quiet', !user);
   }

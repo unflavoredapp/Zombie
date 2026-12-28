@@ -10,7 +10,7 @@ import { S2C, Writer } from '../shared/protocol.js';
 import { CQ, NOBODY, AT, LEVEL_GAP } from '../shared/conquest.js';
 import { WORLD } from '../shared/acts.js';
 import { TEAMS, MODE } from '../shared/deathmatch.js';
-import { raycastWorld } from '../shared/collision.js';
+import { raycastWorld, groundAt } from '../shared/collision.js';
 import { VEH, VSTATE, VEHICLES, vehicleGrid } from '../shared/vehicles.js';
 import { Deathmatch } from './deathmatch.js';
 import { Routes } from './routes.js';
@@ -52,7 +52,7 @@ export class Conquest extends Deathmatch {
     this.barrage.clear();
     this.score = [CQ.TICKETS, CQ.TICKETS];
     this.bleedT = [0, 0];
-    this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, owner: NOBODY, take: 0, on: [0, 0], held: false }));
+    this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, up: !!f.up, owner: NOBODY, take: 0, on: [0, 0], held: false }));
     if (this.towersOf !== g.world) {
       this.towersOf = g.world;
       this.towers = (g.world.towers || []).map((T) => new TowerNav(g.world, T));
@@ -78,6 +78,8 @@ export class Conquest extends Deathmatch {
     this.mouth0 = F.flags.length + 2;
     const goals = [...F.flags.map((f) => (f.under ? mouths[0].out : f)), ...F.bases.map((b) => b.spawns[3]), ...mouths.map((m) => m.out)];
     const R = (this.routes = new Routes(g.nav, goals, F.area));
+    // (no cars here: nobody is driven anywhere)
+    if (!F.bases.every((b) => b.cars.length)) return void (this.drops = F.flags);
     const base = F.bases.map((b) => R.solve(b.cars[0], true));
     this.drops = F.flags.map((f, k) => {
       let best = null;
@@ -173,7 +175,7 @@ export class Conquest extends Deathmatch {
       const r = 1.6 + (k % 3) * 0.5;
       const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
       if (under ? g.world.mine.sdf(x, z) > -0.6 : g.nav.isBlocked(x, z)) continue;
-      const y = under ? g.world.mine.floorOf(x, z) : g.world.floorAt(x, z, s.y + 0.5);
+      const y = under ? g.world.mine.floorOf(x, z) : groundAt(g.world, x, z, s.y + 0.5, 0.25);
       if (Math.abs(y - s.y) > 0.6) continue;
       raycastWorld(g.world, s.x, s.y + 1, s.z, Math.sin(a), 0, Math.cos(a), r + 0.3, _sky);
       if (_sky.t < 0) return { x, z, y, yaw: s.yaw };

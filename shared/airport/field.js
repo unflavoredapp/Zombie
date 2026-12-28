@@ -1,11 +1,13 @@
 // What of the airport Conquest is fought over (shared/front.js), and what it has that the campaign's airport does not: the check-in
-// hall and Concourse C upstairs, a jumbo jet that has come through the hall's west wall (jumbo.js), and under them a level of its own - the
+// hall and Concourse C upstairs, a jumbo jet at the hall's west wall, on the end of a jet bridge (jumbo.js), and under them a level of its own - the
 // Red Line's station, the baggage hall right below check-in, the plant room under the jet - with a stair or a lift at every corner of it.
 import { ZONE } from '../defs.js';
 import { CONC_C, MOUTHS, SOUTH_HALL } from './layout.js';
+import { BRIDGE } from './jumbo.js';
 
-// where the jet lies: its middle, and which way its tail is from there (its nose is in the hall)
-export const JUMBO = { x: 468, z: SOUTH_HALL.z, ry: -Math.PI / 2 };
+// where the jet stands: its middle, and which way its tail is from there (its nose is to the hall); and the hall's doorway for its bridge
+export const JUMBO = { x: 457, z: -131, ry: -Math.PI / 2 };
+export const JETWAY = { z: JUMBO.z + BRIDGE.x, x: SOUTH_HALL.x - SOUTH_HALL.w / 2 - 0.35 };
 // (its open doorways are at -142.8, -120.6 and -98.4: terminal.js)
 const EAST = SOUTH_HALL.x + SOUTH_HALL.w / 2 + 0.35; // the hall's wall on the drive
 const [cx, cz] = CONC_C.dir;
@@ -54,6 +56,6 @@ export const fieldPlan = ({ foot, at, STATION, HALL }) => {
   };
 };
 // flags [x, z, under], the teams' bases, and the ground outside which one has left the battle: x0, z0, x1, z1
-export const FLAG_SPOTS = [[513, -147], [578, -127, true], [512, -104, true], [JUMBO.x, JUMBO.z], [481, -54]];
-export const FIELD_BASES = [{ x: 526, z: -232, to: [508, -170] }, { x: 420, z: -10, to: [470, -50] }];
+export const FLAG_SPOTS = [[513, -147], [578, -127, true], [512, -104, true], [JUMBO.x, JUMBO.z, 'up'], [481, -54]];
+export const FIELD_BASES = [{ x: 526, z: -238, to: [508, -170] }, { x: 432, z: -26, to: [474, -54] }];
 export const AREA = [385, -275, 660, 35];

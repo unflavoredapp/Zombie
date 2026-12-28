@@ -1,56 +1,50 @@
-// The jumbo jet of Conquest's map (shared/front.js): it came in short with its wheels up, and lies on its belly with its nose through the
-// wall of the check-in hall, sunk to the floor of its cabin. The cabin is a way from the hall to the apron, and has a flag in the middle of
-// it. Its sides are thin sheets, upright, so that a grenade opens them (shared/breach.js: 'aircraft'); the curve of the hull over them, the
-// wings' ends and the fin are only drawn. The builder's -Z is its nose.
-export const CABIN = { HW: 3.9, WALL: 2.5, CEIL: 3.25, NOSE: -33.5, TAIL: 23.5 };
-const DOOR = 1.9;
-const BREAK = [12, 15.4]; // where its back is broken: no hull at all there
+// The jumbo jet of Conquest's map (shared/front.js), parked nose in at the check-in hall and whole: on its wheels, its cabin JET.F over the
+// apron, and one way into it - a jet bridge that climbs from a doorway of the hall to the door behind its nose, on its left. The cabin has a
+// flag in the middle. Its sides are the hull's: nothing opens them, but its windows are out, to shoot through both ways. What is solid is
+// here, and what the cabin is furnished with; the hull, the wings, the engines and the wheels are drawn by client/render/airliner.js from
+// the same numbers. The builder's -Z is its nose, its y 0 the cabin's floor.
+export const CABIN = { HW: 3.9, WALL: 2.5, CEIL: 3.25, NOSE: -26, TAIL: 20 };
+export const JET = {
+  F: 4, // m from the apron up to the cabin's floor
+  R: 4.18, MID: 1.25, // the hull's radius, and its middle over the floor
+  NOSE: -35.5, TAIL: 37, // its ends
+  DOOR: { z: -21, w: 1.9, h: 2.2 }, // the one that is open, on the left (x < 0)
+  WIN: { y0: 0.98, y1: 1.52, w: 0.62, step: 1.6 },
+  WING: { z: -6, chord: 12, tipZ: 9, tipChord: 3.4, span: 27, y: -1.5, tipY: 1.1 }, // (its front edge at the root and at the tip)
+  ENGINES: [[10.5, -9.5], [18.5, -3.2]], // [out from the middle, its mouth], both sides
+};
+// the bridge: how far out from the plane's middle the leg along the hall's side is, half its width, and its first step at the hall
+export const BRIDGE = { x: -11, HW: 1.35, H: 2.6, STEPS: 20, RUN: 0.62 };
+export const windowsAt = () => {
+  const out = [];
+  for (let z = CABIN.NOSE + 2; z < CABIN.TAIL - 1; z += JET.WIN.step) out.push(z);
+  return out;
+};
 
-export function buildJumbo(b, { rng }) {
+// a box tilted about its own x: turned a quarter round and tilted about its z, which comes before the turn (rx is about the world's x).
+// Its width and its depth change places. a > 0: the end at -z is the higher
+const lean = (a) => ({ ry: Math.PI / 2, rz: a, collide: false });
+
+// b: at the middle of the plane, on the cabin's floor. hall: the z (the builder's) of the hall's wall, where the bridge begins
+export function buildJumbo(b, { rng, hall }) {
   const { HW, WALL, CEIL, NOSE, TAIL } = CABIN;
+  const { DOOR, WIN, F } = JET;
   const seen = { collide: false };
-  // ---- the two lengths of hull either side of the break
-  const lengths = [[NOSE, BREAK[0]], [BREAK[1], TAIL]];
-  const doors = [-21, -9.6, 20];
-  for (const [z0, z1] of lengths) {
-    const L = z1 - z0;
-    for (const sx of [-1, 1]) {
-      const ops = doors.filter((d) => d > z0 && d < z1).map((d) => ({ at: d - z0, w: DOOR, y0: 0, y1: 2.2 }));
-      for (let s = 1.6; s < L - 0.9; s += 2) if (!ops.some((o) => Math.abs(o.at - s) < o.w / 2 + 0.95)) ops.push({ at: s, w: 0.86, y0: 1.2, y1: 1.62, glass: rng.chance(0.55) });
-      b.wall(sx * HW, z0, sx * HW, z1, WALL, 0.2, 'aircraft', ops);
-      // (the curve over it, in four flats; a stripe under the windows)
-      const pts = [[HW, WALL - 0.02], [HW - 0.35, 3.5], [HW - 1.25, 4.4], [HW - 2.5, 4.95], [0, 5.15]];
-      for (let k = 0; k + 1 < pts.length; k++) {
-        const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
-        const l = Math.hypot(bx - ax, by - ay) + 0.05, a = Math.atan2(by - ay, bx - ax);
-        b.box((sx * (ax + bx)) / 2, (ay + by) / 2 - 0.06, (z0 + z1) / 2, l, 0.12, L, 'aircraft', { rz: sx * a, collide: false });
-      }
-      for (const [d0, d1] of cut(z0, z1, doors)) b.box(sx * (HW + 0.11), 0.72, (d0 + d1) / 2, 0.03, 0.26, d1 - d0, 'rust', seen);
-    }
-    b.box(0, 0, (z0 + z1) / 2, HW * 2, 0.12, L, 'metal');
-    b.box(0, 0.12, (z0 + z1) / 2, HW * 2 - 0.3, 0.02, L, 'carpet', seen);
-    b.box(0, CEIL - 0.08, (z0 + z1) / 2, HW * 2 - 0.5, 0.12, L, 'cabinwall');
-    lining(b, z0 + 0.3, z1 - 0.3, doors);
-    b.roofSpan(0, (z0 + z1) / 2, HW, L / 2, CEIL, 1.6);
-  }
-  // its open ends: at the nose, where it tore, and either side of the break - a rib right round, the skin bent off it here and there
-  for (const [z, bent] of [[NOSE, 1], [BREAK[0], 0], [BREAK[1], 0]]) {
-    b.box(0, 2.72, z, HW * 2 - 0.2, 0.85, 0.22, 'dark', seen);
-    b.box(0, 3.55, z, HW * 2 - 1.1, 0.85, 0.22, 'aircraft', seen);
-    b.box(0, 4.35, z, HW * 2 - 2.9, 0.8, 0.22, 'aircraft', seen);
-    b.box(0, 4.85, z, HW * 2 - 5.2, 0.4, 0.22, 'aircraft', seen);
-    for (const sx of [-1, 1]) b.box(sx * (HW - 0.06), 0.1, z, 0.34, 2.6, 0.26, 'dark', seen);
-    if (!bent) continue;
-    for (const [x, y, w, h, a, r] of [[-3.7, 1.4, 1.1, 1.2, 0.5, 0.2], [3.8, 0.7, 1.3, 1, -0.6, -0.3], [3.5, 2.3, 1, 0.9, -0.4, 0.5], [-2.4, 3.9, 1.5, 0.7, 0.2, 0.7], [1.2, 4.6, 1.8, 0.6, -0.1, -0.2]]) b.box(x, y, z - 0.45, w, h, 0.07, 'aircraft', { ry: a, rz: r, collide: false });
-  }
-  // the bubble of the upper deck, behind the nose, and its windows
+  const doors = [DOOR.z];
+  // ---- the cabin's shell: its sides, its ends, its floor and its ceiling
   for (const sx of [-1, 1]) {
-    b.box(sx * 2.05, 5.0, -21, 0.14, 1.7, 17, 'aircraft', { rz: sx * 0.22, collide: false });
-    b.box(sx * 1.05, 6.05, -21, 1.95, 0.14, 17, 'aircraft', { rz: -sx * 0.28, collide: false });
-    for (let z = -28; z < -13; z += 1.3) b.box(sx * 2.06, 5.45, z, 0.16, 0.34, 0.3, 'dark', { rz: sx * 0.22, collide: false });
+    const ops = sx < 0 ? [{ at: DOOR.z - NOSE, w: DOOR.w, y0: 0, y1: DOOR.h }] : [];
+    for (const z of windowsAt()) if (!ops.some((o) => o.y0 === 0 && Math.abs(o.at - (z - NOSE)) < o.w / 2 + 0.6)) ops.push({ at: z - NOSE, w: WIN.w, y0: WIN.y0, y1: WIN.y1 });
+    b.wall(sx * HW, NOSE, sx * HW, TAIL, WALL, 0.2, 'cabinwall', ops);
   }
-  b.box(0, 5, -12.7, 3.9, 0.9, 0.3, 'aircraft', { rx: -0.5, collide: false });
-  b.box(0, 5, -29.5, 3.9, 1.1, 0.3, 'aircraft', { rx: 0.5, collide: false });
+  const L = TAIL - NOSE, mid = (NOSE + TAIL) / 2;
+  b.box(0, -0.3, mid, HW * 2, 0.42, L, 'metal');
+  b.box(0, 0.12, mid, HW * 2 - 0.3, 0.02, L, 'carpet', seen);
+  b.box(0, CEIL - 0.08, mid, HW * 2 - 0.5, 0.12, L, 'cabinwall');
+  for (const z of [NOSE, TAIL]) b.box(0, 0.12, z, HW * 2, CEIL - 0.2, 0.25, 'cabinwall');
+  b.box(0, 0.12, NOSE + 0.16, 1, 2.1, 0.08, 'binlatch', seen); // (the way to the cockpit, shut)
+  lining(b, NOSE + 0.3, TAIL - 0.3, doors);
+  b.roofSpan(0, mid, HW, L / 2, CEIL, 1.6);
 
   // ---- inside. Bulkheads with a way through at each aisle; seats either side and down the middle; the middle of it stripped out, for the flag
   const AISLE = 2.0; // the middle of each aisle, out from the middle of the cabin
@@ -65,8 +59,8 @@ export function buildJumbo(b, { rng }) {
     for (let k = 0; k < n; k++) {
       const sx = x + (k + 0.5) * s - w / 2;
       b.box(sx, 0.4, z - 0.01, s - 0.08, 0.13, 0.54, 'seat', seen);
-      b.box(sx, 0.5, z + 0.27, s - 0.08, 0.6, 0.12, 'seat', { rx: 0.1, collide: false });
-      b.box(sx, 1.06, z + 0.32, s - 0.15, 0.24, 0.13, 'headrest', { rx: 0.1, collide: false });
+      b.box(sx, 0.5, z + 0.27, 0.12, 0.6, s - 0.08, 'seat', lean(0.1));
+      b.box(sx, 1.06, z + 0.32, 0.13, 0.24, s - 0.15, 'headrest', lean(0.1));
       b.box(sx, 0.72, z + 0.39, s - 0.13, 0.26, 0.03, 'cabinwall', seen); // (the table, folded up)
       b.box(sx, 1.05, z + 0.39, s - 0.24, 0.17, 0.02, 'dark', seen); // (the screen)
     }
@@ -85,27 +79,68 @@ export function buildJumbo(b, { rng }) {
   };
   rows(-19, -12.6, 0.1);
   rows(9.3, 11, 0);
-  rows(16.4, 22.6, 0.15);
+  rows(12.4, 18.6, 0.1);
   // the galley up front, and what is left to get down behind round the flag
-  for (const [x, z, w, d] of [[0, -28.4, 2, 0.8], [-2.9, -31, 1.3, 0.7], [2.9, -26.6, 1.3, 0.7], [0, -7.4, 1.9, 0.7], [-2.7, -4.6, 1.5, 0.6], [2.7, -2.4, 1.5, 0.6], [-2.7, 3.2, 1.5, 0.6], [2.7, 5.2, 1.5, 0.6], [0, 6.2, 1.9, 0.7]]) b.box(x, 0.12, z, w, 1.1, d, 'metal');
-  for (const [t, x, z] of [['suitcases', -1.4, -3], ['suitcases', 1.6, 2], ['litter', 0.6, -1.4], ['paper_scatter', -0.8, 4], ['debris', 0.4, 13.6], ['blood_pool', 1.8, -14], ['suitcases', -1.9, 17.6], ['ceiling_debris', 0.3, -26]]) b.prop(t, x, z, x + z, { nocollide: true, ly: 0.14, seed: rng.int(0, 5) });
-  for (const z of [-28, -17, -5, 5, 18]) b.light(0, 2.7, z, 'lamp');
+  for (const [x, z, w, d] of [[0, -24.9, 1.6, 0.7], [2.9, -22, 1.2, 1.6], [0, -7.4, 1.9, 0.7], [-2.7, -4.6, 1.5, 0.6], [2.7, -2.4, 1.5, 0.6], [-2.7, 3.2, 1.5, 0.6], [2.7, 5.2, 1.5, 0.6], [0, 6.2, 1.9, 0.7]]) b.box(x, 0.12, z, w, 1.1, d, 'metal');
+  for (const [t, x, z] of [['suitcases', -1.4, -3], ['suitcases', 1.6, 2], ['litter', 0.6, -1.4], ['paper_scatter', -0.8, 4], ['debris', 0.4, 11.8], ['blood_pool', 1.8, -14], ['suitcases', -1.9, 17.6], ['ceiling_debris', 0.3, -20]]) b.prop(t, x, z, x + z, { nocollide: true, ly: 0.14, seed: rng.int(0, 5) });
+  for (const z of [-21, -14, -5, 5, 15]) b.light(0, 2.7, z, 'lamp');
 
-  // ---- outside: wings on the ground at their roots and up off it further out, an engine torn off each, the tail
-  for (const sx of [-1, 1]) {
-    for (const [d, w, z, chord, y, t] of [[8.6, 9.8, 0.4, 9.6, 0, 1.25], [17, 8.4, 5, 6.4, 2.35, 0.7], [23.6, 6.4, 8.8, 4, 2.85, 0.45]]) b.box(sx * d, y, z, w, t, chord, 'aircraft', { ry: -sx * 0.5 });
-    b.box(sx * 26.6, 2.9, 10.8, 0.16, 2.1, 1.8, 'rust', { rz: -sx * 0.2, collide: false });
-    b.box(sx * 14, 0, 2.2, 1, 2.4, 2.2, 'metal'); // (what holds the wing up out there: the pylon it came down on)
-    b.cyl(sx * 13.6, 1.5 - 2.4, -8.4, 1.5, 4.8, 'metal', { rz: Math.PI / 2, ry: Math.PI / 2, sides: 18, collide: false });
-    b.cyl(sx * 13.6, 1.5 - 0.1, -10.8, 1.22, 0.2, 'dark', { rz: Math.PI / 2, ry: Math.PI / 2, sides: 18, collide: false });
-    hidden(b, sx * 13.6, 0.35, -8.4, 2, 2.2, 4.6);
-    b.box(sx * 6, 4.2, 33.4, 9.6, 0.34, 3.4, 'aircraft', { ry: -sx * 0.5, collide: false });
+  // ---- the jet bridge: up from the hall's doorway in low steps under one long slope, along, and across to the door
+  {
+    const { x, HW: W, H, STEPS, RUN } = BRIDGE;
+    const from = hall + 0.1, top = from + STEPS * RUN, end = DOOR.z + W + 0.15; // (it climbs towards +z)
+    const wall = (x0, z0, x1, z1, y0, y1) => {
+      const along = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0);
+      // (glass from the hip up between posts, a rail under it)
+      b.box((x0 + x1) / 2, y0, (z0 + z1) / 2, along, 0.95, 0.12, 'aircraft', { ry });
+      b.box((x0 + x1) / 2, y0 + 0.95, (z0 + z1) / 2, along, y1 - y0 - 0.95, 0.06, 'glass', { ry });
+      const n = Math.max(1, Math.round(along / 2.4));
+      for (let k = 0; k <= n; k++) b.box(x0 + ((x1 - x0) * k) / n, y0, z0 + ((z1 - z0) * k) / n, 0.14, y1 - y0, 0.14, 'metal', { ry, collide: false });
+    };
+    const rise = F / STEPS;
+    for (let k = 0; k < STEPS; k++) {
+      const y = -F + (k + 1) * rise, z = from + (k + 0.5) * RUN;
+      b.box(x, y - 0.24, z, W * 2, 0.24, RUN + 0.02, 'metal', { flags: undefined });
+      if (k % 4 === 0) for (const sx of [-1, 1]) wall(x + sx * W, from + k * RUN, x + sx * W, from + Math.min(STEPS, k + 4) * RUN, y, y + rise * 3 + H);
+    }
+    const slope = Math.atan2(F, STEPS * RUN) * (top < from ? 1 : -1), len = Math.hypot(F, STEPS * RUN);
+    b.box(x, -F / 2 - 0.42, (from + top) / 2, len + 0.1, 0.2, W * 2 + 0.2, 'aircraft', lean(slope));
+    b.box(x, -F / 2 + H + 0.1, (from + top) / 2, len + 0.3, 0.14, W * 2 + 0.3, 'aircraft', lean(slope));
+    // the level leg, and the one across to the plane
+    const flat = (x0, z0, x1, z1) => {
+      b.box((x0 + x1) / 2, -0.24, (z0 + z1) / 2, x1 - x0, 0.36, z1 - z0, 'metal');
+      b.box((x0 + x1) / 2, 0.12, (z0 + z1) / 2, x1 - x0 - 0.1, 0.02, z1 - z0, 'carpet', seen);
+      b.box((x0 + x1) / 2, H + 0.12, (z0 + z1) / 2, x1 - x0 + 0.3, 0.14, z1 - z0 + 0.3, 'aircraft');
+    };
+    const near = -HW - 0.1;
+    flat(x - W, top, x + W, end);
+    flat(x + W, DOOR.z - W, near, end);
+    wall(x - W, top, x - W, end, 0, H);
+    wall(x - W, end, near, end, 0, H);
+    wall(x + W, top, x + W, DOOR.z - W, 0, H);
+    wall(x + W, DOOR.z - W, near, DOOR.z - W, 0, H);
+    // (the bellows it is closed against the hull with, and what it stands on)
+    for (const s of [-1, 1]) b.box(near - 0.35, 0, DOOR.z + s * (W - 0.05), 0.7, H, 0.3, 'tire', seen);
+    b.box(near - 0.35, DOOR.h + 0.05, DOOR.z, 0.7, 0.55, W * 2, 'tire', seen);
+    for (const z of [top + 0.6, DOOR.z]) {
+      b.cyl(x, -F, z, 0.34, F - 0.24, 'metal', { sides: 12 });
+      b.box(x, -F, z, 1.6, 0.35, 1.6, 'concrete');
+    }
+    b.roofSpan(x, (from + end) / 2, W, (end - from) / 2, H, 0.2);
+    b.roofSpan((x + near) / 2, DOOR.z, (near - x) / 2, W, H, 0.2);
+    for (const [lx, lz] of [[x, top - 3], [x, (top + end) / 2], [(x + near) / 2, DOOR.z]]) b.light(lx, lz === top - 3 ? 1.4 : 2.4, lz, 'lamp');
   }
-  for (const [z0, len, r, y] of Array.from({ length: 13 }, (_, k) => [TAIL + k * 0.95, 1, 3.45 - 2.9 * (k / 12) ** 1.35, 2.45 + 1.6 * (k / 12) ** 1.2])) b.cyl(0, y - len / 2, z0 + len / 2, r, len, 'aircraft', { rz: Math.PI / 2, ry: Math.PI / 2, sides: 20, collide: false });
-  b.box(0, 0, TAIL + 0.1, HW * 2, 3.4, 0.25, 'aircraft'); // the pressure bulkhead: the cabin's end
-  hidden(b, 0, 0, TAIL + 2.6, 4.4, 4.4, 4.8);
-  hidden(b, 0, 1.8, TAIL + 6.5, 2.8, 2.6, 3);
-  for (const [y, z, h, chord, mat] of [[4.4, 28.2, 3, 7.4, 'aircraft'], [7.3, 29.9, 3, 5.9, 'aircraft'], [10.2, 31.6, 2.8, 4.4, 'rust']]) b.box(0, y, z, 0.42, h, chord, mat, seen);
+
+  // ---- outside, what a body or a shot is stopped by: the belly, the wheels, the engines (all drawn by the client)
+  hidden(b, 0, -2.6, -4, 5.6, 2.2, 52);
+  hidden(b, 0, -1.4, 26, 4.4, 3.4, 9);
+  hidden(b, 0, -1.2, -30, 4, 3.4, 7);
+  hidden(b, 0, 0.6, 33, 2, 2.6, 6);
+  for (const sx of [-1, 1]) {
+    hidden(b, sx * 3.1, -F, 6.7, 1.5, 2.2, 4.4);
+    for (const [ex, ez] of JET.ENGINES) hidden(b, sx * ex, -F + 0.55, ez + 2.4, 2.2, 2.3, 4.4);
+  }
+  hidden(b, 0, -F, -25.5, 1, 2, 1.4);
 }
 
 // What the cabin is lined with overhead: the wall curving in, the lockers over the seats - at each side, and back to back over the middle
@@ -156,18 +191,7 @@ function lining(b, z0, z1, doors) {
   }
 }
 
-// the lengths of z0..z1 that no door stands in
-function cut(z0, z1, doors) {
-  const out = [];
-  let at = z0;
-  for (const d of doors) if (d > z0 && d < z1) {
-    out.push([at, d - DOOR / 2]);
-    at = d + DOOR / 2;
-  }
-  out.push([at, z1]);
-  return out;
-}
-// a solid for what is drawn as something rounder: inside it, out of sight
+// a solid the client draws something rounder over: no part of its own
 function hidden(b, x, y, z, sx, sy, sz) {
-  b.box(x, y, z, sx, sy, sz, 'dark');
+  b.solid(x, y, z, sx, sy, sz, 'dark');
 }

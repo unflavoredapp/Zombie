@@ -623,7 +623,13 @@ export class Bots {
         F.x = gx;
         F.z = gz;
       }
-      g.nav.computeField(key, F.x, F.z);
+      // (a wall down makes every one of these again: a few a tick, and until its turn comes a bot goes by the one it has)
+      if (this.fieldT !== g.tick) [this.fieldT, this.fieldN] = [g.tick, 0];
+      const f = g.nav.fields.get(key), old = !f || f.ver !== g.nav.structVer || f.cx !== F.x || f.cz !== F.z;
+      if (!g.match || !old || this.fieldN < 3) {
+        if (old) this.fieldN++;
+        g.nav.computeField(key, F.x, F.z);
+      }
       if (g.nav.flowDir(key, s.x, s.z, _way, s.y)) return _way;
     }
     _way.x = dx / d;

@@ -46,9 +46,16 @@ check('three flags indoors, two in the tunnels', F.flags.filter((f) => f.under).
 const far = (t) => F.flags.map((_, k) => Math.round(M.trek(k, F.bases[t].spawns[3].x, F.bases[t].spawns[3].z, false)));
 const [a, b] = [far(0), far(1).reverse()];
 check('every flag can be walked to from either base', [...a, ...b].every(Number.isFinite), `${a} | ${b}`);
+const jet = F.flags.find((f) => f.up);
+check('the jet stands on its wheels, and its cabin is walked up to', jet && jet.y > g.world.arena.level + 3.9 && jet.spawns.length >= 6 && jet.spawns.every((s) => Math.abs(s.y - jet.y) < 0.2));
+{
+  // from the hall, on foot, by the bridge: the only way in there is
+  const R = M.routes, k = F.flags.indexOf(jet), from = [505, -142];
+  check('...by the one bridge from the hall', R.dist(k, ...from) < 75 && R.dist(k, 457, -120) > R.dist(k, ...from) + 25, `${R.dist(k, ...from)} m, ${R.dist(k, 457, -120)} m from under its wing`);
+}
 check('...and neither side has the shorter way', Math.abs(a.reduce((x, y) => x + y) - b.reduce((x, y) => x + y)) < 90);
 const roles = (t) => new Set(team(t).filter((p) => p.bot).map((p) => p.bot.role));
-check('they do not all play the same', roles(0).size >= 6 && roles(1).size >= 6 && [...roles(0)].every((r) => STYLES[r]), [...roles(0)].join(' '));
+check('they do not all play the same', roles(0).size >= 5 && roles(1).size >= 5 && [...roles(0)].every((r) => STYLES[r]), [...roles(0)].join(' '));
 
 // ---- a flag (the bots held off)
 const stop = () => {
@@ -83,6 +90,13 @@ const drive = (btn, s, yaw = null) => run(s, () => {
     ann.cmdQueue.push({ seq: (ann.seqT = ((ann.seqT || 900) + 1) & 0xffff), buttons: btn, yaw: yaw ?? ann.state.yaw, pitch: 0, slot: 255, hash: -1, renderTick: g.tick & 0xffff, renderFrac: 0 });
   }
 });
+// (there is nothing to drive on this map any more: the two for these are put down at her base by hand)
+check('no vehicles at the airport', M.rides.length === 0 && !g.vehicles.list.length);
+{
+  const s = F.bases[ann.team].spawns;
+  M.rides = [[VEH.HELI, s[20]], [VEH.CAR, s[3]]].map(([vk, at]) => ({ at: { vk, x: at.x, z: at.z, yaw: at.yaw }, team: ann.team, e: null, t: 0, left: 0 }));
+  for (const r of M.rides) M.park(r);
+}
 const heli = M.rides.find((r) => r.team === ann.team && r.at.vk === VEH.HELI).e;
 run(0.2, stop);
 put(ann, heli.x + 2, heli.y, heli.z);

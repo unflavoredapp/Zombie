@@ -4,7 +4,7 @@
 import { wearRank, rankSeen } from '../rankpatch.js';
 import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
-import { fitWorld, dressPack, tinted } from '../fittings.js';
+import { fitWorld, dressPack, tinted, foeOf } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
 import { isLookKey } from '../../../../shared/appearance.js';
@@ -298,8 +298,12 @@ class SurvivorInstance {
     }
   }
 
-  // the deathmatch: the whole of them in their team's color (0: their own)
-  setTeam(color) {
+  // the deathmatch: the whole of them in their team's color (0: their own). foe: of the other side from us (fittings.js foeOf)
+  setTeam(color, foe = false) {
+    this.dressTeam(color);
+    if (foe) this.mesh.material = foeOf(this.mesh.material);
+  }
+  dressTeam(color) {
     if (this.soldier) {
       // (a side is told by what it wears; its color only over that)
       const side = TEAMS.findIndex((t) => t.tint === color);
@@ -1318,7 +1322,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     throwAnim: () => sv.throwAnim(),
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
-    setTeam: (color) => sv.setTeam(color),
+    setTeam: (color, foe) => sv.setTeam(color, foe),
     setRank: (level) => sv.setRank(level),
     setStyle: (fit, skin, pack, dye, lamp) => sv.setStyle(fit, skin, pack, dye, lamp),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)

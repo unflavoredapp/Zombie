@@ -52,6 +52,7 @@ export class Routes {
     this.goals = goals;
     this.foot = goals.map((g) => this.solve(g, false));
     this.car = [];
+    this.todo = []; // (ways being made shorter: open, work)
   }
   // where each of the goals is driven to
   roads(goals) {
@@ -72,16 +73,28 @@ export class Routes {
     }
     const seeds = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) seeds.push(j * w + i);
-    for (const d of this.foot) this.relax(d, seeds, false);
-    for (const d of this.car) this.relax(d, seeds, true);
+    // (a ripple across the whole field can take a while: it is let run on a little each tick, work. What is not reached yet goes the old way)
+    for (const d of this.foot) this.todo.push(this.relax(d, seeds, false));
+    for (const d of this.car) this.todo.push(this.relax(d, seeds, true));
   }
-  relax(d, seeds, car) {
+  // some of what is left to do, for about ms: whether all of it is done
+  work(ms) {
+    const t = performance.now();
+    while (this.todo.length) {
+      if (this.todo[0].next().done) this.todo.shift();
+      if (performance.now() - t > ms) break;
+    }
+    return !this.todo.length;
+  }
+  * relax(d, seeds, car) {
+    let did = 0;
     const { w } = this;
     let list = seeds.filter((p) => d[p] !== FAR);
     // (what stands in the opening's own cells may still be FAR: it is reached from beside it)
     for (let round = 0; list.length && round < 4000; round++) {
       const next = new Set();
       for (const p of list) {
+        if (++did % 250 === 0) yield;
         const i = p % w, j = (p / w) | 0;
         if (i < 1 || j < 1 || i >= w - 1 || j >= this.h - 1) continue;
         for (const [a, c, cost] of CELLS) {

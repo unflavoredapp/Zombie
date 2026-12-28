@@ -8,6 +8,7 @@ import { S2C, SNAP, SELF, PLF, Writer, qpos } from '../../shared/protocol.js';
 import { CROSSING } from '../../shared/acts.js';
 import { copyPlayerState, samePlayerState, snapPlayerState } from '../../shared/playersim.js';
 import { perkParts } from '../../shared/progress.js';
+import { pvpInfo } from '../../shared/pvp.js';
 import { writeEntities, stageEntities } from '../snapshot.js';
 import { invCap, tidyStacks, sortInventory } from '../inventory.js';
 import { defaultCharacter } from '../../shared/characters.js';
@@ -357,7 +358,7 @@ export const methods = {
       w.u8((p.onAir ? PLF.ON_AIR : 0) | (wp ? PLF.WAYPOINT : 0));
       w.u16(p.kills + p.zkills);
       w.u16(Math.min(9999, Math.round(p.ping)));
-      w.u16(this.levelOf(p));
+      w.u16(this.match ? pvpInfo(p.pvp).level : this.levelOf(p)); // (in a match, the rank of the matches)
       if (wp) {
         w.i16(qpos(wp.x));
         w.i16(qpos(wp.z));

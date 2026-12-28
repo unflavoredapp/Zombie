@@ -21,6 +21,7 @@ const _ray = { t: -1, col: null, terrain: false };
 // how many of a team of twenty-four play each way (bothands.js STYLES), and what they are after
 const CAST = { assault: 5, rusher: 4, support: 3, sniper: 3, camper: 3, flanker: 3, driver: 2, pilot: 1 };
 const BIG = { ...CAST, assault: 5, rusher: 4, support: 2, sniper: 3, camper: 2, flanker: 2, driver: 3, pilot: 3 }; // (on the big map there is more to drive and to fly)
+const FOOT = { assault: 6, rusher: 5, support: 4, sniper: 3, camper: 3, flanker: 3 }; // (where there is nothing to drive)
 const PERCH = [17, 62]; // m from a flag: where a sniper looks onto it from
 const NOOK = [4, 15]; // ...and where somebody lies in wait by it
 
@@ -54,7 +55,7 @@ export const conquestBots = {
   },
   // on the same floor as flag f
   sameFloor(p, f) {
-    return !!p.under === !!f.under && (!(f.tower >= 0) || Math.abs((p.state ? p.state.y : p.y) - f.y) < LEVEL_GAP);
+    return !!p.under === !!f.under && (!(f.tower >= 0 || f.up) || Math.abs((p.state ? p.state.y : p.y) - f.y) < LEVEL_GAP);
   },
 
   // Spots to shoot from, for every flag, found once for the battlefield: with something solid at their back or side, and the
@@ -121,7 +122,7 @@ export const conquestBots = {
     for (const q of g.players.values()) if (q !== p && q.bot && q.team === p.team) have[q.bot.role] = (have[q.bot.role] || 0) + 1;
     let best = 'assault';
     let bv = -Infinity;
-    for (const [role, n] of Object.entries(this.towers?.length ? BIG : CAST)) {
+    for (const [role, n] of Object.entries(this.towers?.length ? BIG : this.rides?.length ? CAST : FOOT)) {
       const v = (n - (have[role] || 0)) / n + g.rng() * 0.5;
       if (v > bv) [bv, best] = [v, role];
     }
@@ -475,7 +476,7 @@ export const conquestBots = {
     const there = T.has(x, z) && !(f && f.under) && y > T.T.y0 - 1.5;
     if (!there && s.y < T.T.y0 + 0.4) return undefined; // (on its ground floor the ground's own map has it)
     const w = T.dir(s.x, s.y, s.z, x, y, z, !there, (b.inW ||= { x: 0, z: 0, m: 0, lift: -1 }));
-    if (!w) return undefined;
+    if (!w) return T.late ? unit(b.inW.x, b.inW.z) : undefined;
     if (!there && w.m < 0.8) return undefined; // (at the door: the ground's own map has it from here)
     if (w.lift >= 0 && this.g.time > (b.liftT || 0)) {
       b.liftT = this.g.time + 0.4;

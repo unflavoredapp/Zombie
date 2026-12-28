@@ -121,7 +121,13 @@ export class Nav {
         if (seen.has(c)) continue;
         seen.add(c);
         if (c.flags & COL.NOBLOCK) continue;
-        const gy = w.heightAt(c.x, c.z);
+        // (what stands on a floor over the ground is seen from that floor, and what is under it is no matter: shared/front.js, the jet)
+        if (c.aside) continue;
+        if (c.deck) {
+          slabs.push(c);
+          continue;
+        }
+        const gy = c.lev ?? w.heightAt(c.x, c.z);
         if (c.type === BOX && c.y1 - c.y0 < SLAB && !(c.flags & COL.TREE)) {
           // a thin slab off the ground (a pier deck, a ceiling) is never a wall: whether it is a level
           // the dead walk on is settled in _markDecks
@@ -286,8 +292,8 @@ export class Nav {
     for (const c of slabs) {
       // a deck where the lake is under it or it hangs too low to walk beneath (a ceiling does neither), and
       // it stands more than a step above the ground
-      let deck = false;
-      this._raster(c, (k) => {
+      let deck = !!c.deck;
+      if (!deck) this._raster(c, (k) => {
         const x = (k % this.size) - this.half + 0.5;
         const z = Math.floor(k / this.size) - this.half + 0.5;
         deck = deck || ((c.y0 < w.heightAt(x, z) + DECK_HEADROOM || w.isDeepWater(x, z)) && c.y1 - this._lowest(k, false) > STEP_HEIGHT);
@@ -324,7 +330,8 @@ export class Nav {
     for (const c of [...gone, ...added]) for (const o of this.world.staticGrid.query(c.x, c.z, c.r + 5, [])) again.add(o);
     for (const c of again) {
       if (c.flags & COL.NOBLOCK) continue;
-      const gy = this.world.floorAt(c.x, c.z, c.y1);
+      if (c.aside || c.deck) continue;
+      const gy = c.lev ?? this.world.floorAt(c.x, c.z, c.y1);
       if ((c.type === BOX && c.y1 - c.y0 < SLAB && !(c.flags & COL.TREE)) || c.y0 > gy + HEADROOM || c.y1 <= gy + STEP_HEIGHT) continue;
       const thin = c.type === BOX && Math.min(c.hx, c.hz) < 0.2;
       this._raster(c, (k) => cells.has(k) && (this.blocked[k] = 1), c.flags & COL.TREE ? 0.05 : thin ? 0.06 : 0.25);

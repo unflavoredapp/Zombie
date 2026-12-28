@@ -141,10 +141,12 @@ export const methods = {
     }
     // the deathmatch: everyone in their team's color, so that nobody is mistaken for the other side
     const tint = TEAMS[g.sideOf(e.id)]?.tint || 0;
-    if (tint !== (e.teamTint || 0) || (tint && e.tinted !== v)) {
+    const foe = !!g.match && e.id !== g.myId && g.isEnemy(e.id);
+    if (tint !== (e.teamTint || 0) || foe !== !!e.foe || (tint && e.tinted !== v)) {
+      e.foe = foe;
       e.teamTint = tint;
       e.tinted = v;
-      v.setTeam?.(tint);
+      v.setTeam?.(tint, foe);
     }
     v.setRank?.(g.match?.teams.get(e.id)?.level || 0); // (on their sleeves)
     const grips = g.gun.gunner === e.id; // at the mounted gun: both hands on it, their own weapon put away

@@ -2,7 +2,8 @@
 //   - to what they unlock (achievements.js): a count for every kill by its kind, a medal for what was seen to happen
 //   - to the ranking (stats.js BOARD_STATS: pkills, pheads, pwins, previves)
 //   - as the match ends, to the database as one record (matchstore.js 'pvp'), which the stats page is made from (publicstats.js)
-// Bots are counted by nobody. Nor is an admin with a power on (commands.js POWERS): what they do is no record.
+// Bots are counted by nobody. An admin with a power on (commands.js POWERS) unlocks and is remembered as anybody is; only the ranking against
+// the other players leaves it out.
 import { ITEM, ITEM_DEFS } from '../shared/defs.js';
 import { KILL_FEATS, KILL_COUNT, GUN_COUNT, LONG_SHOT } from '../shared/achievements.js';
 import { MODE } from '../shared/deathmatch.js';
@@ -25,7 +26,7 @@ export class PvpRecord {
   }
   // theirs, or null for somebody who is not counted
   of(p) {
-    if (!p || p.bot || !p.tdm || this.m.over > 0 || POWERS.some((k) => p[k])) return null;
+    if (!p || p.bot || !p.tdm || this.m.over > 0) return null;
     let r = this.rows.get(p.id);
     if (!r) {
       r = { userId: p.account || null, guestKey: p.account ? null : p.guestKey || null, name: p.name, from: this.g.time, kills: 0, deaths: 0, heads: 0, revives: 0, flags: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, bestMulti: 0, longest: 0, w: {} };
@@ -43,6 +44,7 @@ export class PvpRecord {
     this.g.ach.bump(p, stat, n);
   }
   board(p, stat, n = 1) {
+    if (POWERS.some((k) => p[k])) return;
     this.g.records.bump(p.rec, stat, n);
   }
 
