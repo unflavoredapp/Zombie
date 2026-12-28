@@ -189,6 +189,7 @@ export const methods = {
     this.killcam.reset();
     this.bombs.reset();
     this.cmd.reset();
+    this.patrol.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
     this.jet = this.world.front?.jet ? createAirliner(this.world.front.jet) : null; // (the airport's)
     if (this.jet) this.scene.add(this.jet);
@@ -207,7 +208,7 @@ export const methods = {
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
     const t3 = performance.now();
     yield;
-    this.foliage = this.world.cave || (this.world.arena && !this.world.front) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave || (this.world.arena && !this.world.front && !this.world.patrol) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);

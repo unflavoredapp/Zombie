@@ -7,6 +7,7 @@ const CURTAIN = [[0.6, 0.56, 0.44], [0.42, 0.5, 0.5], [0.62, 0.42, 0.36], [0.7, 
 
 // what a window is: 0 glass, 1 broken (shards in the frame), 2 gone, 3 boarded
 function windowState(seed, face, floor, bay, wear, burnt) {
+  if (wear < 0) return 0; // (lived in: Patrol's city)
   if (burnt) return 2;
   const r = hash(seed, face * 131 + floor, bay, 7);
   const whole = 0.42 * (1 - wear);
@@ -62,7 +63,7 @@ function curtainWall(S, F, B, fi, floor, y0, s0, s1) {
   const bw = F.len / n;
   const ya = y0 + 0.46, yb = y0 + fh; // (the spandrel: the slab's edge and the upstand over it)
   wallQuad(S, F, B.wall, TIER.FAR, s0, s1, y0, ya, 0, B.tint);
-  const whole = 0.62 * (1 - B.wear * 0.45);
+  const whole = B.wear < 0 ? 2 : 0.62 * (1 - B.wear * 0.45);
   const sky = S.dir(F.nx * 0.95, 0.3, F.nz * 0.95);
   const SHADE = [0.4, 0.42, 0.44];
   let gone = 0;

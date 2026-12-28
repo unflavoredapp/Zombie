@@ -1,10 +1,10 @@
 {
-  "name": "survive-the-night-fps",
+  "name": "port-alder-pd",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "PvP browser FPS: Team Deathmatch, Free-for-all and 24v24 Conquest, with bots. three.js client, authoritative Node uWebSockets.js server",
+  "description": "A police simulation in the browser: a small city, six officers, and whoever plays decides what happens in it. three.js client, authoritative Node uWebSockets.js server",
   "engines": {
     "node": "24.x"
   },

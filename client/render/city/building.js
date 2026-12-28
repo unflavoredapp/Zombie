@@ -16,11 +16,12 @@ export function building(S, B0) {
     ...B0,
     st,
     wall: st.curtain ? 'metal' : B0.mat,
-    tint: stucco ? STUCCO[(hash(B0.seed, 5) * STUCCO.length) | 0] : WHITE,
+    tint: stucco ? STUCCO[(hash(B0.seed, 5) * STUCCO.length) | 0] : B0.paint || WHITE,
     wear: B0.wear ?? 0.5,
     blank: B0.blank || 0,
     ground: B0.ground || 0,
   };
+  S.kept = B.wear < 0;
   S.frame(B.x, B.y, B.z, B.ry);
   const hw = B.w / 2, hd = B.d / 2;
   const full = [-hw, hw, -hd, hd];
@@ -213,7 +214,7 @@ function terrace(S, B, R, up, y, rnd) {
 function roofOf(S, B, R, y, whole, rnd) {
   const st = B.st;
   const w = R[1] - R[0], d = R[3] - R[2];
-  S.quad('roofing', TIER.FAR, [R[0], y, R[3]], [R[1], y, R[3]], [R[1], y, R[2]], [R[0], y, R[2]], [[R[0], R[3]], [R[1], R[3]], [R[1], R[2]], [R[0], R[2]]]);
+  S.quad(S.kept ? 'concrete_pale' : 'roofing', TIER.FAR, [R[0], y, R[3]], [R[1], y, R[3]], [R[1], y, R[2]], [R[0], y, R[2]], [[R[0], R[3]], [R[1], R[3]], [R[1], R[2]], [R[0], R[2]]]);
   if (!whole) return;
   // the parapet: a low wall round it with a coping, a length of it gone
   const ph = st.curtain ? 0.4 : 0.75;

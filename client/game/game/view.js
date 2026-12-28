@@ -336,6 +336,7 @@ export const methods = {
   // the deathmatch's: up over where we fell and a step back (as far as there is room), turning to whoever did it
   matchDeathCam(dt) {
     const cam = this.camera;
+    if (this.patrol.on && this.patrol.see(cam, 0)) return;
     if (this.cmd.above && this.cmd.see(cam, 0)) return; // (the commander's, over the town)
     if (this.bombs.overlook(cam)) return; // (nobody of ours left up: over the bomb)
     const rp = this.renderPos;
@@ -365,8 +366,9 @@ export const methods = {
       damage: this.damageFx,
       lowHealth,
       infected: self.zombie ? 1 : 0,
-      dead: this.cmd.on ? 0 : self.alive ? (s.downed ? 0.35 : 0) : this.match ? 0.3 : 1,
-      exposure: this.env.exposure * (self.zombie ? 1.6 : 1),
+      lens: 0,
+      dead: this.cmd.on || this.patrol.on ? 0 : self.alive ? (s.downed ? 0.35 : 0) : this.match ? 0.3 : 1,
+      exposure: this.env.exposure * (self.zombie ? 1.6 : this.patrol.on ? 1.2 + 0.55 * this.patrol.dark : 1),
       rays: this.env.rays,
       beam: this.beamState(),
       adaptRef: self.alive ? this.env.adaptRef : 0,

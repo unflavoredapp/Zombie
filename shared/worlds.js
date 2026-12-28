@@ -3,6 +3,7 @@
 import { createArena } from './arena.js';
 import { createFront } from './front.js';
 import { createValley } from './valley.js'; // (the big one, still being tried out)
+import { createCity } from './patrol/city.js';
 import { WORLD } from './acts.js';
 
-export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.VALLEY ? createValley(seed) : act === WORLD.FRONT ? createFront(seed) : createArena(seed, act));
+export const worldFor = (seed, act = WORLD.ARENA) => (act === WORLD.PATROL ? createCity(seed) : act === WORLD.VALLEY ? createValley(seed) : act === WORLD.FRONT ? createFront(seed) : createArena(seed, act));

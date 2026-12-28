@@ -89,6 +89,7 @@ export const methods = {
       if (!ui.inventoryOpen && !ui.isTyping()) this.toggleSpawn(!ui.spawnOpen);
       return;
     }
+    if (this.match?.patrol && this.patrol.on) return;
     if (this.match?.command && this.cmd.on) return; // (game/commander.js hears its own)
     if (this.match && !ui.isTyping() && this.warHud?.key(code)) return;
     if (this.homeT > 0 && (code === 'Enter' || code === 'NumpadEnter') && !ui.isTyping()) return void this.goHome();

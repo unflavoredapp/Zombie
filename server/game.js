@@ -48,6 +48,7 @@ import { Packs } from './packs.js';
 import { Deathmatch } from './deathmatch.js';
 import { MODE } from '../shared/deathmatch.js';
 import { CommandMatch } from './commandmatch.js';
+import { PatrolMatch } from './patrol/patrolmatch.js';
 import { BombMatch } from './bombmatch.js';
 import { Conquest } from './conquest.js';
 import { Vehicles } from './vehicles.js';
@@ -131,7 +132,7 @@ export class Game {
     this.botXp = opts.botXp || null; // what the bots have earned before this game, and where what they earn in it goes (botranks.js)
     this.keepBots = opts.keepBots || null;
     this.bots = new Bots(this, opts.bots, opts.noBots);
-    this.startAct = isFrontAct(opts.startAct) || opts.startAct === WORLD.BOMB ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
+    this.startAct = isFrontAct(opts.startAct) || opts.startAct === WORLD.BOMB || opts.startAct === WORLD.PATROL ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -238,7 +239,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = isFrontAct(this.startAct) ? (opts.mode === MODE.COMMAND ? new CommandMatch(this) : new Conquest(this)) : this.startAct === WORLD.BOMB ? new BombMatch(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = isFrontAct(this.startAct) ? (opts.mode === MODE.COMMAND ? new CommandMatch(this) : new Conquest(this)) : this.startAct === WORLD.PATROL ? new PatrolMatch(this) : this.startAct === WORLD.BOMB ? new BombMatch(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);

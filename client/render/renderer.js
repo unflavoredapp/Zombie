@@ -124,6 +124,7 @@ uniform float uDead;
 uniform float uExposure;
 uniform sampler2D tAdapt;
 uniform vec2 uRes;
+uniform float uLens; // how far a chest's camera bends what it sees
 uniform float uPs1; // PS1 mode's intensity, 0 = off
 varying vec2 vUv;
 
@@ -145,6 +146,11 @@ vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.
 
 void main() {
   vec2 uv = vUv;
+  // (a small lens on a chest: Patrol's body cam. The middle swells, the corners stay where they are)
+  if (uLens > 0.0) {
+    vec2 lq = uv - 0.5;
+    uv = 0.5 + lq * (1.0 - uLens + 2.0 * uLens * dot(lq, lq));
+  }
   vec2 cc = uv - 0.5;
   float r2 = dot(cc, cc);
   // chromatic aberration at the edges (more when hurt)
@@ -234,7 +240,7 @@ export class GameRenderer {
         uDamage: { value: 0 },
         uLowHealth: { value: 0 },
         uInfected: { value: 0 },
-        uDead: { value: 0 },
+        uDead: { value: 0 }, uLens: { value: 0 },
         uExposure: { value: 1 },
         tAdapt: { value: null },
         uRes: { value: new THREE.Vector2(1, 1) },
@@ -629,6 +635,7 @@ export class GameRenderer {
     u.uLowHealth.value = post.lowHealth;
     u.uInfected.value = post.infected;
     u.uDead.value = post.dead;
+    u.uLens.value = post.lens || 0;
     u.uExposure.value = post.exposure ?? 1;
     r.setRenderTarget(this.rt);
     r.autoClear = true;

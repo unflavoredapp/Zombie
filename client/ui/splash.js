@@ -11,6 +11,7 @@ import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
 import commandPic from './art/card-command.jpg';
+import patrolPic from './art/card-patrol.jpg';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
 import { partIn } from '../../shared/attach.js';
@@ -41,12 +42,7 @@ function setBadge(b, n) {
 
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
-  { id: 'valley', name: 'Conquest', sub: '24 v 24 · Kestrel Valley', pic: valleyPic },
-  { id: 'conquest', name: 'Capture Areas', sub: '24 v 24 · the airport', pic: frontPic },
-  { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Lantern Steps', pic: bombPic },
-  { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
-  { id: 'command', name: 'Commander', sub: 'Conquest from above · you give the orders', pic: commandPic },
-  { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
+  { id: 'patrol', name: 'Patrol', sub: 'You are dispatch · watch the body cams', pic: patrolPic },
 ];
 
 export class Splash {
@@ -138,7 +134,7 @@ export class Splash {
     // what to play: a picture each
     const tiles = (this.modes = el('div', 'lby-tiles', colPlay));
     const kept = lsGet('stn.mode', '');
-    this.mode = TILES.some((t) => t.id === kept) ? kept : 'conquest';
+    this.mode = TILES.some((t) => t.id === kept) ? kept : 'patrol';
     this.modeBtns = TILES.map((t) => {
       const b = button('lby-tile', tiles);
       const img = el('img', '', b);
@@ -164,6 +160,14 @@ export class Splash {
       this._join();
     });
     form.id = 'sp-form';
+    // this game has one thing to do: over all of the shooter's lobby, its name and a button (patrol.css .start)
+    const start = el('div', 'start', root);
+    const sheet = el('div', 'start-in', start);
+    el('h1', '', sheet, 'Port Alder PD');
+    el('p', '', sheet, 'Six officers, one small city, and whatever you decide happens in it.');
+    const go = button('start-go', sheet, 'Start the shift');
+    go.addEventListener('click', () => this._join());
+    el('small', '', sheet, 'Right click anybody or anything for what you can do. P pauses, Space looks through an officer\'s eyes.');
     this.joinBtn = el('button', 'btn btn-blood sp-joinbtn', form);
     this.joinBtn.type = 'submit';
     const jt = el('span', 'sp-jb-text', this.joinBtn);

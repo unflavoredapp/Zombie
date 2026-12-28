@@ -67,6 +67,7 @@ export function faceBox(S, F, mat, tier, s0, s1, y0, y1, d0, d1, col = WHITE, op
 // a decal from the city's atlas laid on a face: its middle (s, y), its size; grime: blended (soot, rust, damp) -
 // otherwise cut out (lettering, ivy, a board)
 export function decal(S, F, name, s, y, w, h, grime = true, tier = TIER.STREET, d = -0.02) {
+  if (S.kept) return; // (a building that is looked after)
   S.cell(grime ? 'citygrime' : 'citysign', tier, name, fp(F, s - w / 2, y - h / 2, d), fp(F, s + w / 2, y - h / 2, d), fp(F, s + w / 2, y + h / 2, d), fp(F, s - w / 2, y + h / 2, d));
 }
 
@@ -90,6 +91,7 @@ export const SOOTY = [0.33, 0.3, 0.27];
 
 // a clump of weeds: crossed cards of the island's blades
 export function weedsAt(S, x, y, z, h, rnd, tier = TIER.STREET) {
+  if (S.kept) return;
   for (let k = 0; k < 2; k++) {
     const a = rnd() * PI + (k * PI) / 2;
     const dx = Math.cos(a) * 0.3, dz = Math.sin(a) * 0.3;

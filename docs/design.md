@@ -2,19 +2,24 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards, and **Conquest**, twenty-four a side over an
-airport terminal, a jumbo jet and the tunnels under them. **Search and Destroy** is the slow-burning one: eight a side in the alleys of an old
-town, one life a round, a bomb to arm or to cut, first to five. The co-op zombie campaign is on the other branches.
-**Commander** is Conquest from above, being tried out: four squads of six, sent by hand, who find their own cover and fetch their own wounded - and
-any soldier's own eyes for the asking, from which the orders go on.
+This is **Port Alder PD**: a small city at work, six officers in it, and one person over it who does two things. As dispatch they send the units and answer
+the calls. As the director they set things off - a robbery, a gun in somebody's glove box, a driver who will not stop - and turn the city's dials.
+What comes of any of it is up to whoever it was given to.
 
 ## Who it's for
 
-People who want a match now, alone or with friends, from a link.
+People who would rather watch a story come about than win a match: who like to look over somebody's shoulder, and to see what happens if.
 
 ## What it is
 
-**A fight within ten seconds of pressing Play.** It runs in a desktop browser, with nothing to install.
+**Any officer's own eyes, at any moment, live.** Everything else is there so that there is something worth seeing out of them.
+
+## What holds
+
+- Nothing is scripted once it has begun. A stop, a chase, a shooting is decided by those in it, from one moment to the next.
+- Nobody plays an officer. One may calm one down, or not.
+- What somebody has to hide is dealt apart from how they look and what they drive. `scripts/test-patrol.js` holds the code to that.
+- It keeps to what police do: papers, checks, codes on the radio, a cell at the end of it, an ambulance for whoever was shot.
 
 ## Pillars
 
