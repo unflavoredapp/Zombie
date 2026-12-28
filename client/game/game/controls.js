@@ -75,6 +75,8 @@ export const methods = {
         if (ui.fieldNotes.visible) ui.fieldNotes.hide(); // (its own keys missed it: the focus was elsewhere, or a panel was up)
         else this.resumeFromPause();
       }
+      // (the deploy screen has no way out of its own: the menu does)
+      else if (this.deployUp && !this.loadout?.visible) ui.showPause(true);
       // (Esc only gets here with the mouse still taken under fullscreen's keyboard lock, keyguard.js: it shuts the ring,
       // then puts the piece down, and only then lets go of the mouse for the menu - whatever the input is doing: the
       // browser no longer lets go of the mouse on Esc itself, so this is the only way out short of leaving fullscreen)

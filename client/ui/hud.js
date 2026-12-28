@@ -1,5 +1,6 @@
 // Per-frame HUD. update(h) is called every frame: it diffs against cached values and only
 // touches the DOM when a (rounded) value actually changed.
+import { Duty } from './duty.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, clamp } from './dom.js';
 import { glyph, splatSvg } from './icons.js';
@@ -84,6 +85,9 @@ export class Hud {
 
     this._buildWeapons(layer);
 
+    // ---- a match's own, in place of both
+    this.duty = new Duty(layer);
+
     // ---- downed overlay
     this.downed = new Downed(layer);
 
@@ -97,7 +101,7 @@ export class Hud {
     const relayout = () => this._relayout();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = (this._ro = new ResizeObserver(relayout));
-      for (const e of [this.clock, this.tonight.root, this.weap, this.zpanel, this.vitals, this.minimap.root, this.objective.root, this.tracked.root]) if (e) ro.observe(e);
+      for (const e of [this.clock, this.tonight.root, this.weap, this.zpanel, this.vitals, this.duty.panel, this.minimap.root, this.objective.root, this.tracked.root]) if (e) ro.observe(e);
     }
     window.addEventListener('resize', relayout);
   }
@@ -125,7 +129,7 @@ export class Hud {
     const rt = below(this.clock, this.tonight.root, ach && ach.childElementCount ? ach : null);
     const rb = vh - above(this.weap, this.zpanel);
     const lt = below(this.minimap.root, this.objective.root, this.tracked.root);
-    const lb = vh - above(this.vitals);
+    const lb = vh - above(this.vitals, this.duty.panel);
     const st = this.ui.root.style;
     st.setProperty('--hud-rt', Math.round(rt) + 'px');
     st.setProperty('--hud-rb', Math.round(rb) + 'px');
@@ -164,6 +168,7 @@ export class Hud {
     this._clock(h);
     this.tonight.update(zombie || h.finale ? null : h.tonight || null);
     this._boss(h.boss);
+    if (h.duty) this.duty.update(h);
     this._vitals(h, zombie);
     if (zombie) this._zombie(h);
     else this._weapons(h);

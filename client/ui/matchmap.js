@@ -148,9 +148,9 @@ export class MatchMap {
     eg.fill();
 
     const inset = 11 * u;
-    // onto the edge of the square, in its direction, when it is past it
+    // onto the rim, in its direction, when it is past it
     const clampEdge = (p) => {
-      const dx = p[0] - half, dy = p[1] - half, m = Math.max(Math.abs(dx), Math.abs(dy)), lim = half - inset;
+      const dx = p[0] - half, dy = p[1] - half, m = Math.hypot(dx, dy), lim = half - inset;
       if (m <= lim) return false;
       p[0] = half + (dx / m) * lim;
       p[1] = half + (dy / m) * lim;
@@ -230,7 +230,7 @@ export class MatchMap {
     // your side
     for (const m of d.mates) {
       const p = on(m.x, m.z);
-      const out = Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - 4 * u;
+      const out = Math.hypot(p[0] - half, p[1] - half) > half - 5 * u;
       if (out) continue;
       const off = m.y !== undefined && Math.abs(m.y - y) > FLOOR; // on another floor: hollow
       eg.save();

@@ -5,7 +5,7 @@ import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, 
 import { magOf, partsInHand } from '../../../shared/attach.js';
 import { kit, setKit, onKit, challenges, allOpen } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
-import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
+import { PRONE, SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
 import { ACT, ENT, PFLAG } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
@@ -14,6 +14,7 @@ import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
 import { el } from '../../ui/dom.js';
 import { AT } from '../../../shared/comeback.js';
 import { TDM } from '../../../shared/deathmatch.js';
+import { CLASSES, classOf } from '../../ui/classes.js';
 import { MatchHud } from '../../ui/match.js';
 import { BombHud } from '../../ui/bombhud.js';
 import { crosshairGap } from '../aimview.js';
@@ -141,8 +142,6 @@ export const methods = {
         this.input.requestLock(); // (on their click, or the browser says no)
       },
       gunsmith: () => this.toggleLoadout(true),
-      again: () => this.killcam.replay(),
-      menu: () => this.goHome(),
       xp: () => this.pvpXp || 0,
     };
     if (!m || !m.teams.has(this.myId) || this.state !== 'playing') this.ready = this.staged = false;
@@ -165,14 +164,10 @@ export const methods = {
     if (!this.loadout?.visible && !this.ui.pauseOpen) this.pointerForPanel(up, true);
   },
   deployData(m) {
-    const side = this.sideOf(this.myId), mates = [], up = [0, 0], all = [0, 0];
-    for (const [id, t] of m.teams) {
-      all[t.team]++;
-      if (this.players.get(id)?.status === PSTATUS.ALIVE) up[t.team]++;
-      const e = id !== this.myId && !m.ffa && t.team === side && this.entities.ents.get(id);
-      if (e && !(e.q[5] & PFLAG.DEAD)) mates.push({ x: e.rx, z: e.rz, yaw: e.ryaw });
-    }
-    return { world: this.world, m, side, up, all, mates, here: this.renderPos, alive: this.self.alive, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), left: this.global.timeLeft, again: !this.self.alive && this.killcam.more, atk: this.bombs.on?.atk };
+    const side = this.sideOf(this.myId), classes = CLASSES.map(() => 0);
+    // (of ours; alone, of everybody)
+    for (const [, t] of m.teams) if (m.ffa || t.team === side) classes[CLASSES.indexOf(classOf(GUNS[t.klass]?.gun, t.medic))]++;
+    return { world: this.world, m, side, classes, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), atk: this.bombs.on?.atk };
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
@@ -276,6 +271,10 @@ export const methods = {
     h.flashlight = self.battery;
     h.flashlightOn = this.localFlash;
     h.gunLight = !!this.gunLight;
+    h.duty = !!this.match;
+    h.medic = !!this.medic;
+    h.crouch = !!this.prediction.state.crouch;
+    h.prone = this.prediction.state.crouch === PRONE;
     h.zombie = !!s.zombie;
     h.ability = s.zombie ? Math.max(0, Math.min(1, 1 - s.leapCd / 4.5)) : 1;
     h.slot = s.slot;

@@ -1,5 +1,6 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
+import { emblem, flagSvg } from './flags.js';
 import { Deploy } from './deploy.js';
 import { el, svgEl, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
@@ -28,10 +29,11 @@ export class MatchHud {
     const bar = el('div', 'match-bar', this.root);
     this.sides = [0, 1].map((k) => {
       const s = el('div', `match-side s${k}`, bar);
+      const flag = el('i', 'match-flag-i', s);
       const name = el('span', 'match-name', s);
       const n = el('b', 'match-n', s, '0');
       const fill = el('i', 'match-fill', el('span', 'match-track', s));
-      return { s, name, n, fill };
+      return { s, flag, name, n, fill };
     });
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
@@ -43,9 +45,9 @@ export class MatchHud {
     this.halves = [0, 1].map((k) => {
       const h = el('div', `match-half s${k}`, this.board);
       const top = el('div', 'match-row head', h);
-      const name = el('span', 'match-r-n', top);
+      const cell = el('span', 'match-r-n', top), flag = el('i', 'match-h-flag', cell), name = el('span', '', cell);
       const cols = ['Ping', 'Kills', 'Assists', 'Deaths', 'Revives', 'Flags'].map((t) => el('span', t === 'Flags' ? 'flg' : t === 'Revives' ? 'rev' : '', top, t));
-      return { h, name, flags: cols[5], rows: el('div', 'match-rows', h) };
+      return { h, flag, name, flags: cols[5], rows: el('div', 'match-rows', h) };
     });
     this.dead = el('div', 'match-dead', this.root);
     this.by = el('div', 'match-by', this.dead);
@@ -123,10 +125,15 @@ export class MatchHud {
       const S = this.sides[k];
       S.s.style.setProperty('--team', TEAMS[team].color);
       S.name.textContent = m.ffa ? (k ? (rival?.name || '').replace(/ \[BOT\]$/, '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
-      S.n.textContent = String(score[team]);
+      // (each under its own sign; in a free-for-all nobody has one)
+      if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : emblem(team));
+      S.n.textContent = String(score[team]).padStart(3, '0');
       S.fill.style.width = `${Math.min(100, (score[team] / goal) * 100)}%`;
     });
-    this.time.textContent = t;
+    this.root.classList.toggle('alone', !!m.ffa);
+    this.time.textContent = '';
+    el('b', '', this.time, m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
+    el('span', '', this.time, t);
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over || !!deploy || eyes;
     this.kcS.textContent = '';
@@ -293,6 +300,7 @@ export class MatchHud {
       const H = this.halves[k];
       H.h.style.setProperty('--team', TEAMS[team].color);
       H.h.hidden = m.ffa && k === 1;
+      if (H.flag) H.flag.innerHTML = m.ffa ? '' : flagSvg(team);
       H.name.textContent = m.ffa ? 'Free-for-all' : `${TEAMS[team].name} · ${m.score[team]}`;
       H.rows.textContent = '';
       for (const p of list) if (p.team === team) {
