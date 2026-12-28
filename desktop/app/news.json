@@ -1,9 +1,9 @@
 [
+  ["28.12.2026", "Shop", "Dinar and the shop", "Everything that pays XP pays the same in Dinar. If you have the level and the Dinar, you can buy it: guns, attachments, bullets, camos and cards. What your level had already opened stays yours."],
+  ["28.12.2026", "Shop", "Three more slots", "Buy slots 6, 7 and 8, and grenades, bandages, a medkit, a Molotov, a riot vest and more to put in them."],
+  ["28.12.2026", "Inventory", "New inventory", "In the lobby: your soldier, what is in each slot, and everything you own. Attachments, bullets and camo go on under Items."],
   ["28.12.2026", "Update", "oneshotGG is a Windows game now", "It has its own launcher and runs on the whole screen. No browser and no black window."],
-  ["28.12.2026", "Update", "New deploy screen", "Pick a class and your guns next to the map, before you go in and every time you come back. Sights, bullets and camo are under Inventory."],
+  ["28.12.2026", "Update", "New deploy screen", "Pick a class and your guns next to the map, before you go in and every time you come back."],
   ["28.12.2026", "Update", "New screen in a match", "Health and ammo in one panel, a round map, and a weapon list that slides in when you switch and goes away again."],
-  ["28.12.2026", "Update", "New lobby with a room list", "Quick join, the rooms and creating one are tabs in one place. Loadout, profile, ranking and medals are down the left."],
-  ["28.12.2026", "Modes", "Only the three that matter", "Search and Destroy, Team Deathmatch and Free-for-all. Everything else is out."],
-  ["28.12.2026", "Medals", "Bomb medals", "The three flag medals are now for arming and cutting bombs."],
-  ["28.12.2026", "Name", "The game is called oneshotGG", "Your accounts and ranks from MyTrigger came with it."]
+  ["28.12.2026", "Update", "New lobby with a room list", "Quick join, the rooms and creating one are tabs in one place. Shop, inventory, profile, ranking and medals are down the left."]
 ]

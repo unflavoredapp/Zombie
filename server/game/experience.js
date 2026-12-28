@@ -3,7 +3,7 @@
 // loaded as they join (loadProgress; a game in a room's worker hears it from the network thread: onProgress) and
 // what this run earns goes to the client as it changes (sendProgress).
 import { EVT } from '../../shared/defs.js';
-import { pvpInfo, dashesOf } from '../../shared/pvp.js';
+import { pvpInfo, dashesOf, dinarFor } from '../../shared/pvp.js';
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
 import { S2C, CHATF, PROGF, Writer, writeBoard } from '../../shared/protocol.js';
 import { XP, XPS, XP_SRC, levelOf, perkMask, prestigeXp } from '../../shared/progress.js';
@@ -39,6 +39,8 @@ export const methods = {
       p.prestige = Math.max(0, m.prestige | 0);
       p.best = Math.max(0, m.best | 0);
       p.pvp += Math.max(0, m.pvp | 0); // (on top of what they have earned while it was looked up)
+      p.dinar += Math.max(0, m.dinar | 0);
+      p.own = new Set(m.own);
       p.pvpLoaded = true;
       p.xpLoaded = true;
       this.match?.ready(p);
@@ -51,6 +53,11 @@ export const methods = {
       this.playersDirty = true;
       const bonus = p.prestige >= 2 ? 'double XP' : 'half again as much XP';
       this.sendChat(p, 0, CHATF.SYSTEM, `Prestige ${p.prestige}: your level stays, and you earn ${bonus}.`);
+    }
+    // something from the shop: theirs from their next life
+    if (m.bought) {
+      p.own.add(m.bought);
+      p.dinar = Math.max(0, p.dinar - (m.spent | 0));
     }
     if (Array.isArray(m.perks) && !this.match) { // (the campaign's perks do nothing in a match)
       const mask = perkMask(m.perks);
@@ -112,12 +119,14 @@ export const methods = {
     if (!p || p.bot || n <= 0) return; // (an admin with a power on earns as anybody does: the owner's word. It is on no ranking: pvprecord.js)
     this.paidPvp(p, n, why);
     this.records.bump(p.rec, 'pvp', n);
+    this.records.bump(p.rec, 'dinar', dinarFor(n));
   },
   // ...that is on their record (an account's challenge: userachievements.js settle put it there)
   paidPvp(p, n, why) {
     const at = () => pvpInfo(p.pvp).level * 10 + dashesOf(p.pvp);
     const was = at();
     p.pvp += n;
+    p.dinar += dinarFor(n);
     this.emit(
       (w) => {
         w.u8(EVT.PAID);
@@ -187,6 +196,7 @@ export const methods = {
     w.u8((p.xpLoaded ? PROGF.LOADED : 0) | (p.rec ? PROGF.KEPT : 0));
     for (let i = 0; i < XP_SRC.length; i++) w.varu(Math.max(0, Math.floor(p.xpRun[i] || 0)));
     w.varu(p.pvp); // (shared/pvp.js)
+    w.varu(p.dinar);
     p.session.conn.send(w.bytes());
     this.stats.bytesOut += w.o;
     this.stats.msgsOut++;

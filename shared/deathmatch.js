@@ -18,7 +18,7 @@ export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 export const MAPS = ["Breaker's Yard", 'The Brickworks'];
 export const mapOf = (seed) => 1 - ((seed >>> 0) & 1);
 export const TEAMS = [
-  { name: 'Cutters', color: '#62b4ff', tint: 0x9cc8ff },
-  { name: 'Salvors', color: '#ff8652', tint: 0xffb094 },
+  { name: 'Cutters', color: '#3fd49a', tint: 0x9cecc8 },
+  { name: 'Salvors', color: '#ffc42e', tint: 0xffdf90 },
 ];
 export const CAMO_OF = [ITEM.SKIN_ARCTIC, ITEM.SKIN_CRIMSON]; // each team's, for whoever has not picked one

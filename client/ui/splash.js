@@ -16,7 +16,7 @@ import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../..
 import { FIT } from '../../shared/defs/mods.js';
 import { partIn } from '../../shared/attach.js';
 import { rankIcon } from './ranks.js';
-import { LoadoutView } from './loadout.js';
+import { Armory } from './armory.js';
 import { dropTip } from './unlocks.js';
 import { ProfilePage } from './profilepage.js';
 import { GAME } from '../../shared/brand.js';
@@ -139,9 +139,7 @@ export class Splash {
     const colRooms = el('div', 'lby-col lby-mid', pageRooms);
     const colSide = el('div', 'lby-col lby-side', pageRooms);
     this.profile = new ProfilePage(ui, main);
-    const pageLoadout = el('div', 'lby-page loadout', main);
-    this.loadout = new LoadoutView(pageLoadout);
-    this.pages = { play: pagePlay, loadout: pageLoadout, rooms: pageRooms, profile: this.profile.root };
+    this.pages = { play: pagePlay, rooms: pageRooms, profile: this.profile.root };
     this.pageOn = 'play';
 
     // the invitation, on a page opened from a game's link
@@ -240,9 +238,9 @@ export class Splash {
     // what they go into a match with, and the way to change it
     const kitCard = (this.kitCard = button('lby-kit', foot));
     kitCard.title = 'Your guns, and what is on them';
-    kitCard.addEventListener('click', () => this.setPage('loadout'));
+    kitCard.addEventListener('click', () => this.armory.show('inv'));
     this.kitGun = el('i', 'lby-gun', kitCard);
-    el('span', 'lby-h', kitCard, 'Loadout');
+    el('span', 'lby-h', kitCard, 'Inventory');
     this.kitName = el('b', '', kitCard, '');
     this.kitSub = el('span', 'lby-kit-sub', kitCard, '');
     onKit(() => this._syncKit());
@@ -250,7 +248,7 @@ export class Splash {
     // the other ways in
     const alt = el('div', 'sp-alt', colPlay);
     this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.playPvp());
-    this.armBtn = tile(alt, 'star', 'Loadout', () => this.setPage('loadout'));
+    this.armBtn = tile(alt, 'star', 'Inventory', () => this.armory.show('inv'));
     this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
     this.armBadge = el('i', 'sp-rank');
     this.armBtn.prepend(this.armBadge);
@@ -297,11 +295,12 @@ export class Splash {
     quick.addEventListener('click', () => this.playPvp());
     this.pageTabs = Object.fromEntries([
       ...[['play', 'Quick join'], ['rooms', 'Room list'], ['create', 'Create room']].map(([id, text]) => go(id, button('wr-tab', strip, text))),
-      ...[['loadout', 'Loadout', brickPic], ['profile', 'Profile', yardPic], ['ranking', 'Ranking', yardPic], ['achievements', 'Medals', bombPic]].map(([id, text, pic]) => {
-        const b = button(`wr-tile ${id}`, side);
+      ...[['shop', 'Shop', townPic], ['inv', 'Inventory', brickPic], ['profile', 'Profile', yardPic], ['ranking', 'Ranking', yardPic], ['achievements', 'Medals', bombPic]].map(([id, text, pic]) => {
+        const b = button(`wr-tile t-${id}`, side);
         el('i', '', b).style.backgroundImage = `url(${pic})`;
-        svgEl('em', '', b, id === 'loadout' ? itemIcon(GUNS[0].gun) : glyph({ profile: 'person', ranking: 'trophy', achievements: 'star' }[id]));
+        svgEl('em', '', b, id === 'shop' ? itemIcon(GUNS[8].gun) : id === 'inv' ? itemIcon(GUNS[0].gun) : glyph({ profile: 'person', ranking: 'trophy', achievements: 'star' }[id]));
         el('b', '', b, text);
+        if (id === 'shop' || id === 'inv') return b.addEventListener('click', () => this.armory.show(id)), [id, b];
         return go(id, b);
       }),
     ]);
@@ -311,6 +310,7 @@ export class Splash {
     el('span', 'wr-note', footBar, 'Bots fill every empty place');
     footBar.append(this.friendsBtn);
     page.append(this.err);
+    this.armory = new Armory(root); // the shop and the inventory, over all of it
     foot.append(kitCard, form);
 
     onAccountChange(() => {
@@ -473,7 +473,6 @@ export class Splash {
   setPage(id) {
     if (this.pages[id]) this.pageWas = id;
     if (id === 'profile') this.profile.show();
-    if (this.loadout.up && id !== 'loadout') this.loadout.hide();
     this.pageOn = id;
     dropTip();
     this.root.dataset.page = id;
@@ -488,7 +487,6 @@ export class Splash {
       if (k === id) this.pageTabs[k].setAttribute('aria-current', 'page');
       else this.pageTabs[k].removeAttribute('aria-current');
     }
-    if (id === 'loadout' && !this.loadout.up) this.loadout.show();
   }
 
   // who you play as, standing in the middle with the gun you take in (stage.js stand): while the lobby is up and nothing else has the stage
@@ -499,7 +497,7 @@ export class Splash {
     const frame = (now) => {
       if (this.root.hidden) return;
       this.raf = requestAnimationFrame(frame);
-      if (now - last < 30 || !['play', 'rooms', 'create', 'profile'].includes(this.pageOn) || this.joining) return;
+      if (now - last < 30 || this.armory.visible || !['play', 'rooms', 'create', 'profile'].includes(this.pageOn) || this.joining) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const view = this.pageOn === 'profile' ? this.profile.view : this.heroView;
@@ -613,15 +611,15 @@ export class Splash {
 
   // the PvP rank's badge, on the card and the loadout's button
   _syncRank(v) {
-    const xp = v?.pvp?.xp || 0;
-    if (xp === this.rankOn) return;
-    this.rankOn = xp;
+    const xp = v?.pvp?.xp || 0, now = `${xp} ${v?.pvp?.dinar} ${v?.pvp?.own?.length}`;
+    if (now === this.rankOn) return;
+    this.rankOn = now;
     this.armBadge.innerHTML = rankIcon(pvpInfo(xp).level, dashesOf(xp));
     this.armBtn.querySelector('.btn-ico')?.remove();
     const at = pvpInfo(xp);
     this.cardBadge.innerHTML = rankIcon(at.level, dashesOf(xp));
     this.cardRank.textContent = rankName(at.level);
-    this.cardXp.textContent = at.need ? `Level ${at.level} · ${at.into} / ${at.need} XP` : `Level ${at.level}`;
+    this.cardXp.textContent = `Level ${at.level}${at.need ? ` · ${at.into} / ${at.need} XP` : ''} · ${num(v?.pvp?.dinar || 0)} Dinar`;
     this.stripBar.style.width = `${Math.round(at.frac * 100)}%`;
     this.profile.sync();
     this._syncKit();
@@ -784,7 +782,8 @@ export class Splash {
     this.browser.hide();
     this.creator.hide();
     this.setPage('rooms');
-    if (this.loadout.thumbs) import('./gunstage.js').then((m) => m.dropGunStage()); // (a match makes its own, if it is asked for)
+    this.armory.hide();
+    import('./gunstage.js').then((m) => m.dropGunStage()); // (a match makes its own, if it is asked for)
     releaseStage(); // (the picker's renderer: not needed in play)
   }
 }

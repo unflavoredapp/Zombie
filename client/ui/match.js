@@ -2,11 +2,12 @@
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
 import { emblem, flagSvg } from './flags.js';
 import { Deploy } from './deploy.js';
-import { el, svgEl, button } from './dom.js';
+import { el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dashesOf } from '../../shared/pvp.js';
+import { num } from './format.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dinarFor } from '../../shared/pvp.js';
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { roundIcon } from './roundicon.js';
@@ -81,11 +82,7 @@ export class MatchHud {
       d.addEventListener('click', () => this.onKit?.(k + 1));
       return d;
     });
-    // (what is on them, and the way to change it: the loadout, Game.toggleLoadout)
     this.wears = el('div', 'match-wears', this.kit);
-    const go = button('match-custom', this.kit, 'Customize loadout');
-    el('span', 'kbd', go, 'B');
-    go.addEventListener('click', () => this.onLoadout?.());
     this.deploy = new Deploy(this.root);
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
@@ -103,6 +100,9 @@ export class MatchHud {
       document.body.classList.toggle('in-match', on);
     }
     this.deploy.update(on ? deploy : null);
+    // (what this match has paid us so far)
+    if (!on || (this.wasOver && !m.over)) this.got = 0;
+    this.wasOver = on && !!m.over;
     if (!on) return;
     // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
     let rival = null;
@@ -133,7 +133,8 @@ export class MatchHud {
     this.root.classList.toggle('alone', !!m.ffa);
     this.time.textContent = '';
     el('b', '', this.time, m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
-    el('span', '', this.time, t);
+    el('em', '', this.time, String(goal));
+    el('span', '', this.time, t.padStart(5, '0'));
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over || !!deploy || eyes;
     this.kcS.textContent = '';
@@ -178,7 +179,7 @@ export class MatchHud {
       playerCard(this.kcCard, killer);
     }
     const when = m.bomb ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
-    this.deadT.textContent = [when, !cam && again && 'R watch again', 'B loadout'].filter(Boolean).join(' · ');
+    this.deadT.textContent = [when, !cam && again && 'R watch again'].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
       c.classList.toggle('locked', GUNS[k].level > level);
@@ -188,7 +189,7 @@ export class MatchHud {
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';
       this.endT.style.color = m.won < 0 ? '' : TEAMS[m.ffa ? (m.won === me ? 0 : 1) : m.won].color;
-      this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''} ${again ? ' · R watch the best play again' : ''} · ${home > 0 ? `main menu in ${home}` : 'next match in a moment'}${home > 0 ? ' · Enter to go now' : ''}`;
+      this.endS.textContent = `${m.ffa ? `${rankName(level)} · level ${level}` : `${m.score[mine]} to ${m.score[1 - mine]}`}${best ? ` · most kills: ${best.mine ? 'you' : best.name}, ${best.kills}` : ''}${this.got ? ` · +${num(this.got)} XP · +${num(dinarFor(this.got))} Dinar` : ''} ${again ? ' · R watch the best play again' : ''} · ${home > 0 ? `main menu in ${home}` : 'next match in a moment'}${home > 0 ? ' · Enter to go now' : ''}`;
     }
   }
 
@@ -258,6 +259,7 @@ export class MatchHud {
   // XP that came in (EVT.PAID), why: shared/pvp.js. A kill's goes onto the line that says who, a multi-kill's onto the big one, and
   // the rest have a line of their own
   gain(n, why = 0) {
+    this.got = (this.got || 0) + n;
     const row = why === WHY.MULTI ? this.pops.querySelector('.big:not(.paid)') : why <= WHY.HEAD ? this.pops.querySelector('.match-pop:not(.big):not(.paid)') : null;
     if (row) {
       row.classList.add('paid');
@@ -277,7 +279,7 @@ export class MatchHud {
     const t = el('div', '', e);
     el('b', '', t, rankName(level));
     const open = opensAt(level);
-    el('span', '', t, open.length ? `Unlocked: ${open.join(', ')}` : `PvP level ${level}`);
+    el('span', '', t, open.length ? `In the shop: ${open.join(', ')}` : `PvP level ${level}`);
     setTimeout(() => e.remove(), 5000);
   }
 

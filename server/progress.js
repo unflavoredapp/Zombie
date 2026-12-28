@@ -5,7 +5,7 @@
 //
 // Who is asking is their account (the session cookie) or, for a guest, the browser's id from the request's body:
 // the id is what proves who a guest is, so it is only ever posted, and goes no further than progressOf.
-import { pvpInfo } from '../shared/pvp.js';
+import { pvpInfo, SHOP, noSale } from '../shared/pvp.js';
 import { progressView, perkLock, perkDependents, levelOf, PERK_BY_ID, PERK_POINTS, LEVEL_CAP, PRESTIGE_MAX, canPrestige, prestigeAt } from '../shared/progress.js';
 import { HttpError } from './http.js';
 
@@ -19,7 +19,7 @@ const REFUSED = {
 };
 
 // What view() answers for record p, with the picks and the respec count it has now (or after a write)
-const viewOf = (p, perks = p.perks, respecs = p.respecs) => ({ ...progressView(p.xp, perks, p.prestige || 0), respecs, map1: !!p.map1, pvp: { xp: p.pvp || 0, ...pvpInfo(p.pvp) } });
+const viewOf = (p, perks = p.perks, respecs = p.respecs) => ({ ...progressView(p.xp, perks, p.prestige || 0), respecs, map1: !!p.map1, pvp: { xp: p.pvp || 0, ...pvpInfo(p.pvp), dinar: p.dinar || 0, own: p.own || [] } });
 
 export class Progress {
   // stats: PlayerStats or DbStats. changed(key, perks): a player's picks are different now (Lobby.progressChanged
@@ -46,6 +46,16 @@ export class Progress {
   async view(who) {
     const p = await this.get(who);
     return viewOf(p);
+  }
+
+  // Something from the shop (shared/pvp.js SHOP), for Dinar: at the level it is sold from, once -> what view() says afterwards
+  async buy(who, item) {
+    const p = await this.get(who), it = SHOP.get(item);
+    const why = noSale(item, { level: pvpInfo(p.pvp).level, dinar: p.dinar || 0, own: new Set(p.own) });
+    if (why) throw new HttpError(why === 'none' ? 400 : 409, { none: 'That is not for sale.', owned: 'You have that already.', level: `${it?.o.name} is sold from level ${it?.o.level}.`, dinar: 'You do not have enough Dinar.' }[why]);
+    if (!(await this.stats.buy(p, item, it.o.price))) throw new HttpError(409, 'Your Dinar changed meanwhile: look again.');
+    this.changed(p.key, { bought: item, spent: it.o.price });
+    return viewOf({ ...p, dinar: p.dinar - it.o.price, own: [...p.own, item] });
   }
 
   // A point on a perk of the tree they can take (its level reached, what it needs taken, a point to spend) -> what

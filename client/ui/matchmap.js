@@ -1,7 +1,6 @@
 // The minimap of a match (the yard, the airport, Conquest's front): not the paper field map but a plan of the floor you are on - its walls, its
 // cover and its doors, drawn from the colliders themselves, so a tunnel shows as a tunnel and the hall over it does not show
-// through. Turned with you, facing up. On it: the flags as diamonds in the colour of who has them, your side as arrows that point
-// the way they look, the wounded, the cars and helicopters; what is out of range and matters waits on the edge.
+// through. Turned with you, facing up. On it: the flags as diamonds in the colour of who has them, your side as white dots, the wounded, the cars and helicopters; what is out of range and matters waits on the edge.
 // Minimap (minimap.js) hands its canvases over to this in a match and draws nothing else on them.
 import { COL } from '../../shared/collision.js';
 import { WATER_LEVEL } from '../../shared/constants.js';
@@ -13,6 +12,37 @@ const KEEP = 0.24; // of the span: go further than this from its middle, or to a
 const FLOOR = 2.4; // m up or down that is another floor
 const WALK = 58, YARD = 34, RIDE = 125; // m from you to the edge: on foot, in the small yard, in something with an engine
 const _near = [];
+
+// how near the map in the corner looks ([+] and [-]): x what is shown of the ground
+let near = 1;
+export const zoomMap = (closer) => (near = Math.max(0.5, Math.min(1.6, near * (closer ? 0.8 : 1.25))));
+
+// The ground of a match from the air (render/aerial.js) as the map in the corner has it: cold and grey, its walls' tops picked out, a lit line round
+// what is fought over, and black past that. world.aerial: { cv, x, z, span, n }, made with the deploy screen's map (deploy.js)
+export function aerialPlan(world, photo, lines, box) {
+  const n = photo.width, cv = document.createElement('canvas'), A = world.arena;
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d'), k = n / box.span, at = (x, z) => [(x - box.x) * k + n / 2, (z - box.z) * k + n / 2];
+  const [x0, y0] = at(-A.hx - 0.6, -A.hz - 0.6), [x1, y1] = at(A.hx + 0.6, A.hz + 0.6);
+  g.fillStyle = '#04070a';
+  g.fillRect(0, 0, n, n);
+  g.save();
+  g.beginPath(), g.rect(x0, y0, x1 - x0, y1 - y0), g.clip();
+  g.drawImage(photo, 0, 0);
+  const img = g.getImageData(0, 0, n, n), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = Math.max(0, Math.min(255, (d[i] * 0.35 + d[i + 1] * 0.55 + d[i + 2] * 0.1 - 60) * 1.25 + 40));
+    d[i] = l * 0.6 + 4, d[i + 1] = l * 0.8 + 10, d[i + 2] = l * 0.92 + 18;
+  }
+  g.putImageData(img, 0, 0);
+  g.globalAlpha = 0.55;
+  g.drawImage(lines, 0, 0, n, n);
+  g.restore();
+  g.strokeStyle = '#4fa9bd';
+  g.lineWidth = n * 0.004;
+  g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  return { cv, x: box.x, z: box.z, span: box.span, n };
+}
 
 export class MatchMap {
   // span: m, a side of the plan; ppm: its px a metre
@@ -49,12 +79,14 @@ export class MatchMap {
   }
 
   // the plan of the floor at height y, round (x, z)
-  bake(world, x, z, y) {
+  // (lines: over a picture of the ground, so nothing is filled but a wash over the walls)
+  bake(world, x, z, y, lines = false) {
     const g = this.g, n = this.cv.width, h = this.span / 2;
     this.at = { world, x, z, y };
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#10161b';
-    g.fillRect(0, 0, n, n);
+    if (lines) g.clearRect(0, 0, n, n);
+    else g.fillRect(0, 0, n, n);
     // a faint survey grid, ten metres a square
     g.strokeStyle = 'rgba(160, 190, 210, 0.07)';
     g.lineWidth = 1;
@@ -69,7 +101,7 @@ export class MatchMap {
       g.moveTo(0, p);
       g.lineTo(n, p);
     }
-    g.stroke();
+    if (!lines) g.stroke();
     const hills = this.hilly(world, x, z, y);
     this.at.hills = hills;
     if (hills) this.land(world, x, z);
@@ -107,6 +139,10 @@ export class MatchMap {
         if (line) g.stroke();
       }
     };
+    if (lines) {
+      draw(cover, 'rgba(255, 214, 120, 0.1)', 'rgba(255, 224, 150, 0.7)', 1.2);
+      return draw(walls, 'rgba(225, 240, 250, 0.3)', 'rgba(255, 255, 255, 0.95)', 1.3);
+    }
     draw(floors, '#1d272e', null, 0);
     draw(cover, '#3d4a52', 'rgba(150, 172, 186, 0.35)', 1.2);
     draw(walls, '#a9bac4', '#d3dee5', 1.3);
@@ -115,18 +151,19 @@ export class MatchMap {
   /** g: the disc's canvas, eg: the one over it, n: their side in px, size: in css px. d: Game.mapData() */
   draw(world, g, eg, n, size, d, dt) {
     const { x, z, yaw, y = 0 } = d.self;
-    const w = this.at;
-    if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
-    const want = (d.self.riding ? RIDE : world.front ? WALK : YARD) * (document.body.classList.contains('big-map') ? 1.9 : 1); // ([M]: more of it, and large)
+    const w = this.at, air = world.aerial;
+    if (air) this.at = { world, x: air.x, z: air.z, y };
+    else if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
+    const want = (d.self.riding ? RIDE : world.front ? WALK : YARD) * (document.body.classList.contains('big-map') ? 1.9 : near); // ([M]: more of it, and large)
     this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
-    const range = Math.min(this.range, this.span * 0.7), a = this.at;
+    const range = Math.min(this.range, this.span * 0.7), a = this.at, src = air ? air.cv : this.cv, span = air ? air.span : this.span, spm = air ? air.n / air.span : this.ppm;
     const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;
-    const k = n / (2 * range) / this.ppm;
+    const k = n / (2 * range) / spm;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#0b0f13';
+    g.fillStyle = '#04070a';
     g.fillRect(0, 0, n, n);
     g.setTransform(k * c, k * s, -k * s, k * c, half, half);
-    g.drawImage(this.cv, -(x - a.x + this.span / 2) * this.ppm, -(z - a.z + this.span / 2) * this.ppm);
+    g.drawImage(src, -(x - a.x + span / 2) * spm, -(z - a.z + span / 2) * spm);
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     const u = n / size; // px a css px
@@ -137,26 +174,15 @@ export class MatchMap {
     };
     eg.setTransform(1, 0, 0, 1, 0, 0);
     eg.clearRect(0, 0, n, n);
-    // what you see: a wedge
-    const cone = eg.createRadialGradient(half, half, 0, half, half, n * 0.42);
-    cone.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
-    cone.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    eg.fillStyle = cone;
-    eg.beginPath();
-    eg.moveTo(half, half);
-    eg.arc(half, half, n * 0.42, -Math.PI / 2 - 0.66, -Math.PI / 2 + 0.66);
-    eg.fill();
-
     const inset = 11 * u;
-    // onto the rim, in its direction, when it is past it
+    // onto the edge, in its direction, when it is past it
     const clampEdge = (p) => {
-      const dx = p[0] - half, dy = p[1] - half, m = Math.hypot(dx, dy), lim = half - inset;
+      const dx = p[0] - half, dy = p[1] - half, m = Math.max(Math.abs(dx), Math.abs(dy)), lim = half - inset;
       if (m <= lim) return false;
       p[0] = half + (dx / m) * lim;
       p[1] = half + (dy / m) * lim;
       return true;
     };
-    const mine = TEAMS[d.side]?.color || '#62b4ff';
     // cars and helicopters
     for (const v of d.vehicles || []) {
       if (v.mine) continue;
@@ -230,7 +256,7 @@ export class MatchMap {
     // your side
     for (const m of d.mates) {
       const p = on(m.x, m.z);
-      const out = Math.hypot(p[0] - half, p[1] - half) > half - 5 * u;
+      const out = Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - 5 * u;
       if (out) continue;
       const off = m.y !== undefined && Math.abs(m.y - y) > FLOOR; // on another floor: hollow
       eg.save();
@@ -246,17 +272,13 @@ export class MatchMap {
         eg.lineTo(0, 4 * u);
         eg.stroke();
       } else {
-        eg.rotate(yaw - (m.yaw || 0));
+        // a white dot; on another floor, a faint one
         eg.beginPath();
-        eg.moveTo(0, -5.4 * u);
-        eg.lineTo(4 * u, 4.2 * u);
-        eg.lineTo(0, 2 * u);
-        eg.lineTo(-4 * u, 4.2 * u);
-        eg.closePath();
-        eg.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        eg.arc(0, 0, 3.4 * u, 0, 7);
+        eg.globalAlpha = off ? 0.45 : 1;
+        eg.strokeStyle = 'rgba(0, 0, 0, 0.8)';
         eg.stroke();
-        eg.globalAlpha = off ? 0.4 : 1;
-        eg.fillStyle = mine;
+        eg.fillStyle = '#ffffff';
         eg.fill();
       }
       eg.restore();
@@ -309,16 +331,7 @@ export class MatchMap {
     eg.strokeStyle = 'rgba(0, 0, 0, 0.9)';
     eg.lineWidth = 2.4 * u;
     eg.stroke();
-    eg.fillStyle = '#ffffff';
+    eg.fillStyle = '#39ff3c';
     eg.fill();
-    // north, on the edge
-    const np = [half + s * n, half - c * n];
-    clampEdge(np);
-    eg.font = `700 ${9.5 * u}px Oswald, "Arial Narrow", Arial, sans-serif`;
-    eg.lineWidth = 3 * u;
-    eg.strokeStyle = 'rgba(6, 8, 10, 0.9)';
-    eg.strokeText('N', np[0], np[1]);
-    eg.fillStyle = '#ffcb2e';
-    eg.fillText('N', np[0], np[1]);
   }
 }

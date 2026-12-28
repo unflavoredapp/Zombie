@@ -447,6 +447,8 @@ export const methods = {
       xpLoaded: false,
       pvp: 0, // the XP of the matches (shared/pvp.js), once the record has been read (pvpLoaded) with it
       pvpLoaded: false,
+      dinar: 0, // ...and what they have to spend in the shop
+      own: new Set(), // ...and have bought there (SHOP keys)
       best: 0, // the furthest day they have ever seen dawn on (from the record)
       perks: 0n, // the perks in force (a bitmask of ids; s.perks carries it into the simulation)
       perksNext: -1, // picked during a night: in force from dawn (-1: nothing waiting)

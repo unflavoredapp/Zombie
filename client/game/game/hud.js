@@ -1,7 +1,8 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
+import { aerial } from '../../render/aerial.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, pvpInfo } from '../../../shared/pvp.js';
+import { GUNS, PERKS, MEDIC, MULTI_S, isOpen, pvpInfo } from '../../../shared/pvp.js';
 import { magOf, partsInHand } from '../../../shared/attach.js';
 import { kit, setKit, onKit, challenges, allOpen } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
@@ -103,11 +104,9 @@ export const methods = {
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
     this.watchFallen(m);
-    if ((!m || m.over) && this.loadout?.visible) this.toggleLoadout(false);
     this.deployNow(m);
     this.matchHud.onKit ||= (n) => this.matchKey(n);
-    this.matchHud.onLoadout ||= () => this.toggleLoadout(true);
-    // (whatever is picked, here or in the loadout, the server hears of at once)
+    // (whatever is picked, here, the server hears of at once)
     this.kitWatch ||= onKit(() => this.match?.teams.has(this.myId) && this.sendKit());
     if (m && !this.kitSent && m.teams.has(this.myId)) {
       if (this.admin && allOpen()) this.conn.chat('/unlock on');
@@ -141,7 +140,6 @@ export const methods = {
         this.audio.playLocal('ui_click', { volume: 0.5 });
         this.input.requestLock(); // (on their click, or the browser says no)
       },
-      gunsmith: () => this.toggleLoadout(true),
       xp: () => this.pvpXp || 0,
     };
     if (!m || !m.teams.has(this.myId) || this.state !== 'playing') this.ready = this.staged = false;
@@ -157,24 +155,24 @@ export const methods = {
     if (!this.self.alive && this.deadFor < 0.3) this.asked = this.gone = false;
     const fell = !!m && !m.bomb && !this.self.alive && (!cam.on || cam.live) && !cam.wait && this.deadFor > 0.7 && !this.gone;
     if (fell && !this.asked) (this.asked = true), this.conn.action(ACT.SPAWN_AT, AT.HOLD);
-    const up = !!m && !m.over && this.state === 'playing' && m.teams.has(this.myId) && !this.loadout?.visible && !this.ui.pauseOpen && ((first && !this.ready) || fell);
+    const up = !!m && !m.over && this.state === 'playing' && m.teams.has(this.myId) && !this.ui.pauseOpen && ((first && !this.ready) || fell);
     if (up === !!this.deployUp) return;
     this.deployUp = up;
     if (up) this.shutScreens('map', 'board', 'bestiary', 'roster', 'inventory');
-    if (!this.loadout?.visible && !this.ui.pauseOpen) this.pointerForPanel(up, true);
+    if (!this.ui.pauseOpen) this.pointerForPanel(up, true);
   },
   deployData(m) {
     const side = this.sideOf(this.myId), classes = CLASSES.map(() => 0);
     // (of ours; alone, of everybody)
     for (const [, t] of m.teams) if (m.ffa || t.team === side) classes[CLASSES.indexOf(classOf(GUNS[t.klass]?.gun, t.medic))]++;
-    return { world: this.world, m, side, classes, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), atk: this.bombs.on?.atk };
+    return { world: this.world, m, side, classes, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), atk: this.bombs.on?.atk, photo: (box, n) => aerial(this.renderer, this.scene, box, n) };
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
   sendKit() {
     const k = (this.kitNow = kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border, k.camo2, k.round2, k.parts, k.parts2, k.light, k.lcamo);
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border, k.camo2, k.round2, k.parts, k.parts2, k.light, k.lcamo, k.extra & 255, k.extra >> 8);
   },
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
   faceField() {
@@ -233,7 +231,7 @@ export const methods = {
     return true;
   },
   matchKey(n) {
-    if (GUNS[n - 1]?.level <= pvpInfo(this.pvpXp).level) setKit({ gun: n - 1 });
+    if (GUNS[n - 1] && isOpen(GUNS[n - 1], pvpInfo(this.pvpXp).level, challenges())) setKit({ gun: n - 1 });
     this.audio.playLocal('ui_click', { volume: 0.4 });
   },
 

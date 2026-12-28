@@ -2,11 +2,8 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards, and **Conquest**, twenty-four a side over an
-airport terminal, a jumbo jet and the tunnels under them. **Search and Destroy** is the slow-burning one: eight a side in the alleys of an old
+This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards. **Search and Destroy** is the slow-burning one: eight a side in the alleys of an old
 town, one life a round, a bomb to arm or to cut, first to five. The co-op zombie campaign is on the other branches.
-**Commander** is Conquest from above, being tried out: four squads of six, sent by hand, who find their own cover and fetch their own wounded - and
-any soldier's own eyes for the asking, from which the orders go on.
 
 ## Who it's for
 
@@ -28,6 +25,11 @@ Every feature should make at least one of these stronger and none of them weaker
 4. **Room to be clever.** Walls that shots go through, doors that explosives open, a way round for every way in.
 
 A feature that slows the way in, or sells an edge, does not belong in it.
+
+The **shop** sells guns, attachments, bullets, camos, cards and three more places to carry something in for **Dinar**, which a match pays with its XP
+and no real money buys (shared/pvp.js SHOP). All it takes is the level it is sold from and the price: no achievement stands before anything (one may
+give it for nothing). A gun is something else to play with, not something better, and the five everybody starts with have one for every class. The
+extra places are the one thing here that is simply more; that is the owner's word, and why what goes into them is small.
 
 ## Not this game
 

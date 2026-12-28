@@ -137,7 +137,7 @@ export class ProfilePage {
     this.bar.style.width = `${Math.round(at.frac * 100)}%`;
     this.xp.textContent = at.need ? `${num(at.into)} / ${num(at.need)} XP to ${rankName(at.level + 1)}` : 'The highest rank there is';
     const n = nextOpen(at.level);
-    this.next.textContent = n ? `Level ${n} opens ${opensAt(n).join(', ')}` : '';
+    this.next.textContent = n ? `From level ${n} in the shop: ${opensAt(n).join(', ')}` : '';
     const mine = rankOf(at.level).rank;
     this.ladder.innerHTML = '';
     RANKS.forEach((name, k) => {

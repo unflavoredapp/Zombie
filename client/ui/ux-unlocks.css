@@ -1,0 +1,49 @@
+/* What a rank or an achievement opens, to be picked from on the profile (unlocks.js), and the card that says what a locked one takes */
+/* one to pick: its picture, its name, a lock where it is not open yet */
+.stn-ui .pick { position: relative; display: flex; align-items: center; min-width: 0; padding: 0; border: 1px solid transparent; background: rgba(255, 255, 255, 0.045); color: #fff; text-align: left; cursor: pointer; }
+.stn-ui .pick:hover, .stn-ui .pick:focus-visible { background: rgba(255, 203, 46, 0.14); outline: 0; border-color: rgba(255, 255, 255, 0.45); }
+.stn-ui .pick.on { border-color: #ffcb2e; background: rgba(255, 203, 46, 0.16); }
+.stn-ui .pick-ico { display: block; flex: none; }
+.stn-ui .pick-ico svg, .stn-ui .pick-ico img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.stn-ui .pick-t { display: grid; min-width: 0; }
+.stn-ui .pick-t b { font-weight: 500; }
+.stn-ui .pick-t span { font-size: 0.84em; color: #aebccb; }
+.stn-ui .pick-lock { display: none; align-items: center; gap: 0.35em; font-size: 0.84em; font-weight: 500; line-height: 1; font-style: normal; color: #ffd48a; white-space: nowrap; }
+.stn-ui .pick-lock > i { flex: none; width: 1em; height: 1em; }
+.stn-ui .pick-lock svg { display: block; width: 100%; height: 100%; }
+.stn-ui .pick.shut > .pick-lock { display: flex; }
+.stn-ui .pick.shut > .pick-ico { opacity: 0.45; }
+
+/* what a locked one takes, and what it gives */
+.stn-ui .pick-tip { position: fixed; z-index: 90; width: max(230px, calc(330 * var(--u))); padding: calc(16 * var(--u)) calc(18 * var(--u)); background: #131a23; border: 1px solid rgba(255, 255, 255, 0.28); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); color: #fff; font: 400 max(12px, calc(17 * var(--u))) / 1.3 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; pointer-events: none; }
+.stn-ui .pick-tip-h { display: flex; align-items: center; gap: 0.5em; }
+.stn-ui .pick-tip-h i { width: 1.1em; height: 1.1em; color: #ffd48a; }
+.stn-ui .pick-tip svg { display: block; width: 100%; height: 100%; }
+.stn-ui .pick-tip-h b { font-size: 1.2em; font-weight: 600; }
+.stn-ui .pick-tip-h span { margin-left: auto; color: #ffd48a; }
+.stn-ui .pick-tip.open .pick-tip-h span { color: #8fd694; }
+.stn-ui .pick-tip p { margin: 0.35em 0 0; color: #d5dee8; }
+.stn-ui .pick-tip em { display: block; margin-top: 0.9em; font-style: normal; font-size: 0.86em; color: #9fb0c2; }
+.stn-ui .pick-tip em + p { margin-top: 0.1em; color: #fff; }
+.stn-ui .pick-tip-r { display: flex; align-items: center; gap: 0.8em; margin-top: 0.45em; }
+.stn-ui .pick-tip-r b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.stn-ui .pick-tip-bar { flex: 1; height: 0.45em; background: rgba(255, 255, 255, 0.16); }
+.stn-ui .pick-tip-bar i { display: block; height: 100%; background: #ffcb2e; }
+.stn-ui .pick-tip-w { display: flex; align-items: center; gap: 0.7em; margin-top: 0.25em; }
+.stn-ui .pick-tip-w i { flex: none; width: 2.6em; height: 1.9em; }
+.stn-ui .pick-tip-w i > span { display: block; width: 100%; height: 100%; border: 1px solid #000; }
+.stn-ui .pick-tip-w img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.stn-ui .pick-tip-w b { font-weight: 500; }
+.stn-ui .pick-tip-w > span { margin-left: auto; color: #ffd48a; white-space: nowrap; }
+
+/* the profile's Player Card */
+.stn-ui .pp-card { display: grid; gap: 0.7em; }
+.stn-ui .pp-own { display: grid; justify-items: center; padding: 1.2em; background: radial-gradient(60% 100% at 50% 50%, rgba(120, 150, 190, 0.3), transparent); }
+.stn-ui .pp-own .match-kc-card { margin: 0; }
+.stn-ui .pp-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(6em, 1fr)); gap: 0.5em; }
+.stn-ui .pp-picks.card { grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); }
+.stn-ui .pp-pick { flex-direction: column; gap: 0.35em; padding: 0.5em; text-align: center; font-family: inherit; }
+.stn-ui .pp-pick .pick-ico { position: relative; width: 4.6em; height: 4.6em; }
+.stn-ui .pp-picks.border .pick-ico svg { position: absolute; inset: 0; }
+.stn-ui .pp-picks.card .pick-ico { width: 100%; height: 3em; overflow: hidden; }
+.stn-ui .pp-pick .pick-t b { font-weight: 400; }

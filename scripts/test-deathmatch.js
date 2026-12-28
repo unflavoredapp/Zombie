@@ -103,11 +103,12 @@ check('she comes back as the class she picked', ann.state.weapons[0] === GUNS[3]
 check('...without what her level has not opened', ann.kit.side === 0 && ann.kit.camo === 0);
 check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.KILL && !ann.xpRun.some((n) => n), ann.pvp);
 ann.pvp = 1e5;
+for (const k of ['gun5', 'side2', 'camo6']) ann.own.add(k); // (bought: shared/pvp.js SHOP)
 g.match.pick(ann, { gun: 5, side: 2, camo: 6 });
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });
 run(TDM.RESPAWN + 0.2);
-check('a high level carries the rifle, the big pistol and gold', ann.state.weapons[0] === ITEM.HUNTING_RIFLE && ann.state.weapons[1] === ITEM.DEAGLE && ann.paint[0] === CAMOS[6].item, pvpInfo(ann.pvp).level);
+check('who has bought them carries the rifle, the big pistol and gold', ann.state.weapons[0] === ITEM.HUNTING_RIFLE && ann.state.weapons[1] === ITEM.DEAGLE && ann.paint[0] === CAMOS[6].item, pvpInfo(ann.pvp).level);
 check('nobody brings the campaign\'s perks', [...g.players.values()].every((p) => !p.state.perks));
 ann.pvp = 0;
 // the bots by themselves

@@ -1,4 +1,5 @@
 // Game: the keys and buttons - what a key going down or up does in play (binds.js says which action it is).
+import { zoomMap } from '../../ui/matchmap.js';
 import { SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
 import { ITEM_DEFS, THROW_ITEMS } from '../../../shared/defs.js';
 import { ACT, ENT } from '../../../shared/protocol.js';
@@ -76,7 +77,7 @@ export const methods = {
         else this.resumeFromPause();
       }
       // (the deploy screen has no way out of its own: the menu does)
-      else if (this.deployUp && !this.loadout?.visible) ui.showPause(true);
+      else if (this.deployUp) ui.showPause(true);
       // (Esc only gets here with the mouse still taken under fullscreen's keyboard lock, keyguard.js: it shuts the ring,
       // then puts the piece down, and only then lets go of the mouse for the menu - whatever the input is doing: the
       // browser no longer lets go of the mouse on Esc itself, so this is the only way out short of leaving fullscreen)
@@ -99,9 +100,8 @@ export const methods = {
       const cam = this.match.over ? this.endReplay : this.killcam;
       if (cam.more) return void cam.replay();
     }
-    // [B]: what to come back with. Never put in the way of the kill cam: it is asked for
-    if (this.match && !this.match.over && code === 'KeyB' && !ui.isTyping()) return void this.toggleLoadout(true);
     if (this.match && !this.self.alive && /^Digit[1-9]$/.test(code)) return void this.matchKey(+code[5]);
+    if (this.match && !ui.isTyping() && /^(Equal|Minus|NumpadAdd|NumpadSubtract)$/.test(code)) return void zoomMap(/Equal|Add/.test(code));
     if (this.match && has('map') && !ui.isTyping()) return void document.body.classList.toggle('big-map');
     if (has('pledge') && !ui.isTyping()) {
       if (ui.pledgeOpen) this.togglePledge(false);

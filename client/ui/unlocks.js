@@ -11,19 +11,21 @@ import { lastProgress } from '../net/progress.js';
 import { achievementsView } from '../net/achievements.js';
 import { opensOf } from './books.js';
 import { num } from './format.js';
+import './ux-unlocks.css';
 
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 export const camoSwatch = (c) => (c.item ? hex(SKINS[c.item].color) : `linear-gradient(135deg, ${TEAMS[0].color} 50%, ${TEAMS[1].color} 50%)`);
 export const pvpXp = () => lastProgress()?.pvp?.xp || 0;
 
 // What it takes: { text, have, goal, reward, xp }. by: the achievement that opens it, or none: then a level does
-export function takes(name, { by, level }, mine) {
+export function takes(name, { by, level, price }, mine) {
+  if (price) return { text: `In the shop for ${num(price)} Dinar, from level ${level}.`, short: mine < level ? `Level ${level}` : 'In the shop', have: Math.min(level, mine), goal: level, reward: name };
   const a = by && ACH_BY_ID.get(by);
   if (a) return { text: a.desc, short: a.group === 'guns' ? `${a.goal} kills` : a.name, ...(achProgress(a, achievementsView().stats) || {}), reward: opensOf(a) || name, xp: a.xp };
   return { text: `Reach level ${level}.`, short: `Level ${level}`, have: Math.min(level, mine), goal: level, reward: name };
 }
 // ...of an entry of a list of shared/pvp.js (gun: the one it is to go on)
-export const takesFor = (o, xp, gun = 0, name = o.name) => takes(name, { by: opener(o, gun), level: o.level }, pvpInfo(xp).level);
+export const takesFor = (o, xp, gun = 0, name = o.name) => takes(name, { by: opener(o, gun), level: o.level, price: o.price }, pvpInfo(xp).level);
 
 // one of them: { b, ico, t, need }
 export function choice(cls, parent, name, sub, pick) {

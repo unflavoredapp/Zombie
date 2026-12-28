@@ -1,9 +1,9 @@
 // The deploy screen: two plates bolted side by side. On the left who you go in as - a class along the top, yourself, and a row for each thing you
 // carry, whose choices slide out beside it - and on the right how long till you may go, how many of your side are of each class, the map with where
-// you come in, and OK. Up as a match is come into and after every fall (game/game/hud.js deployNow). What is picked is kept as the loadout page keeps
-// it (net/pvpkit.js); Inventory is that page: what goes on a gun, its bullets and its camo are there and not here.
+// you come in, and OK. Up as a match is come into and after every fall (game/game/hud.js deployNow). What is picked is kept as the inventory keeps
+// it (net/pvpkit.js)
 import { el, svgEl, button } from './dom.js';
-import { MatchMap } from './matchmap.js';
+import { MatchMap, aerialPlan } from './matchmap.js';
 import { itemIcon } from './icons.js';
 import { drawFlag } from './flags.js';
 import { CLASSES, classOf } from './classes.js';
@@ -13,8 +13,8 @@ import { lobbyRef } from './picker.js';
 import { CAN } from '../render/models/fittings.js';
 import { ITEM, FIT } from '../../shared/defs.js';
 import { CAMO_OF } from '../../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, isOpen, pvpInfo } from '../../shared/pvp.js';
-import { kitAt, setKit, setOf, onKit, challenges } from '../net/pvpkit.js';
+import { GUNS, SIDEARMS, CAMOS, SLOTS, EXTRAS, extraIn, isOpen, pvpInfo } from '../../shared/pvp.js';
+import { kitAt, setKit, setExtra, setOf, onKit, challenges } from '../net/pvpkit.js';
 import './ux-deploy.css';
 
 const PAD = 7; // m round the ground that is fought on
@@ -48,8 +48,7 @@ export class Deploy {
       b.addEventListener('click', () => ((this.kind = this.kind === k ? -1 : k), this.list(), this.sync()));
       return { b, n, ico, name, more, cnt };
     });
-    const foot = el('div', 'dp-foot', L);
-    button('dp-btn', foot, 'Inventory').addEventListener('click', () => this.on?.gunsmith());
+    el('div', 'dp-foot', L);
     // what there is to pick from, out from under the left plate
     this.fly = el('div', 'dp-fly', this.root);
     el('h3', '', this.fly, 'Inventory');
@@ -74,7 +73,7 @@ export class Deploy {
     this.ok = button('dp-ok', go, 'OK');
     this.ok.addEventListener('click', () => this.go());
     addEventListener('keydown', (e) => {
-      if (this.root.hidden || document.querySelector('.ld-screen:not([hidden])') || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+      if (this.root.hidden || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
       if (e.code === 'Enter' || e.code === 'NumpadEnter') e.preventDefault(), e.stopPropagation(), this.go();
     }, true);
     this.kind = -1;
@@ -85,10 +84,12 @@ export class Deploy {
   // ---- what is in each row: [{ name, ico, on, open, need, pick }], the one carried and the others there are; or nothing
   carried() {
     const xp = this.on?.xp() || 0, level = pvpInfo(xp).level, done = challenges(), now = kitAt(xp), c = CLASSES[this.klass];
-    const need = (o) => takesFor(o, xp, 0, o.name)?.short || (o.level > level ? `Level ${o.level}` : 'Locked');
-    const of = (list, at, pick) => list.map(([o, k]) => ({ name: o.name, ico: itemIcon(o.gun), on: at === k, base: o.level === 1, open: isOpen(o, level, done), need: need(o), pick: () => setKit({ [pick]: k }) }));
+    const need = (o) => takesFor(o, xp, 0, o.name)?.short || 'Locked';
+    const of = (list, at, pick) => list.map(([o, k]) => ({ name: o.name, ico: itemIcon(o.gun), on: at === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => setKit({ [pick]: k }) }));
     const own = (name, item, n = 0) => [{ name, ico: itemIcon(item), on: true, base: true, open: true, n, pick() {} }];
-    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), own('Knife', ITEM.KNIFE), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('Defibrillator', ITEM.MEDKIT) : null];
+    // (a place that has been bought: what of ours may go into it)
+    const extras = (i) => EXTRAS.map((o, k) => ({ name: o.name, ico: o.item ? itemIcon(o.item) : '', on: extraIn(now.extra, i) === k, base: !k, open: isOpen(o, level, done), n: o.n, pick: () => setExtra(i, k) })).filter((q) => q.open);
+    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), own('Knife', ITEM.KNIFE), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('Defibrillator', ITEM.DEFIB) : null, ...SLOTS.map((o, i) => (isOpen(o, level, done) ? extras(i) : null))];
   }
   list() {
     const l = this.kind >= 0 && this.carried()[this.kind];
@@ -122,7 +123,7 @@ export class Deploy {
     this.tabs.forEach((b, n) => {
       b.classList.toggle('on', n === this.klass);
       b.disabled = !CLASSES[n].guns.some((g) => isOpen(GUNS[g], level, challenges()));
-      b.title = b.disabled ? `Opens at level ${Math.min(...CLASSES[n].guns.map((g) => GUNS[g].level))}` : '';
+      b.title = b.disabled ? 'You have no gun for it yet: look in the shop' : '';
     });
     const all = this.carried();
     this.rows.forEach((r, k) => {
@@ -157,6 +158,7 @@ export class Deploy {
   }
 
   // ---- the map
+  // (this.d.photo: render/aerial.js)
   paint(world) {
     if (this.world === world) return;
     this.world = world;
@@ -165,10 +167,45 @@ export class Deploy {
     const span = Math.max(x1 - x0, z1 - z0) + PAD * 2;
     this.box = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span };
     const m = new MatchMap(span, Math.min(12, 1000 / span));
-    m.bake(world, this.box.x, this.box.z, world.arena.level + 0.12);
-    this.cv.width = m.cv.width;
-    this.cv.height = m.cv.height;
-    this.cv.getContext('2d').drawImage(m.cv, 0, 0);
+    // the ground as it looks from the air, and over it the lines of its walls and cover, a grid to call a place by, and how far things are
+    const n = (this.cv.width = this.cv.height = 1100), g = this.cv.getContext('2d'), ppm = n / span;
+    let photo = null;
+    try {
+      photo = this.d.photo({ ...this.box, y: world.arena.level }, 1024);
+    } catch (err) {
+      console.warn('deploy: no picture of the ground', err);
+    }
+    m.bake(world, this.box.x, this.box.z, world.arena.level + 0.12, !!photo);
+    if (photo) {
+      g.drawImage(photo, 0, 0, n, n);
+      g.fillStyle = 'rgba(8, 16, 24, 0.16)';
+      g.fillRect(0, 0, n, n);
+    }
+    g.drawImage(m.cv, 0, 0, n, n);
+    if (photo) world.aerial = aerialPlan(world, photo, m.cv, this.box); // (the map in the corner shows it too)
+    const step = 10;
+    g.strokeStyle = 'rgba(225, 240, 250, 0.2)';
+    g.lineWidth = 1;
+    g.fillStyle = 'rgba(240, 248, 255, 0.85)';
+    g.shadowColor = '#000';
+    g.shadowBlur = 5;
+    g.font = `600 ${n * 0.02}px Oswald, 'Arial Narrow', Arial, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (let k = 0; k * step < span; k++) {
+      const p = Math.round(k * step * ppm) + 0.5, mid = p + (step * ppm) / 2;
+      g.beginPath(), g.moveTo(p, 0), g.lineTo(p, n), g.moveTo(0, p), g.lineTo(n, p), g.stroke();
+      if (mid > n - 12) continue;
+      g.fillText(String.fromCharCode(65 + k), mid, n * 0.016);
+      g.fillText(String(k + 1), n * 0.014, mid);
+    }
+    // how long ten metres are
+    g.strokeStyle = '#fff';
+    g.lineWidth = 3;
+    const bx = n * 0.045, by = n * 0.972;
+    g.beginPath(), g.moveTo(bx, by - 7), g.lineTo(bx, by), g.lineTo(bx + step * ppm, by), g.lineTo(bx + step * ppm, by - 7), g.stroke();
+    g.fillText(`${step} m`, bx + (step * ppm) / 2, by - n * 0.016);
+    g.shadowBlur = 0;
   }
   marks(d) {
     const px = Math.min(2, devicePixelRatio || 1), w = Math.round(this.field.clientWidth * px), h = Math.round(this.field.clientHeight * px);

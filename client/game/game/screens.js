@@ -4,7 +4,6 @@ import { PHASE, ESCAPE_RADIUS } from '../../../shared/constants.js';
 import { bindPair, bindLabel } from '../binds.js';
 import { screenLeft } from '../../ui/screentabs.js';
 import { touchMode } from '../touchmode.js';
-import { LoadoutScreen } from '../../ui/loadout.js';
 
 const BOARD_EVERY = 4000; // ms between two requests for the leaderboard while it is open
 
@@ -20,7 +19,6 @@ const SCREENS = {
   roster: { up: (g) => g.ui.rosterPinned, shut: (g) => g.pinRoster(false, false) },
   perks: { up: (g) => g.perksUp, shut: (g) => g.togglePerks(false, false) },
   achievements: { up: (g) => g.achUp, shut: (g) => g.toggleAchievements(false, false) },
-  loadout: { up: (g) => !!g.loadout?.visible, shut: (g) => g.toggleLoadout(false, false) },
 };
 
 export const methods = {
@@ -28,7 +26,7 @@ export const methods = {
   // the pinned player list): the pointer is free for it, and the game's keys and buttons are off
   screenUp() {
     const ui = this.ui;
-    return ui.inventoryOpen || ui.mapOpen || ui.boardOpen || ui.bestiaryOpen || ui.cardsOpen || ui.spawnOpen || ui.rosterPinned || ui.pledgeOpen || this.perksUp || this.achUp || !!this.loadout?.visible || !!this.deployUp;
+    return ui.inventoryOpen || ui.mapOpen || ui.boardOpen || ui.bestiaryOpen || ui.cardsOpen || ui.spawnOpen || ui.rosterPinned || ui.pledgeOpen || this.perksUp || this.achUp || !!this.deployUp;
   },
 
   // A screen that takes the pointer has gone up or down (the map, the leaderboard, the bestiary, the spawn menu): the
@@ -208,27 +206,6 @@ export const methods = {
   // point spent mid-run without the pause menu. It takes clicks, so it frees the pointer as the bestiary does, and its
   // own close, Esc or a click outside it hands the pointer back (progress.onHide). perksUp: open from here, not over a
   // menu.
-  // The loadout [B] of a match (ui/loadout.js), over the whole screen: what one comes back with. Shut by its own button, B or Esc too (onHide)
-  toggleLoadout(open, relock = true) {
-    const ui = this.ui;
-    if (open === !!this.loadout?.visible || (open && (!this.match || this.match.over || this.state !== 'playing' || ui.pauseOpen))) return;
-    if (open) {
-      this.loadout ||= new LoadoutScreen(ui.modalLayer, () => this.pvpXp || 0);
-      this.loadout.onHide = () => this.loadoutShut(this.loadoutRelock);
-      this.shutScreens('map', 'board', 'bestiary', 'roster', 'spawn', 'inventory', 'perks', 'achievements');
-      this.loadout.show(this.self.alive);
-      this.loadoutRelock = true;
-      this.pointerForPanel(true, false);
-    } else {
-      this.loadoutRelock = relock;
-      this.loadout.hide();
-    }
-  },
-  loadoutShut(relock) {
-    if (this.state !== 'playing' || this.overlay || this.ui.pauseOpen) return;
-    this.pointerForPanel(false, relock);
-  },
-
   // relock: false when something else that needs the cursor is taking over
   togglePerks(open, relock = true) {
     if (open && this.match) return; // (the campaign's)

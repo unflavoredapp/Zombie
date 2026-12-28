@@ -69,7 +69,10 @@ export class Chat {
 
   add(name, text, opts = {}) {
     const line = el('div', 'chat-line');
-    if (opts.system) line.classList.add('sys');
+    if (opts.system) {
+      line.classList.add('sys');
+      el('span', 'chat-tag', line, 'System');
+    }
     if (opts.zombie) line.classList.add('zed');
     if (opts.zombie) svgEl('i', 'chat-z', line, glyph('claw'));
     if (name && !opts.system) {

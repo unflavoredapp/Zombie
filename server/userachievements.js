@@ -218,8 +218,8 @@ export class AchievementStore {
     if (!xp) return 0;
     const key = `u:${userId}`;
     const held = rec || this.stats.recs?.get(key);
-    if (held) this.stats.bump(held, 'pvp', xp);
-    else await this.db.query('UPDATE player_stats SET pvp_xp = LEAST(2147483647, pvp_xp::bigint + $2)::int WHERE key = $1', [key, xp]);
+    if (held) for (const k of ['pvp', 'dinar']) this.stats.bump(held, k, xp);
+    else await this.db.query('UPDATE player_stats SET pvp_xp = LEAST(2147483647, pvp_xp::bigint + $2)::int, dinar = LEAST(2147483647, dinar::bigint + $2)::int WHERE key = $1', [key, xp]);
     return xp;
   }
 

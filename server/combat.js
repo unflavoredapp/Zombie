@@ -1274,6 +1274,7 @@ export class Combat {
           if (!h.alive) continue;
           if (!h.zombie) {
             // (a flammer's: whoever stands in it catches fire - Game.setAlight - and catches again once put out)
+            if (g.match && a.owner && (h === a.owner || g.match.enemies(a.owner, h)) && Math.hypot(h.state.x - a.x, h.state.z - a.z) < a.radius && Math.abs(h.state.y - a.y) < 1.2) g.damagePlayer(h, a.dps * 0.7 * dt, { kind: KILLER.PLAYER, id: a.owner.id, weapon: ITEM.MOLOTOV, x: a.x, z: a.z });
             if (a.setsAlight && Math.hypot(h.state.x - a.x, h.state.z - a.z) < a.radius && Math.abs(h.state.y - a.y) < 1.2) g.setAlight(h);
             continue;
           }

@@ -11,6 +11,7 @@ import { el, svgEl, replay } from './dom.js';
 import { badge, setBadge, initial } from './mapmarks.js';
 import { itemIcon, glyph } from './icons.js';
 import { MatchMap } from './matchmap.js';
+import { bindLabel } from '../game/binds.js';
 import { MAP_PPM, mapX, mapY } from './mapcanvas.js';
 
 const RANGE = 70; // m from you to the rim
@@ -115,6 +116,11 @@ export class Minimap {
       this.match = new MatchMap();
       this.place = el('span', 'mmap-place', this.root);
       this.root.classList.add('plan');
+      const keys = el('div', 'mmap-keys', this.root);
+      for (const [t, ...k] of [['Zoom in/out:', '+', '−'], ['Entire map:', bindLabel('map')]]) {
+        el('span', '', keys, t);
+        for (const q of k) el('kbd', '', keys, q);
+      }
     }
     const now = performance.now() / 1000;
     this.match.draw(world, this.g, this.eg, this.cv.width, this.size, d, Math.min(0.1, now - (this.matchT || now)));

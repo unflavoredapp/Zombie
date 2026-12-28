@@ -1,11 +1,12 @@
-// What this browser takes into a match: { gun, side, perk, card, pic, border, light, lcamo }, an index into each list of shared/pvp.js, and what is on each
+// What this browser takes into a match: { gun, side, perk, card, pic, border, light, lcamo, extra }, an index into each list of shared/pvp.js, and what is on each
 // gun - sets: { gun0: { camo, round, optic, muzzle, grip, mag }, side2: ... }. The server has the last word on what the level opens; what is not open yet
 // is not sent.
 import { lsGet, lsSet } from '../ui/dom.js';
-import { allowed, pvpInfo, isOpen, partOpen, ownParts, GUNS, SIDEARMS, CAMOS, ROUNDS, EVERYTHING } from '../../shared/pvp.js';
+import { allowed, pvpInfo, isOpen, partOpen, ownParts, withExtra, GUNS, SIDEARMS, CAMOS, ROUNDS, EVERYTHING } from '../../shared/pvp.js';
 import { PART_SLOTS, packParts } from '../../shared/attach.js';
 import { ACHIEVEMENTS } from '../../shared/achievements.js';
 import { achievementsView } from './achievements.js';
+import { lastProgress } from './progress.js';
 import { listeners } from './listeners.js';
 
 const news = listeners();
@@ -41,12 +42,22 @@ export function setAllOpen(on) {
   lsSet('stn.allopen', on ? '1' : '');
   news.emit();
 }
-export const challenges = () => (allOpen() ? ALL : achievementsView().unlocked);
+const EVERY = { ids: ALL, own: { has: () => true } };
+// (what they have bought: as the server last said, and till it has said, whatever their level could buy)
+let bought = null, own = null;
+export function owned() {
+  const l = lastProgress()?.pvp?.own;
+  if (l !== bought) own = (bought = l) && new Set(l);
+  return own;
+}
+export const challenges = () => (allOpen() ? EVERY : { ids: achievementsView().unlocked, own: owned() });
 export const kitAt = (xp) => kitFor(pvpInfo(xp).level, challenges());
 function save(k) {
   lsSet('stn.pvpkit', JSON.stringify(k));
   news.emit();
 }
+// what goes into the k-th of the places that are bought (shared/pvp.js SLOTS)
+export const setExtra = (k, n) => save({ ...saved(), extra: withExtra(saved().extra, k, n) });
 export const setKit = (change) => save({ ...saved(), ...change });
 // change: any of { camo, round, optic, muzzle, grip, mag }
 export function setGun(of, k, change) {

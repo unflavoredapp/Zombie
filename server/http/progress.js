@@ -15,6 +15,8 @@ export function progressRoutes(route, { auth, progress }) {
   route('post', '/api/progress/pick', async (ctx, b) => ({ body: await progress.pick(await progressWho(ctx, b), b.perk) }), { body: true });
   // { perk, guestId? }: the point on a perk back, when nothing else you have needs it
   route('post', '/api/progress/unpick', async (ctx, b) => ({ body: await progress.unpick(await progressWho(ctx, b), b.perk) }), { body: true });
+  // { item, guestId? }: something from the shop, for Dinar
+  route('post', '/api/shop/buy', async (ctx, b) => ({ body: await progress.buy(await progressWho(ctx, b), b.item) }), { body: true });
   // { guestId? }: every point back, to be spent again
   route('post', '/api/progress/respec', async (ctx, b) => ({ body: await progress.respec(await progressWho(ctx, b)) }), { body: true });
   route('post', '/api/progress/prestige', async (ctx, b) => ({ body: await progress.prestige(await progressWho(ctx, b)) }), { body: true });

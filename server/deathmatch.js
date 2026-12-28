@@ -13,7 +13,7 @@ import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp } from '../shared/pvp.js';
+import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, botOwns, SLOTS, EXTRAS, extraIn } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { PvpRecord } from './pvprecord.js';
@@ -40,7 +40,8 @@ const LOOK_AT_IT = 11; // s of the board, after them
 // the achievements somebody has, which open what a level does not (shared/pvp.js isOpen)
 // (all: an admin has asked for all of it, /unlock)
 const ALL = new Set(ACHIEVEMENTS.map((a) => a.id));
-const doneOf = (p) => (p.allOpen && p.admin ? ALL : p.account ? p.achDone : p.achPaid) || null;
+const EVERY = { ids: ALL, own: { has: () => true } };
+const doneOf = (p) => (p.allOpen && p.admin ? EVERY : { ids: (p.account ? p.achDone : p.achPaid) || null, own: p.bot ? botOwns(pvpInfo(p.pvp).level) : p.own });
 
 const STAGE_MAX = 40; // s
 
@@ -152,7 +153,9 @@ export class Deathmatch {
     if (p.round !== kit.round || p.round2 !== kit.round2) this.dirty = true;
     p.round = kit.round;
     p.round2 = kit.round2;
-    const more = PERKS[kit.perk].ammo || 1;
+    const extras = SLOTS.map((_, i) => EXTRAS[extraIn(kit.extra, i)]);
+    this.pockets(p, extras);
+    const more = extras.reduce((n, o) => n * (o.ammo || 1), PERKS[kit.perk].ammo || 1);
     s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
     s.parts = kit.parts | (kit.parts2 << 8);
     s.mags = [magOf(WEAPONS[c.gun], kit.parts), magOf(WEAPONS[side], kit.parts2)];
@@ -167,6 +170,17 @@ export class Deathmatch {
     const own = CAMOS[kit.camo].item, team = CAMO_OF[this.ffa ? 1 : p.team];
     p.paint = [own || (c.plain ? 0 : team), CAMOS[kit.camo2].item || team];
     p.selfSync = p.invDirty = p.styleDirty = true;
+  }
+  // what is in the places somebody has bought (shared/pvp.js EXTRAS), over the two grenades everybody has. Made anew, for a kit may be changed
+  // before anything is done with it
+  pockets(p, extras) {
+    if (p.bot) return;
+    p.inv = createInventory();
+    p.inv[0] = { item: ITEM.GRENADE, count: 2 };
+    extras.filter((o) => o.n).forEach((o, i) => (p.inv[i + 1] = { item: o.item, count: o.n }));
+    const vest = extras.find((o) => o.vest)?.item || ITEM.KEVLAR;
+    if (p.armor >= p.armorMax) [p.armorItem, p.armor, p.armorMax] = [vest, VEST_LASTS[vest], VEST_LASTS[vest]];
+    this.g.syncThrow(p);
   }
   // their record has been read: the level it makes may open what they asked for as they came in
   ready(p) {
@@ -452,7 +466,7 @@ export class Deathmatch {
       w.u8(at.dashes);
       w.u16(Math.min(65535, p.tdm.deaths));
       for (const n of [p.tdm.assists, p.tdm.revives, p.tdm.takes]) w.u8(Math.min(255, n || 0));
-      const has = allowed(p.bot ? { card: p.id % CARDS.length, pic: (p.id * 5) % PICS.length, border: Math.floor(at.level / 4) } : p.wish, p.bot ? Math.max(9, at.level) : at.level);
+      const has = allowed(p.bot ? { card: p.id % CARDS.length, pic: (p.id * 5) % PICS.length, border: Math.floor(at.level / 4) } : p.wish, p.bot ? Math.max(9, at.level) : at.level, p.bot ? null : doneOf(p));
       w.u8(has.card | ((p.round | 0) << 4));
       w.u8(has.pic | ((p.bot ? allowed({ border: has.border }, at.level).border : has.border) << 4));
       w.u8(p.round2 | 0);

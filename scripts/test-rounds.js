@@ -144,9 +144,9 @@ check('...and with them off', ann.pvp === xp + 200, ann.pvp - xp);
 // ---- what goes on a gun (shared/attach.js)
 {
   const bits = packParts({ optic: 3, muzzle: 2, grip: 1, mag: 2 });
-  const got = (done) => unpackParts(allowed({ gun: 0, parts: bits }, 50, new Set(done)).parts);
-  check('nothing on a gun that has not earned it, whatever the level', allowed({ gun: 0, parts: bits }, 50).parts === 0);
-  check('each opens by itself, with that gun\'s own kills', JSON.stringify(got(['g_ak47_15', 'g_m4a1_60'])) === JSON.stringify({ optic: 0, muzzle: 2, grip: 0, mag: 0 }));
+  const got = (done) => unpackParts(allowed({ gun: 0, parts: bits }, 50, { ids: new Set(done), own: new Set(['grip1']) }).parts);
+  check('nothing on a gun that is neither bought nor earned, whatever the level', allowed({ gun: 0, parts: bits }, 50, { ids: null, own: new Set() }).parts === 0);
+  check('each by itself: bought, or given for that gun\'s own kills', JSON.stringify(got(['g_ak47_15', 'g_m4a1_60'])) === JSON.stringify({ optic: 0, muzzle: 2, grip: 1, mag: 0 }));
   check('a gun has what it comes with', unpackParts(allowed({ gun: 1 }, 1).parts).muzzle === 1 && unpackParts(allowed({ gun: 0 }, 1).parts).optic === 1);
   check('what does not go on a gun does not', allowed({ gun: 3, parts: packParts({ optic: 0, muzzle: 1, grip: 2, mag: 2 }) }, 999).parts === 0);
   const def = WEAPONS[GUNS[0].gun], on = { slot: 0, vx: 0, vz: 0, recoil: 8, onGround: 1, crouch: 0, fit: 0 };

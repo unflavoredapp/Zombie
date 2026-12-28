@@ -27,4 +27,6 @@ export const pickPerk = (perk) => post('/api/progress/pick', { perk, guestId: pl
 // perk: one of theirs that nothing else of theirs needs
 export const unpickPerk = (perk) => post('/api/progress/unpick', { perk, guestId: playerId() }, 6000).then(got);
 export const respecPerks = () => post('/api/progress/respec', { guestId: playerId() }, 6000).then(got);
+// item: a key of the shop (shared/pvp.js SHOP)
+export const buyItem = (item) => post('/api/shop/buy', { item, guestId: playerId() }, 6000).then(got);
 export const prestigeUp = () => post('/api/progress/prestige', { guestId: playerId() }, 6000).then(got);
