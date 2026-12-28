@@ -322,8 +322,8 @@ class SurvivorInstance {
   }
 
   // how their gear looks (S2C.STYLE): what is on the gun in their hands, and which pack is on their back, in what dye
-  setStyle(fit, skin, pack, dye) {
-    if (this.weapon) fitWorld(this.weapon, fit, skin);
+  setStyle(fit, skin, pack, dye, lamp = null) {
+    if (this.weapon) fitWorld(this.weapon, fit, skin, lamp);
     dressPack(this.pack, pack, dye, false);
   }
 
@@ -1320,7 +1320,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     setBackpack: (on) => sv.setBackpack(on),
     setTeam: (color) => sv.setTeam(color),
     setRank: (level) => sv.setRank(level),
-    setStyle: (fit, skin, pack, dye) => sv.setStyle(fit, skin, pack, dye),
+    setStyle: (fit, skin, pack, dye, lamp) => sv.setStyle(fit, skin, pack, dye, lamp),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)
     headWorld: (out) => sv.bones[HEAD].getWorldPosition(out),
     shoulderWorld: (side, out) => sv.bones[side > 0 ? UARM_R : UARM_L].getWorldPosition(out),

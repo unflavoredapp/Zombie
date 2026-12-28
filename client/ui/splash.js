@@ -10,8 +10,11 @@ import valleyPic from './art/card-valley.jpg';
 import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
+import { FIT } from '../../shared/defs/mods.js';
+import { partIn } from '../../shared/attach.js';
 import { rankIcon } from './ranks.js';
-import { Armory } from './armory.js';
+import { LoadoutView } from './loadout.js';
+import { dropTip } from './unlocks.js';
 import { ProfilePage } from './profilepage.js';
 import { GAME } from '../../shared/brand.js';
 import { PHASE } from '../../shared/constants.js';
@@ -110,7 +113,9 @@ export class Splash {
     const colRooms = el('div', 'lby-col lby-mid', pageRooms);
     const colSide = el('div', 'lby-col lby-side', pageRooms);
     this.profile = new ProfilePage(ui, main);
-    this.pages = { play: pagePlay, rooms: pageRooms, profile: this.profile.root };
+    const pageLoadout = el('div', 'lby-page loadout', main);
+    this.loadout = new LoadoutView(pageLoadout);
+    this.pages = { play: pagePlay, loadout: pageLoadout, rooms: pageRooms, profile: this.profile.root };
 
     // the invitation, on a page opened from a game's link
     const inv = (this.invite = el('div', 'sp-invite', colPlay));
@@ -186,8 +191,8 @@ export class Splash {
     this.name.addEventListener('blur', () => this._syncAs());
     // what they go into a match with, and the way to change it
     const kitCard = (this.kitCard = button('lby-kit', foot));
-    kitCard.title = 'Armory: your guns and camos';
-    kitCard.addEventListener('click', () => this.armory.show());
+    kitCard.title = 'Your guns, and what is on them';
+    kitCard.addEventListener('click', () => this.setPage('loadout'));
     this.kitGun = el('i', 'lby-gun', kitCard);
     el('span', 'lby-h', kitCard, 'Loadout');
     this.kitName = el('b', '', kitCard, '');
@@ -201,7 +206,7 @@ export class Splash {
     // the other ways in
     const alt = el('div', 'sp-alt', colPlay);
     this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.playPvp());
-    this.armBtn = tile(alt, 'star', 'Armory', () => this.armory.show());
+    this.armBtn = tile(alt, 'star', 'Loadout', () => this.setPage('loadout'));
     this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
     this.armBadge = el('i', 'sp-rank');
     this.armBtn.prepend(this.armBadge);
@@ -239,12 +244,11 @@ export class Splash {
     this.rooms = new RoomList(colRooms, this, () => this.creator.show(), (g) => this.preview.look(g));
     // the bar's tabs
     const tab = (text, fn) => button('lby-navb', nav, text).addEventListener('click', fn);
-    this.pageTabs = Object.fromEntries([['play', 'Play'], ['profile', 'Profile'], ['rooms', 'Rooms']].map(([id, text]) => {
+    this.pageTabs = Object.fromEntries([['play', 'Play'], ['loadout', 'Loadout'], ['profile', 'Profile'], ['rooms', 'Rooms']].map(([id, text]) => {
       const b = button('lby-navb', nav, text);
       b.addEventListener('click', () => this.setPage(id));
       return [id, b];
     }));
-    tab('Armory', () => this.armory.show());
     tab('Achievements', () => this.ui.achPanel.show());
     tab('Ranking', () => this._showLeaderboard());
     tab('Account', () => this.ui.accountPanel.show());
@@ -270,7 +274,6 @@ export class Splash {
 
     this.browser = new GameBrowser(ui, root, this);
     this.creator = new GameCreator(ui, root, this);
-    this.armory = new Armory(ui, root);
     this.code = ''; // the game this page was opened for (its invite link)
     this.game = null; // ...as the server last described it
     this.gone = false; // ...and it is not there (any more)
@@ -387,13 +390,16 @@ export class Splash {
 
   setPage(id) {
     if (id === 'profile') this.profile.show();
+    if (this.loadout.up && id !== 'loadout') this.loadout.hide();
     this.pageOn = id;
+    dropTip();
     for (const k in this.pages) {
       this.pages[k].hidden = k !== id;
       this.pageTabs[k].classList.toggle('on', k === id);
       if (k === id) this.pageTabs[k].setAttribute('aria-current', 'page');
       else this.pageTabs[k].removeAttribute('aria-current');
     }
+    if (id === 'loadout' && !this.loadout.up) this.loadout.show();
   }
 
   // who you play as, standing in the middle with the gun you take in (stage.js stand): while the lobby is up and nothing else has the stage
@@ -419,7 +425,7 @@ export class Splash {
       if (w < 10 || h < 10 || ref === null) return;
       const k = kitAt(lastProgress()?.pvp?.xp || 0);
       const g = GUNS[k.gun];
-      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level, close: true });
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: (partIn(k.parts, 'optic') ? FIT.DOT : 0) | (partIn(k.parts, 'muzzle') === 1 ? CAN : 0) | (k.parts << 8), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level, close: true });
     };
     if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
   }
@@ -496,7 +502,7 @@ export class Splash {
     this.kitSub.textContent = `${SIDEARMS[k.side].name} · ${CAMOS[k.camo].name} · ${PERKS[k.perk].name}`;
   }
 
-  // the PvP rank's badge, on the card and the armory's button
+  // the PvP rank's badge, on the card and the loadout's button
   _syncRank(v) {
     const xp = v?.pvp?.xp || 0;
     if (xp === this.rankOn) return;
@@ -650,7 +656,8 @@ export class Splash {
     this.joining = false;
     this.browser.hide();
     this.creator.hide();
-    this.armory.hide();
+    if (this.pageOn === 'loadout') this.setPage('play');
+    if (this.loadout.thumbs) import('./gunstage.js').then((m) => m.dropGunStage()); // (a match makes its own, if it is asked for)
     this.character.panel.hide();
     this.character.panel.creator.close(); // (an edit not saved is kept for the next time it opens)
     releaseStage(); // (the picker's renderer: not needed in play)

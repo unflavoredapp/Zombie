@@ -15,6 +15,8 @@
 //              browser what unlocked. Signing in merges what the browser earned as a guest (mergeProgress).
 import { ITEM } from './defs.js';
 import { WEAPON_LIST } from './weapons/index.js';
+import { GUNS, SIDEARMS, CAMOS, partNeeds, gunStat, gunWork } from './pvp.js';
+import { PARTS, PART_SLOTS } from './attach.js';
 
 // The lifetime counts. The index is the stat's number on the wire: append only.
 //   the first ten are the campaign's (kills to days), kept for the numbers they hold on the wire; of those only `days` still counts here.
@@ -24,7 +26,9 @@ import { WEAPON_LIST } from './weapons/index.js';
 //   kauto   by assault rifle ksmg      submachine gun           kshot     shotgun                   ksnipe   hunting rifle, crossbow
 //   kpistol sidearm          kknife    knife                    kblast    grenade or rocket         klong    from LONG_SHOT m and more
 export const ACH_STATS = ['kills', 'nights', 'escapes', 'headshots', 'revives', 'crafted', 'salvaged', 'trees', 'distance', 'days',
-  'pkills', 'pheads', 'previves', 'pwins', 'pmatch', 'pflags', 'pmvp', 'pmulti', 'kauto', 'ksmg', 'kshot', 'ksnipe', 'kpistol', 'kknife', 'kblast', 'klong'];
+  'pkills', 'pheads', 'previves', 'pwins', 'pmatch', 'pflags', 'pmvp', 'pmulti', 'kauto', 'ksmg', 'kshot', 'ksnipe', 'kpistol', 'kknife', 'kblast', 'klong',
+  // kills by each gun of the loadout, for what goes on it (shared/pvp.js gunStat): a new gun's goes last
+  'g_ak47', 'g_m4a1', 'g_mp5', 'g_shotgun', 'g_db_shotgun', 'g_hunting_rifle', 'g_crossbow', 'g_aa12', 'g_sak21', 'g_honey_badger', 'g_h6', 'g_pistol', 'g_revolver', 'g_deagle', 'g_g34'];
 export const ACH_STAT_INDEX = Object.fromEntries(ACH_STATS.map((k, i) => [k, i]));
 export const ACH_STAT_MAX = 0x7fffffff;
 
@@ -38,6 +42,7 @@ export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'l
 export const ACH_XP = { bronze: 100, silver: 300, gold: 750, platinum: 1500, majestic: 2500, legendary: 4000, mythic: 6000 };
 export const ACH_GROUPS = [
   ['progress', 'Career'],
+  ['guns', 'Gun challenges'],
   ['combat', 'Medals'],
   ['social', 'Social'],
 ];
@@ -84,8 +89,8 @@ export const ACHIEVEMENTS = [
   C(632, 'ksmg_250', 'gold', 'ksmg', 250, 'Bullet Hose', 'Get 250 kills with the MP5.', `item:${ITEM.MP5}`),
   C(633, 'kshot_50', 'bronze', 'kshot', 50, 'Buckshot', 'Get 50 kills with a shotgun.', `item:${ITEM.SHOTGUN}`),
   C(634, 'kshot_250', 'gold', 'kshot', 250, 'Room Clearer', 'Get 250 kills with a shotgun.', `item:${ITEM.SHOTGUN}`),
-  C(635, 'ksnipe_25', 'bronze', 'ksnipe', 25, 'Patience', 'Get 25 kills with the hunting rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
-  C(636, 'ksnipe_200', 'gold', 'ksnipe', 200, 'Long Watch', 'Get 200 kills with the hunting rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
+  C(635, 'ksnipe_25', 'bronze', 'ksnipe', 25, 'Patience', 'Get 25 kills with a scoped rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
+  C(636, 'ksnipe_200', 'gold', 'ksnipe', 200, 'Long Watch', 'Get 200 kills with a scoped rifle or the crossbow.', `item:${ITEM.HUNTING_RIFLE}`),
   C(637, 'kpistol_10', 'bronze', 'kpistol', 10, 'Backup Plan', 'Get 10 kills with a sidearm.', `item:${ITEM.PISTOL}`),
   C(638, 'kpistol_75', 'gold', 'kpistol', 75, 'Gunslinger', 'Get 75 kills with a sidearm.', `item:${ITEM.PISTOL}`),
   C(639, 'kknife_5', 'bronze', 'kknife', 5, 'Up Close', 'Get 5 kills with the knife.', `item:${ITEM.KNIFE}`),
@@ -118,7 +123,20 @@ export const ACHIEVEMENTS = [
   F(61, 'stranger', 'social', 'bronze', 'Kindness of Strangers', 'Bring back a teammate who is not on your friends list.', 'personPlus'),
   F(62, 'invited', 'social', 'bronze', 'Plus One', 'Join an invite-only game.', 'link'),
 ];
-for (const a of ACHIEVEMENTS) a.xp = ACH_XP[a.tier];
+// ---- what each gun of the loadout earns for itself: what goes on it (shared/attach.js), and three camos no other way comes by
+// (n: 1000, and twenty for each gun by its place in ACH_STATS; opens: what it is, in words; camo: which, of CAMOS)
+const WORK = [
+  ...PART_SLOTS.flatMap((slot) => PARTS[slot].map((p, k) => ({ slot, part: k, goal: p.kills, tier: p.kills >= 40 ? 'silver' : 'bronze', xp: p.kills >= 40 ? 100 : 50, name: p.name, opens: p.name })).filter((w) => w.goal)),
+  ...CAMOS.map((c, camo) => ({ c, camo })).filter(({ c }) => c.mastery).map(({ c, camo }, i) => ({ camo, goal: c.mastery, tier: ['silver', 'gold', 'platinum'][i], xp: [200, 400, 800][i], name: c.name, opens: `${c.name} camo` })),
+].sort((a, b) => a.goal - b.goal);
+for (const o of [...GUNS, ...SIDEARMS]) {
+  const stat = gunStat(o.gun), at = ACH_STATS.indexOf(stat);
+  WORK.forEach((w, k) => {
+    if (w.slot && !partNeeds(o, w.slot, w.part)) return;
+    ACHIEVEMENTS.push({ n: 1000 + 20 * at + k, id: gunWork(o.gun, w.goal), group: 'guns', tier: w.tier, stat, goal: w.goal, name: `${o.name}: ${w.name}`, desc: `Get ${w.goal} kills with the ${o.name}.`, icon: `item:${o.gun}`, xp: w.xp, gun: o.gun, camo: w.camo, opens: `${w.opens} for the ${o.name}` });
+  });
+}
+for (const a of ACHIEVEMENTS) a.xp ??= ACH_XP[a.tier];
 
 export const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const ACH_BY_N = [];
@@ -132,11 +150,12 @@ const COUNT = {
   kauto: [ITEM.AK47, ITEM.M4A1, ITEM.SAK21, ITEM.HONEY_BADGER],
   ksmg: [ITEM.MP5],
   kshot: [ITEM.SHOTGUN, ITEM.DB_SHOTGUN, ITEM.AA12],
-  ksnipe: [ITEM.HUNTING_RIFLE, ITEM.CROSSBOW],
-  kpistol: [ITEM.PISTOL, ITEM.REVOLVER, ITEM.DEAGLE],
+  ksnipe: [ITEM.HUNTING_RIFLE, ITEM.CROSSBOW, ITEM.H6],
+  kpistol: [ITEM.PISTOL, ITEM.REVOLVER, ITEM.DEAGLE, ITEM.G34],
   kknife: [ITEM.KNIFE],
   kblast: [ITEM.GRENADE, ITEM.PIPEBOMB, ITEM.RPG],
 };
+export const GUN_COUNT = Object.fromEntries([...GUNS, ...SIDEARMS].map((o) => [o.gun, gunStat(o.gun)]));
 export const KILL_COUNT = Object.fromEntries(Object.entries(COUNT).flatMap(([stat, list]) => list.map((w) => [w, stat])));
 
 // ---------------------------------------------------------------- the rules

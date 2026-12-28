@@ -1,5 +1,5 @@
 // Somebody's calling card: their picture in its border, the strip they picked beside it, who they are under that, and in the corner the badge of
-// their rank and their level. On the kill cam, for the MVP (ui/match.js) and as one's own is made up (ui/armory.js).
+// their rank and their level. On the kill cam, for the MVP (ui/match.js) and as one's own is made up (ui/profilepage.js).
 import { el } from './dom.js';
 import { cardArt } from './callcards.js';
 import { picArt, borderArt } from './avatars.js';

@@ -133,4 +133,8 @@ export const BASE_ITEM = {
   SKIN_HAZARD: 143,
   SKIN_CIRCUIT: 144,
   SKIN_DIAMOND: 145,
+  // ...and the ones a gun earns for itself (shared/pvp.js MASTERY)
+  SKIN_CONTOUR: 146,
+  SKIN_PLASMA: 147,
+  SKIN_OBSIDIAN: 148,
 };

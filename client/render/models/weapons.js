@@ -2,7 +2,9 @@
 // ViewModel (arms + detailed weapons + procedural animation).
 // Every held item is a file of its own in weapons/: its model, how it is held in first person and its own hand poses
 // (weapons/index.js lists them). The shapes they are built from are weapons/parts.js, the hands and arms weapons/hands.js.
-import { fitView, CAN_LONG } from './fittings.js';
+import { fitView } from './fittings.js';
+import { MUZZLE_LONG } from './attachments.js';
+import { partIn } from '../../../shared/attach.js';
 import * as THREE from 'three';
 import { ITEM, CONSUMABLES, CANIM } from '../../../shared/defs.js';
 import { NunchakuFP, FP_SHOULDER_L, FP_SHOULDER_R } from './nunchaku.js';
@@ -110,6 +112,20 @@ function getVMData(itemId) {
     vmCache.set(itemId, d);
   }
   return d;
+}
+
+/** A gun as our own hands hold it, on its own (ui/gunstage.js): what fitView takes, with what only a reload shows left out. */
+export function gunOnShow(itemId) {
+  const d = getVMData(itemId);
+  const v = { itemId, cfg: VM[itemId], root: new THREE.Group(), parts: {}, meta: d.meta };
+  for (const name in d.parts) {
+    const m = (v.parts[name] = new THREE.Mesh(d.parts[name].geometry, getViewWeaponMaterial()));
+    m.position.copy(d.parts[name].pivot);
+    m.userData.base = d.parts[name].pivot.clone();
+    m.visible = !['shell', 'round', 'case', 'loader'].includes(name);
+    v.root.add(m);
+  }
+  return v;
 }
 
 // flare gun reload (ViewModel._animReload, breakPistol): the gun's pose change (pitch down, roll, yaw, x/y/z shift),
@@ -641,7 +657,7 @@ export class ViewModel {
     if (this._away) this.setItem(this._away.itemId, this._away.opts); // (it is being fired: it is out)
     if (!this.cur || this.cur.cfg.kind === 'melee' || this.cur.cfg.kind === 'throw') return;
     const { flash, casing } = this.cur.cfg;
-    if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, hushed ? _canAt.copy(this.cur.meta.muzzle).setZ(this.cur.meta.muzzle.z - CAN_LONG) : this.cur.meta.muzzle, this._wp, this._wq, hushed);
+    if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, _canAt.copy(this.cur.meta.muzzle).setZ(this.cur.meta.muzzle.z - (MUZZLE_LONG[partIn((this.fitNow | 0) >> 8, 'muzzle')] || (hushed ? MUZZLE_LONG[1] : 0))), this._wp, this._wq, hushed);
     this.caseDue = casing && this.cur.meta.eject ? (this.cur.cfg.kind === 'shotgun' ? 0.2 : this.cur.cfg.bolt ? 0.5 : 0) : -1; // (s after the shot: as the action opens)
     const rc = this.cur.cfg.recoil;
     const ads = 1 - this.adsT * 0.45;
@@ -820,13 +836,14 @@ export class ViewModel {
     const wantSprint = !!s.sprint && speed > 1 && !wantAds;
     const k = 1 - Math.exp(-dt * 12);
     // what is fitted to it (fittings.js): asked for each frame, changed only when it does
-    const fk = cur ? `${cur.itemId}|${s.fit | 0}|${s.skin | 0}|${s.round | 0}` : '';
+    const fk = cur ? `${cur.itemId}|${s.fit | 0}|${s.skin | 0}|${s.round | 0}|${s.lamp?.lens | 0}|${s.lamp?.paint | 0}` : '';
     if (fk !== this.fitKey) {
       this.fitKey = fk;
-      this.optic = fitView(cur, s.fit | 0, s.skin | 0, s.round | 0);
+      this.fitNow = s.fit | 0;
+      this.optic = fitView(cur, s.fit | 0, s.skin | 0, s.round | 0, s.lamp);
     }
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 14));
-    const lit = cur?.fittings?.dot?.userData.lit;
+    const lit = cur?.fittings?.lit;
     if (lit) for (const m of lit) m.visible = this.adsT > 0.6; // (from the hip it would float about on whatever is behind it)
     this.fov = VM_FOV + (((isGun && cur.cfg.adsFov) || VM_FOV) - VM_FOV) * this.adsT;
     this.sprintT += ((wantSprint && (!this.act || this.act.type === 'draw') ? 1 : 0) - this.sprintT) * (1 - Math.exp(-dt * 9));

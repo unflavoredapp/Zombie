@@ -468,6 +468,7 @@ export const methods = {
       kept: null, // their pack while they have no body to carry it (server/packs.js), whether what they came with has been read, and what was last written
       packIn: false,
       packKey: '',
+      lampPaint: 0, // the camo on the light under their gun, an item (S2C.STYLE)
       silenced: 0, // weapon slots with a crafted silencer fitted (bit 1 = pistol slot, and so on)
       spectateId: 0, // an admin watching this survivor: their body follows, hidden
       powersArmed: false, // the first join has already turned god and noclip on: a later join keeps what they chose

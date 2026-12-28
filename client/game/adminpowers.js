@@ -58,13 +58,19 @@ export class AdminPowers {
     this.layer.hidden = !on;
     let n = 0;
     const a = { x: 0, y: 0 }, b = { x: 0, y: 0 };
+    const now = performance.now();
     if (on) for (const e of this.foes()) {
       if (!g.project(e.rx, e.ry - 0.05, e.rz, a) || !g.project(e.rx, e.ry + 1.85, e.rz, b)) continue;
       const h = Math.max(7, a.y - b.y), w = h * 0.44;
       const box = (this.boxes[n] ||= el('i', '', this.layer));
       n++;
       box.hidden = false;
-      box.className = g.inSight(e) ? 'seen' : '';
+      // (a look through the world for each is dear: asked of each a few times a second, not all of them every frame)
+      if (!(e.espT > now)) {
+        e.espT = now + 220 + (e.id % 8) * 20;
+        e.espSeen = g.inSight(e);
+      }
+      box.className = e.espSeen ? 'seen' : '';
       box.style.cssText = `transform:translate(${((a.x + b.x) / 2 - w / 2).toFixed(1)}px,${b.y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;--hp:${Math.round((e.q[7] / 255) * 100)}%`;
       box.dataset.d = `${Math.round(Math.hypot(e.rx - g.renderPos.x, e.ry - g.renderPos.y, e.rz - g.renderPos.z))}m`;
     }

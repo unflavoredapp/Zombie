@@ -32,7 +32,7 @@ export class Connection {
     this.room = null; // the game we are in: { code, name, inviteOnly, difficulty, startAct } (S2C.ROOM)
     this.accounts = new Map(); // player id -> the account they are signed in to, for friend requests and the friend star (S2C.FRIENDS; '' = a guest)
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
-    this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit } (S2C.STYLE)
+    this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit, parts: [primary, pistol], lamp } (S2C.STYLE)
     this.breaches = []; // what has been blown open in the match, in order (shared/breach.js)
     this.front = null; // Conquest's flags: [{ owner, held (both sides on it), on: [first, second], take: -100..100 }]
     this.match = null; // the deathmatch: { ffa, score, over, won (a team, or in a free-for-all an id; -1: nobody), teams: id -> { team, klass (their gun), level (0: a bot), dashes (of six: shared/pvp.js), deaths } } (S2C.MATCH)
@@ -173,7 +173,7 @@ export class Connection {
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
               const t = r.u8();
-              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 31, hot: !!(t & 64), medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), assists: r.u8(), revives: r.u8(), takes: r.u8(), ...cardByte(r.u8()), ...picByte(r.u8()) });
+              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 31, hot: !!(t & 64), medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), assists: r.u8(), revives: r.u8(), takes: r.u8(), ...cardByte(r.u8()), ...picByte(r.u8()), round2: r.u8() });
             }
             this.match = m;
             break;
@@ -200,7 +200,7 @@ export class Connection {
           case S2C.STYLE:
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
-              this.styles.set(id, { lens: r.u8(), dye: r.u8(), pack: r.u8(), paint: [r.u8(), r.u8()], fit: r.u8() });
+              this.styles.set(id, { lens: r.u8(), dye: r.u8(), pack: r.u8(), paint: [r.u8(), r.u8()], fit: r.u8(), parts: [r.u8(), r.u8()], lamp: r.u8() });
             }
             break;
           case S2C.PROGRESS:

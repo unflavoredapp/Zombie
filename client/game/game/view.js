@@ -6,6 +6,8 @@ import { punchOf, stepClimb, punchAt } from '../aimview.js';
 import { raycastWorld } from '../../../shared/collision.js';
 import { CAN, TORCH } from '../../render/models/fittings.js';
 import { camoTime } from '../../render/models/camo.js';
+import { partIn, partsInHand } from '../../../shared/attach.js';
+import { loadedIn } from '../../../shared/rounds.js';
 import { ViewModel } from '../../render/models/weapons.js';
 import { eyeHeight, currentWeapon, shotClimb, aimingWith } from '../../../shared/playersim.js';
 import { SLOT_BUILD, BTN } from '../../../shared/constants.js';
@@ -25,6 +27,7 @@ const AIM_SENS = 0.82;
 // the field of view down the sights, of the hip one: the scoped rifles' closer, any other gun's this
 const ADS_ZOOM = { [ITEM.HUNTING_RIFLE]: 0.45, [ITEM.H6]: 0.45, [ITEM.AT_RIFLE]: 0.6 };
 const ADS_ZOOM_ANY = 0.78;
+const ADS_ZOOM_SCOPE = 0.5; // (the combat scope: shared/attach.js)
 const _beamD = new THREE.Vector3();
 const _beamAt = new THREE.Vector3();
 const _nkAcc = new THREE.Vector3();
@@ -221,7 +224,7 @@ export const methods = {
     // ADS zoom
     const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
-    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
+    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * Math.min(1, dt * 12);
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
@@ -297,10 +300,12 @@ export const methods = {
     const prying = self.holdKind === HOLD.SEARCH && this.entities.ents.get(this.holding);
     vmState.pry = !!(prying && this.bootOf(prying)?.shut && pryWeapon(weaponNow));
     // (what is fitted to the gun in hand, and its paint)
-    vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0) | (this.gunLight && s.slot < 2 ? TORCH : 0);
+    vmState.fit = fitBits(s) | (s.slot < 2 && this.inventory.silenced & (1 << s.slot) ? CAN : 0) | (this.gunLight && s.slot < 2 ? TORCH : 0) | (partsInHand(s) << 8);
     camoTime.value = time;
-    vmState.skin = s.slot < 2 ? this.conn.styles.get(this.myId)?.paint[s.slot] | 0 : 0;
-    vmState.round = this.match ? this.match.teams.get(this.myId)?.round | 0 : 0;
+    const mine = this.conn.styles.get(this.myId);
+    vmState.skin = s.slot < 2 ? mine?.paint[s.slot] | 0 : 0;
+    vmState.lamp = mine ? { lens: mine.lens, paint: mine.lamp } : null;
+    vmState.round = this.match ? loadedIn(this.match.teams.get(this.myId), s.weapons[s.slot]) : 0;
     this.vm.update(dt, vmState);
     // (not while looking down a sight: the red dot is the only mark there)
     if (vmState.fit & FIT.LASER && this.vm.adsT < 0.35 && this.vm.group.visible && isFirearm(weaponNow) && !(this.vm.act && this.vm.act.type === 'reload')) {

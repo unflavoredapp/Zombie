@@ -5,6 +5,7 @@
 //   pen    added to how much of a vest it ignores (shared/ballistics.js); wall: how well it goes through things, of a ball round's (shared/breach.js)
 //   burn   sets who it strikes partly on fire; wind: takes the breath out of them. How much of either: BY_GUN
 import { ITEM } from './defs/itemdefs.js';
+import { WEAPONS } from './defs.js';
 
 export const ROUNDS = [
   { name: 'Ball', tip: 0xc98a52, trace: 0, level: 1, blurb: 'Full damage, no tricks', dmg: 1, pen: 0, wall: 1 },
@@ -23,6 +24,8 @@ const BY_GUN = {
   [ITEM.M4A1]: RIFLE, [ITEM.AK47]: RIFLE, [ITEM.SHOTGUN]: SHOT, [ITEM.DB_SHOTGUN]: SHOT, [ITEM.AA12]: SHOT,
   [ITEM.HUNTING_RIFLE]: HEAVY, [ITEM.CROSSBOW]: HEAVY, [ITEM.DEAGLE]: { s: 2.4, dps: 7, wind: 34 }, [ITEM.REVOLVER]: { s: 2, dps: 7, wind: 28 },
 };
+// which of them this gun of theirs has in it: p { round, round2 }, the gun's and the sidearm's
+export const loadedIn = (p, weapon) => (WEAPONS[weapon]?.slot === 1 ? p?.round2 : p?.round) | 0;
 export const roundOf = (k) => ROUNDS[k] || ROUNDS[0];
 export const biteOf = (weapon) => BY_GUN[weapon] || LIGHT;
 // what it does out of this gun, in a few words

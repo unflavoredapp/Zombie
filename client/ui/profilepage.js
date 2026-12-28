@@ -1,5 +1,6 @@
 // The lobby's Profile page: who you are and your rank down the left side, and on the right what you have done in the matches
-// you played to the end (POST /api/pvp/me: server/publicstats.js profile), in four tabs:
+// you played to the end (POST /api/pvp/me: server/publicstats.js profile), in five tabs:
+//   Player Card      the picture, its border and the calling card the others see, to pick from
 //   Battle Info      three dials (kills a death, matches won, kills to the head), yours against the average of your rank; kills a match, by gun
 //   Weapon Record    every gun you have used
 //   Weapon Rank      the same guns, by their kills
@@ -9,11 +10,18 @@ import { itemIcon } from './icons.js';
 import { rankIcon } from './ranks.js';
 import { num, duration } from './format.js';
 import { ITEM } from '../../shared/defs.js';
-import { RANKS, PVP_CAP, pvpInfo, rankOf, rankName, dashesOf, nextOpen, opensAt } from '../../shared/pvp.js';
-import { lastProgress } from '../net/progress.js';
+import { PICS, BORDERS, CARDS, isOpen, RANKS, PVP_CAP, pvpInfo, rankOf, rankName, dashesOf, nextOpen, opensAt } from '../../shared/pvp.js';
+import { TEAMS } from '../../shared/deathmatch.js';
+import { lastProgress, onProgress } from '../net/progress.js';
+import { onAchievements } from '../net/achievements.js';
+import { kitAt, setKit, onKit, challenges } from '../net/pvpkit.js';
+import { cardArt } from './callcards.js';
+import { picArt, borderArt } from './avatars.js';
+import { playerCard } from './playercard.js';
+import { choice, mark, tip, takesFor, pvpXp } from './unlocks.js';
 import { fetchRecord } from '../net/pvprecord.js';
 
-const TABS = [['info', 'Battle Info'], ['guns', 'Weapon Record'], ['ranked', 'Weapon Rank'], ['best', 'Personal Record']];
+const TABS = [['card', 'Player Card'], ['info', 'Battle Info'], ['guns', 'Weapon Record'], ['ranked', 'Weapon Rank'], ['best', 'Personal Record']];
 const LINES = ['#ffcb2e', '#5fb4ff', '#ff7a4d']; // (the three guns of the graph)
 const iconOf = (key) => itemIcon(ITEM[key.toUpperCase()] ?? ITEM.GRENADE);
 const pct = (a, b) => (b ? (100 * a) / b : 0);
@@ -76,7 +84,7 @@ export class ProfilePage {
     this.ui = ui;
     this.data = null;
     this.err = '';
-    this.tab = 'info';
+    this.tab = 'card';
     this.root = el('div', 'lby-page profile', parent);
     const left = el('aside', 'pp-left', this.root);
     this.view = el('div', 'pp-view', left);
@@ -104,6 +112,8 @@ export class ProfilePage {
     this.body = el('div', 'pp-body', right);
     // the ladder: every rank, yours lit
     this.ladder = el('div', 'pp-ladder', right);
+    this.makeCard();
+    for (const on of [onProgress, onAchievements, onKit]) on(() => this.root.offsetParent && this.tab === 'card' && this.syncCard());
   }
 
   async show() {
@@ -145,15 +155,48 @@ export class ProfilePage {
     const d = this.data, t = d?.total;
     this.nameEl.textContent = document.querySelector('.sp-as-name')?.value || '';
     this.facts.innerHTML = '';
-    this.body.innerHTML = '';
-    if (!t) return void el('p', 'pp-none', this.body, this.err || 'Loading your record…');
+    this.body.textContent = '';
+    if (this.tab === 'card') {
+      this.body.append(this.cardBox);
+      this.syncCard();
+    }
+    if (!t && this.tab !== 'card') return void el('p', 'pp-none', this.body, this.err || 'Loading your record…');
+    if (!t) return;
     fact(this.facts, 'Matches', num(t.matches));
     fact(this.facts, 'Time played', duration(t.seconds));
     fact(this.facts, 'MVP', num(t.mvps));
     fact(this.facts, 'Teammates revived', num(t.revives));
     fact(this.facts, 'Flags taken', num(t.flags));
+    if (this.tab === 'card') return;
     if (!t.matches) return void el('p', 'pp-none', this.body, 'Play a match to its end and your record starts here.');
     this[this.tab](d, t);
+  }
+
+  // the card as the others see it when we have put them down, and what there is to put on it
+  makeCard() {
+    const box = (this.cardBox = el('div', 'pp-card'));
+    this.own = el('div', 'match-kc-card', el('div', 'pp-own', box));
+    this.rows = [['pic', 'Avatar', PICS, picArt], ['border', 'Border', BORDERS, borderArt], ['card', 'Calling card', CARDS, cardArt]].map(([key, title, list, art]) => {
+      el('div', 'pp-h', box, title);
+      const grid = el('div', `pp-picks ${key}`, box);
+      return { key, list, cs: list.map((o, k) => {
+        const c = choice('pp-pick', grid, o.name, '', () => isOpen(o, pvpInfo(pvpXp()).level, challenges()) && setKit({ [key]: k }));
+        c.ico.innerHTML = art(k);
+        tip(c.b, () => {
+          const open = isOpen(o, pvpInfo(pvpXp()).level, challenges());
+          return open ? null : { title: o.name, open, need: takesFor(o, pvpXp(), 0, `${o.name} ${title.toLowerCase()}`) };
+        });
+        return c;
+      }) };
+    });
+  }
+  syncCard() {
+    const xp = pvpXp(), { level } = pvpInfo(xp), mine = kitAt(xp);
+    playerCard(this.own, { name: document.querySelector('.sp-as-name')?.value || 'You', color: TEAMS[0].color, level, card: mine.card, pic: mine.pic, border: mine.border });
+    for (const { key, list, cs } of this.rows) list.forEach((o, k) => {
+      if (key === 'border') cs[k].ico.innerHTML = picArt(mine.pic) + borderArt(k); // (each round the picture that is worn)
+      mark(cs[k], mine[key] === k, isOpen(o, level, challenges()), `Level ${o.level}`);
+    });
   }
 
   info({ average: a, weapons, recent }, t) {

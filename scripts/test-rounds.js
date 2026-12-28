@@ -6,7 +6,9 @@ import { ITEM, WEAPONS, KILLER } from '../shared/defs.js';
 import { C2S, ACT, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
 import { ROUNDS, biteOf } from '../shared/rounds.js';
 import { vestStops } from '../shared/ballistics.js';
-import { allowed, pvpInfo } from '../shared/pvp.js';
+import { allowed, pvpInfo, GUNS } from '../shared/pvp.js';
+import { PARTS, packParts, unpackParts, partsFx, magOf } from '../shared/attach.js';
+import { shotClimb } from '../shared/playersim.js';
 import { TDM } from '../shared/deathmatch.js';
 import { eyeHeight } from '../shared/playersim.js';
 
@@ -41,7 +43,7 @@ const chat = (p, text) => g.handleChat(p, text);
 // ---- what may be loaded
 check('ball for everybody, the rest by level', ROUNDS[0].level === 1 && ROUNDS.slice(1).every((r) => r.level > 1) && allowed({ round: 1 }, 1).round === 0 && allowed({ round: 1 }, 3).round === 1 && allowed({ round: 9 }, 50).round === 0);
 check('none is ball and more: each gives something up', ROUNDS.slice(1).every((r) => r.dmg < 1 || r.pen < 0 || r.wall < 1));
-act(ann, ACT.CLASS, 0, 0, 0, 0, 0, 1, 0, 0);
+act(ann, ACT.CLASS, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
 check('a level 1 asks for red tips and is given ball', ann.round === 0, String(ann.round));
 
 // ---- what each does: Ann shoots Bob from 6 m, through Combat.fire as her commands would
@@ -139,6 +141,20 @@ check('somebody whose admin is taken away loses all of it', POW.every((k) => !an
 ann.admin = true;
 g.creditPvp(ann, 100);
 check('...and with them off', ann.pvp === xp + 200, ann.pvp - xp);
+// ---- what goes on a gun (shared/attach.js)
+{
+  const bits = packParts({ optic: 3, muzzle: 2, grip: 1, mag: 2 });
+  const got = (done) => unpackParts(allowed({ gun: 0, parts: bits }, 50, new Set(done)).parts);
+  check('nothing on a gun that has not earned it, whatever the level', allowed({ gun: 0, parts: bits }, 50).parts === 0);
+  check('each opens by itself, with that gun\'s own kills', JSON.stringify(got(['g_ak47_15', 'g_m4a1_60'])) === JSON.stringify({ optic: 0, muzzle: 2, grip: 0, mag: 0 }));
+  check('a gun has what it comes with', unpackParts(allowed({ gun: 1 }, 1).parts).muzzle === 1 && unpackParts(allowed({ gun: 0 }, 1).parts).optic === 1);
+  check('what does not go on a gun does not', allowed({ gun: 3, parts: packParts({ optic: 0, muzzle: 1, grip: 2, mag: 2 }) }, 999).parts === 0);
+  const def = WEAPONS[GUNS[0].gun], on = { slot: 0, vx: 0, vz: 0, recoil: 8, onGround: 1, crouch: 0, fit: 0 };
+  check('an extended magazine holds more, a fast one fewer and goes in sooner', magOf(def, packParts({ mag: 2 })) === 40 && magOf(def, packParts({ mag: 1 })) === 24 && partsFx(packParts({ mag: 1 })).reload < 1);
+  check('a compensator holds the climb down', shotClimb({ ...on, parts: packParts({ muzzle: 2 }) }, def, true) < shotClimb({ ...on, parts: 0 }, def, true) * 0.8);
+  check('...on the gun it is on, not on the sidearm', shotClimb({ ...on, slot: 1, parts: packParts({ muzzle: 2 }) }, def, true) === shotClimb({ ...on, slot: 1, parts: 0 }, def, true));
+  check('everything but the red dot costs something', Object.values(PARTS).flat().every((p) => !p.kills || p.name === 'Red dot' || Object.entries(p.fx).some(([k, v]) => (k === 'mag' || k === 'dmg' ? v < 1 : v > 1))));
+}
 chat(ann, '/gun hunting_rifle');
 check('/gun puts one in their hands, loaded', ann.state.weapons[0] === ITEM.HUNTING_RIFLE && ann.state.mags[0] === WEAPONS[ITEM.HUNTING_RIFLE].mag);
 chat(ann, '/round 2');

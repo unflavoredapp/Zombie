@@ -1,4 +1,4 @@
-// The calling cards (shared/pvp.js CARDS): the strip under a name on the kill cam and in the armory. Drawn here, all of them ours, and all of
+// The calling cards (shared/pvp.js CARDS): the strip under a name on the kill cam and on the profile. Drawn here, all of them ours, and all of
 // them moving: SVG whose parts are animated by the page's own style (ux-match.css .cc: on the compositor, nothing to load, and still for whoever
 // has asked for less motion).
 const W = 360, H = 72;

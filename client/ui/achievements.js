@@ -12,9 +12,9 @@ import { tabbed } from './screentabs.js';
 import { ago, num } from './format.js';
 import { ACHIEVEMENTS, ACH_GROUPS, ACH_TIERS, ACH_STATS, achProgress } from '../../shared/achievements.js';
 import { achievementsView, onAchievements, refreshAchievements, friendAchievements } from '../net/achievements.js';
-import { camoSwatch } from './armory.js';
+import { camoSwatch } from './unlocks.js';
 import { accountState } from '../net/account.js';
-import { TIER_NAME, TIER_RANK, amount, toGo, nextSteps, statLabel, COUNTERS, rewardOf } from './books.js';
+import { TIER_NAME, TIER_RANK, amount, toGo, nextSteps, statLabel, COUNTERS, rewardOf, opensOf } from './books.js';
 
 // ---------------------------------------------------------------- the profile page
 const FILTERS = [
@@ -198,7 +198,7 @@ export class AchievementsPanel extends Panel {
     if (this.filter === 'all') {
       this.renderClosest(v);
       this.renderTracks(v);
-      this.renderGroups(v, (x) => x.group !== 'progress');
+      this.renderGroups(v, (x) => x.group !== 'progress' && x.group !== 'guns');
     } else if (this.filter === 'next') this.renderNext(v);
     else this.renderGroups(v, this.filter === 'got' ? (x) => !!v.unlocked[x.id] : (x) => !v.unlocked[x.id]);
     // the jumps: to the groups this view has
@@ -265,7 +265,11 @@ export class AchievementsPanel extends Panel {
     const all = ACHIEVEMENTS.filter((x) => x.group === 'progress');
     const sec = this.section('Lifetime tracks', `${all.filter((x) => v.unlocked[x.id]).length} / ${all.length} steps · one line per count`, g[0]);
     const grid = el('div', 'bk-tracks', sec);
-    for (const k of ACH_STATS) this.track(grid, k, v);
+    for (const k of ACH_STATS) if (COUNTERS[k][0]?.group === g[0]) this.track(grid, k, v);
+    // ...and each gun's own, for what goes on it
+    const guns = ACHIEVEMENTS.filter((x) => x.group === 'guns');
+    const own = el('div', 'bk-tracks', this.section('Gun challenges', `${guns.filter((x) => v.unlocked[x.id]).length} / ${guns.length} steps · a sight, a silencer and three camos for each gun, by its own kills`, 'guns'));
+    for (const k of ACH_STATS) if (COUNTERS[k][0]?.group === 'guns') this.track(own, k, v);
   }
 
   track(parent, k, v) {
@@ -298,8 +302,8 @@ export class AchievementsPanel extends Panel {
       const got = !!v.unlocked[s.id];
       const st = el('span', `bk-step tier-${s.tier}${got ? ' got' : ''}${s === next ? ' next' : ''}`, line);
       st.style.left = `${(((i + 1) / n) * 100).toFixed(2)}%`;
-      const opens = rewardOf(s);
-      st.title = `${s.name} (${TIER_NAME[s.tier]}): ${s.desc}${opens ? ` Opens the ${opens.name} camo.` : ''}${got ? ' Unlocked.' : ''}`;
+      const opens = opensOf(s);
+      st.title = `${s.name} (${TIER_NAME[s.tier]}): ${s.desc}${opens ? ` Opens: ${opens}.` : ''}${got ? ' Unlocked.' : ''}`;
       if (opens) st.classList.add('opens');
       el('i', 'bk-step-d', st);
       el('span', 'bk-step-n', st, s.unit === 'm' ? `${s.goal / 1000} km` : s.goal >= 10000 ? `${s.goal / 1000}k` : num(s.goal));
@@ -369,11 +373,11 @@ export class AchievementsPanel extends Panel {
 
 // the camo it opens, if it opens one
 function reward(foot, a) {
-  const c = rewardOf(a);
-  if (!c) return;
+  const c = rewardOf(a), says = opensOf(a);
+  if (!says) return;
   const r = el('span', 'bk-reward', foot);
-  el('i', '', r).style.background = camoSwatch(c);
-  el('span', '', r, `${c.name} camo`);
+  if (c) el('i', '', r).style.background = camoSwatch(c);
+  el('span', '', r, says);
 }
 
 // when it was unlocked, in a few words ('' for a time we do not know: one carried over from before times were kept)

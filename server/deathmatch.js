@@ -5,17 +5,19 @@
 // It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, the
 // campaign's perks do nothing, and the backpack a survivor keeps (packs.js) stays where it was. What it earns is a level of its own (shared/pvp.js).
 import { STYLES } from './bothands.js';
-import { ITEM, WEAPONS, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
+import { ACHIEVEMENTS } from '../shared/achievements.js';
+import { ITEM, WEAPONS, FIT, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
 import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/conquest.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp } from '../shared/pvp.js';
+import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { PvpRecord } from './pvprecord.js';
-import { roundOf, biteOf } from '../shared/rounds.js';
+import { roundOf, biteOf, loadedIn } from '../shared/rounds.js';
+import { magOf, unpackParts } from '../shared/attach.js';
 import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
 import { eyeHeight } from '../shared/playersim.js';
@@ -35,7 +37,9 @@ const HOLD = 1.3; // s after the last kill before its replay goes out: the end o
 const LOOK_AT_IT = 11; // s of the board, after them
 
 // the achievements somebody has, which open what a level does not (shared/pvp.js isOpen)
-const doneOf = (p) => (p.account ? p.achDone : p.achPaid) || null;
+// (all: an admin has asked for all of it, /unlock)
+const ALL = new Set(ACHIEVEMENTS.map((a) => a.id));
+const doneOf = (p) => (p.allOpen && p.admin ? ALL : p.account ? p.achDone : p.achPaid) || null;
 
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
@@ -141,18 +145,23 @@ export class Deathmatch {
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
-    if (p.round !== kit.round) this.dirty = true;
+    if (p.round !== kit.round || p.round2 !== kit.round2) this.dirty = true;
     p.round = kit.round;
+    p.round2 = kit.round2;
     const more = PERKS[kit.perk].ammo || 1;
     s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
-    s.mags = [WEAPONS[c.gun].mag, WEAPONS[side].mag];
+    s.parts = kit.parts | (kit.parts2 << 8);
+    s.mags = [magOf(WEAPONS[c.gun], kit.parts), magOf(WEAPONS[side], kit.parts2)];
     s.ammo = AMMO_ITEMS.map(() => 0);
     for (const w of [c.gun, side]) s.ammo[WEAPONS[w].ammo] += Math.round(Math.max(15, WEAPONS[w].mag * 5) * more);
-    s.fit = c.fit;
+    const on = [unpackParts(kit.parts), unpackParts(kit.parts2)];
+    s.fit = (on[0].optic ? FIT.DOT : 0) | (on[1].optic ? FIT.DOT << 2 : 0);
     s.slot = SLOT_PRIMARY;
-    p.silenced = c.quiet ? 1 : 0;
-    const own = CAMOS[kit.camo].item, camo = own || CAMO_OF[this.ffa ? 1 : p.team];
-    p.paint = [c.plain ? own || 0 : camo, camo];
+    p.silenced = (on[0].muzzle === 1 ? 1 : 0) | (on[1].muzzle === 1 ? 2 : 0);
+    p.lens = LIGHTS[kit.light].lens;
+    p.lampPaint = CAMOS[kit.lcamo].item;
+    const own = CAMOS[kit.camo].item, team = CAMO_OF[this.ffa ? 1 : p.team];
+    p.paint = [own || (c.plain ? 0 : team), CAMOS[kit.camo2].item || team];
     p.selfSync = p.invDirty = p.styleDirty = true;
   }
   // their record has been read: the level it makes may open what they asked for as they came in
@@ -204,7 +213,7 @@ export class Deathmatch {
   }
   // a round of p's has struck q, who is still up: what else it does (shared/rounds.js)
   struck(q, p, weapon) {
-    const r = roundOf(p.round), b = biteOf(weapon);
+    const r = roundOf(loadedIn(p, weapon)), b = biteOf(weapon);
     if (r.burn) q.lit = { by: p.id, weapon, till: this.g.time + b.s, next: Math.min(q.lit?.next ?? 1e9, this.g.time + BURN_STEP), dps: b.dps };
     if (r.wind) {
       const s = q.state;
@@ -220,9 +229,10 @@ export class Deathmatch {
     for (const slot of [SLOT_PRIMARY, SLOT_PISTOL]) {
       const w = WEAPONS[s.weapons[slot]];
       if (!w) continue;
+      const full = magOf(w, (s.parts >> (slot * 8)) & 255);
       s.ammo[w.ammo] = Math.max(s.ammo[w.ammo], w.mag * 5);
       if (s.mags[slot] <= Math.max(w.mag > 2 ? 1 : 0, w.mag * 0.3)) {
-        s.mags[slot] = w.mag;
+        s.mags[slot] = full;
         p.selfSync = true;
       }
     }
@@ -398,7 +408,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 13);
+    const w = new Writer(20 + list.length * 14);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -417,6 +427,7 @@ export class Deathmatch {
       const has = allowed(p.bot ? { card: p.id % CARDS.length, pic: (p.id * 5) % PICS.length, border: Math.floor(at.level / 4) } : p.wish, p.bot ? Math.max(9, at.level) : at.level);
       w.u8(has.card | ((p.round | 0) << 4));
       w.u8(has.pic | ((p.bot ? allowed({ border: has.border }, at.level).border : has.border) << 4));
+      w.u8(p.round2 | 0);
     }
     if (to) {
       to.session.conn.send(w.bytes());

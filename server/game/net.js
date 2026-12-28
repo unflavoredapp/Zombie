@@ -182,6 +182,7 @@ export const methods = {
       c.u8(s.passN);
       c.u8(s.rope);
       c.u8(s.fit);
+      c.u16(s.parts);
       if (put(12)) mask |= SELF.RIDE;
     }
     // status: 7 field groups behind their own mask
@@ -290,12 +291,12 @@ export const methods = {
   tellStyles(p = null) {
     const list = [...this.players.values()].filter((q) => (p ? !q.bot || q.backpackItem : q.styleDirty));
     if (!list.length) return;
-    const w = new Writer(8 + 9 * list.length);
+    const w = new Writer(8 + 12 * list.length);
     w.u8(S2C.STYLE);
     w.u8(list.length);
     for (const q of list) {
       w.u16(q.id);
-      for (const v of [q.lens, q.dye, q.backpackItem, q.paint[0], q.paint[1], q.state.fit | ((q.silenced & 3) << 4)]) w.u8(v || 0);
+      for (const v of [q.lens, q.dye, q.backpackItem, q.paint[0], q.paint[1], q.state.fit | ((q.silenced & 3) << 4), q.state.parts & 255, q.state.parts >> 8, q.lampPaint]) w.u8(v || 0);
     }
     const bytes = w.bytes();
     if (p) return void p.session.conn.send(bytes);

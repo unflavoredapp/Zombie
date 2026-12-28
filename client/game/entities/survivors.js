@@ -167,9 +167,9 @@ export const methods = {
     // the paint and fittings on that gun, the pack's tier and dye, the flashlight's lens (S2C.STYLE)
     const st = g.conn.styles.get(e.id);
     const gslot = weapon ? WEAPONS[weapon]?.slot : -1;
-    const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) | (e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0) : e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0;
-    const look = st || fit || e.styleKey ? `${weapon}|${fit}|${st?.paint[gslot] | 0}|${st?.pack}|${st?.dye}` : '';
-    if (look && look !== e.styleKey) v.setStyle?.(fit, st?.paint[gslot] | 0, st?.pack, st?.dye);
+    const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) | (e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0) | ((st.parts?.[gslot] | 0) << 8) : e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0;
+    const look = st || fit || e.styleKey ? `${weapon}|${fit}|${st?.paint[gslot] | 0}|${st?.pack}|${st?.dye}|${st?.lens}|${st?.lamp}` : '';
+    if (look && look !== e.styleKey) v.setStyle?.(fit, st?.paint[gslot] | 0, st?.pack, st?.dye, st && { lens: st.lens, paint: st.lamp });
     e.styleKey = look;
     if (fit & FIT.LASER && !dead && v.getMuzzleWorld && e.id !== g.myId) {
       const cp = Math.cos(e.rpitch);

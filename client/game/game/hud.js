@@ -3,7 +3,8 @@ import { AT, CQ, LETTERS, NOBODY } from '../../../shared/conquest.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, MEDIC, MULTI_S, allowed, isOpen, pvpInfo } from '../../../shared/pvp.js';
-import { kit, setKit, challenges } from '../../net/pvpkit.js';
+import { magOf, partsInHand } from '../../../shared/attach.js';
+import { kit, setKit, onKit, challenges, allOpen } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
@@ -50,16 +51,21 @@ export const methods = {
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
     this.watchFallen(m);
-    if (!m || m.over || m.conquest) this.kitOpen = false;
+    if ((!m || m.over) && this.loadout?.visible) this.toggleLoadout(false);
     this.deployNow(m);
-    if (m && !this.kitSent && m.teams.has(this.myId)) this.sendKit();
+    // (whatever is picked, here or in the loadout, the server hears of at once)
+    this.kitWatch ||= onKit(() => this.match?.teams.has(this.myId) && this.sendKit());
+    if (m && !this.kitSent && m.teams.has(this.myId)) {
+      if (this.admin && allOpen()) this.conn.chat('/unlock on');
+      this.sendKit();
+    }
     if (m && this.self.alive && !this.faced) this.faceField();
     else if (!this.self.alive) this.faced = false;
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, kitOpen: !!this.kitOpen, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
+    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt, this.camera.position);
@@ -71,6 +77,7 @@ export const methods = {
   deployNow(m) {
     const H = this.matchHud;
     H.onKit ||= (n) => this.matchKey(n);
+    H.onLoadout ||= () => this.toggleLoadout(true);
     H.onDeploy ||= (at, id = 0) => {
       this.spawnAt = at;
       this.conn.action(ACT.SPAWN_AT, at, id);
@@ -104,12 +111,11 @@ export const methods = {
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens
-  sendKit(change) {
-    const k = (this.kitNow = change ? setKit(change) : kit());
+  sendKit() {
+    const k = (this.kitNow = kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border);
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border, k.camo2, k.round2, k.parts, k.parts2, k.light, k.lcamo);
   },
-  // the keys of the death card: 1-8 a gun, 9 the next sidearm, C the next camo, V the next perk - of those that are open
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
   faceField() {
     const s = this.prediction.state;
@@ -196,19 +202,7 @@ export const methods = {
     });
   },
   matchKey(n) {
-    const { level } = pvpInfo(this.pvpXp);
-    const next = (list, k) => {
-      do k = (k + 1) % list.length;
-      while (!isOpen(list[k], level, challenges()));
-      return k;
-    };
-    const now = allowed(this.kitNow, level, challenges());
-    if (n <= GUNS.length) {
-      if (GUNS[n - 1].level <= level) this.sendKit({ gun: n - 1 });
-    } else if (n === 9) this.sendKit({ side: next(SIDEARMS, now.side) });
-    else if (n === 'C') this.sendKit({ camo: next(CAMOS, now.camo) });
-    else if (n === 'V') this.sendKit({ perk: next(PERKS, now.perk) });
-    else if (n === 'X') this.sendKit({ round: next(ROUNDS, now.round) });
+    if (GUNS[n - 1]?.level <= pvpInfo(this.pvpXp).level) setKit({ gun: n - 1 });
     this.audio.playLocal('ui_click', { volume: 0.4 });
   },
 
@@ -260,6 +254,7 @@ export const methods = {
     const def = WEAPONS[w];
     if (def && !def.melee) {
       h.mag = s.mags[s.slot === SLOT_PRIMARY ? 0 : 1];
+      h.magFull = WEAPONS[s.weapons[s.slot]] ? magOf(WEAPONS[s.weapons[s.slot]], partsInHand(s)) : 0; // (with what is on it: attach.js)
       h.reserve = s.ammo[def.ammo];
       h.reloading = s.reloadT > 0 ? 1 - s.reloadT / (def.reload * perkMods(s.perks).reload) : -1;
     } else if (s.slot === SLOT_THROW) {

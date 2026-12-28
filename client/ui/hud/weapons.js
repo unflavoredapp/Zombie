@@ -86,17 +86,18 @@ export const weaponsMethods = {
     // (manning the mounted gun: it stands in for the weapon in the hands, its belt for the magazine; the stray cat in
     // their arms stands in for it with no rounds at all)
     const id = h.mounted ? MOUNTED_GUN : h.cat ? HUD_CAT : slot === 3 ? h.throwItem || weapons[3] || 0 : weapons[slot] || 0;
-    if (c.wId !== id) {
+    if (c.wId !== id || c.full !== h.magFull) {
+      c.full = h.magFull;
       const wasId = c.wId;
       c.wId = id;
       this.wName.textContent = h.mounted ? GUN.name : h.cat ? 'Stray Cat' : id ? ITEM_DEFS[id]?.name || '' : 'Unarmed';
       this.wIco.innerHTML = h.cat ? glyph('paw') : id ? itemIcon(id) : '';
       const w = h.mounted ? GUN : h.cat ? null : WEAPONS[id];
       c.aTypeStr = w && !w.melee ? AMMO_NAMES[w.ammo] : '';
-      c.magMax = w && w.mag ? w.mag : 0;
+      c.magMax = w && w.mag ? h.magFull || w.mag : 0;
       c.magEach = !!(w && w.reloadEach);
       c.mag = c.res = c.ammoMode = c.pipM = undefined;
-      if (wasId !== undefined) this.ammo.animate([{ opacity: 0.3, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+      if (wasId !== undefined && wasId !== id) this.ammo.animate([{ opacity: 0.3, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
     }
     let mode;
     const held = h.mounted ? GUN : h.cat ? null : WEAPONS[id];

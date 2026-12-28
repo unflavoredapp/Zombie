@@ -1,6 +1,6 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
-import { el, svgEl } from './dom.js';
+import { el, svgEl, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { CQ, LEVEL_GAP, LETTERS, NOBODY, AT } from '../../shared/conquest.js';
@@ -9,10 +9,10 @@ import { Deploy } from './deploy.js';
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { roundIcon } from './roundicon.js';
-import { roundSays } from '../../shared/rounds.js';
+import { loadedIn } from '../../shared/rounds.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
 import { rankIcon } from './ranks.js';
-import { camoSwatch } from './armory.js';
+
 import './ux-match.css';
 import './ux-arcade.css';
 import { killMark } from './killmark.js';
@@ -81,7 +81,7 @@ export class MatchHud {
     // the end of a match: whose replay it is, and the MVP's own card
     this.mvp = el('div', 'match-mvp', this.root);
     this.mvp.hidden = true;
-    this.kit = el('div', 'match-kit', this.dead);
+    this.kit = el('div', 'match-kit');
     const row = el('div', 'match-classes', this.kit);
     this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
@@ -92,17 +92,11 @@ export class MatchHud {
       d.addEventListener('click', () => this.onKit?.(k + 1));
       return d;
     });
-    const more = el('div', 'match-more', this.kit);
-    [this.sideT, this.camoT, this.roundT, this.perkT] = ['9', 'C', 'X', 'V'].map((k) => {
-      const d = el('div', '', more);
-      el('span', 'kbd', d, k);
-      d.addEventListener('click', () => this.onKit?.(k === '9' ? 9 : k));
-      return { t: el('span', '', d, ''), sw: el('i', 'match-sw', d) };
-    });
-    this.sideT.sw.hidden = this.perkT.sw.hidden = true;
-    const at = el('div', '', more);
-    el('span', 'kbd', at, '0');
-    this.atT = { row: at, t: el('span', '', at, '') };
+    // (what is on them, and the way to change it: the loadout, Game.toggleLoadout)
+    this.wears = el('div', 'match-wears', this.kit);
+    const go = button('match-custom', this.kit, 'Customize loadout');
+    el('span', 'kbd', go, 'B');
+    go.addEventListener('click', () => this.onLoadout?.());
     this.deploy = new Deploy(this.root, this.kit, (at, id) => this.onDeploy?.(at, id));
     this.end = el('div', 'match-end', this.root);
     this.endT = el('div', 'match-end-t', this.end);
@@ -113,7 +107,7 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null, kitOpen = false, again = false, deploy = null, talking = null , home = 0, tape = null }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, front, area, spots, here, spawnAt, mate = '', medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
@@ -121,7 +115,6 @@ export class MatchHud {
     }
     document.body.classList.toggle('in-front', !!m?.conquest);
     this.deploy.update(on && !!deploy, deploy);
-    if (!deploy && this.kit.parentElement !== this.dead) this.dead.append(this.kit);
     if (!on) return;
     // (a free-for-all: ours on the left, on the right whoever leads, or is next behind us)
     let rival = null;
@@ -138,7 +131,7 @@ export class MatchHud {
     const back = Math.max(0, Math.ceil((m.conquest ? CQ.RESPAWN : TDM.RESPAWN) - dead));
     if (!m.over) this.overT = performance.now();
     this._tape(tape);
-    const key = [kitOpen, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
+    const key = [again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, mate, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name, spawnAt, front?.[spawnAt]?.owner].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -151,8 +144,7 @@ export class MatchHud {
     });
     this.time.textContent = t;
     this.time.classList.toggle('low', left < 30);
-    this.dead.hidden = (alive && !kitOpen) || m.over || !!deploy;
-    this.dead.classList.toggle('kit', kitOpen);
+    this.dead.hidden = alive || m.over || !!deploy;
     this.kcS.textContent = '';
     this.kcS.hidden = !cam && !replay;
     for (const [k, t] of [again && replay?.stage !== 'card' && ['R', 'Watch again'], ['Space', 'Skip']].filter(Boolean)) {
@@ -185,28 +177,22 @@ export class MatchHud {
         el('i', 'match-ico', this.by).innerHTML = itemIcon(killer.gun);
         el('span', '', this.by, `${ITEM_DEFS[killer.gun]?.name || ''}${killer.m > 1 ? ` · ${killer.m} m` : ''}`);
       }
-      if (killer.round && WEAPONS[killer.gun] && !WEAPONS[killer.gun].melee) {
+      const load = loadedIn(killer, killer.gun);
+      if (load && WEAPONS[killer.gun] && !WEAPONS[killer.gun].melee) {
         const r = el('span', 'match-by-round', this.by);
-        el('i', '', r).innerHTML = roundIcon(killer.round);
-        el('span', '', r, ROUNDS[killer.round].name);
+        el('i', '', r).innerHTML = roundIcon(load);
+        el('span', '', r, ROUNDS[load].name);
       }
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
       playerCard(this.kcCard, killer);
     }
     const when = medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
-    this.deadT.textContent = alive ? 'From your next life · B close' : [when, !cam && again && 'R watch again', !m.conquest && `B ${kitOpen ? 'close' : 'loadout'}`].filter(Boolean).join(' · ');
+    this.deadT.textContent = [when, !cam && again && 'R watch again', !m.conquest && 'B loadout'].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
       c.classList.toggle('locked', GUNS[k].level > level);
     });
-    this.sideT.t.textContent = `Sidearm: ${SIDEARMS[has.side].name}`;
-    this.camoT.t.textContent = `Camo: ${CAMOS[has.camo].name}`;
-    this.roundT.t.textContent = `Rounds: ${ROUNDS[has.round].name} · ${roundSays(has.round, GUNS[has.gun].gun)}`;
-    this.roundT.sw.innerHTML = roundIcon(has.round);
-    this.perkT.t.textContent = `Perk: ${PERKS[has.perk].name}`;
-    this.camoT.sw.style.background = camoSwatch(CAMOS[has.camo]);
-    this.atT.row.hidden = true; // (picked on the deploy screen)
-    this.atT.t.textContent = `Come back at: ${spawnAt === AT.MATE ? `beside ${mate.replace(/ \[BOT\]$/, '')}` : spawnAt === AT.BASE ? 'the base' : front?.[spawnAt]?.owner === mine ? `${LETTERS[spawnAt]} · ${FLAG_NAMES[spawnAt]}` : 'the nearest flag to the fighting'}`;
+    this.wears.textContent = [`${SIDEARMS[has.side].name} sidearm`, `${CAMOS[has.camo].name} camo`, `${ROUNDS[has.round].name} bullets`, PERKS[has.perk].name].join(' · ');
     this.end.hidden = !m.over || !!replay;
     if (m.over) {
       this.endT.textContent = m.won < 0 ? 'Draw' : m.won === (m.ffa ? me : mine) ? 'Victory' : 'Defeat';

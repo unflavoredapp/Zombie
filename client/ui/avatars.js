@@ -1,4 +1,4 @@
-// The profile pictures and the borders round them (shared/pvp.js PICS, BORDERS), on somebody's calling card (ui/match.js _card) and in the armory. All of
+// The profile pictures and the borders round them (shared/pvp.js PICS, BORDERS), on somebody's calling card (ui/match.js _card) and on the profile. All of
 // them drawn here, 64 x 64; the borders of the later ones move (ux-match.css .pf).
 const INK = '#0b0d10';
 let uid = 0;

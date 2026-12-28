@@ -10,7 +10,7 @@ import { glyph, achIcon } from './icons.js';
 import { ZOMBIE_DEFS } from '../../shared/defs.js';
 import { achievementsView } from '../net/achievements.js';
 import { bindLabel } from '../game/binds.js';
-import { TIER_NAME, GROUP_TAG, amount, nextOnCount, rewardOf, kindFacts, chips, dangerPips } from './books.js';
+import { TIER_NAME, GROUP_TAG, amount, nextOnCount, opensOf, kindFacts, chips, dangerPips } from './books.js';
 import { num } from './format.js';
 
 const SHOW_S = 4.2; // seconds a banner is up...
@@ -77,8 +77,8 @@ export class AchievementToasts {
     el('div', 'ach-t-kick', txt, a.secret ? 'Secret achievement unlocked' : `Achievement unlocked · ${TIER_NAME[a.tier] || ''}`);
     el('div', 'ach-t-name', txt, a.name);
     el('div', 'ach-t-desc', txt, a.desc);
-    const opens = rewardOf(a);
-    if (a.xp) el('div', 'ach-t-desc', txt, `+${num(a.xp)} XP${opens ? ` · ${opens.name} camo unlocked` : ''}`);
+    const opens = opensOf(a);
+    if (a.xp) el('div', 'ach-t-desc', txt, `+${num(a.xp)} XP${opens ? ` · ${opens} unlocked` : ''}`);
     // a lifetime count: what the next step on it is, and how far along it the count is
     const nx = nextOnCount(a);
     if (nx) {

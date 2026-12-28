@@ -1,9 +1,11 @@
 // What a survivor makes to go on a gun, seen (shared/defs/mods.js): its paint, a red dot sight on top and a laser under
 // the barrel, on the gun in our own hands (fitView) and in anyone's (fitWorld); and the colour of a pack on a back.
 import * as THREE from 'three';
-import { FIT, SKINS, DYES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
+import { FIT, SKINS, DYES, LENSES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
 import { camoMaterial } from './camo.js';
 import { ROUNDS } from '../../../shared/rounds.js';
+import { partIn } from '../../../shared/attach.js';
+import { buildPart, underAt, floorOf } from './attachments.js';
 
 // Where a gun carries its red dot, and which of its own sights come off for it. z: the middle of the optic along the gun, over
 // the receiver; view: how far it is from the eye, aimed; cut: [lowest y, z from, z to], up: a riser under it, to see over what is ahead; the iron sights - whatever separate
@@ -215,6 +217,7 @@ function torch() {
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.0125, 18).rotateY(Math.PI).translate(0, 0, -0.0424), new THREE.MeshBasicMaterial({ color: 0xfff6dc }));
   g.add(glass);
   g.userData.glass = glass;
+  g.userData.body = s.dark;
   return g;
 }
 const torchAt = (o, muzzle) => o.position.set(muzzle.x - 0.024, muzzle.y - 0.006, muzzle.z + 0.12);
@@ -229,6 +232,10 @@ function silencer(small) {
   if (small) g.scale.set(0.86, 0.86, 0.8);
   return g;
 }
+/** An attachment by itself, to be shown (ui/gunstage.js): k of a slot (shared/attach.js), or the torch */
+export const loose = (slot, k) => (slot === 'light' ? torch() : slot === 'optic' && k === 1 ? redDot(false) : slot === 'muzzle' && k === 1 ? silencer(false) : buildPart(slot, k));
+/** where a red dot goes along this gun, or null for one that takes none */
+export const dotAt = (item) => OPTIC[item]?.z ?? null;
 export const CAN_LONG = 0.14; // m the muzzle is further out with one on
 const LASER_BACK = 0.09; // m behind the muzzle, beside the barrel's right
 const laserAt = (o, muzzle) => o.position.set(muzzle.x + 0.021, muzzle.y - 0.004, muzzle.z + LASER_BACK);
@@ -252,10 +259,10 @@ function tipMaterial(base, round) {
 }
 
 /**
- * The gun in our own hands. v: the view model's item (ViewWeapon._getItemView), fit: FIT bits and CAN, skin: a camo or 0.
+ * The gun in our own hands. v: the view model's item (ViewWeapon._getItemView), fit: FIT bits and CAN, and over them (<< 8) what else is on it (shared/attach.js), skin: a camo or 0.
  * Returns what the eye is brought to while aiming when that is not the gun's own sights: { y, z, view }, or null.
  */
-export function fitView(v, fit, skin, round = 0) {
+export function fitView(v, fit, skin, round = 0, lamp = null) {
   if (!v || !isFirearm(v.itemId)) return null;
   const f = (v.fittings ||= { dot: null, laser: null, can: null, base: Object.values(v.parts)[0].material, plain: {}, cut: null, at: null });
   const mat = paintOf(f.base, skin);
@@ -291,16 +298,67 @@ export function fitView(v, fit, skin, round = 0) {
   if (fit & FIT.LASER && !f.laser && muzzle) laserAt((f.laser = laser()), muzzle), v.root.add(f.laser);
   if (fit & CAN && !f.can && muzzle) (f.can = silencer(v.cfg.kind === 'pistol')).position.copy(muzzle), v.root.add(f.can);
   if (fit & TORCH && !f.torch && muzzle) torchAt((f.torch = torch()), muzzle), v.root.add(f.torch);
-  if (f.torch) f.torch.visible = !!(fit & TORCH);
+  if (f.torch) f.torch.visible = !!(fit & TORCH), dressTorch(f.torch, lamp);
   if (f.can) f.can.visible = !!(fit & CAN);
-  if (f.dot) f.dot.visible = dot;
+  // (another optic stands where the dot would)
+  const optic = dot ? (fit >> 8) & 3 || 1 : 0;
+  f.hung ||= {};
+  if (optic > 1 && !f.hung[`optic${optic}`]) {
+    const g = (f.hung[`optic${optic}`] = buildPart('optic', optic, { view: true }));
+    if (o.up) riser(g, o.up);
+    g.position.copy(f.dot.position);
+    f.dot.parent.add(g);
+  }
+  if (f.dot) f.dot.visible = optic === 1;
+  for (const k of [2, 3]) if (f.hung[`optic${k}`]) f.hung[`optic${k}`].visible = optic === k;
+  f.lit = optic ? (optic === 1 ? f.dot : f.hung[`optic${optic}`]).userData.lit : null;
+  hang(f.hung, fit >> 8, v.itemId, v.root, muzzle, v.lGrip?.p || v.meta.leftHand, () => Object.entries(v.parts).filter(([n]) => !['shell', 'round', 'rounds', 'tips', 'loader', 'case', 'mag'].includes(n)).map(([, m]) => ({ geometry: m.geometry, base: m.userData.base })), v.parts.mag);
   if (f.laser) f.laser.visible = !!(fit & FIT.LASER);
   return dot ? f.at : null;
 }
 
+// what else is on it (attachments.js), made the first time: at the muzzle, under the barrel ahead of the hand, and on the magazine, which it
+// comes out with. bits: attach.js; under(): the gun's own geometry, as underAt takes it
+function hang(hung, bits, item, root, muzzle, hand, under, mag) {
+  const small = WEAPONS[item].slot === 1;
+  for (const slot of ['muzzle', 'grip', 'mag']) {
+    const k = slot === 'muzzle' && partIn(bits, slot) === 1 ? 0 : partIn(bits, slot); // (the silencer is not one of these)
+    const key = slot + k;
+    if (k && !hung[key]) {
+      let g = null;
+      if (slot === 'muzzle' && muzzle) (g = buildPart(slot, k, { small })).position.copy(muzzle), root.add(g);
+      if (slot === 'grip' && muzzle) {
+        const z = Math.max(muzzle.z + (k === 2 ? 0.15 : 0.07), (hand?.z ?? -0.25) - (k === 2 ? 0.115 : 0.095));
+        g = buildPart(slot, k);
+        g.position.set(0, underAt(under(), z), z);
+        root.add(g);
+      }
+      if (slot === 'mag' && mag) {
+        const at = floorOf(mag.geometry);
+        g = buildPart(slot, k, { size: at.size });
+        g.position.copy(at.at);
+        g.quaternion.copy(at.q);
+        mag.add(g);
+      }
+      hung[key] = g;
+    }
+    for (const n of [1, 2, 3]) if (hung[slot + n]) hung[slot + n].visible = n === k;
+  }
+}
+
+// the torch's glass in its light's colour, and its body in a camo. lamp: { lens, paint }, items or 0
+function dressTorch(t, lamp) {
+  const { lens = 0, paint = 0 } = lamp || {}, key = `${lens}|${paint}`;
+  if (t.userData.key === key) return;
+  t.userData.key = key;
+  t.userData.glass.material.color.setHex(LENSES[lens] || 0xfff6dc);
+  for (const m of t.children) if (m.material === t.userData.body) m.material = paintOf(shared().dark, paint);
+  t.userData.body = paintOf(shared().dark, paint);
+}
+
 const worldCut = new Map(); // item -> { geometry, y }: the gun in the world with its iron sights off
 /** The same on a gun in the world (weapons.js createWorldWeapon) */
-export function fitWorld(w, fit, skin) {
+export function fitWorld(w, fit, skin, lamp = null) {
   const mesh = w?.getObjectByName('weaponMesh');
   if (!mesh || !isFirearm(w.userData.itemId)) return;
   const u = w.userData;
@@ -325,9 +383,20 @@ export function fitWorld(w, fit, skin) {
   if (fit & FIT.LASER && !u.laser && muzzle) laserAt((u.laser = laser()), muzzle.position), w.add(u.laser);
   if (fit & CAN && !u.can && muzzle) (u.can = silencer(WEAPONS[u.itemId].slot === 1)).position.copy(muzzle.position), w.add(u.can);
   if (fit & TORCH && !u.torch && muzzle) torchAt((u.torch = torch()), muzzle.position), w.add(u.torch);
-  if (u.torch) u.torch.visible = !!(fit & TORCH);
+  if (u.torch) u.torch.visible = !!(fit & TORCH), dressTorch(u.torch, lamp);
   if (u.can) u.can.visible = !!(fit & CAN);
-  if (u.dot) u.dot.visible = dot;
+  const optic = dot ? (fit >> 8) & 3 || 1 : 0;
+  u.hung ||= {};
+  if (optic > 1 && !u.hung[`optic${optic}`]) {
+    const g = (u.hung[`optic${optic}`] = buildPart('optic', optic));
+    if (o.up) riser(g, o.up);
+    g.position.copy(u.dot.position);
+    w.add(g);
+  }
+  if (u.dot) u.dot.visible = optic === 1;
+  for (const k of [2, 3]) if (u.hung[`optic${k}`]) u.hung[`optic${k}`].visible = optic === k;
+  // (not the magazine's: it is one with the gun here, and is taken out of it as they reload)
+  hang(u.hung, fit >> 8, u.itemId, w, muzzle?.position, u.leftHand, () => [{ geometry: u.plainGeo, base: { x: 0, y: 0, z: 0 } }], null);
   if (u.laser) u.laser.visible = !!(fit & FIT.LASER);
 }
 

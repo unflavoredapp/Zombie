@@ -1,6 +1,7 @@
 // Deterministic player simulation: movement, stamina and weapon state machine.
 // The client runs this for prediction (and replays unacknowledged commands on reconciliation);
 // the server runs the exact same code as the authority.
+import { partsInHand, partsFx, magOf } from './attach.js';
 import {
   BTN,
   CMD_DT,
@@ -121,9 +122,11 @@ export function aimingWith(s, buttons) {
 
 // the cone of the next shot: its half-angle (radians)
 export function shotSpread(s, def, aiming) {
+  const on = partsInHand(s), fx = on ? partsFx(on, s.crouch === PRONE) : null; // (what is on the gun: attach.js)
   const sp = Math.hypot(s.vx, s.vz);
   const heat = Math.min(s.recoil, HEAT_MAX) / HEAT_MAX;
-  let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1, sp / WALK_SPEED);
+  let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1, sp / WALK_SPEED) * (fx ? fx.move : 1);
+  if (fx) spread *= aiming ? fx.aim : fx.hip;
   if (!s.onGround) spread += AIR_SPREAD;
   if (s.crouch) spread *= s.crouch === PRONE ? PRONE_SPREAD : CROUCH_SPREAD;
   if (aiming) spread *= AIM_SPREAD;
@@ -137,7 +140,7 @@ export function shotSpread(s, def, aiming) {
 // how far above the aim the next shot goes (radians)
 export function shotClimb(s, def, aiming) {
   const r = Math.min(s.recoil, CLIMB_FULL);
-  return def.recoil * CLIMB * r * Math.sqrt(r / CLIMB_FULL) * (aiming ? AIM_CLIMB : 1);
+  return def.recoil * CLIMB * r * Math.sqrt(r / CLIMB_FULL) * (aiming ? AIM_CLIMB : 1) * (s.parts ? partsFx(partsInHand(s), s.crouch === PRONE).kick : 1);
 }
 
 // Deterministic pellet directions. Writes [dx,dy,dz,...] into out, returns pellet count.
@@ -754,6 +757,7 @@ function stepWeapons(s, cmd, b, pressed, weapon, wdef, aiming, pm, events, dt) {
 // click; and the heat (s.recoil) cooling while the trigger is let go
 function stepGun(s, cmd, attack, attackPressed, pressed, weapon, wdef, aiming, pm, events, dt) {
   const mi = s.slot === SLOT_PRIMARY ? 0 : 1;
+  const on = partsInHand(s), full = magOf(wdef, on);
   // reload progress
   if (s.reloadT > 0) {
     if (wdef.reloadEach && attackPressed && s.mags[mi] > 0) {
@@ -768,8 +772,8 @@ function stepGun(s, cmd, attack, attackPressed, pressed, weapon, wdef, aiming, p
   }
   // an empty magazine reloads on the next trigger pull; autoReload weapons (crossbow) re-cock on their own
   const wantReload = (pressed & BTN.RELOAD) || (s.mags[mi] === 0 && (attackPressed || (wdef.autoReload && s.cooldown <= 0)));
-  if (wantReload && s.reloadT <= 0 && s.switchT <= 0 && s.mags[mi] < wdef.mag && s.ammo[wdef.ammo] > 0) {
-    s.reloadT = wdef.reload * pm.reload;
+  if (wantReload && s.reloadT <= 0 && s.switchT <= 0 && s.mags[mi] < full && s.ammo[wdef.ammo] > 0) {
+    s.reloadT = wdef.reload * pm.reload * partsFx(on).reload;
     s.recoil = 0;
     if (events) events.push({ type: 'reload', each: !!wdef.reloadEach, time: s.reloadT });
   } else if ((wdef.auto ? attack : attackPressed) && s.cooldown <= 0 && s.switchT <= 0 && s.reloadT <= 0) {
@@ -797,7 +801,7 @@ function finishReload(s, wdef, mi, pm, events) {
       if (events) events.push({ type: 'reload', each: true, time: s.reloadT });
     } else if (events) events.push({ type: 'reload_done' });
   } else {
-    const take = Math.min(wdef.mag - s.mags[mi], reserve);
+    const take = Math.max(0, Math.min(magOf(wdef, partsInHand(s)) - s.mags[mi], reserve));
     s.mags[mi] += take;
     s.ammo[wdef.ammo] -= take;
     if (events) events.push({ type: 'reload_done' });

@@ -58,6 +58,7 @@ export function createPlayerState() {
     cartS: 0,
     cartV: 0,
     rope: 0, // on the rope down a shaft of the cave: the shaft + 1 (ropes.js)
+    parts: 0, // what is on their guns in a match, a byte each (attach.js), set by the server
     fit: 0, // the attachments on their guns, two bits a slot (defs/mods.js FIT), set by the server
     // carrying the mounted gun (mountedgun.js): both arms full, half pace, and a weapon switch drops it
     hmg: 0,
@@ -95,7 +96,7 @@ const SIM_FIELDS = [
   'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'onGround', 'crouch', 'stamina', 'exhausted', 'staminaDelay', 'sprinting', 'slideT',
   'slot', 'throwCount', 'switchT', 'cooldown', 'reloadT', 'recoil',
   'zombie', 'leapCd', 'pulled', 'pullX', 'pullY', 'pullZ', 'pinned', 'shove', 'burning', 'stunT', 'ears', 'downed', 'using',
-  'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'rope', 'fit', 'hmg', 'pet', 'drag',
+  'lastBtn', 'fireCount', 'ride', 'rideT', 'rideGo', 'cart', 'cartS', 'cartV', 'rope', 'fit', 'parts', 'hmg', 'pet', 'drag',
   'drive', 'driveK', 'dyaw', 'dsteer', 'dfuel', 'ddead', 'dhold', 'pass', 'passN', 'perks', 'god', 'noclip',
 ];
 const WEAPON_SLOTS = 5; // the length of s.weapons
@@ -173,6 +174,7 @@ export function hashPlayerState(s) {
   }
   if (s.rope) mix(s.rope + 977);
   if (s.fit) mix(s.fit + 4099);
+  if (s.parts) mix(s.parts + 8209);
   if (s.cart) {
     mix(s.cart);
     mix(Math.round(s.cartS * 512));

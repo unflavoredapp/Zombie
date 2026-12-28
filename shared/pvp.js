@@ -4,7 +4,9 @@
 // sooner somewhere and is worse everywhere else, so that a new player is never outgunned for being new (docs/design.md).
 import { ITEM } from './defs/itemdefs.js';
 import { FIT } from './defs/mods.js';
+import { PARTS, PART_SLOTS, goesOn, packParts, unpackParts } from './attach.js';
 import { ROUNDS } from './rounds.js';
+import { WEAPON_LIST } from './weapons/index.js';
 export { ROUNDS };
 
 // a kill is worth 50, one to the head 75 in all; a second within MULTI_S pays 100 more, a third 150 more, and so on up
@@ -68,6 +70,36 @@ export const CAMOS = [
   { name: 'Hazard', item: ITEM.SKIN_HAZARD, by: 'kblast_50' },
   { name: 'Circuit', item: ITEM.SKIN_CIRCUIT, by: 'pwins_25' },
   { name: 'Diamond', item: ITEM.SKIN_DIAMOND, by: 'pkills_1000' },
+  // (mastery: each gun earns it for itself, with this many kills)
+  { name: 'Contour', item: ITEM.SKIN_CONTOUR, mastery: 50 },
+  { name: 'Plasma', item: ITEM.SKIN_PLASMA, mastery: 150 },
+  { name: 'Obsidian', item: ITEM.SKIN_OBSIDIAN, mastery: 300 },
+];
+// What a gun earns with its own kills: the achievement's id (shared/achievements.js)
+const KEYS = Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.key.toLowerCase()]));
+export const gunStat = (gun) => `g_${KEYS[gun]}`;
+export const gunWork = (gun, kills) => `${gunStat(gun)}_${kills}`;
+// What goes on it (shared/attach.js): what it comes with is everybody's, the rest is opened with that gun's own kills
+export const ownParts = (o) => ({ optic: o.fit & FIT.DOT ? 1 : 0, muzzle: o.quiet ? 1 : 0, grip: 0, mag: 0 });
+// the achievement that opens this one on this gun: '' for what it comes with, null where it does not go on
+export const partNeeds = (o, slot, k) => (!goesOn(o.gun, slot, k) ? null : !k || ownParts(o)[slot] === k ? '' : gunWork(o.gun, PARTS[slot][k].kills));
+export function partOpen(o, slot, k, level, done) {
+  const by = PARTS[slot][k] ? partNeeds(o, slot, k) : null;
+  return by !== null && (!by || has(by, level, done));
+}
+const partsFor = (o, bits, level, done) => {
+  const p = Number.isInteger(bits) ? unpackParts(bits) : ownParts(o);
+  for (const slot of PART_SLOTS) if (!partOpen(o, slot, p[slot], level, done)) p[slot] = 0;
+  return packParts(p);
+};
+// the light on the gun ([J]): its colour. (Its body takes any camo that is open for everything)
+export const LIGHTS = [
+  { name: 'White', lens: 0, level: 1 },
+  { name: 'Amber', lens: ITEM.LENS_AMBER, level: 1 },
+  { name: 'Red', lens: ITEM.LENS_RED, level: 3 },
+  { name: 'Blue', lens: ITEM.LENS_BLUE, level: 6 },
+  { name: 'Green', lens: ITEM.LENS_GREEN, level: 9 },
+  { name: 'Violet', lens: ITEM.LENS_VIOLET, level: 13 },
 ];
 // what somebody is besides their gun
 export const PERKS = [
@@ -117,13 +149,18 @@ export const BORDERS = [
 // the medic's paddles: s after a fall that somebody can still be brought back, m to them, s they take, s till they are ready again, the
 // health one gets up with, s nothing hurts them then; m a bot goes for it
 export const MEDIC = { WINDOW: 10, REACH: 2.4, CHARGE: 1, AGAIN: 1.5, HP: 60, GUARD: 1.2, SEEK: 26 };
-// kit: { gun, side, camo, perk, card, round, pic, border }, an index into each list. What of it this level may carry: the rest is the first of its list
+// kit: { gun, side, camo, perk, card, round, pic, border, camo2, round2, parts, parts2, light, lcamo }, an index into each list (camo2, round2:
+// the sidearm's, the gun's when not told; parts, parts2: attach.js, as the guns come when not told; light, lcamo: the light's colour and camo). What of it this level may carry: the rest is the first of its list
 // (done: the achievements they have, a Set of ids or an object by id; level EVERYTHING: nothing is asked)
 export const EVERYTHING = 999;
-export const isOpen = (o, level, done = null) => (o.by ? level >= EVERYTHING || !!(done instanceof Set ? done.has(o.by) : done?.[o.by]) : o.level <= level);
+const has = (id, level, done) => level >= EVERYTHING || !!(done instanceof Set ? done.has(id) : done?.[id]);
+// the achievement that opens it, or undefined: a level does (gun: the one it is to go on, for a camo each gun earns for itself)
+export const opener = (o, gun) => (o.mastery ? gunWork(gun, o.mastery) : o.by);
+export const isOpen = (o, level, done = null, gun = 0) => (opener(o, gun) ? has(opener(o, gun), level, done) : o.level <= level);
 export function allowed(kit, level, done = null) {
-  const ok = (list, k) => (Number.isInteger(k) && list[k] && isOpen(list[k], level, done) ? k : 0);
-  return { gun: ok(GUNS, kit?.gun), side: ok(SIDEARMS, kit?.side), camo: ok(CAMOS, kit?.camo), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round), pic: ok(PICS, kit?.pic), border: ok(BORDERS, kit?.border) };
+  const ok = (list, k, on = 0) => (Number.isInteger(k) && list[k] && isOpen(list[k], level, done, on) ? k : 0);
+  const gun = ok(GUNS, kit?.gun), side = ok(SIDEARMS, kit?.side);
+  return { gun, side, camo2: ok(CAMOS, kit?.camo2 ?? kit?.camo, SIDEARMS[side].gun), round2: ok(ROUNDS, kit?.round2 ?? kit?.round), parts: partsFor(GUNS[gun], kit?.parts, level, done), parts2: partsFor(SIDEARMS[side], kit?.parts2, level, done), light: ok(LIGHTS, kit?.light), lcamo: CAMOS[kit?.lcamo]?.mastery ? 0 : ok(CAMOS, kit?.lcamo), camo: ok(CAMOS, kit?.camo, GUNS[gun].gun), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round), pic: ok(PICS, kit?.pic), border: ok(BORDERS, kit?.border) };
 }
 // what reaching this level opens, by name
 export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` })), ...ROUNDS.map((c) => ({ ...c, name: `${c.name} rounds` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);

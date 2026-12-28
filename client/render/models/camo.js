@@ -61,6 +61,13 @@ const PATTERN = {
   circuit: `vec3 q = p * 95.0; vec3 i = floor( q ), f = fract( q ); float h = cHash( i ); float u = h < 0.5 ? f.z : f.y; float tr = 1.0 - smoothstep( 0.06, 0.12, abs( u - 0.5 ) );
     float pad = h > 0.86 ? 1.0 - smoothstep( 0.24, 0.30, length( f.yz - 0.5 ) ) : 0.0; float run = 0.35 + 0.65 * smoothstep( 0.6, 1.0, sin( ( p.z * 26.0 + h * 2.0 ) - t * 3.0 ) );
     c = vec3( 0.010, 0.035, 0.038 ) + 0.02 * h; glow = vec3( 0.04, 0.82, 0.70 ) * ( tr * step( 0.3, h ) * 0.55 + pad ) * run * 0.9; s = 1.1;`,
+  contour: `float n = cFbm( p * vec3( 17.0, 17.0, 11.0 ) ) * 15.0; float k = abs( fract( n ) - 0.5 ) * 2.0; float major = step( 0.5, fract( floor( n ) * 0.25 + 0.3 ) );
+    c = mix( vec3( 0.022, 0.075, 0.085 ), vec3( 0.07, 0.21, 0.21 ), clamp( n / 15.0 * 1.5 - 0.3, 0.0, 1.0 ) ); c = mix( c, mix( vec3( 0.42, 0.68, 0.62 ), vec3( 0.95, 0.62, 0.20 ), major ), smoothstep( 0.78, 0.93, k ) ); s = 0.9;`,
+  plasma: `vec3 q = p * 26.0; float n = cFbm( q + vec3( t * 0.35, 0.0, -t * 0.5 ) ), m = cFbm( q * 1.6 + n * 3.0 + vec3( 0.0, t * 0.3, t * 0.2 ) );
+    float arc = 1.0 - smoothstep( 0.0, 0.045, abs( m - 0.5 ) ), haze = 1.0 - smoothstep( 0.0, 0.17, abs( m - 0.5 ) );
+    c = vec3( 0.03, 0.008, 0.045 ); glow = mix( vec3( 0.95, 0.06, 0.45 ), vec3( 0.35, 0.10, 0.95 ), smoothstep( 0.35, 0.65, n ) ) * haze * 0.3 + vec3( 1.0, 0.62, 0.85 ) * arc * ( 0.6 + 0.4 * sin( t * 5.0 + p.z * 45.0 ) ); s = 1.3;`,
+  obsidian: `vec3 q = p * vec3( 30.0, 30.0, 17.0 ) + cNoise( p * 42.0 ) * 0.7; vec2 v = cCell( q ); float vein = 1.0 - smoothstep( 0.012, 0.065, v.y );
+    float run = pow( 0.5 + 0.5 * sin( p.z * 22.0 - t * 1.5 + v.x * 3.0 ), 8.0 ); c = mix( vec3( 0.012, 0.011, 0.017 ) + 0.018 * v.x, vec3( 0.86, 0.50, 0.08 ), vein ); glow = vec3( 1.0, 0.68, 0.20 ) * vein * run * 0.75; s = 1.9; gloss = 0.35 + 0.65 * vein;`,
   diamond: `vec2 v = cCell( p * vec3( 58.0, 58.0, 40.0 ) ); float tw = pow( 0.5 + 0.5 * sin( v.x * 40.0 + t * 1.3 + p.z * 60.0 ), 6.0 );
     c = mix( vec3( 0.34, 0.55, 0.72 ), vec3( 0.88, 0.97, 1.0 ), v.x ); c = mix( vec3( 0.95, 1.0, 1.0 ), c, smoothstep( 0.0, 0.05, v.y ) ); glow = vec3( 0.55, 0.8, 1.0 ) * tw * 0.35; s = 1.8; gloss = 0.7;`,
 };

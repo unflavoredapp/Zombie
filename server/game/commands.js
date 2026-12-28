@@ -145,17 +145,22 @@ export const methods = {
           s.mags[w.slot] = w.mag;
           s.ammo[w.ammo] = Math.max(s.ammo[w.ammo], w.mag * 6);
           if (w.slot === 0) s.fit = 0;
+          s.parts &= w.slot ? 255 : 65280; // (as it comes)
         }
         s.slot = w.slot;
         s.reloadT = 0;
         p.selfSync = p.invDirty = p.styleDirty = true;
         break;
       }
+      case 'unlock':
+        // /unlock [on|off]: every camo and attachment theirs to put on, earned or not. Nothing is written to their record
+        p.allOpen = args[1] !== 'off';
+        break;
       case 'round': {
         // /round <0-4>: what their guns are loaded with until they die, whatever their level (shared/rounds.js)
         const k = +args[1];
         if (!ROUNDS[k] || !this.match) return this.sendChat(p, 0, CHATF.SYSTEM, `Usage: /round 0-${ROUNDS.length - 1} (${ROUNDS.map((r) => r.name).join(', ')})`);
-        p.round = k;
+        p.round = p.round2 = k;
         this.match.dirty = true;
         break;
       }

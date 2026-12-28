@@ -83,7 +83,7 @@ check('a kill is a point: they are dead, not down, and drop nothing', !foe.alive
 let up = false; // (a medic of theirs may have them up sooner, and they may be down again by now)
 run(TDM.RESPAWN + 3.2, () => (up ||= foe.alive && !foe.zombie && foe.hp > 0));
 check('...and back in three seconds, or a little more where a medic is on the way', up);
-const cls = new Writer(8);
+const cls = new Writer(20);
 cls.u8(C2S.ACTION);
 cls.u8(ACT.CLASS);
 cls.u8(3); // the shotgun, and what her level does not open yet
@@ -94,6 +94,7 @@ cls.u8(0);
 cls.u8(0);
 cls.u8(0); // (the picture, and its border)
 cls.u8(0);
+for (let k = 0; k < 6; k++) cls.u8(0); // (the sidearm's camo and rounds, what is on either, the light)
 g.onMessage(ann.session, cls.bytes().slice());
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });

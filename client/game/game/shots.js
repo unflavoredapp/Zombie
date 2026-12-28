@@ -2,7 +2,7 @@
 // server will judge them so that what they strike shows at once.
 import { caliberOf, legOf, reachOf } from '../../../shared/ballistics.js';
 import { pierce as passThrough } from '../../../shared/breach.js';
-import { roundOf } from '../../../shared/rounds.js';
+import { roundOf, loadedIn } from '../../../shared/rounds.js';
 import { surfaceOf, BLOW } from '../../../shared/surfaces.js';
 import * as THREE from 'three';
 import { comfort } from '../../render/comfort.js';
@@ -114,7 +114,7 @@ export const methods = {
       this.effects.backblast(mx - fx, my - fy, mz - fz, -fx, -fy, -fz);
       return;
     }
-    const hue = roundOf(this.match?.teams.get(ev.shooter)?.round).trace;
+    const hue = roundOf(loadedIn(this.match?.teams.get(ev.shooter), ev.weapon)).trace;
     if (def.skyflare) return; // (no bullet: the flare is a projectile of its own, game/skyflares.js)
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
     for (let i = 0; i < n; i++) {
@@ -209,7 +209,7 @@ export const methods = {
       this.shakeView(kick ? kick[1] : 0.06);
       return;
     }
-    const hue = roundOf(this.match?.teams.get(this.myId)?.round).trace;
+    const hue = roundOf(loadedIn(this.match?.teams.get(this.myId), ev.weapon)).trace;
     // Tracers from the gun, and what every pellet strikes (predictPellet): the blood or the puff off the wall is
     // shown now, not a round trip later. The damage and the hit marker are still the server's alone
     const n = shotDirections(ev.yaw, ev.pitch, ev.recoilPitch, ev.spread, def.pellets, ev.seed, _dirs);
@@ -277,7 +277,7 @@ export const methods = {
     this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range); // (a round with no weapon named is the mounted gun's)
     if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
     // (in a match, on through a thin or a soft wall, as the server has it: out of its other side in a puff, and on to what is behind)
-    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(this.match.teams.get(own ? this.myId : ev.shooter)?.round).wall) : null;
+    const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(loadedIn(this.match.teams.get(own ? this.myId : ev.shooter), ev.weapon)).wall) : null;
     if (o) {
       const from = o.t;
       const x = ev.x + dx * from, y = ev.y + dy * from, z = ev.z + dz * from;

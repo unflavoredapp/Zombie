@@ -4,7 +4,7 @@
 //   - as the match ends, to the database as one record (matchstore.js 'pvp'), which the stats page is made from (publicstats.js)
 // Bots are counted by nobody. Nor is an admin with a power on (commands.js POWERS): what they do is no record.
 import { ITEM, ITEM_DEFS } from '../shared/defs.js';
-import { KILL_FEATS, KILL_COUNT, LONG_SHOT } from '../shared/achievements.js';
+import { KILL_FEATS, KILL_COUNT, GUN_COUNT, LONG_SHOT } from '../shared/achievements.js';
 import { MODE } from '../shared/deathmatch.js';
 import { POWERS } from './game/commands.js';
 
@@ -82,6 +82,7 @@ export class PvpRecord {
       this.count(by, 'pheads');
       this.board(by, 'pheads');
     }
+    if (GUN_COUNT[weapon]) this.count(by, GUN_COUNT[weapon]);
     if (KILL_COUNT[weapon]) this.count(by, KILL_COUNT[weapon]);
     if (KILL_FEATS[weapon]) ach.feat(by, KILL_FEATS[weapon]);
     const far = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

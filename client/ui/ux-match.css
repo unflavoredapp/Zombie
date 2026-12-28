@@ -49,8 +49,6 @@ body.in-match .stn-ui .wmk-name { font-weight: 700; text-shadow: 0 0 3px #000, 0
 .stn-ui .match-class.locked { opacity: 0.55; }
 .stn-ui .match-class.locked .match-c-sub { display: block; color: #ffc65a; }
 .stn-ui .match-class.locked .kbd { visibility: hidden; }
-.stn-ui .match-more { display: flex; justify-content: center; gap: calc(22 * var(--u)); margin-top: calc(10 * var(--u)); font-size: calc(14 * var(--u)); text-shadow: 0 0 3px #000, 0 1px 6px #000; }
-.stn-ui .match-more > div { display: flex; align-items: center; gap: calc(7 * var(--u)); }
 .stn-ui .match-sw { width: calc(26 * var(--u)); height: calc(13 * var(--u)); border: 1px solid #000; }
 .stn-ui .match-pop em { font-style: normal; color: #ffc65a; }
 .stn-ui .match-r-n { display: flex; align-items: center; gap: calc(8 * var(--u)); }
@@ -118,14 +116,11 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .match-kc-card { position: relative; display: grid; grid-template: 1fr auto / auto 1fr; width: calc(560 * var(--u)); height: calc(132 * var(--u)); margin: 0 auto calc(12 * var(--u)); background: #0c0e11; border: calc(2 * var(--u)) solid #0c0e11; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 calc(-4 * var(--u)) 0 0 var(--team); }
 .stn-ui .match-kc-card[hidden] { display: none; }
 .stn-ui .match-kc-pic { position: relative; grid-row: 1 / 3; width: calc(128 * var(--u)); height: calc(128 * var(--u)); background: #14171c; border-right: calc(2 * var(--u)) solid #0c0e11; }
-.stn-ui .match-kc-pic svg, .stn-ui .arm-grid.border .arm-ico svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stn-ui .match-kc-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stn-ui .match-kc-at { position: absolute; right: calc(8 * var(--u)); bottom: 0; height: calc(42 * var(--u)); display: flex; align-items: center; gap: calc(9 * var(--u)); }
 .stn-ui .match-kc-at b { font-size: calc(25 * var(--u)); font-weight: 600; color: var(--team); }
 .stn-ui .match-kc-at i { width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
 .stn-ui .match-kc-at svg { display: block; width: 100%; height: 100%; }
-.stn-ui .arm-grid.pic .arm-ico, .stn-ui .arm-grid.border .arm-ico { position: relative; width: 4.6em; height: 4.6em; }
-.stn-ui .arm-grid.pic .arm-ico svg { width: 100%; height: 100%; }
-.stn-ui .match-kc-card.arm-own { margin: 1em 0 0; }
 .pf { display: block; }
 .pf .pf-glow { animation: cc-breathe 1.6s ease-in-out infinite; }
 .pf .pf-march { animation: pf-march 1.4s linear infinite; }
@@ -145,19 +140,15 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .match-kc-who strong { display: grid; place-items: center; min-width: calc(48 * var(--u)); height: 100%; background: var(--team); color: #0c0e11; font-size: calc(22 * var(--u)); }
 .stn-ui .match-by-round { display: inline-flex; align-items: center; gap: calc(5 * var(--u)); }
 .stn-ui .match-by-round > i { height: calc(22 * var(--u)); width: calc(10 * var(--u)); }
-.stn-ui .match-by-round svg, .stn-ui .match-more .match-sw svg { display: block; width: 100%; height: 100%; }
 .stn-ui .wmk.k-mate.foe .wmk-ico { width: calc(44 * var(--u)); height: calc(50 * var(--u)); margin: 0 auto calc(3 * var(--u)); }
 .stn-ui .wmk.k-mate.foe .wmk-ico:empty { display: none; }
 .stn-ui .wmk.k-mate.foe .wmk-ico svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000); }
 .stn-ui .match-dead.cam { bottom: calc(10 * var(--u)); }
-.stn-ui .match-dead:not(.kit) .match-kit { display: none; }
 .stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
 body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
 .stn-ui .match-by { width: fit-content; margin-inline: auto; padding: calc(4 * var(--u)) calc(16 * var(--u)); background: rgba(8, 10, 13, 0.78); }
 .stn-ui .match-by .match-ico { flex: none; color: #fff; position: static; margin: 0; align-self: center; height: calc(24 * var(--u)); }
-.stn-ui .match-dead-t, .stn-ui .match-more { width: fit-content; margin-inline: auto; padding: calc(3 * var(--u)) calc(14 * var(--u)); background: rgba(8, 10, 13, 0.7); }
 
-.stn-ui .match-more .match-sw:has(svg) { width: calc(10 * var(--u)); height: calc(22 * var(--u)); border: 0; }
 
 /* an admin's wallhack (client/game/adminpowers.js) */
 .stn-ui .esp { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
@@ -165,20 +156,10 @@ body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed
 .stn-ui .esp i.seen { border: 2px solid #ff4b36; }
 .stn-ui .esp i::before { content: ''; position: absolute; left: -6px; bottom: 0; width: 3px; height: var(--hp); background: #6fe07a; }
 .stn-ui .esp i::after { content: attr(data-d); position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font: 700 11px/1.5 var(--f-mono); color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.stn-ui .spawn-powers { flex-wrap: wrap; }
-.stn-ui .spawn-power { flex: 1 1 14%; }
-.stn-ui .spawn-power.on { color: #0c0e11; background: #ffc65a; border-color: #ffc65a; }
 .stn-ui .match-by .match-ico { position: relative; }
 .stn-ui .match-by .match-ico svg { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; }
 
 /* the admin menu in the lobby's colours */
-.stn-ui .spawn-frame { background: #12161c; border: 0; border-top: calc(4 * var(--u)) solid #ffc65a; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 20px 60px #000; font-family: inherit; }
-.stn-ui .spawn-frame::before, .stn-ui .spawn-frame::after { display: none; }
-.stn-ui .spawn-power, .stn-ui .spawn-row, .stn-ui .spawn-cat { background: #1c222b; border: 1px solid rgba(255, 255, 255, 0.1); }
-.stn-ui .spawn-row.on, .stn-ui .spawn-cat.on { background: #2b323d; border-color: #ffc65a; color: #fff; }
-.stn-ui .spawn-power.on { background: #ffc65a; }
-.stn-ui .spawn-row.cat-round .spawn-ico svg { height: 100%; width: auto; }
-.stn-ui .arm-grid.round .arm-card:disabled > span { display: block; }
 
 /* the end of a match: the last kill and the MVP (game/matchreplay.js) */
 .stn-ui .match-mvp { position: absolute; z-index: 3; left: 50%; bottom: calc(10 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
@@ -216,9 +197,7 @@ body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed
 .stn-ui .dep-kit { width: calc(560 * var(--u)); align-self: center; }
 .stn-ui .dep-kit h3 { margin: 0 0 calc(12 * var(--u)); font-size: calc(22 * var(--u)); text-transform: uppercase; color: #e6e9ee; }
 .stn-ui .dep-kit .match-classes { flex-wrap: wrap; }
-.stn-ui .dep-kit :is(.match-class, .match-more > div) { cursor: pointer; pointer-events: auto; }
 .stn-ui .dep-kit .match-class:not(.locked):hover { border-color: #fff; }
-.stn-ui .dep-kit .match-more { display: grid; justify-items: start; gap: calc(10 * var(--u)); width: 100%; margin: calc(16 * var(--u)) 0 0; padding: calc(14 * var(--u)) calc(18 * var(--u)); font-size: calc(18 * var(--u)); }
 
 /* the scoreboard's columns: rank, level, name, voice, then ping, kills, assists, deaths, revives, flags */
 .stn-ui .match-board.flags .match-row { grid-template-columns: 1fr repeat(6, calc(58 * var(--u))); }
@@ -319,3 +298,11 @@ body.in-front .stn-ui .match-half { max-height: 80vh; }
 @media (prefers-reduced-motion: reduce) {
   .cc *, .pf * { animation: none !important; }
 }
+
+.stn-ui .match-kc-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stn-ui .match-by-round svg { display: block; width: 100%; height: 100%; }
+.stn-ui .match-dead-t { width: fit-content; margin-inline: auto; padding: calc(3 * var(--u)) calc(14 * var(--u)); background: rgba(8, 10, 13, 0.7); }
+.stn-ui .dep-kit .match-class { cursor: pointer; pointer-events: auto; }
+.stn-ui .match-wears { margin: calc(16 * var(--u)) 0 calc(12 * var(--u)); font-size: calc(18 * var(--u)); line-height: 1.4; color: #d5dbe3; }
+.stn-ui .match-custom { display: flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); width: 100%; min-height: calc(58 * var(--u)); border: 0; background: #ffcb2e; color: #14110a; font-size: calc(22 * var(--u)); font-weight: 700; line-height: 1; font-family: inherit; cursor: pointer; pointer-events: auto; }
+.stn-ui .match-custom:hover, .stn-ui .match-custom:focus-visible { background: #ffdd74; }
