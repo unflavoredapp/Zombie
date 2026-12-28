@@ -7,7 +7,7 @@
 // What it does, in this order: gets a teammate who is down back up; shoots what comes near; patches itself up; keeps
 // with the survivor it follows, or does the day's work it has been dealt (server/botjobs.js: parts, searching, building).
 // They follow different people as far as there are people, and stand spread round them.
-import { playMatch } from './bothands.js';
+import { playMatch, gift } from './bothands.js';
 import { SERVER_TICK_RATE, CMD_RATE, BTN, PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../shared/constants.js';
 import { ENT } from '../shared/protocol.js';
 import { ITEM, ZTYPE, WEAPONS } from '../shared/defs.js';
@@ -138,7 +138,14 @@ export class Bots {
   recruit(team) {
     const g = this.g;
     const taken = new Set([...g.players.values()].map((p) => p.name));
-    const name = NAMES.map((s) => `${s} [BOT]`).find((s) => !taken.has(s)) || `Bot ${g.nextId}`;
+    // (in a match others every time, and the sides made up so that they are about as good as each other)
+    const free = NAMES.map((s) => `${s} [BOT]`).filter((s) => !taken.has(s));
+    let name = free[0] || `Bot ${g.nextId}`;
+    if (team !== undefined && free.length) {
+      const own = [...g.players.values()].filter((p) => p.bot && p.team === team).map((p) => gift(p.bot.who)), sum = own.reduce((a, b) => a + b, 0);
+      const off = (s) => Math.abs((sum + gift(s.replace(/ \[BOT\]$/, ''))) / (own.length + 1) - 0.55);
+      name = Array.from({ length: 4 }, () => free[Math.floor(g.rng() * free.length)]).sort((a, b) => off(a) - off(b))[0];
+    }
     const session = { conn: NOBODY, player: null, ip: '', msgCount: 0, msgWindow: 0 };
     const p = g.createPlayer(session, name);
     if (!p) return null; // (no id left: tried again in a second)
@@ -148,8 +155,8 @@ export class Bots {
     p.bot.who = name.replace(/ \[BOT\]$/, '');
     p.pvp = this.xp.get(p.bot.who) || 0;
     if (team !== undefined) {
-      g.match.enlist(p);
       p.team = g.match.ffa ? 0 : team;
+      g.match.enlist(p, true);
       g.spawnHuman(p);
       g.playersDirty = true;
     }

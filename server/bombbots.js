@@ -28,11 +28,6 @@ export const bombBots = {
       p.bot.sd = { site, spot: site === 2 ? Math.floor(rng() * P.mid.length) : k % 3 === 2 && k < 6 ? 3 + Math.floor(rng() * 3) : k % 3, keep: k };
     });
   },
-  cast(p) {
-    const r = this.g.rng();
-    this.casts(p, r < 0.36 ? 'assault' : r < 0.6 ? 'rusher' : r < 0.76 ? 'flanker' : r < 0.9 ? 'support' : 'camper');
-  },
-
   think(p, bots) {
     const b = p.bot;
     if (!b.sd) b.sd = { site: p.id & 1, spot: p.id % 3, way: p.id % 3, step: 0, keep: p.id % 6 };
@@ -44,6 +39,7 @@ export const bombBots = {
       if (foe && !hurry && near(foe.state, p.state) < 14) this.hands(p, false);
       else return this.stay(p);
     }
+    if (this.early(p)) return this.defend(p, null);
     if (this.phase === PH.PREP || this.phase === PH.END) return void ((b.go = false), (b.face = p.state.yaw));
     if (hides(this.g, p, foe) && !(this.bomb.is === BOMB.SET && p.team !== this.atk && this.g.timeLeft < 18)) return;
     if (p.team === this.atk) this.attack(p, foe);
@@ -133,7 +129,12 @@ export const bombBots = {
     // up to the last spot outside, there until it is time, and in
     const go = t > this.plan.go + (sd.late || 0) + (mine ? 1.6 : 0) || g.timeLeft < 45;
     const last = way.length - 1;
-    if (sd.step >= last && !go) return void this.hold(p, ...way[last - 1], ...way[last]);
+    if (sd.step >= last && !go) {
+      // (each a place of their own about it)
+      const [x, z] = way[last - 1], a = sd.keep * 2.4, r = 0.9 + (sd.keep % 3) * 0.5, ox = x + Math.cos(a) * r, oz = z + Math.sin(a) * r;
+      const free = !g.nav.isBlocked(ox, oz) && g.nav.segClear(x, z, ox, oz);
+      return void this.hold(p, free ? ox : x, free ? oz : z, ...way[last]);
+    }
     if (sd.step <= last) {
       const [x, z] = way[sd.step];
       // (not all of them on the one spot)
@@ -195,10 +196,10 @@ export const bombBots = {
     for (const q of g.players.values()) if (q.bot && q.alive && q.team !== this.atk && q.bot.foe) seen.add(q.bot.foe);
     for (const id of seen) {
       const f = g.players.get(id);
-      if (f) for (const k of [0, 1]) if (near(S[k], f.state) < 27) n[k]++;
+      if (f) for (const k of [0, 1]) if (near(S[k], f.state) < 34) n[k]++;
     }
     this.seenOne = n[0] + n[1] ? (n[0] >= n[1] ? 0 : 1) : -1;
-    return (this.seenK = Math.max(...n) < 2 ? -1 : n[0] >= n[1] ? 0 : 1);
+    return (this.seenK = Math.max(...n) < 1 ? -1 : n[0] >= n[1] ? 0 : 1);
   },
   // the bot of a side that is nearest to it
   closest(team, at) {

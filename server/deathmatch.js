@@ -31,6 +31,7 @@ const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PIN
 const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
 const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
 
+const HAND = ['assault', 'support', 'rusher', 'flanker', 'assault', 'support', 'camper', 'assault'];
 const AT_ONCE = 2; // bots that shoot straight at the same person
 const BURN_STEP = 0.5; // s between two bites of a red tip's fire
 
@@ -88,9 +89,10 @@ export class Deathmatch {
     return n;
   }
   // the team with fewer people on it; for a bot, the one with fewer of anybody
-  enlist(p) {
+  // (given: it has been told which)
+  enlist(p, given = false) {
     const n = [this.side(0, !p.bot), this.side(1, !p.bot)];
-    p.team = !this.ffa && n[1] < n[0] ? 1 : 0;
+    if (!given) p.team = !this.ffa && n[1] < n[0] ? 1 : 0;
     if (p.bot) this.cast(p);
     else p.wish = p.wish || null; // (what they asked for: pick)
     p.tdm = { deaths: 0, guard: 0 };
@@ -98,8 +100,10 @@ export class Deathmatch {
   }
   // what kind of player a bot is from now on, and the gun that goes with it (bothands.js STYLES)
   cast(p) {
-    const r = this.g.rng();
-    this.casts(p, r < 0.34 ? 'assault' : r < 0.58 ? 'rusher' : r < 0.72 ? 'flanker' : r < 0.86 ? 'support' : 'camper');
+    // (every side is dealt the same hand)
+    const have = {};
+    for (const q of this.g.players.values()) if (q !== p && q.bot && q.team === p.team) have[q.bot.role] = (have[q.bot.role] || 0) + 1;
+    this.casts(p, HAND.find((r) => (have[r] = (have[r] || 0) - 1) < 0) || HAND[Math.floor(this.g.rng() * HAND.length)]);
   }
   casts(p, role) {
     const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
@@ -129,7 +133,7 @@ export class Deathmatch {
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
     p.tdm.hurtBy?.clear();
-    if (p.bot) Object.assign(p.bot, { nades: 2, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
+    if (p.bot) Object.assign(p.bot, { foe: 0, sees: false, fireT: 0, seenT: 0, trId: 0, nades: 2, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
     p.tdm.fellT = undefined;
     p.shock = null;
     p.lit = null;
@@ -199,16 +203,20 @@ export class Deathmatch {
     let best = null;
     let bs = -Infinity;
     for (const [end, list] of ways.entries()) for (const at of list) {
-      let near = 60;
+      let near = 60, seen = 0;
       let mates = 0;
       for (const q of g.players.values()) {
         if (q === p || !q.alive) continue;
         const d = Math.hypot(q.state.x - at.x, q.state.z - at.z);
-        if (this.enemies(p, q)) near = Math.min(near, d);
+        if (this.enemies(p, q)) {
+          near = Math.min(near, d);
+          // (nor in anybody's sight)
+          if (!seen && d < 60 && g.bots.clear(q.state.x, q.state.y + 1.6, q.state.z, at.x, (at.y ?? g.world.arena.level) + 1.2, at.z)) seen = 14;
+        }
         else if (d < 1.6) mates++;
       }
       // (their own end, unless somebody is waiting in it)
-      const v = Math.min(near, 24) + (!this.ffa && end === p.team ? 9 : 0) - mates * 6 + g.rng() * 2;
+      const v = Math.min(near, 24) + (!this.ffa && end === p.team ? 9 : 0) - mates * 6 - seen + g.rng() * 2;
       if (v > bs) [bs, best] = [v, at];
     }
     return best;

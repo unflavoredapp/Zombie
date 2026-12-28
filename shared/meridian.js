@@ -71,7 +71,7 @@ export function meridian({ B, lights, LEVEL }) {
   };
   // a room's floor and what is over it: panels of light in a grid
   const over = (x0, z0, x1, z1, h, step = 5, o = {}) => {
-    slab(x0, z0, x1, z1, h, 0.3, 'hall_ceil', undefined);
+    slab(x0, z0, x1, z1, h, 0.3, 'hall_ceil', {});
     B.roofSpan((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, h, 0.3);
     const nx = max(1, Math.round((x1 - x0) / step)), nz = max(1, Math.round((z1 - z0) / step));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
@@ -83,13 +83,14 @@ export function meridian({ B, lights, LEVEL }) {
     }
   };
   // the air duct: rects of it, laid end to end; ends: where it is open, [x, z] on its rim. Sheet metal on the inside, a body of it round that
-  const lows = [];
+  const lows = [], ducts = [];
   const duct = (rects, ends) => {
     const inside = (x, z) => rects.some(([a, b, c, d]) => x > a && x < c && z > b && z < d), open = (x, z) => ends.some(([a, b]) => abs(x - a) < DUCT.W / 2 && abs(z - b) < DUCT.W / 2);
     for (const [x0, z0, x1, z1] of rects) {
+      ducts.push([x0, z0, x1, z1]);
       lows.push([x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5]);
       slab(x0, z0, x1, z1, 0, 0.02, 'duct');
-      slab(x0 - 0.12, z0 - 0.12, x1 + 0.12, z1 + 0.12, DUCT.H, 0.62, 'duct', undefined);
+      slab(x0 - 0.12, z0 - 0.12, x1 + 0.12, z1 + 0.12, DUCT.H, 0.62, 'duct', {});
       for (const [ax, az, bx, bz, nx, nz] of [[x0, z0, x1, z0, 0, -1], [x0, z1, x1, z1, 0, 1], [x0, z0, x0, z1, -1, 0], [x1, z0, x1, z1, 1, 0]]) {
         const L = hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, N = Math.round(L / 0.02);
         let from = -1;
@@ -114,7 +115,7 @@ export function meridian({ B, lights, LEVEL }) {
 
   // ---------------------------------------------------------------- what is underfoot
   slab(-75, -70, 75, 70, -0.3, 0.306, 'hall_night');
-  slab(-41, -33, 41, 33, -0.3, 0.312, 'concrete', undefined);
+  slab(-41, -33, 41, 33, -0.3, 0.312, 'concrete', {});
   slab(-40, 13, 40, 32, 0, 0.024, 'hall_tile');
   slab(-16, -19, 16, 13, 0, 0.02, 'hall_grey');
   slab(-20, -6, -16, 0, 0, 0.024, 'hall_grey');
@@ -192,7 +193,7 @@ export function meridian({ B, lights, LEVEL }) {
   over(-40, 6, -20, 17, LOW); over(20, 4, 40, 17, LOW);
   over(-20, -6, -16, 0, LOW); over(16, -6, 20, 0, LOW);
   over(-40, 13, 40, 32, MID, 6.4, { none: (x, z) => z < 17.6 && abs(x) > 7 });
-  slab(-16.2, -19.2, 16.2, 13.2, HIGH, 0.3, 'hall_ceil', undefined);
+  slab(-16.2, -19.2, 16.2, 13.2, HIGH, 0.3, 'hall_ceil', {});
   B.roofSpan(0, OZ, 16, 16, HIGH, 0.3);
   // over the show floor: girders, with lamps hung from them, and a ring of light over the stage
   const girder = (x0, z0, x1, z1, y) => {
@@ -367,6 +368,7 @@ export function meridian({ B, lights, LEVEL }) {
   // the offices
   for (const [x, z, a] of [[25, 8.4, 0], [25, 9.8, PI], [31, 8.4, 0], [31, 9.8, PI], [37.6, 11.6, PI / 2]]) (prop('office_desk', x, z, a), prop('office_chair', x + 0.2, z + (a ? 0.85 : -0.85), a));
   B.box(28, 0, 9.2, 0.16, 1.7, 3.4, 'hall_teal'); B.box(33.9, 0, 9.4, 0.16, 1.7, 3.6, 'hall_teal'); B.box(23.2, 0, 13, 3, 1.7, 0.16, 'hall_teal');
+  B.box(30, 0, 11.6, 4.4, 2.6, 0.16, 'hall_teal'); // (nobody looks through from the concourse to the bay)
   for (const x of [26.4, 27, 33]) prop('filing_cabinet', x, 5, 0);
   low(34.6, 14, 2.4, 0.6, 1.1, 'hall_panel'); prop('trash_bin', 21, 15.8); prop('bookshelf', 39.4, 7.4, -PI / 2);
 
@@ -387,6 +389,8 @@ export function meridian({ B, lights, LEVEL }) {
   const row = (x0, step, z, yaw, d) => Array.from({ length: 8 }, (_, k) => ({ x: x0 + k * step, z: z + (k % 2 ? d : 0), y: LEVEL, yaw }));
   return {
     cars, sills: [],
+    ducts, blind: [[-20, -19, -16, -6], [-20, 0, -16, 13], [16, -19, 20, -6], [16, 0, 20, 13]], // (the plan of it: client/ui/plan2d.js)
+    labels: [[-30, -10.6, 'Gallery'], [30, -16.4, 'Loading bay'], [0, -12.6, 'Show floor'], [0, 24.4, 'Concourse'], [-30, 15, 'Cloakroom'], [30, 13, 'Offices'], [-30, -26, 'Stores'], [30, -26.6, 'Plant room'], [0, -26.4, 'Dock'], [0, -21.6, 'Corridor'], [-18, 6.6, 'Vent', 1], [18, 6.6, 'Vent', 1], [18, -12.6, 'Vent', 1]],
     lows, // where a duct is overhead: nobody stands up in it (shared/playersim.js)
     ends: [row(-5.6, 1.6, 29.4, 0, -1.2), row(-5.6, 1.6, -29.4, PI, 1.2)],
     sites: [{ name: 'A', x: -30, z: -4, place: 'Gallery' }, { name: 'B', x: 30, z: -6, place: 'Loading bay' }],

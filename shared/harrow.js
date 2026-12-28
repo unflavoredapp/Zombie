@@ -346,6 +346,7 @@ export function harrow({ B, lights, LEVEL }) {
   prop('cart', -43, 0, 0.4);
   prop('crate', -40.4, -4.6, 0.1);
   car('saloon', -6.4, -2.6, 1.3);
+  prop('box_truck', 5.4, -2.7, PI / 2 + 0.08); // (nor from the carters' yard to the loading yard)
   screen(8.6, 1.8, 0.42, 4);
   low(11.6, -5, 0.55, 2.4);
   prop('jersey_barrier', 17.4, -1.4, 0.2); prop('jersey_barrier', 20, -1, -0.1);
@@ -450,9 +451,11 @@ export function harrow({ B, lights, LEVEL }) {
   const row = (x0, step, z, yaw) => Array.from({ length: 8 }, (_, k) => ({ x: x0 + k * step, z: z + (k % 2 ? 1.1 : 0), y: LEVEL, yaw }));
   return {
     cars,
+    labels: [[-36, -26.6, 'Courtyard'], [-27, -36.6, 'Corner house'], [1, -18, 'Grain hall'], [27, -14.8, 'Loading yard'], [24, 19.6, 'Shelled block'], [0, 12.6, 'Ruin'], [14, 34.4, 'The Long Walk'], [-16, -22, 'West Street', 1], [-34, -1.6, 'Cross road'], [22, 0.2, 'Cross road'], [2, 27.4, 'South Street'], [16, -37, 'North Street'], [44.6, 10, 'East lane', 1], [-34, 32, "Carters' yard"]],
     // windows one can go out of: where, and which way they look
     sills: [[-7, 31, 0, 1], [3, 31, 0, 1], [8.5, 31, 0, 1], [20.5, 31, 0, 1], [26, 31, 0, 1], [37, 31, 0, 1], [-20.2, -11, 1, 0], [-28.3, -14.8, 1, 0], [-20.2, -33.2, 1, 0], [-26, -31.2, 0, 1]],
     ends: [row(-41.4, 1.6, 29, 0), row(0.4, 1.7, -37.6, PI)],
+    keepers: row(-6.6, 1.7, -30.6, PI), // (Search and Destroy: the defenders begin in the grain hall, as near to the one site as to the other)
     sites: [{ name: 'A', x: -35, z: -21, place: 'Courtyard' }, { name: 'B', x: 24, z: 14, place: 'Shelled block' }],
     // for the bots. hold: where a defender waits, and what he watches. ways: how the attackers come at a site, spot by spot, the last just inside.
     // keep: where to wait for them to come back for it, once it is armed

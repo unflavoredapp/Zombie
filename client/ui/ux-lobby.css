@@ -367,7 +367,7 @@
 
 /* ==== in a match: the slots there are, and [M] the minimap over the middle of the screen */
 .in-match .stn-ui .slots .slot:nth-child(n + 5) { display: none; }
-.in-match.big-map .stn-ui .mmap { position: fixed; z-index: 5; left: 50%; top: 50%; width: min(78vh, 78vw); height: min(78vh, 78vw); transform: translate(-50%, -50%); opacity: 0.94; }
+body.in-match.big-map .stn-ui.hud-b .mmap, body.in-match.big-map .stn-ui .mmap { position: fixed; z-index: 5; right: auto; left: 50vw; top: 50vh; width: min(78vh, 78vw); height: min(78vh, 78vw); transform: translate(-50%, -50%); opacity: 0.94; }
 .stn-ui.splash-on .dockable:not([hidden]) { grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; padding: 0 !important; overflow: hidden; }
 .stn-ui.splash-on .dockable:not([hidden]) > :is(.lb-frame, .scr-frame, .set-card) { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0; padding-left: 0; padding-right: 0; }
 .stn-ui.splash-on .dockable:not([hidden]) > .scr-frame > .set-card { width: auto !important; max-width: none !important; height: 100% !important; margin: 0 !important; }

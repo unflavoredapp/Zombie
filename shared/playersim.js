@@ -50,7 +50,7 @@ import {
   GUN_CARRY_SPEED,
 } from './constants.js';
 import { ITEM, WEAPONS, CLAWS, FIT, fitBits, DOT_SPREAD, LASER_SPREAD } from './defs.js';
-import { groundAt, resolveBody, deepWaterAt } from './collision.js';
+import { groundAt, resolveBody, deepWaterAt, footprintContains } from './collision.js';
 import { mulberry32 } from './rng.js';
 import { rideStep, rideCarry } from './fair.js';
 import { ropeStep, ROPE_HANDS } from './ropes.js';
@@ -113,6 +113,8 @@ export const AIM_CLIMB = 0.5; // ...and x the climb
 export const CROUCH_SPREAD = 0.7;
 export const PRONE_SPREAD = 0.5;
 export const AIR_SPREAD = 0.05;
+const SPRINT_OUT = 0.14; // s from a run to the first round, in a match
+const MATCH_UNLOCK = 15; // stamina at which somebody out of breath can run again, in a match
 
 // is the survivor behind the sights with these buttons held (as simulatePlayer judges it)
 export function aimingWith(s, buttons) {
@@ -125,7 +127,7 @@ export function shotSpread(s, def, aiming) {
   const on = partsInHand(s), fx = on ? partsFx(on, s.crouch === PRONE) : null; // (what is on the gun: attach.js)
   const sp = Math.hypot(s.vx, s.vz);
   const heat = Math.min(s.recoil, HEAT_MAX) / HEAT_MAX;
-  let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1, sp / WALK_SPEED) * (fx ? fx.move : 1);
+  let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1.6, sp / WALK_SPEED) * (fx ? fx.move : 1);
   if (fx) spread *= aiming ? fx.aim : fx.hip;
   if (!s.onGround) spread += AIR_SPREAD;
   if (s.crouch) spread *= s.crouch === PRONE ? PRONE_SPREAD : CROUCH_SPREAD;
@@ -244,7 +246,9 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const low = !!world.mine?.lowAt && !swim && !roped && s.y < world.arena.level - 3 && world.mine.lowAt(s.x, s.z); // (a cave's low places)
   // (nor in a match's air ducts, once in one)
   const duct = s.crouch && world.arena?.lowAt && world.arena.lowAt(s.x, s.z);
-  s.crouch = !s.zombie && (s.downed || crawl || low || duct || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
+  // (in a match: nor where there is no room over them to stand up in, nor half way through a window)
+  const under = !!world.arena && !!s.crouch && !s.downed && (!fits(world, s.x, s.y, s.z, PLAYER_HEIGHT) || tucks(s, world));
+  s.crouch = !s.zombie && (s.downed || crawl || low || duct || under || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
   // flat on the ground: on their feet and free to, and not out of a slide
   if (!s.zombie && !s.downed && !crawl && b & BTN.PRONE && !disabled && !swim && !face && wade < CROUCH_WADE * 0.5 && s.onGround && s.slideT <= 0 && !s.hmg && !s.pet && !s.drag) s.crouch = PRONE;
   const weapon = currentWeapon(s);
@@ -394,9 +398,11 @@ function stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, d
       s.exhausted = 1;
     }
   } else {
-    sprint = b & BTN.SPRINT && fwd > 0 && !s.crouch && !s.exhausted && s.stamina > 0 && !aiming && !s.downed && !face ? 1 : 0;
+    const gun = world.arena && !s.zombie && WEAPONS[currentWeapon(s)] && !WEAPONS[currentWeapon(s)].melee;
+    sprint = b & BTN.SPRINT && fwd > 0 && !s.crouch && !s.exhausted && s.stamina > 0 && !aiming && !s.downed && !face && !(gun && b & BTN.ATTACK) ? 1 : 0;
+    if (sprint && moving && gun) s.cooldown = Math.max(s.cooldown, SPRINT_OUT); // (the gun comes up before it goes off)
     if (sprint && moving) spendStamina(s, STAMINA_DRAIN * pm.staminaDrain * dt, events);
-    else recoverStamina(s, dt);
+    else recoverStamina(s, dt, world.arena ? MATCH_UNLOCK : undefined);
   }
   return sprint;
 }
@@ -597,6 +603,32 @@ function moveNoclip(s, b, world, dt) {
 }
 
 const _pos = { x: 0, y: 0, z: 0 };
+// is there room at (x, y, z) for a body h tall?
+const _fit = { x: 0, y: 0, z: 0 };
+function fits(world, x, y, z, h) {
+  _fit.x = x;
+  _fit.y = y;
+  _fit.z = z;
+  resolveBody(world, _fit, PLAYER_RADIUS - 0.01, h);
+  return Math.abs(_fit.x - x) + Math.abs(_fit.z - z) < 1e-6;
+}
+// in the air, on the way through an opening that only a crouched body gets through: the knees come up by themselves
+const AHEAD = [0.017, 0.07, 0.14]; // s
+function tucks(s, world) {
+  if (s.onGround) return false;
+  for (const t of AHEAD) {
+    const x = s.x + s.vx * t, z = s.z + s.vz * t;
+    if (!fits(world, x, s.y, z, PLAYER_HEIGHT) && fits(world, x, s.y, z, PLAYER_CROUCH_HEIGHT)) return true;
+  }
+  return false;
+}
+// the underside of the lowest thing over a body at (x, z) whose head is at `from`
+const _over = [];
+function ceilingAt(world, x, z, from, r) {
+  let c0 = Infinity;
+  for (const g of world.colliderGrids) for (const c of g.query(x, z, r, _over)) if (!(c.flags & 12) && c.y0 >= from && c.y0 < c0 && footprintContains(c, x, z, r)) c0 = c.y0;
+  return c0;
+}
 
 // In the cave's deep water: no weight, up and down at will, the bed under and the roof over (swim.js)
 function dive(s, world, b, fwd, moving, dt) {
@@ -646,6 +678,7 @@ function moveBody(s, world, swim, riding, carted, events, dt) {
   if (world.front && s.vy < -9.5) s.vy += (-7 - s.vy) * Math.min(1, dt * 7);
   const ox = s.x;
   const oz = s.z;
+  if (world.arena && !s.zombie && !s.crouch && tucks(s, world)) s.crouch = 1;
   const height = s.crouch === PRONE ? PLAYER_PRONE_HEIGHT : s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT;
   _pos.x = s.x + s.vx * dt;
   _pos.y = s.y;
@@ -659,6 +692,7 @@ function moveBody(s, world, swim, riding, carted, events, dt) {
     }
   }
   const human = !s.zombie;
+  const v0 = Math.hypot(s.vx, s.vz);
   const hit = resolveBody(world, _pos, PLAYER_RADIUS, height, human);
   // a survivor swims where the water is deep (below); a turned one, like the rest of the dead, stops at its edge, and
   // so does one carrying the mounted gun or the cat, which nobody swims with (they wade as far as their feet keep the
@@ -677,6 +711,8 @@ function moveBody(s, world, swim, riding, carted, events, dt) {
   if (hit && s.onGround) {
     s.vx = (_pos.x - ox) / dt;
     s.vz = (_pos.z - oz) / dt;
+    const v1 = Math.hypot(s.vx, s.vz);
+    if (world.arena && v1 > v0) (s.vx *= v0 / v1), (s.vz *= v0 / v1); // (being pushed out of something throws nobody)
   }
   let ground = groundAt(world, _pos.x, _pos.z, s.y, PLAYER_RADIUS * 0.7, human);
   // ...and where the water is deeper than they stand it holds them up (swim.js): a floor at the float height
@@ -685,6 +721,10 @@ function moveBody(s, world, swim, riding, carted, events, dt) {
   if (afloat) ground = water;
   let ny = s.y + s.vy * dt;
   const wasGround = s.onGround;
+  if (world.arena && s.vy > 0) {
+    const top = ceilingAt(world, _pos.x, _pos.z, s.y + height - 0.05, PLAYER_RADIUS * 0.7) - 0.02;
+    if (ny + height > top) (ny = Math.max(s.y, top - height)), (s.vy = 0);
+  }
   if (ny <= ground) {
     if (!wasGround && afloat) {
       if (s.vy < -3 && events) events.push({ type: 'splash', v: -s.vy }); // into the water: no fall hurts there

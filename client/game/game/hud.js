@@ -1,5 +1,4 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
-import { aerial } from '../../render/aerial.js';
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
 import { GUNS, PERKS, MEDIC, MULTI_S, isOpen, pvpInfo } from '../../../shared/pvp.js';
@@ -165,7 +164,7 @@ export const methods = {
     const side = this.sideOf(this.myId), classes = CLASSES.map(() => 0);
     // (of ours; alone, of everybody)
     for (const [, t] of m.teams) if (m.ffa || t.team === side) classes[CLASSES.indexOf(classOf(GUNS[t.klass]?.gun, t.medic))]++;
-    return { world: this.world, m, side, classes, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), atk: this.bombs.on?.atk, photo: (box, n) => aerial(this.renderer, this.scene, box, n) };
+    return { world: this.world, m, side, classes, back: this.self.alive ? 0 : Math.max(0, TDM.RESPAWN - this.deadFor), atk: this.bombs.on?.atk };
   },
 
   // what we go into the match with, or come back with (net/pvpkit.js): all of it is asked for, the server gives what the level opens

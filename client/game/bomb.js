@@ -102,7 +102,7 @@ export class BombGame {
   // our buttons, as the server will take them
   shape(buttons) {
     if (!this.live || this.g.match.over || !this.g.self.alive) return buttons;
-    if (this.on.phase === PH.PREP) return buttons & ~HELD;
+    if (this.on.phase === PH.PREP) return !this.attacking && this.g.global.timeLeft < SND.EARLY ? buttons & ~BTN.ATTACK : buttons & ~HELD;
     return this.doing ? (buttons & ~HELD) | BTN.CROUCH : buttons;
   }
 

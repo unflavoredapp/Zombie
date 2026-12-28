@@ -15,8 +15,8 @@ export function spendStamina(s, amount, events) {
 }
 
 // A command spent easy: the delay runs down, then the stamina comes back at STAMINA_REGEN a second
-export function recoverStamina(s, dt) {
+export function recoverStamina(s, dt, unlock = STAMINA_UNLOCK) {
   if (s.staminaDelay > 0) s.staminaDelay -= dt;
   else s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_REGEN * dt);
-  if (s.exhausted && s.stamina >= STAMINA_UNLOCK) s.exhausted = 0;
+  if (s.exhausted && s.stamina >= unlock) s.exhausted = 0;
 }

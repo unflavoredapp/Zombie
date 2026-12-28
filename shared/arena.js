@@ -40,7 +40,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   const at = (indoors ? meridian : harrow)({ B, lights, LEVEL });
   const lowAt = at.lows ? (x, z) => at.lows.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) : null;
   // ---- where they come in, and what they go for
-  const { ends } = at;
+  const ends = bomb && at.keepers ? [at.ends[0], at.keepers] : at.ends;
   const posts = (bomb ? at.plan.flatMap((p) => [...p.hold, ...p.keep]) : at.posts).map(([x, z]) => ({ x, z }));
   const zone = { id: ZONE.YARD, x: 0, z: 0, ry: 0, h: LEVEL, flat: 32, clear: 40, blend: 4, dirt: 1, name };
   const { floorAt, rayTerrain } = groundQueries({ heightAt, mine: null, rail: null, ceiling: LEVEL + 8 });
@@ -49,7 +49,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   return {
     seed, kind: act, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
     heights, roadDist: flat, roadKind: new Uint8Array(N * N), heightAt, floorAt, mine: null,
-    arena: { hx: SIZE.hx, hz: SIZE.hz, map, indoors, lowAt, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
+    arena: { hx: SIZE.hx, hz: SIZE.hz, map, indoors, lowAt, ducts: at.ducts, blind: at.blind, labels: at.labels, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt: () => 99, roadKindAt: () => 0, rayTerrain, isDeepWater: () => false,
     zoneAt: () => ZONE.YARD, zones: [zone], zoneById: { [ZONE.YARD]: zone }, roads: [road], highway: road,

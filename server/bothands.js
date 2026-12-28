@@ -29,14 +29,18 @@ export const STYLES = {
   pilot: { ads: 13, strafe: 0.8, duck: 0.2, hop: 0.05, run: 1, sight: 95, close: 0 },
 };
 
+// how good somebody of that name is, 0..1
+export function gift(who, rng = Math.random) {
+  let h = 2166136261;
+  for (const c of who || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  const r = who ? (h % 997) / 997 : rng();
+  return r < 0.25 ? 0.04 + r * 0.8 : r < 0.72 ? 0.42 + (r - 0.25) * 0.6 : 0.82 + (r - 0.72) * 0.6;
+}
 // what a bot is like for as long as it plays: good hands or bad, twitchy or slow - always the same one, by its name - and a little better for
 // every rank. One in four is no good at all, as many are somebody to look out for, and the rest are in between
 export function temper(b, rng, level = 1) {
-  let h = 2166136261;
-  for (const c of b.who || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-  const r = b.who ? (h % 997) / 997 : rng();
-  const own = r < 0.25 ? 0.04 + r * 0.8 : r < 0.72 ? 0.42 + (r - 0.25) * 0.6 : 0.82 + (r - 0.72) * 0.6;
+  const own = gift(b.who, rng);
   b.skill = Math.min(1, own + Math.min(0.2, (level - 1) * 0.008));
   b.wits = Math.min(1, own * 0.9 + 0.1 + Math.min(0.15, (level - 1) * 0.006)); // whether it thinks of cover, listens, sees a grenade (botsense.js)
   b.lag = 0.27 - b.skill * 0.17; // s its aim is behind what it sees

@@ -133,11 +133,15 @@ export class BombMatch extends Deathmatch {
   level() {
     if (this.phase === PH.PREP) super.level();
   }
+  // a defender on the way to their place, before it begins
+  early(p) {
+    return this.phase === PH.PREP && p.team !== this.atk && this.g.timeLeft < SND.EARLY;
+  }
   // the bomb is a job for both hands, and nobody leaves before the round is on. (Client: game/bomb.js shape says the same)
   shape(p, buttons) {
     if (p.tdm?.staged) return 0;
     if (this.over) return buttons;
-    if (this.phase === PH.PREP) return buttons & ~HELD;
+    if (this.phase === PH.PREP) return this.early(p) ? buttons & ~BTN.ATTACK : buttons & ~HELD;
     return p.tdm?.arm ? (buttons & ~HELD) | BTN.CROUCH : buttons;
   }
 
@@ -257,7 +261,9 @@ export class BombMatch extends Deathmatch {
       this.work(dt);
       if (this.phase === PH.LIVE) {
         const [a, d] = [this.up(this.atk), this.up(1 - this.atk)];
-        if (!d) this.win(this.atk, BY.KILLS);
+        // (nobody left to cut it: it goes off all the same, and soon)
+        if (!d && b.is === BOMB.SET) g.timeLeft > 5 ? this.clock(5) : g.timeLeft <= 0 && this.blow();
+        else if (!d) this.win(this.atk, BY.KILLS);
         else if (!a && b.is !== BOMB.SET) this.win(1 - this.atk, BY.KILLS);
         else if (g.timeLeft <= 0) b.is === BOMB.SET ? this.blow() : this.win(1 - this.atk, BY.TIME);
       }
