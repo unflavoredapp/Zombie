@@ -62,9 +62,10 @@ export const gunfight = {
 
   // c: the car they came in (or, for somebody on foot, what stands in for one: afoot()). how: 'chase', 'bare' (nobody has a gun), 'job' (a heist)
   *fight(u, c, how = '') {
-    const T = this.traffic, rng = this.rng, d = c.driver, V = { s: this.where(c), u: u.k + 1 }, bare = how === 'bare';
-    const all = [d, ...(c.crew || [])].filter((p) => p && p.hp > 0 && !p.held && this.people.has(p.id) && !p.fought);
+    const T = this.traffic, rng = this.rng, V = { s: this.where(c), u: u.k + 1 }, bare = how === 'bare';
+    const all = [...new Set([c.driver, ...(c.crew || [])])].filter((p) => p && p.hp > 0 && !p.held && this.people.has(p.id) && !p.fought);
     if (!all.length) return;
+    const d = all[0]; // (their driver may be gone already, and the rest of them not)
     const F = (this.fire = { c, d: all[0], u, t: 0, over: false, shots: 0, bare });
     if (!bare) this.tally_.shootings++;
     u.scene = c;
