@@ -2,6 +2,7 @@
 // see, what they are about to do. A line is thought of as it happens and sent as long after as it takes to type, or not at all if it is
 // no longer so. What would help the other side (where somebody is, what the bomb is doing) goes to their own side only. Each writes in a
 // manner of its own, few write much, and nobody writes with an enemy in front of them.
+import { PLACES } from '../shared/harrow.js';
 import { S2C, Writer } from '../shared/protocol.js';
 import { ITEM_DEFS } from '../shared/defs.js';
 import { BOMB, PH } from '../shared/bomb.js';
@@ -45,14 +46,6 @@ const LINES = {
 };
 const TEAM = new Set(['died', 'diedHurt', 'gotAt', 'see', 'seeMany', 'hurt', 'dry', 'carry', 'arming', 'set', 'dropped', 'cutting', 'goCut', 'last', 'lastMate', 'flag', 'thanks', 'lost', 'diedFar']);
 
-// the parts of the old town, as anybody would call them (shared/oldtown.js): [x0, z0, x1, z1, name], the first that holds it
-const TOWN = [
-  [-36, -16, -18, -4, 'at A'], [18, -16, 36, -4, 'at B'], [-10, -22, 10, -12, 'in the house'], [-16, -10, -10, -4, 'in the room over A'], [10, -10, 16, -4, 'in the room over B'],
-  [-10, -12, 10, 2, 'on the square'], [36, -14, 42, -4, 'in the back shop'], [-18, -16, -10, -12, 'on the stairs to A'], [10, -16, 18, -12, 'on the stairs to B'], [-20, -2, -10, 2, 'square stairs, west'], [10, -2, 20, 2, 'square stairs, east'],
-  [-6, 2, 6, 30, 'on the steps'], [-24, -4, -20, 12, 'in the lane to A'], [20, -4, 24, 10, 'in the lane to B'], [-34, 12, -20, 22, 'in the yard below A'], [20, 10, 34, 20, 'in the yard below B'],
-  [-42, -10, -34, 18, 'in the side alley, A'], [34, -4, 40, 16, 'in the side alley, B'], [-16, -38, 16, -24, 'at their end'], [-34, -36, -14, -16, 'behind A'], [14, -36, 34, -16, 'behind B'], [-28, 20, -14, 38, 'bottom of A side'], [14, 16, 36, 38, 'bottom of B side'], [-16, 28, 16, 38, 'at the bottom'],
-];
-
 export class BotChat {
   constructor(match) {
     this.m = match;
@@ -65,7 +58,7 @@ export class BotChat {
   // where that is, as they would say it; '' where nothing has a name
   place(x, z, y = 0) {
     const w = this.g.world, at = { x, z };
-    if (w.arena?.bomb) return TOWN.find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
+    if (w.arena) return PLACES.find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
     const flags = this.m.flags || w.front?.flags;
     if (flags) {
       let best = null, d = 45;

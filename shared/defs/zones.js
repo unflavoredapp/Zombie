@@ -126,7 +126,7 @@ export const ZONE = uniqueIds('ZONE', {
   CV_CRYSTAL: 114,
   CV_ROARING: 115,
   CV_HADES: 116,
-  YARD: 117, // Breaker's Yard (shared/arena.js)
+  YARD: 117, // the matches' town (shared/arena.js)
   // the big valley (shared/valley.js)
   VL_TOWN: 118,
   VL_METRO: 119,
@@ -258,7 +258,7 @@ export const ZONE_NAMES = [
   'Crystal Cave',
   'Roaring River',
   'Violet City',
-  "Breaker's Yard",
+  'Harrow Cross',
   'Kestrel City',
   'Kestrel Metro',
   'West Works',

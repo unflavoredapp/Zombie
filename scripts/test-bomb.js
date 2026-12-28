@@ -1,4 +1,4 @@
-// Search and Destroy (shared/bomb.js, server/bombmatch.js) and its map (shared/oldtown.js): every way of ending a round, one life, the sides
+// Search and Destroy (shared/bomb.js, server/bombmatch.js) and its map (shared/harrow.js): every way of ending a round, one life, the sides
 // changing over, the bomb handed on, and that whoever it is can walk to where it is played.
 import { Game } from '../server/game.js';
 import { Nav } from '../server/nav.js';

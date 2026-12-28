@@ -5,18 +5,13 @@ import { MODES, MODE, MAPS, mapOf } from '../../shared/deathmatch.js';
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
 import { seatsText } from './games.js';
-import yardPic from './art/map-yard.jpg';
-import brickPic from './art/map-brickworks.jpg';
-import bombPic from './art/map-oldtown.jpg';
-import { TOWN } from '../../shared/oldtown.js';
+import mapPic from './art/map-harrow.jpg';
 
-const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
-const mapName = (g) => (g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
-const TURN_MS = 6000;
+const mapName = (g) => MAPS[mapOf(g.seed)];
 
 const ROWS = 8; // at least this many lines, so that the list keeps its shape
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
-const STANDING = [[MODE.BOMB, 'snd', `${TOWN.name}, day and night`, 16], [MODE.TDM, 'tdm', 'Six on six, no waiting', 12], [MODE.FFA, 'ffa', 'Every one for themselves', 10]];
+const STANDING = [[MODE.BOMB, 'snd', `${MAPS[0]}, day and night`, 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
 const STATE = { open: ['go', '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>'], wait: ['hold', '<svg viewBox="0 0 10 10"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>'], full: ['no', '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2.2"/></svg>'] };
 const KINDS = [
   ['', 'All rooms', () => true],
@@ -82,7 +77,7 @@ export class RoomList {
       svgEl('i', `lby-st ${cls}`, r, ico);
       el('span', 'lby-name', r, g.name);
       el('span', 'lby-mode', r, MODES[g.mode | 0].name);
-      el('span', '', r, g.stand && g.mode !== MODE.BOMB ? 'By turns' : mapName(g));
+      el('span', '', r, mapName(g));
       el('span', '', r, g.stand ? `0/${g.max}` : seatsText(g));
       el('span', 'lby-state', r, g.full ? 'Full' : g.stand ? 'Ready' : g.phase === PHASE.DAY ? 'Playing' : 'Waiting');
       r.classList.toggle('on', !g.stand && !g.full);
@@ -96,7 +91,7 @@ export class RoomList {
   }
 }
 
-// The card beside the list: a map's picture, and what is played on it. No room looked at: the matches' maps by turns
+// The card beside the list: a map's picture, and what is played on it. No room looked at: the map there is
 export class MapPreview {
   constructor(parent) {
     this.root = el('div', 'lby-map', parent);
@@ -106,28 +101,20 @@ export class MapPreview {
     this.kicker = el('span', '', t, '');
     this.name = el('b', '', t, '');
     this.sub = el('span', '', t, '');
-    this.turn = 0;
     this.look(null);
   }
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    this.put(g.mode === MODE.BOMB ? bombPic : MAP_PICS[mapOf(g.seed)], g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
+    this.put(mapPic, g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
   }
   idle() {
-    this.put(MAP_PICS[this.turn], 'In rotation', MAPS[this.turn], 'The map changes every match');
+    this.put(mapPic, 'The map', MAPS[0], 'A dry market town where two streets meet');
   }
   put(pic, kicker, name, sub) {
     if (this.img.getAttribute('src') !== pic) this.img.src = pic;
     this.kicker.textContent = kicker;
     this.name.textContent = name;
     this.sub.textContent = sub;
-  }
-  run(on) {
-    clearInterval(this.iv);
-    this.iv = on ? setInterval(() => {
-      this.turn = (this.turn + 1) % MAPS.length;
-      if (!this.game) this.idle();
-    }, TURN_MS) : 0;
   }
 }

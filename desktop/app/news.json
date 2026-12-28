@@ -1,9 +1,9 @@
 [
+  ["28.12.2026", "Map", "Harrow Cross", "The first map of our own: a worn old town with a clock tower, a works hall, a bombed-out square and real cars in the streets. All three modes play here, 8 v 8. The old maps are gone."],
+  ["28.12.2026", "Match", "New map and score", "The map is a picture from the air, on the spawn screen and in the corner. [+] and [-] zoom it, [M] shows all of it. The score shows the mode, what you play to and the clock between the two teams."],
   ["28.12.2026", "Shop", "Dinar and the shop", "Everything that pays XP pays the same in Dinar. If you have the level and the Dinar, you can buy it: guns, attachments, bullets, camos and cards. What your level had already opened stays yours."],
   ["28.12.2026", "Shop", "Three more slots", "Buy slots 6, 7 and 8, and grenades, bandages, a medkit, a Molotov, a riot vest and more to put in them."],
   ["28.12.2026", "Inventory", "New inventory", "In the lobby: your soldier, what is in each slot, and everything you own. Attachments, bullets and camo go on under Items."],
   ["28.12.2026", "Update", "oneshotGG is a Windows game now", "It has its own launcher and runs on the whole screen. No browser and no black window."],
-  ["28.12.2026", "Update", "New deploy screen", "Pick a class and your guns next to the map, before you go in and every time you come back."],
-  ["28.12.2026", "Update", "New screen in a match", "Health and ammo in one panel, a round map, and a weapon list that slides in when you switch and goes away again."],
-  ["28.12.2026", "Update", "New lobby with a room list", "Quick join, the rooms and creating one are tabs in one place. Shop, inventory, profile, ranking and medals are down the left."]
+  ["28.12.2026", "Update", "New deploy screen", "Pick a class and your guns next to the map, before you go in and every time you come back."]
 ]

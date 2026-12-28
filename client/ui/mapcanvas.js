@@ -246,7 +246,7 @@ function drawWorkings(g, world) {
   }
 }
 
-// Breaker's Yard (map 5): the ground inside its fence, and everything in it that stops a body, darker the higher it stands
+// A match's map: the ground inside its fence, and everything in it that stops a body, darker the higher it stands
 function drawYard(g, world) {
   const A = world.arena;
   const S = MAP_PPM;

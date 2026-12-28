@@ -8,9 +8,7 @@ import yardPic from './art/card-tdm.jpg';
 import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
-import townPic from './art/map-oldtown.jpg';
-import groundPic from './art/map-yard.jpg';
-import worksPic from './art/map-brickworks.jpg';
+import mapPic from './art/map-harrow.jpg';
 import { Channel } from './channel.js';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
@@ -41,16 +39,14 @@ function setBadge(b, n) {
   b.textContent = n > 99 ? '99+' : n ? String(n) : '';
 }
 
-// the maps to pick from, and what is played on each (on: which of the two yards)
+// the maps to pick from, and what is played on each (on: which of shared/deathmatch.js MAPS)
 const GROUNDS = [
-  { id: 'town', name: 'Lantern Steps', pic: townPic, modes: ['snd'] },
-  { id: 'yard', name: "Breaker's Yard", pic: groundPic, modes: ['tdm', 'ffa'], on: 0 },
-  { id: 'brick', name: 'The Brickworks', pic: worksPic, modes: ['tdm', 'ffa'], on: 1 },
+  { id: 'harrow', name: 'Harrow Cross', pic: mapPic, modes: ['snd', 'tdm', 'ffa'], on: 0 },
 ];
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
-  { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Lantern Steps', pic: bombPic },
-  { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
+  { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · first to 5 rounds', pic: bombPic },
+  { id: 'tdm', name: 'Team Deathmatch', sub: '8 v 8 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
 ];
 
@@ -153,7 +149,7 @@ export class Splash {
     // what to play, ticked: any of the modes on any of the maps
     const pick = (this.modes = el('div', 'qj', colPlay));
     const banner = el('div', 'qj-top', pick);
-    banner.style.backgroundImage = `url(${townPic})`;
+    banner.style.backgroundImage = `url(${mapPic})`;
     el('b', '', banner, 'Quick join');
     this.qjSub = el('span', '', banner, '');
     let kept = {};
@@ -295,7 +291,7 @@ export class Splash {
     quick.addEventListener('click', () => this.playPvp());
     this.pageTabs = Object.fromEntries([
       ...[['play', 'Quick join'], ['rooms', 'Room list'], ['create', 'Create room']].map(([id, text]) => go(id, button('wr-tab', strip, text))),
-      ...[['shop', 'Shop', townPic], ['inv', 'Inventory', brickPic], ['profile', 'Profile', yardPic], ['ranking', 'Ranking', yardPic], ['achievements', 'Medals', bombPic]].map(([id, text, pic]) => {
+      ...[['shop', 'Shop', mapPic], ['inv', 'Inventory', brickPic], ['profile', 'Profile', yardPic], ['ranking', 'Ranking', yardPic], ['achievements', 'Medals', bombPic]].map(([id, text, pic]) => {
         const b = button(`wr-tile t-${id}`, side);
         el('i', '', b).style.backgroundImage = `url(${pic})`;
         svgEl('em', '', b, id === 'shop' ? itemIcon(GUNS[8].gun) : id === 'inv' ? itemIcon(GUNS[0].gun) : glyph({ profile: 'person', ranking: 'trophy', achievements: 'star' }[id]));
@@ -745,7 +741,7 @@ export class Splash {
     clearInterval(this._iv);
     this._poll();
     this._iv = setInterval(() => this._poll(), 3000);
-    this.preview.run(true);
+    
     this.channel.run(true);
     if (this.next) {
       const code = this.next;
@@ -774,7 +770,6 @@ export class Splash {
   hide() {
     if (this.ui.boardOpen && this.ui.board.lobbyMode) this._hideLeaderboard();
     this.root.hidden = true;
-    this.preview.run(false);
     this.channel.run(false);
     clearInterval(this._iv);
     this._iv = 0;

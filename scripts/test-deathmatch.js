@@ -1,5 +1,5 @@
-// The maps of the matches (map 5: shared/arena.js) and the matches on them (server/deathmatch.js): the map is the same from either
-// end and all of it can be walked to; the bots fill both teams, find each other and fight; and a match is won, and played again.
+// The maps of the matches (map 5: shared/arena.js) and the matches on them (server/deathmatch.js): all of the map
+// can be walked to and nothing leads out of it; the bots fill both teams, find each other and fight; and a match is won, and played again.
 import { createArena } from '../shared/arena.js';
 import { Game } from '../server/game.js';
 import { Nav } from '../server/nav.js';
@@ -9,7 +9,6 @@ import { WORLD } from '../shared/acts.js';
 import { ITEM, KILLER } from '../shared/defs.js';
 import { ACT, C2S, PROTOCOL_VERSION, S2C, Writer } from '../shared/protocol.js';
 import { worldPrint } from '../server/handoff.js';
-import { footprintContains } from '../shared/collision.js';
 
 let bad = 0;
 const check = (name, ok, info = '') => {
@@ -17,14 +16,10 @@ const check = (name, ok, info = '') => {
   if (!ok) bad++;
 };
 // ---- the map
-for (const seed of [5, 4]) {
+for (const seed of [5]) {
   const w = createArena(seed);
   console.log(`---- ${w.arena.name}`);
   check('the same twice', JSON.stringify(worldPrint(w)) === JSON.stringify(worldPrint(createArena(seed))));
-  const solid = (x, z) => w.staticGrid.query(x, z, 0.01, []).some((c) => c.y1 > w.arena.level + 0.6 && c.y0 < w.arena.level + 1.5 && footprintContains(c, x, z, 0));
-  let odd = 0;
-  for (let x = 0.5 - w.arena.hx; x <= w.arena.hx - 0.5; x += 0.25) for (let z = -18.5; z <= 18.5; z += 0.25) if (solid(x, z) !== solid(-x, -z)) odd++;
-  check('neither end is the better one: it is the same turned about', odd < 12, `${odd} spots differ`);
   const nav = new Nav(w);
   const S = nav.size;
   const cell = (x, z) => Math.floor(z + w.half) * S + Math.floor(x + w.half);
@@ -47,7 +42,7 @@ for (const seed of [5, 4]) {
 }
 // ---- a match
 const told = [];
-const g = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, packs: () => check('no pack is touched', false) });
+const g = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 16, log: () => {}, packs: () => check('no pack is touched', false) });
 const enter = (name) => {
   const session = g.onOpen({ send: (b) => told.push(b.slice()), close() {}, end() {} });
   const w = new Writer(96);
@@ -66,7 +61,7 @@ const run = (s, each) => {
 const ann = enter('Ann');
 run(2);
 const team = (t) => [...g.players.values()].filter((p) => p.team === t);
-check('it is the yard, and bots make up both teams to six', g.world.kind === WORLD.ARENA && team(0).length === 6 && team(1).length === 6, `${team(0).length} v ${team(1).length}`);
+check('it is the town, and bots make up both teams to eight', g.world.kind === WORLD.ARENA && team(0).length === 8 && team(1).length === 8, `${team(0).length} v ${team(1).length}`);
 check('nothing of the campaign is there', !g.zombies.length && !g.items.length && !g.caches.length);
 check('she has her class\'s gun, two grenades and no way to build', ann.state.weapons[0] === GUNS[0].gun && ann.inv[0].item === ITEM.GRENADE && !ann.state.weapons[4]);
 check('she is told the teams', told.some((b) => b[0] === S2C.MATCH));
@@ -137,11 +132,11 @@ g.damagePlayer(lost, 500, { kind: KILLER.PLAYER, id: won.id, weapon: ITEM.AK47, 
 check('the last kill ends the match', g.match.over > 0 && g.match.won === 0);
 run(2);
 run(g.match.over + 1); // (its replays first: server/replay.js)
-check('...the next is on the other map, everybody standing in it', mapOf(g.seed) === 1 && g.world.arena.name === MAPS[1] && [...g.players.values()].every((p) => p.alive && Math.abs(p.state.x) < g.world.arena.hx && Math.abs(p.state.z) < g.world.arena.hz) && told.some((b) => b[0] === S2C.WORLD_RESET));
+check('...the next one begins, everybody standing in the town', mapOf(g.seed) === 0 && g.world.arena.name === MAPS[0] && [...g.players.values()].every((p) => p.alive && Math.abs(p.state.x) < g.world.arena.hx && Math.abs(p.state.z) < g.world.arena.hz) && told.some((b) => b[0] === S2C.WORLD_RESET));
 check('...and another begins, from nothing', g.match.over === 0 && g.match.won === -1 && g.match.score[0] + g.match.score[1] < 5 && g.timeLeft > TDM.TIME - 5);
 const bob = enter('Bob');
 run(3);
-check('a second person goes on the other team, in a bot\'s place', bob.team !== ann.team && team(0).length === 6 && team(1).length === 6, `${team(0).length} v ${team(1).length}`);
+check('a second person goes on the other team, in a bot\'s place', bob.team !== ann.team && team(0).length === 8 && team(1).length === 8, `${team(0).length} v ${team(1).length}`);
 run(60);
 check('the bots fight there too', g.match.score[0] >= 4 && g.match.score[1] >= 4, g.match.score.join('-'));
 console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);

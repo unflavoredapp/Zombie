@@ -2,7 +2,7 @@
 // deploy screen's map (ui/deploy.js). Drawn once a match, into a target of its own, by the game's own renderer.
 import * as THREE from 'three';
 
-const KEEP = new Set(['terrain', 'water', 'static-world', 'lifted-props']);
+const KEEP = new Set(['terrain', 'water', 'static-world', 'lifted-props', 'parked']);
 const UP = 90; // m over it
 
 // box: { x, z, span } (m), n: px a side. North (-z) up. -> a canvas

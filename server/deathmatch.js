@@ -59,7 +59,7 @@ export class Deathmatch {
     this.record = new PvpRecord(this);
     this.chat = new BotChat(this); // (what the bots write)
   }
-  // the next match's world: of the other map (shared/deathmatch.js mapOf)
+  // the next match's world
   nextSeed() {
     const { seed, fixedSeed } = this.g;
     return fixedSeed ? seed ^ 1 : ((randomSeed() & ~1) | (~seed & 1)) >>> 0;
@@ -589,14 +589,13 @@ export class Deathmatch {
       if (b.last) b.last.seenBy = true;
     } else if (!b.post || Math.hypot(b.post.x - s.x, b.post.z - s.z) < 2.2 || g.time > b.postT) {
       // the next spot: rather toward the other end than back to its own, and not the one it came from
-      const { posts, hx } = g.world.arena;
-      const out = p.team ? -1 : 1;
+      const { posts, spawns } = g.world.arena, [own, far] = p.team ? [spawns[1][3], spawns[0][3]] : [spawns[0][3], spawns[1][3]], way = Math.hypot(far.x - own.x, far.z - own.z);
       let bv = -Infinity;
       let next = posts[0];
       const taken = new Set([...g.players.values()].filter((q) => q !== p && q.bot && q.alive && (this.ffa || q.team === p.team)).map((q) => q.bot.post));
       for (const q of posts) {
         const d = Math.hypot(q.x - s.x, q.z - s.z);
-        const v = (taken.has(q) ? -9 : 0) + g.rng() * 14 + ((q.x * out) / hx) * 6 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
+        const v = (taken.has(q) ? -9 : 0) + g.rng() * 14 + (((q.x - own.x) * (far.x - own.x) + (q.z - own.z) * (far.z - own.z)) / (way * way) - 0.5) * 12 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
         if (v > bv) [bv, next] = [v, q];
       }
       if (b.post && b.low) b.holdT = g.time + 3 + g.rng() * (b.role === 'camper' ? 14 : 5);

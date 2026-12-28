@@ -185,7 +185,7 @@ await store.close();
   ps.cache.clear();
   const v = await ps.publicView('7d');
   const m = v.recent[0], top = v.topPlayers.find((p) => p.name === 'Dee');
-  check('the stats page has the match', m.mode === 'Team Deathmatch' && m.kills === 3 && m.people === 1 && m.bots === 11 && m.best === 'Dee' && top.kills === 3 && top.wins === 1 && top.mvps === 1 && top.account, JSON.stringify([m, top]));
+  check('the stats page has the match', m.mode === 'Team Deathmatch' && m.kills === 3 && m.people === 1 && m.bots === 15 && m.best === 'Dee' && top.kills === 3 && top.wins === 1 && top.mvps === 1 && top.account, JSON.stringify([m, top]));
   await matches.close();
 }
 

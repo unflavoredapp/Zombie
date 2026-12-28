@@ -224,9 +224,9 @@ const DEFS = {
   concrete: () => surface('concrete'),
   // fresh concrete, pale: a tunnel's portal and the inside of its gallery (in a cutting's shade the plain one is black)
   concrete_pale: () => surface('concrete_pale', { color: new THREE.Color(3.8, 3.7, 3.5) }, 'concrete'),
-  // the yellow a bomb site is painted on the ground with (shared/oldtown.js)
+  // the yellow a bomb site is painted on the ground with (shared/harrow.js)
   hazard: () => surface('hazard', { color: new THREE.Color(6, 4.1, 0.45) }, 'concrete'),
-  // the old town's (shared/oldtown.js): limewash, shutters, roof tiles, paving, pots and what grows in them
+  // limewash, shutters, roof tiles, paving, pots and what grows in them
   lime_cream: () => surface('lime_cream', { color: new THREE.Color(1.15, 1.08, 0.94) }, 'plaster'),
   lime_ochre: () => surface('lime_ochre', { color: new THREE.Color(1.12, 0.84, 0.48) }, 'plaster'),
   lime_rose: () => surface('lime_rose', { color: new THREE.Color(1.08, 0.7, 0.58) }, 'plaster'),
@@ -243,6 +243,16 @@ const DEFS = {
   pot: () => surface('pot', { color: new THREE.Color(0.8, 0.36, 0.22) }, 'plaster'),
   leaf: () => surface('leaf', { color: new THREE.Color(0.2, 0.36, 0.13) }, 'plaster'),
   bloom: () => surface('bloom', { color: new THREE.Color(0.85, 0.2, 0.3) }, 'plaster'),
+  // Harrow Cross's (shared/harrow.js): rendered walls, shelled brick, flat roofs, streets of dust
+  town_sand: () => surface('town_sand', { color: new THREE.Color(1.18, 0.96, 0.68) }, 'plaster'),
+  town_clay: () => surface('town_clay', { color: new THREE.Color(0.98, 0.74, 0.5) }, 'plaster'),
+  town_pale: () => surface('town_pale', { color: new THREE.Color(1.3, 1.16, 0.92) }, 'plaster'),
+  town_ochre: () => surface('town_ochre', { color: new THREE.Color(1.1, 0.8, 0.46) }, 'plaster'),
+  town_brick: () => surface('town_brick', { color: new THREE.Color(1.02, 1.32, 1.3) }, 'brick'),
+  town_roof: () => surface('town_roof', { color: new THREE.Color(2.5, 2.1, 1.55) }, 'concrete'),
+  town_road: () => surface('town_road', { color: new THREE.Color(2.75, 2.25, 1.6) }, 'concrete'),
+  town_track: () => surface('town_track', { color: new THREE.Color(2.2, 1.75, 1.2) }, 'concrete'),
+  town_earth: () => surface('town_earth', { color: new THREE.Color(2.05, 1.6, 1.05) }, 'concrete'),
   brick: () => surface('brick'),
   shingles: () => surface('shingles'),
   tin: () => surface('tin'),

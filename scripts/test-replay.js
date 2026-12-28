@@ -30,7 +30,7 @@ const run = (s) => {
 };
 const ann = join('Ann'), bob = join('Bob');
 run(3);
-check('two people, bots in the rest', g.players.size === 12, g.players.size);
+check('two people, bots in the rest', g.players.size === 16, g.players.size);
 g.bots.still = true;
 run(12);
 const had = ann.pvp, pts = ann.tdm.pts || 0;

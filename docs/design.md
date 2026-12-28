@@ -2,8 +2,7 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards. **Search and Destroy** is the slow-burning one: eight a side in the alleys of an old
-town, one life a round, a bomb to arm or to cut, first to five. The co-op zombie campaign is on the other branches.
+This branch is the shooter alone: Team Deathmatch and Free-for-all, eight a side. **Search and Destroy** is the slow-burning one: eight a side, one life a round, a bomb to arm or to cut, first to five. The co-op zombie campaign is on the other branches.
 
 ## Who it's for
 

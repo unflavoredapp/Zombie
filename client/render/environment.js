@@ -152,6 +152,8 @@ const MOON_COLORS = ['dir', 'hemiSky', 'hemiGround', 'zenith', 'horizon', 'glow'
 // in it (render/globals.js: FogExp2, sqrt(3) / fogD), and the light it lets through dimmed
 const SMOKED = { fog: C(0x141210), fogD: 0.43, hemi: 0.55, dirI: 0.35, mist: 0 };
 const UNDER = { hemi: 0.1, hemiSky: C(0x566078), hemiGround: C(0x15141a), fog: C(0x020203), fogD: 0.03, exposure: 1.5 };
+// a dry town's evening, dust in the air and the sun in the dust (this.gold: how much of it)
+const GOLD = { zenith: C(0x8a7a5c), horizon: C(0xe0ae68), glow: C(0xffc874), hemiSky: C(0xd2bd98), hemiGround: C(0x4a3c28), dir: C(0xffd6a0), fog: C(0xb8965f) };
 const COLOR_KEYS = ['zenith', 'horizon', 'glow', 'hemiSky', 'hemiGround', 'dir', 'fog'];
 const NUM_KEYS = ['hemi', 'dirI', 'fogD', 'mist', 'scatter', 'rays', 'exposure'];
 
@@ -230,6 +232,7 @@ export class Environment {
     for (const k of COLOR_KEYS) this.cur[k] = new THREE.Color();
     this.night = 0;
     this.cycle = 0.46;
+    this.gold = 0; // 0..1 (GOLD)
     this.bright = 1; // x the exposure: a battlefield is lit to be seen across (Game.updateSurroundings)
     this.sunHeight = 0;
     this.fogVisibility = 200;
@@ -303,6 +306,7 @@ export class Environment {
     const c = this.cur;
     for (const key of COLOR_KEYS) c[key].copy(A[key]).lerp(B[key], t);
     for (const key of NUM_KEYS) c[key] = A[key] + (B[key] - A[key]) * t;
+    if (this.gold) for (const key of COLOR_KEYS) c[key].lerp(GOLD[key], this.gold);
     if (overrides.fogMul) c.fogD *= overrides.fogMul;
     this.night = 1 - Math.max(0, Math.min(1, (sunH + 0.12) / 0.3));
     const u = this.uniforms;

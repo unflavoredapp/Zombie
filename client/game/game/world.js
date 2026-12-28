@@ -1,5 +1,6 @@
 // Game: the world in play - built (at once, or a step at a time behind the splash), swapped for the next map, taken
 // down - and the trees in it chopped, shot apart and grown back.
+import { Parked } from '../../render/parked.js';
 import { Breaches } from '../breaches.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
@@ -193,6 +194,7 @@ export const methods = {
     yield* sw.steps;
     this.staticWorld = sw;
     this.staticWorld.setShadows(!!this.renderer.q.shadows);
+    this.parked = this.world.cars ? new Parked(this.scene, this.world) : null; // (the cars in a match's streets)
     const t3 = performance.now();
     yield;
     this.foliage = this.world.cave || (this.world.arena) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
@@ -256,6 +258,8 @@ export const methods = {
       this.water.geometry.dispose();
       this.water.material.dispose();
     }
+    this.parked?.dispose();
+    this.parked = null;
     this.bridge?.dispose();
     this.bridge = null;
     this.live?.dispose();

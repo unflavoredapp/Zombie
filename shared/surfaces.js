@@ -26,7 +26,7 @@ export const blowForce = (blow, heavy = false) => Math.min(1, FORCE[blow] * (hea
 const MAT_SURF = {
   planks: SURF.WOOD, barn: SURF.WOOD, clapboard: SURF.WOOD, logwall: SURF.WOOD, dockwood: SURF.WOOD, trim: SURF.WOOD, sash: SURF.WOOD,
   door: SURF.WOOD, wood: SURF.WOOD, floorboards: SURF.WOOD, shingles: SURF.WOOD, charred: SURF.WOOD, bark: SURF.WOOD, hay: SURF.EARTH,
-  concrete: SURF.STONE, concrete_pale: SURF.STONE, brick: SURF.STONE, stone: SURF.STONE, plaster: SURF.STONE, lime_cream: SURF.STONE, lime_ochre: SURF.STONE, lime_rose: SURF.STONE, lime_sand: SURF.STONE, lime_blue: SURF.STONE, rooftile: SURF.STONE, cobble: SURF.STONE, flag: SURF.STONE, step: SURF.STONE, pot: SURF.STONE, gravestone: SURF.STONE, stone_rough: SURF.STONE,
+  concrete: SURF.STONE, concrete_pale: SURF.STONE, brick: SURF.STONE, stone: SURF.STONE, plaster: SURF.STONE, town_sand: SURF.STONE, town_clay: SURF.STONE, town_pale: SURF.STONE, town_ochre: SURF.STONE, town_brick: SURF.STONE, town_roof: SURF.STONE, town_road: SURF.STONE, town_track: SURF.EARTH, town_earth: SURF.EARTH, lime_cream: SURF.STONE, lime_ochre: SURF.STONE, lime_rose: SURF.STONE, lime_sand: SURF.STONE, lime_blue: SURF.STONE, rooftile: SURF.STONE, cobble: SURF.STONE, flag: SURF.STONE, step: SURF.STONE, pot: SURF.STONE, gravestone: SURF.STONE, stone_rough: SURF.STONE,
   rock: SURF.STONE, roadpaint: SURF.STONE, gravel: SURF.STONE, lino: SURF.STONE, ceiling: SURF.STONE, roofing: SURF.STONE,
   tin: SURF.METAL, tin_rust: SURF.METAL, rust: SURF.METAL, metal: SURF.METAL, iron: SURF.METAL, steel: SURF.METAL, chrome: SURF.METAL,
   olive: SURF.METAL, paint: SURF.METAL, dark: SURF.METAL, taillight: SURF.METAL, emissive_red: SURF.METAL,

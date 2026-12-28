@@ -780,10 +780,13 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 
 - **Modes** (`shared/deathmatch.js` MODES): team deathmatch, six a side, first to `TDM.KILLS`; free-for-all, eight or more, first to
   `TDM.FFA_KILLS`. A room has one (`room.mode`), picked on the title screen or under Create. Bots fill every empty place.
-- **Search and Destroy** (`shared/bomb.js`, `server/bombmatch.js`, `server/bombbots.js`, `client/game/bomb.js`, `client/ui/bombhud.js`): rounds laid over the deathmatch. Its map is `shared/oldtown.js`, drawn as a list of streets on 2 m squares with a height each: every other square is filled with houses, and the ground is raised under the streets (`townGround`), so there is one floor everywhere for feet and for the bots' grid. `scripts/test-bomb.js` holds the rules and the distances.
+- **Search and Destroy** (`shared/bomb.js`, `server/bombmatch.js`, `server/bombbots.js`, `client/game/bomb.js`, `client/ui/bombhud.js`): rounds laid over the deathmatch. Its two sites are the town's (`shared/harrow.js`). `scripts/test-bomb.js` holds the rules and the distances.
 - **Commander** (`shared/command.js`, `server/commandmatch.js`, `client/game/commander.js`, `client/ui/commandhud.js`): Conquest on the big valley with every bot in one of its side's four squads. `CommandMatch extends Conquest`: a squad's order narrows `aim` to one flag, or, for open ground, gives it a way of its own (`Routes.spread`, found a little each tick). The person who commands is dead for the whole match and is sent S2C.COMMAND; the camera is over the field or, through `KillCam.watch`, in a soldier's eyes. Its bots fight from cover found in the colliders (`botsense.js` `parapet`, `nests`). `scripts/test-command.js`.
-- **Maps** (`shared/arena.js`): Breaker's Yard and The Brickworks, each the same turned by half a turn. The world's seed says which
-  (`mapOf`), and they take turns: a match that ends begins the next on the other one (`Deathmatch.nextSeed`, then `startGame`).
+- **The map** (`shared/harrow.js`, made a world by `shared/arena.js`): Harrow Cross, a town of 96 m by 80 on one level, for every mode. It is written as
+  streets, houses that are only an outside (`house`), houses one goes through (`shell`), shelled walls (`ruin`) and what stands about. `plan` and
+  `posts` say where the bots go; `scripts/test-bomb.js` and `test-deathmatch.js` walk it.
+- **Dinar and the shop** (`shared/pvp.js` SHOP, `server/progress.js` `buy`, `client/ui/armory.js`): every point of XP pays one Dinar, kept in
+  `player_stats.dinar` with what is owned (migration 031). `allowed` gives a kit only what is owned.
 - **The match** (`server/deathmatch.js`, `Game.match`, null in the campaign) keeps the score, spawns, and thinks for the bots.
   `client/ui/match.js` draws the score, the death card, the board, the end and the pop-ups of a kill (their emblems: `killmark.js`); the HUD's look is `ux-arcade.css`. An admin does not start in god mode here.
 - **The PvP level** (`shared/pvp.js`): what a match earns, the level that makes, and the guns, sidearms and camos it opens. Kept in
@@ -795,7 +798,7 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 The lobby (`client/ui/splash.js`, its look `ux-lobby.css`) is for a desktop browser: Play (a tile per mode, who you play as standing with
 their gun: `stage.js` `stand`, the loadout and the way to the next rank) and Rooms (`lobbyrooms.js`).
 
-`scripts/test-deathmatch.js` tests it, `scripts/yard-shots.js` photographs it (`--seed 4`: the Brickworks; `--mode ffa`).
+`scripts/test-deathmatch.js` tests it.
 
 ## Map 6: Conquest
 

@@ -22,7 +22,7 @@
 //   --before  another checkout: its colliders (its shared/ code) against the same drawn world, and both in the
 //             picture and the table
 import { join, resolve } from 'node:path';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { THREE, modelOf, NOT_SOLID, SEE_THROUGH, GLASS } from './lib.js';
 import { Canvas } from './draw.js';
@@ -217,6 +217,27 @@ function partTris(part) {
   return out;
 }
 
+// a parked car's near meshes out of its file, as client/render/parked.js reads them: [{ p, i }]
+const carFiles = new Map();
+function parkedMeshes(name) {
+  if (carFiles.has(name)) return carFiles.get(name);
+  const f = readFileSync(join(REPO, `client/models/cars/${name}.bin`)), b = f.buffer.slice(f.byteOffset, f.byteOffset + f.length), n = f.readUInt32LE(0), at = 4 + n;
+  const H = JSON.parse(f.subarray(4, at).toString());
+  const list = H.groups.filter((g) => g.when !== 'open' && !g.lod).map((g) => ({ p: new Float32Array(b.slice(at + g.p[0], at + g.p[0] + g.p[1])), i: new Uint16Array(b.slice(at + g.i[0], at + g.i[0] + g.i[1])) }));
+  carFiles.set(name, list);
+  return list;
+}
+function placed({ p, i }, c) {
+  const out = new Float32Array(i.length * 3), cs = Math.cos(c.ry), sn = Math.sin(c.ry);
+  for (let k = 0; k < i.length; k++) {
+    const x = p[i[k] * 3], y = p[i[k] * 3 + 1], z = p[i[k] * 3 + 2];
+    out[k * 3] = c.x + cs * x + sn * z;
+    out[k * 3 + 1] = c.y + y;
+    out[k * 3 + 2] = c.z - sn * x + cs * z;
+  }
+  return out;
+}
+
 export async function drawnWorld(world, log = () => {}) {
   const soup = new Soup();
   for (const part of world.parts) {
@@ -245,7 +266,8 @@ export async function drawnWorld(world, log = () => {}) {
   await tryView('clinic', async () => (await import('../../client/render/clinic.js')).buildClinic(world));
   // (a ship at a quay is drawn by a model of its own over the place's hidden boxes)
   if (world.ships?.length) await tryView('ships', async () => (await import('../../client/render/ships.js')).buildShips(scene, world));
-  log(`  + the bridge, the clinic: ${soup.n}`);
+  for (const c of world.cars || []) for (const g of parkedMeshes(c.model)) soup.add(placed(g, c), 'car:' + c.model, 1);
+  log(`  + the bridge, the clinic, the parked cars: ${soup.n}`);
   const fixed = soup.finish(2);
   // the props: one set of triangles a model, a place and a turn each
   const models = new Map();
