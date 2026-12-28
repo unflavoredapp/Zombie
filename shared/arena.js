@@ -244,7 +244,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   return {
     seed, kind: act, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
     heights, roadDist: flat, roadKind: new Uint8Array(N * N), heightAt, floorAt, mine: null,
-    arena: { hx: SIZE.hx, hz: SIZE.hz, map, name, spawns: ends, posts, level: LEVEL, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
+    arena: { hx: SIZE.hx, hz: SIZE.hz, map, name, spawns: ends, posts, level: LEVEL, sills: at.sills || [], ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt: () => 99, roadKindAt: () => 0, rayTerrain, isDeepWater: () => false,
     zoneAt: () => ZONE.YARD, zones: [zone], zoneById: { [ZONE.YARD]: zone }, roads: [road], highway: road,

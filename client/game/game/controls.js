@@ -92,7 +92,7 @@ export const methods = {
     if (this.match && !ui.isTyping() && this.warHud?.key(code)) return;
     if (this.homeT > 0 && (code === 'Enter' || code === 'NumpadEnter') && !ui.isTyping()) return void this.goHome();
     // the deathmatch: the class to come back as, picked while dead
-    if (this.killcam.live && !ui.isTyping() && (has('fire') || has('aim') || code === 'Space')) return void this.killcam.watch(this.bombs.nextEyes(has('aim') ? -1 : 1));
+    if (this.killcam.live && !ui.isTyping() && (has('fire') || has('aim') || code === 'Space')) return void this.nextEyes(has('aim') ? -1 : 1);
     if (this.killcam.replaying !== false && this.killcam.on && code === 'Space') return void this.killcam.stop();
     if (this.match && code === 'KeyR' && !ui.isTyping()) {
       const cam = this.match.over ? this.endReplay : this.killcam;

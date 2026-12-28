@@ -12,6 +12,7 @@ import { ACT, ENT, PFLAG } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
 import { shotSpread, currentWeapon } from '../../../shared/playersim.js';
+import { el } from '../../ui/dom.js';
 import { MatchHud } from '../../ui/match.js';
 import { BombHud } from '../../ui/bombhud.js';
 import { crosshairGap } from '../aimview.js';
@@ -41,6 +42,54 @@ export const methods = {
     this.homeT = (this.homeT || HOME_S) - dt;
     if (this.homeT <= 0) this.goHome();
   },
+  // Whose eyes we look out of while we are not on our feet (Search and Destroy has its own: bomb.js), or, an admin, whom we have asked to see
+  watchOn() {
+    const cam = this.killcam, asked = this.match && this.inventory.spectate;
+    if (!cam.watch || !this.match) return;
+    if (asked) {
+      if (this.entities.ents.get(asked)?.samples) cam.watch(asked);
+    } else if (!this.bombs.live) {
+      const free = !this.self.alive && !this.match.over && !cam.wait && !cam.replaying && this.deadFor > 1.1;
+      if (!free) {
+        if (cam.live) cam.watch(0);
+        this.eyesOf = 0;
+      } else {
+        const l = this.watchable();
+        if (!l.includes(this.eyesOf)) this.eyesOf = l[0] || 0;
+        cam.watch(this.eyesOf);
+      }
+    }
+    // (whose they are; Search and Destroy says it itself)
+    const id = this.bombs.live && !asked ? 0 : cam.live || 0;
+    this.eyesTag ||= el('div', 'snd-eyes low', this.ui.hud.root);
+    if (id !== this.eyesTagOf) {
+      this.eyesTagOf = id;
+      this.eyesTag.hidden = !id;
+      this.eyesTag.textContent = '';
+      if (id) {
+        el('span', '', this.eyesTag, 'Watching');
+        el('b', '', this.eyesTag, this.name(id).replace(/ \[BOT\]$/, '')).style.color = this.teamColor(id);
+        el('em', '', this.eyesTag, 'click: next');
+      }
+    }
+  },
+  // the nearest of our own who are up; with everybody for themselves, whoever did it, and then the rest
+  watchable() {
+    const ffa = !this.match.conquest && this.isEnemy([...this.match.teams.keys()].find((id) => id !== this.myId) || 0) && ![...this.match.teams.keys()].some((id) => id !== this.myId && !this.isEnemy(id));
+    const by = this.killedBy?.id, at = this.renderPos, out = [];
+    for (const id of this.match.teams.keys()) {
+      const e = id !== this.myId && (ffa || !this.isEnemy(id)) && this.entities.ents.get(id);
+      if (e?.samples && !e.dead && !(e.q[5] & PFLAG.DEAD)) out.push([id === by ? -1 : Math.hypot(e.rx - at.x, e.rz - at.z), id]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).map((o) => o[1]);
+  },
+  // a click: the next one's
+  nextEyes(d = 1) {
+    if (this.inventory.spectate) return void this.conn.chat('/spectate next');
+    if (this.bombs.live) return void this.killcam.watch(this.bombs.nextEyes(d));
+    const l = this.watchable().sort((a, b) => a - b), i = l.indexOf(this.eyesOf);
+    if (l.length) this.killcam.watch((this.eyesOf = l[(i + d + l.length) % l.length]));
+  },
   goHome() {
     this.homeT = 0;
     this.wasOver = false;
@@ -66,9 +115,10 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live });
+    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
     this.bombs.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
+    this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);
     document.body.classList.toggle('snd-watch', !!this.killcam.live);
     this.admins.draw();

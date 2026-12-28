@@ -103,13 +103,13 @@ export function townGround(x, z) {
 // ways through the walls of the rooms, on the wall's own line: [x, z, width, top, sill, 'door' | 'win']
 const WAYS = [
   // the house in the middle: from behind, out onto the square, down to either site
-  [0, -22, 2.6, 2.5, 0, 'door'], [-4.6, -12, 2.2, 2.4, 0, 'door'], [5.6, -12, 2.2, 2.4, 0, 'door'], [-0.4, -12, 2, 2.1, 1.05, 'win'], [9, -12, 1.4, 2.1, 1.05, 'win'], [-8.6, -12, 1.4, 2.1, 1.05, 'win'],
+  [0, -22, 2.6, 2.5, 0, 'door'], [-4.6, -12, 2.2, 2.4, 0, 'door'], [5.6, -12, 2.2, 2.4, 0, 'door'], [-0.4, -12, 2, 2.35, 0.92, 'win'], [8.8, -12, 1.5, 2.35, 0.92, 'win'], [-8.4, -12, 1.5, 2.35, 0.92, 'win'],
   [-10, -14, 2.3, 2.4, 0, 'door'], [10, -14, 2.3, 2.4, 0, 'door'],
   // the rooms over the sites: a door on the square, one onto the balcony, a window beside it
   [-10, -7.2, 1.9, 2.3, 0, 'door'], [10, -6.8, 1.9, 2.3, 0, 'door'],
-  [-16, -9, 1.7, 2.3, 0, 'door'], [16, -7, 1.7, 2.3, 0, 'door'], [-16, -7, 1.2, 2.1, 1, 'win'], [16, -9, 1.2, 2.1, 1, 'win'],
+  [-16, -9, 1.7, 2.3, 0, 'door'], [16, -7, 1.7, 2.3, 0, 'door'], [-16, -7, 1.3, 2.3, 0.92, 'win'], [16, -9, 1.3, 2.3, 0.92, 'win'],
   // the back shop
-  [36, -11.4, 2, 2.4, 0, 'door'], [36, -7.4, 1.6, 2.1, 1.05, 'win'], [38, -4, 2.2, 2.4, 0, 'door'],
+  [36, -11.4, 2, 2.4, 0, 'door'], [36, -7.4, 1.6, 2.35, 0.92, 'win'], [38, -4, 2.2, 2.4, 0, 'door'],
 ];
 
 const LIME = ['lime_cream', 'lime_ochre', 'lime_rose', 'lime_cream', 'lime_sand', 'lime_blue', 'lime_ochre', 'lime_sand'];
@@ -495,8 +495,11 @@ export function oldtown({ B, lights, LEVEL }) {
     }
   }
 
+  // windows one can go out of: where, and which way they look
+  const sills = WAYS.filter((q) => q[5] === 'win').map(([x, z]) => (z === -12 ? [x, z, 0, 1] : [x, z, 1, 0]));
   const row = (z, yaw) => [-7, -5, -3, -1, 1, 3, 5, 7].map((x) => ({ x, z: z + (abs(x) % 4 === 1 ? 0.9 : 0), y: LEVEL + G(x, z), yaw }));
   return {
+    sills,
     ends: [row(33.6, 0), row(-35.4, PI)],
     sites: [{ name: 'A', x: -27, z: -10, place: 'Courtyard' }, { name: 'B', x: 27, z: -10, place: 'Market hall' }],
     // for the bots. hold: where a defender waits, and what he watches. ways: how the attackers come at a site, spot by spot, the last just inside.

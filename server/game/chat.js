@@ -30,6 +30,7 @@ export const methods = {
     w.u8(p.zombie ? CHATF.ZOMBIE : 0);
     w.str(text);
     this.broadcast(w.bytes());
+    this.match?.chat?.hear(p, text);
   },
   sendChat(to, id, flags, text) {
     const w = new Writer(text.length * 3 + 8);

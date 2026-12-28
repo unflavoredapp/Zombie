@@ -174,6 +174,10 @@ export const methods = {
     const look = st || fit || e.styleKey ? `${weapon}|${fit}|${st?.paint[gslot] | 0}|${st?.pack}|${st?.dye}|${st?.lens}|${st?.lamp}` : '';
     if (look && look !== e.styleKey) v.setStyle?.(fit, st?.paint[gslot] | 0, st?.pack, st?.dye, st && { lens: st.lens, paint: st.lamp });
     e.styleKey = look;
+    // (for whoever looks out of their eyes: killcam.js)
+    e.handFit = fit;
+    e.handSkin = st?.paint[gslot] | 0;
+    e.handLamp = st ? { lens: st.lens, paint: st.lamp } : null;
     if (fit & FIT.LASER && !dead && v.getMuzzleWorld && e.id !== g.myId) {
       const cp = Math.cos(e.rpitch);
       v.getMuzzleWorld(_v);

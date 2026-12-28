@@ -6,23 +6,25 @@ import { SERVER_TICK_RATE, CMD_RATE, BTN, SLOT_PRIMARY, SLOT_PISTOL } from '../s
 import { WEAPONS, ITEM } from '../shared/defs.js';
 import { eyeHeight, shotClimb } from '../shared/playersim.js';
 import { wrapAngle } from '../shared/rng.js';
-import { COL } from '../shared/collision.js';
+import { COL, raycastWorld } from '../shared/collision.js';
 import { pvpInfo } from '../shared/pvp.js';
+import { hopFor } from './bothops.js';
 import { feel, ashore, duckOut, unstick } from './botsense.js';
 
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const DT = 1 / SERVER_TICK_RATE;
 const STUCK = 0.8;
 const _near = [];
+const _view = { t: -1, col: null, terrain: false };
 
 // how each kind of player fights: how far off they like it, whether they aim down the sights, how they move in it
 export const STYLES = {
-  assault: { ads: 13, strafe: 0.8, duck: 0.25, hop: 0.04, run: 1, sight: 78, close: 0 },
-  rusher: { ads: 26, strafe: 1, duck: 0.08, hop: 0.3, run: 1, sight: 60, close: 0.75 },
-  support: { ads: 10, strafe: 0.55, duck: 0.5, hop: 0.02, run: 0.8, sight: 85, close: -0.1 },
+  assault: { ads: 8, strafe: 0.8, duck: 0.3, hop: 0.04, run: 1, sight: 78, close: 0 },
+  rusher: { ads: 14, strafe: 1, duck: 0.08, hop: 0.3, run: 1, sight: 60, close: 0.75 },
+  support: { ads: 6, strafe: 0.55, duck: 0.5, hop: 0.02, run: 0.8, sight: 85, close: -0.1 },
   sniper: { ads: 6, strafe: 0.15, duck: 0.85, hop: 0, run: 0.9, sight: 170, close: -0.5 },
-  camper: { ads: 9, strafe: 0.25, duck: 0.8, hop: 0, run: 0.7, sight: 70, close: -0.2 },
-  flanker: { ads: 18, strafe: 0.9, duck: 0.15, hop: 0.12, run: 1, sight: 66, close: 0.4 },
+  camper: { ads: 5, strafe: 0.25, duck: 0.8, hop: 0, run: 0.7, sight: 70, close: -0.2 },
+  flanker: { ads: 10, strafe: 0.9, duck: 0.15, hop: 0.12, run: 1, sight: 66, close: 0.4 },
   driver: { ads: 13, strafe: 0.8, duck: 0.2, hop: 0.05, run: 1, sight: 74, close: 0 },
   pilot: { ads: 13, strafe: 0.8, duck: 0.2, hop: 0.05, run: 1, sight: 95, close: 0 },
 };
@@ -43,6 +45,12 @@ export function temper(b, rng, level = 1) {
   b.pull = 0.25 + b.skill * 0.6; // how much of the gun's climb it holds down
   b.phase = rng() * 100;
   b.lane = (rng() - 0.5) * 3.4; // m it keeps to one side of the way everybody takes
+}
+
+// is there anything to be seen from flat on the ground, the way it looks?
+function view(g, s) {
+  raycastWorld(g.world, s.x, s.y + 0.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 9, _view);
+  return _view.t < 0;
 }
 
 export function playMatch(bots, p) {
@@ -130,7 +138,7 @@ export function playMatch(bots, p) {
   // (quick to begin with, easing onto it)
   const max = b.turn * fast * DT;
   const step = (a) => Math.max(-max, Math.min(max, a * Math.min(1, (6 + b.skill * 8) * DT)));
-  const face = wrapAngle(s.yaw + step(wrapAngle(yaw - s.yaw)));
+  let face = wrapAngle(s.yaw + step(wrapAngle(yaw - s.yaw)));
   const tilt = Math.max(-1.3, Math.min(1.3, s.pitch + step(pitch - s.pitch)));
 
   // ---- its feet
@@ -146,7 +154,7 @@ export function playMatch(bots, p) {
       b.duck = g.rng() < style.duck * (d > 11 ? 1 : 0.35);
       if (g.rng() < style.hop * (0.6 + b.skill) && s.onGround) b.hopT = t + g.rng() * 0.2;
       // (flat on its face in the middle of it: harder to hit, and steadier)
-      if (d > 13 && b.wits > 0.45 && t > (b.flatN || 0) && g.rng() < style.duck * 0.22) (b.flatT = t + 1.1 + g.rng() * 1.6), (b.flatN = t + 9);
+      if (d > 13 && b.wits > 0.45 && t > (b.flatN || 0) && g.rng() < 0.05 + style.duck * 0.3) (b.flatT = t + 1.1 + g.rng() * 1.6), (b.flatN = t + 9);
     }
     const ux = (foe.state.x - s.x) / d, uz = (foe.state.z - s.z) / d;
     mx = -uz * b.str + ux * b.push;
@@ -162,7 +170,11 @@ export function playMatch(bots, p) {
       mz = nz;
     }
   }
-  if (!seated) {
+  // (a window, a rail, a low wall it would be quicker over)
+  const hop = !seated && !away && !(sees && d < 25) ? hopFor(g, p) : (b.hop = null);
+  if (hop) (mx = hop.x), (mz = hop.z);
+  if (hop && !hop.walk) (face = wrapAngle(s.yaw + Math.max(-0.5, Math.min(0.5, wrapAngle(Math.atan2(-hop.x, -hop.z) - s.yaw)))));
+  if (!seated && !hop) {
     // (past what its shoulders would catch on; and if it is wedged for all that, out into the open first)
     const out = unstick(g, p, !!want && !sees && !s.rope);
     if (out) (mx = out.x), (mz = out.z);
@@ -195,17 +207,30 @@ export function playMatch(bots, p) {
     }
     if (g.tick % 6 === 0 && s.onGround && [g.world.structGrid, g.world.staticGrid].some((grid) => grid.query(s.x + (mx / ml) * 0.65, s.z + (mz / ml) * 0.65, 0.15, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y0 < s.y + 0.6 && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4))) btn |= BTN.JUMP | BTN.FWD;
     // (caught at a run by somebody near: into a slide. And now and then on the way, because it can)
-    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 24 && g.rng() < 0.2 * (1 + style.close)) || (b.hide && !b.slid && Math.hypot(b.tx - s.x, b.tz - s.z) < 3.5) || (!foe && g.rng() < (0.0015 + b.skill * 0.004) * (1 + style.close)))) {
+    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 30 && g.rng() < 0.4 * (1 + style.close)) || (b.hide && !b.slid && Math.hypot(b.tx - s.x, b.tz - s.z) < 3.5) || (!foe && g.rng() < (0.002 + b.skill * 0.006) * (1 + style.close)))) {
       b.slid = true;
       b.duckT = t + 0.7;
     }
     if (!foe) b.slid = false;
+    if (hop && !hop.walk) {
+      b.still = t;
+      btn &= ~BTN.CROUCH;
+      if (f > 0.6) btn |= BTN.SPRINT;
+      const near = (hop.ox - s.x) * hop.x + (hop.oz - s.z) * hop.z;
+      if (near < 0.85 || !s.onGround) btn |= BTN.JUMP;
+      b.duckT = b.flatT = 0;
+    }
   } else {
     b.still = t;
     b.lx = s.x;
     b.lz = s.z;
   }
   if (!seated) {
+    // holding a spot: some of them lie down to it, where there is something to be seen from down there
+    const waits = !foe && b.low && ml < 0.2;
+    if (!waits) b.lieT = b.lie = 0;
+    else if (!b.lieT) (b.lieT = t + 1.5 + g.rng() * 3), (b.lie = (b.role === 'sniper' || b.role === 'support' || b.role === 'camper' || p.id % 4 === 0) && view(g, s));
+    if (waits && b.lie && t > b.lieT && s.onGround) btn |= BTN.PRONE;
     if (t < (b.shookT || 0) && !sees && s.onGround && !b.shore) btn |= BTN.CROUCH; // (a shell has just come down by it)
     if (t < (b.flatT || 0) && s.onGround && s.slideT <= 0 && sees) btn |= BTN.PRONE;
     else if (t < (b.duckT || 0) || (sees && b.duck) || (!foe && b.low && ml < 0.2)) btn |= BTN.CROUCH;
@@ -232,7 +257,8 @@ export function playMatch(bots, p) {
   if (s.slot !== best) slot = best;
   else if (gun && !gun.melee) {
     const ads = (foe || (b.last && t - b.last.t < 1.5)) && d > style.ads && s.reloadT <= 0;
-    if (ads || (b.low && ml < 0.2 && b.role === 'sniper')) btn |= BTN.ALT;
+    // (and holding a corner, most have the sights up already)
+    if (ads || (b.low && ml < 0.2 && s.reloadT <= 0 && (b.role === 'sniper' || p.id % 3 !== 0))) btn |= BTN.ALT;
     if (sees && on && t > (b.restT2 || 0) && !(t < b.fireT)) {
       // one pull: a spray close in, a burst further off, a tap at a distance
       const n = gun.auto ? (d < 11 ? 7 + g.rng() * 15 : d < 28 ? 3 + g.rng() * 6 : 1 + g.rng() * 3) : 1;

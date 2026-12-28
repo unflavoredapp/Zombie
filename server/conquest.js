@@ -317,6 +317,7 @@ export class Conquest extends Deathmatch {
         g.sound(SOUND.DAWN, f.x, f.y + 3, f.z, 120);
         for (const p of at[k][team]) {
           this.reward(p, PVP_XP.TAKE, WHY.TAKE);
+          this.chat.say(p, 'flag', { p: f.name }, 0.5);
           p.tdm.takes = (p.tdm.takes || 0) + 1;
           this.record.took(p);
           this.dirty = true;

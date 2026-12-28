@@ -87,6 +87,7 @@ export class BombMatch extends Deathmatch {
     this.shout();
     this.g.log(`round ${this.round + 1}: ${TEAMS[team].name}, ${this.score.join('-')}`);
     if (this.score[team] >= SND.WIN) this.end(team);
+    else this.chat.round(team);
   }
 
   // ---------------------------------------------------------------- the match's own rules
@@ -123,6 +124,7 @@ export class BombMatch extends Deathmatch {
     if (this.bomb.is === BOMB.CARRIED && this.bomb.by === p.id) this.drop(p.state);
     if (p.tdm) p.tdm.arm = null;
     super.died(p, by, head, weapon);
+    if (this.phase === PH.LIVE && this.up(p.team) === 1 && this.up(1 - p.team) > 1) this.chat.alone(p.team, this.up(1 - p.team));
     p.respawnT = 0; // (nobody is put back on their feet but by the next round)
     this.shout();
   }
@@ -161,6 +163,7 @@ export class BombMatch extends Deathmatch {
     const what = this.could(p);
     if (!what) return;
     p.tdm.arm = { what, t: 0, x: p.state.x, z: p.state.z };
+    this.chat.hands(p, what === DOING.ARM);
     this.shout();
   }
   work(dt) {
@@ -214,6 +217,8 @@ export class BombMatch extends Deathmatch {
     const g = this.g;
     if (g.phase !== PHASE.DAY) return;
     if (this.over > 0) return super.update(dt);
+    this.chat.update();
+    if (this.bomb.is !== this.wasIs) this.chat.bomb(this.bomb.is, this.wasIs), (this.wasIs = this.bomb.is);
     this.replay.record();
     const was = Math.ceil(g.timeLeft);
     const people = [...g.players.values()].some((p) => !p.bot && p.team !== undefined);

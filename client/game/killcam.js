@@ -53,7 +53,7 @@ export class KillCam {
     const g = this.g;
     if (!this.on) this.home = { p: g.camera.position.clone(), r: g.camera.rotation.clone() };
     this.live = this.killer = id;
-    this.eye = undefined;
+    this.eye = this.ly = this.lp = undefined;
     this.on = true;
     this.at = g.renderTick;
     g.vmItem = undefined;
@@ -111,6 +111,7 @@ export class KillCam {
   // once a frame, before the clock's tick is used. Moves the replay on; Game.renderTick is its moment while it is on
   update(dt) {
     const g = this.g;
+    if (this.live && g.inventory.spectate === this.live) return void (this.at = g.renderTick); // (an admin's: up, and looking on)
     if (g.self.alive || !g.match || g.match.over) {
       if (this.wait && g.self.alive && g.time < this.wait.t) return; // (told who did it before that we are dead)
       this.wait = null;
@@ -176,12 +177,16 @@ export class KillCam {
   }
   // the camera: the killer's eyes
   look(cam) {
-    const e = this.g.entities.ents.get(this.killer);
+    const g = this.g, e = g.entities.ents.get(this.killer);
     e.samples.sample(this.at, _at);
     const q = this.pastOf(e) || e.q;
     const eye = q[9] & PSTAT.PRONE ? EYE_HEIGHT_PRONE : q[5] & PFLAG.CROUCH ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
-    this.eye = (this.eye ?? eye) + (eye - (this.eye ?? eye)) * 0.2;
+    this.eye = (this.eye ?? eye) + (eye - (this.eye ?? eye)) * Math.min(1, g.frameDt * 11);
     cam.position.set(_at.x, _at.y + this.eye, _at.z);
+    // (how the look has turned since the last frame: the hands trail it, as our own do)
+    const turn = Math.atan2(Math.sin(_at.yaw - (this.ly ?? _at.yaw)), Math.cos(_at.yaw - (this.ly ?? _at.yaw))), nod = _at.pitch - (this.lp ?? _at.pitch);
+    this.turned = [-turn, -nod];
+    [this.ly, this.lp] = [_at.yaw, _at.pitch];
     cam.rotation.set(_at.pitch, _at.yaw, 0);
   }
   // what the player e was like at the moment shown (their record then), or null
@@ -196,6 +201,14 @@ export class KillCam {
   get item() {
     const e = this.g.entities.ents.get(this.killer);
     return (this.pastOf(e) || e.q)[6];
+  }
+  // ...and what they are doing: down the sights, at a run, loading
+  get seen() {
+    const e = this.g.entities.ents.get(this.killer), q = e && (this.pastOf(e) || e.q);
+    if (!q) return null;
+    const load = !!(q[5] & PFLAG.RELOADING), was = this.wasLoading;
+    this.wasLoading = load ? q[6] : 0;
+    return { aim: !!(q[9] & PSTAT.AIM), sprint: !!(q[5] & PFLAG.SPRINT), crouch: !!(q[5] & PFLAG.CROUCH), prone: !!(q[9] & PSTAT.PRONE), slide: !!(q[9] & PSTAT.SLIDE), load, loads: load && was !== q[6], fit: e.handFit | 0, skin: e.handSkin | 0, lamp: e.handLamp || null };
   }
   // ...and after the entities have been drawn: their body out of our view, ours where it was
   bodies(dt, time) {

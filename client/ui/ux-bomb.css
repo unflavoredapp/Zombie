@@ -30,4 +30,6 @@
 .stn-ui .wmk.bomb .wmk-ico { color: #ff5a3c; }
 body.snd-hands .stn-ui :is(.xh, .crosshair, .weap) { visibility: hidden; }
 /* out, and looking through a teammate's eyes: our own empty hands and health are nobody's business */
-body.snd-watch .stn-ui :is(.vitals, .weap, .inf-stack) { visibility: hidden; }
+body.snd-watch .stn-ui :is(.vitals, .weap, .inf-stack, .xh, .crosshair) { visibility: hidden; }
+.stn-ui .snd-eyes[hidden] { display: none; }
+.stn-ui .snd-eyes.low { bottom: 5%; font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; color: #fff; }

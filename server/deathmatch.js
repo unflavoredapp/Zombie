@@ -4,6 +4,7 @@
 // the next match on the other map.
 // It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, the
 // campaign's perks do nothing, and the backpack a survivor keeps (packs.js) stays where it was. What it earns is a level of its own (shared/pvp.js).
+import { BotChat } from './botchat.js';
 import { STYLES } from './bothands.js';
 import { ACHIEVEMENTS } from '../shared/achievements.js';
 import { ITEM, WEAPONS, FIT, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
@@ -53,6 +54,7 @@ export class Deathmatch {
     this.dirty = true;
     this.replay = new Replay(game); // (what the match's end is shown from)
     this.record = new PvpRecord(this);
+    this.chat = new BotChat(this); // (what the bots write)
   }
   // the next match's world: of the other map (shared/deathmatch.js mapOf)
   nextSeed() {
@@ -260,7 +262,7 @@ export class Deathmatch {
     if (this.over) return;
     this.dirty = true;
     this.record.fell(p, by);
-    if (!by || !this.enemies(p, by)) return;
+    if (!by || !this.enemies(p, by)) return void this.chat.fell(p, by, false);
     this.assists(p, by);
     this.spotting?.fell(p.id, by);
     this.replay.kill(by, p, weapon, head);
@@ -271,6 +273,7 @@ export class Deathmatch {
     if (k.multi > 1) this.reward(by, multiXp(k.multi), WHY.MULTI);
     this.record.kill(by, p, weapon, head, k.multi);
     this.lastKill = by;
+    this.chat.fell(p, by, head);
     this.tally(by);
     this.lastKill = null;
   }
@@ -301,6 +304,7 @@ export class Deathmatch {
     } else if (++this.score[by.team] >= TDM.KILLS) this.end(by.team);
   }
   end(t) {
+    this.chat.over();
     this.won = t;
     this.record.end(t, this.lastKill);
     const by = [...this.g.players.values()].filter((p) => p.tdm?.pts > 0).sort((a, b) => b.tdm.pts - a.tdm.pts);
@@ -322,6 +326,7 @@ export class Deathmatch {
   update(dt) {
     const g = this.g;
     if (g.phase !== PHASE.DAY) return;
+    this.chat.update();
     if (this.over > 0) {
       this.over -= dt;
       if (this.showT > 0) {

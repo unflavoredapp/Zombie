@@ -51,7 +51,8 @@
 //   75: the picture and its border: the last two bytes of ACT.CLASS, a byte after the card's in S2C.MATCH
 //   76: what is on each gun: the sidearm's camo and rounds and what is on each gun (shared/attach.js, two bytes), the light's colour and its camo, the last six bytes of ACT.CLASS; s.parts after s.fit in the self state; both guns' and the light's camo at the end of each row of S2C.STYLE; the sidearm's rounds, a byte after the picture's in S2C.MATCH
 //   77: Search and Destroy (map 8, shared/bomb.js): S2C.BOMB, ACT.BOMB
-export const PROTOCOL_VERSION = 77;
+//   78: PLAYER field 9: PSTAT.AIM (down the sights) and SLIDE, for whoever looks out of their eyes
+export const PROTOCOL_VERSION = 78;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -761,7 +762,7 @@ export const PFLAG = uniqueIds('PFLAG', {
 });
 // PLAYER field 9: what else shows of them. EARS: both hands clapped over the ears (s.ears: a screecher's scream).
 // BURNING: set alight by a flammer (PLAYER_FIRE in defs/fire.js), until it is put out
-export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2, PRONE: 4, GUNLIGHT: 8 }); // (GUNLIGHT: their torch is clamped to the gun)
+export const PSTAT = uniqueIds('PSTAT', { EARS: 1, BURNING: 2, PRONE: 4, GUNLIGHT: 8, AIM: 16, SLIDE: 32 }); // (GUNLIGHT: their torch is clamped to the gun)
 // ...and in the five bits above them, the seat of a ride the player sits in + 1 (fair.js; 0: on foot)
 export const PRIDE_SHIFT = 11;
 export const playerRide = (flags) => flags >> PRIDE_SHIFT;

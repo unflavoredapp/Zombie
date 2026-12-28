@@ -63,6 +63,7 @@ export const medics = {
     for (let k = 0; k < 3; k++) g.impact(IMPACT.SPARK, at.x, at.y + 0.5, at.z);
     this.raised?.(q); // (Conquest: the ticket they cost is given back)
     this.reward(by, PVP_XP.REVIVE, WHY.REVIVE);
+    this.chat.say(q, 'thanks', { n: by.name }, 1);
     if (by.tdm) by.tdm.revives = (by.tdm.revives || 0) + 1;
     this.record.revived(by);
     if (!by.bot && !q.bot) g.ach.stranger(q, by);

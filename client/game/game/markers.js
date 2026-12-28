@@ -189,7 +189,7 @@ export const methods = {
     const sc = { x: 0, y: 0 };
     const looked = this.match ? this.lookedAt(sc) : 0;
     for (const e of this.entities.ents.values()) {
-      if (e.kind === ENT.PLAYER) {
+      if (e.kind === ENT.PLAYER && e.id !== this.killcam.live) {
         const zombie = !!(e.q[5] & PFLAG.ZOMBIE);
         const dead = !!(e.q[5] & PFLAG.DEAD);
         if (zombie || dead) continue;

@@ -223,9 +223,11 @@ export const methods = {
     const self = this.self;
     const cam = this.camera;
     // ADS zoom
-    const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
+    // (out of somebody else's eyes: what they do with theirs)
+    const seen = (this.seenNow = this.killcam.on && !this.killcam.third ? this.killcam.seen : null);
+    const aiming = seen ? seen.aim : self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
-    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
+    const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(seen ? seen.fit >> 8 : partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[seen ? this.killcam.item : currentWeapon(s)] ?? ADS_ZOOM_ANY) : seen ? baseFov * (seen.slide ? 1.1 : seen.sprint ? 1.06 : 1) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * (1 - Math.exp(-dt * (aiming ? 19 : 14)));
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
@@ -236,7 +238,7 @@ export const methods = {
     this.aimT += ((aiming ? 1 : 0) - this.aimT) * (1 - Math.exp(-dt * 19));
     if (!aiming && this.aimT < 0.001) this.aimT = 0;
     const zoom = this.warHud?.glass || this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
-    this.aimSway(dt, s, buttons, aiming, wdef);
+    this.aimSway(dt, s, buttons, aiming && !seen, wdef);
     this.input.sensitivity = (this.settings.sensitivity || 1) * zoom * (1 + (AIM_SENS * (this.settings.aimSensitivity || 1) - 1) * this.aimT);
     return aiming;
   },
@@ -266,8 +268,15 @@ export const methods = {
     this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.bombs.busy && !this.warHud?.glass && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: again ? this.killcam.speed || 0 : hspeed, sprint: !again && !!s.sprinting, onGround: again || !!s.onGround, crouch: !!s.crouch, prone: s.crouch === 2, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
+    const seen = this.seenNow;
+    if (seen) {
+      Object.assign(vmState, { sprint: seen.sprint && !seen.aim, crouch: seen.crouch, prone: seen.prone, aiming: seen.aim, lookDX: this.killcam.turned?.[0] || 0, lookDY: this.killcam.turned?.[1] || 0, loaded: true, talk: false, wallDist: this.weaponClearance(cam), pinned: false, ears: false, shove: 0 });
+      const def = WEAPONS[weaponNow];
+      if (seen.loads && def && !def.melee) this.vm.reload(def.reload || 2, !!def.reloadEach);
+    }
     // which way the body goes against the way it looks: what the arms trail and lean with
-    if (!s.drive) {
+    if (seen) vmState.moveF = this.killcam.speed || 0;
+    else if (!s.drive) {
       const sy = Math.sin(this.input.yaw), cy = Math.cos(this.input.yaw);
       vmState.moveF = -s.vx * sy - s.vz * cy;
       vmState.moveR = s.vx * cy - s.vz * sy;
@@ -307,9 +316,10 @@ export const methods = {
     vmState.skin = s.slot < 2 ? mine?.paint[s.slot] | 0 : 0;
     vmState.lamp = mine ? { lens: mine.lens, paint: mine.lamp } : null;
     vmState.round = this.match ? loadedIn(this.match.teams.get(this.myId), s.weapons[s.slot]) : 0;
+    if (seen) (vmState.fit = seen.fit), (vmState.skin = seen.skin), (vmState.lamp = seen.lamp), (vmState.round = 0);
     this.vm.update(dt, vmState);
     // (not while looking down a sight: the red dot is the only mark there)
-    if (vmState.fit & FIT.LASER && this.vm.adsT < 0.35 && this.vm.group.visible && isFirearm(weaponNow) && !(this.vm.act && this.vm.act.type === 'reload')) {
+    if (!seen && vmState.fit & FIT.LASER && this.vm.adsT < 0.35 && this.vm.group.visible && isFirearm(weaponNow) && !(this.vm.act && this.vm.act.type === 'reload')) {
       cam.getWorldDirection(_beamD);
       // (off the gun's side as the eye sees it: right and low, drawn in to the middle as it is aimed)
       const off = 1 - 0.85 * this.vm.adsT;

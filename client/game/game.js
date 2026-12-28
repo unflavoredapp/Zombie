@@ -293,6 +293,13 @@ export class Game {
       this.onLocalEvents(evs, st);
     };
     buttons = this.bombs.shape(this.warHud?.shape(buttons) ?? buttons);
+    // Out of somebody else's eyes nothing we press or turn is theirs, or ours
+    this.frameDt = dt;
+    if (this.killcam.live) {
+      buttons = 0;
+      const f = (this.lookWas ||= { yaw: inp.yaw, pitch: inp.pitch });
+      (inp.yaw = f.yaw), (inp.pitch = f.pitch);
+    } else this.lookWas = null;
     this.admins.aim(dt, buttons);
     const ran = this.prediction.step(dt, buttons, inp.yaw, inp.pitch, onEvents, this.inputBuffer);
     if (ran > 0) inp.clearLatch();
@@ -343,7 +350,7 @@ export class Game {
     this.entities.update(dt, this.renderTick, time, cine || this.killcam.on || this.inventory.spectate ? cam.position : rp);
     this.killcam.bodies(dt, time);
     this.lasers.end();
-    if (this.inventory.spectate) this.placeSpectateCamera(true); // (on the body as it was drawn this frame)
+    if (this.inventory.spectate && !this.killcam.on) this.placeSpectateCamera(true); // (on the body as it was drawn this frame)
     if (cine) this.entities.hidePlayers(); // (they are in the car, or the plane: the cutscene draws them there)
     this.live?.update(dt, this.global, !!cine);
     this.rockets.update(dt);
