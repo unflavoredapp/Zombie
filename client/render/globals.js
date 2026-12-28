@@ -55,6 +55,7 @@ export const G = {
   // PS1 mode. xy: half the frame size in pixels (0 = off, vertices are not snapped), z: extra fog (added share
   // of the optical depth). GameRenderer drives it.
   uPs1: { value: new SharedVec4(0, 0, 0, 0) },
+  uLite: { value: new SharedVec2(0, 0) }, // x: 1 on Low: the weathering's noise and the tiles' relief are left out (surfaceshading.js)
   // a sky flare lighting the haze (linear, same units as fogColor; black: none) and the world-space unit vector from
   // the eye towards it. SkyFlares drives both
   uFlareFog: { value: new SharedColor(0, 0, 0) },
@@ -188,6 +189,19 @@ function installGlobals() {
   THREE.ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT;
   THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT;
   THREE.ShaderChunk.project_vertex += PS1_SNAP_VERTEX;
+  // The pool of lamps (lights.js) is a fixed eleven, and most are out most of the time: a lamp that is out, or whose light does not
+  // reach this pixel, is passed over. (The test is on a uniform, the same for the whole draw, so a GPU of any age skips the work)
+  let lights = THREE.ShaderChunk.lights_fragment_begin;
+  const RE = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  for (const [kind, list] of [['pointLight', 'pointLights'], ['spotLight', 'spotLights']]) {
+    const from = `${kind} = ${list}[ i ];`, a = lights.indexOf(from), b = lights.indexOf(RE, a);
+    if (a < 0 || b < 0) {
+      console.warn('[globals] the light chunk changed: lamps that are out are worked out all the same');
+      break;
+    }
+    lights = `${lights.slice(0, a + from.length)}\n\t\tif ( ${kind}.color.r + ${kind}.color.g + ${kind}.color.b > 0.0 ) {\n${lights.slice(a + from.length, b)}if ( directLight.visible ) ${RE}\n\t\t}${lights.slice(b + RE.length)}`;
+  }
+  THREE.ShaderChunk.lights_fragment_begin = lights;
 }
 
 installGlobals();

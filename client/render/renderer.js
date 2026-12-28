@@ -307,17 +307,37 @@ export class GameRenderer {
   // whether this frame draws the shadow maps
   _shadowsDue(dt) {
     this._lights ??= this.scene.children.filter((o) => o.isLight && o.shadow);
-    return this.shadowRate.due(dt, this.camera, this._lights);
+    return this.shadowRate.due(dt, this.camera, this._lights, this.quality !== 'ultra');
   }
 
   get q() {
-    return QUALITY[this.quality];
+    return this.trimmed || QUALITY[this.quality];
+  }
+
+  // What a frame rate that will not hold gives up (pace.js), on top of the resolution: 1: the light shafts and the shading in
+  // corners, 2: the glow as well. Neither builds a program anew, so neither is felt as it goes
+  setTrim(n) {
+    if (n === this.trim) return;
+    this.trim = n;
+    const q = QUALITY[this.quality];
+    this.trimmed = n ? { ...q, ao: 0, godrays: false, bloom: q.bloom && n < 2 } : null;
+    this.resize();
+  }
+
+  // the part of the resolution the frame rate leaves (pace.js), 0.5..1
+  setAutoScale(s) {
+    if (Math.abs(s - (this.autoScale ?? 1)) < 1e-3) return;
+    this.autoScale = s;
+    this.resize();
   }
 
   setQuality(q) {
     if (!QUALITY[q]) q = 'medium';
     if (q === this.quality) return;
     this.quality = q;
+    this.trim = 0;
+    this.trimmed = null;
+    G.uLite.value.x = q === 'low' ? 1 : 0;
     this.renderer.shadowMap.enabled = QUALITY[q].shadows;
     this._makeTarget();
     this.resize();
@@ -441,7 +461,7 @@ export class GameRenderer {
     // (and at low intensity the frame is still no bigger than the quality preset would draw)
     // a phone stays on Low for shadows and bloom, and still draws up to 2 screen pixels per CSS pixel so the view is not soft
     const cap = constrainedDevice() ? 2 : QUALITY[this.quality].maxPixelRatio;
-    const qpr = Math.min(dpr, cap) * this.renderScale;
+    const qpr = Math.min(dpr, cap) * this.renderScale * (this.autoScale ?? 1);
     const pr = this.ps1 ? dpr / Math.max(1, Math.round((h * dpr * this.ps1Strength) / PS1_LINES), Math.ceil(dpr / qpr - 1e-6)) : qpr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
@@ -451,7 +471,7 @@ export class GameRenderer {
     const pw = Math.floor(w * pr);
     const ph = Math.floor(h * pr);
     this.rt.setSize(pw, ph);
-    const q = QUALITY[this.quality];
+    const q = this.q;
     if (q.ao || q.godrays) this.passes.setSize(pw, ph);
     else this.passes.shrink();
     this.postMat.uniforms.uRes.value.set(pw, ph);

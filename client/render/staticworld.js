@@ -145,6 +145,11 @@ function holeSingle(run, first, count, cut) {
   if (!g.groups.length) g.addGroup(0, 0, 0); // (everything in it is out: nothing to draw)
 }
 
+// (a hair further off than what is painted over it, which has to pass its own depth)
+const PRE_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 });
+PRE_MAT.name = 'static-depth';
+const PRE_ORDER = -1000, PRE_DIST = 40;
+
 export class StaticWorld {
   // stepwise: built a little at a time by whoever drives this.steps (Game.loadWorldSoon: the splash answering in
   // between); otherwise built here and now
@@ -556,6 +561,30 @@ export class StaticWorld {
       this.multi.push(mesh);
       m.mesh = mesh;
     }
+    // Before any of it is painted, the depth of all that is solid (one draw a page, positions only): what the houses, the ground and
+    // the soldiers behind a wall would have been is then never worked out, and each pixel is painted once. In a street, where
+    // wall stands behind wall, that is the most of what a frame costs.
+    for (const pg of pages) {
+      const runs = [], mine = [];
+      for (const m of pg.mats) {
+        if (m.mat.transparent || m.mat.alphaTest > 0 || m.mat.side !== THREE.FrontSide || m.mat.polygonOffset || m.mat.depthWrite === false) continue;
+        for (const run of m.runs) {
+          // (what is near: it is that which hides the rest, and an airport drawn twice over is no gain)
+          runs.push({ ...run, first: run.first + m.base, maxDist: Math.min(run.maxDist, PRE_DIST) });
+          mine.push(run);
+        }
+      }
+      if (!runs.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.InterleavedBufferAttribute(pg.buffer, 3, 0));
+      const pre = new MultiMesh(g, PRE_MAT, runs);
+      pre.name = 'static-depth';
+      pre.renderOrder = PRE_ORDER;
+      pre.castShadow = pre.receiveShadow = false;
+      mine.forEach((run, i) => (run.pre = { mesh: pre, run: runs[i] }));
+      this.group.add(pre);
+      this.multi.push(pre);
+    }
     // one caster per page and shadow side
     for (const pg of pages) {
       for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide]) {
@@ -599,6 +628,7 @@ export class StaticWorld {
       else {
         m.mesh.cut(run, first, count);
         if (run.cast) run.cast.mesh.cut(run.cast.run, first + m.base, count);
+        if (run.pre) run.pre.mesh.cut(run.pre.run, first + m.base, count);
       }
     }
     return true;
@@ -612,6 +642,7 @@ export class StaticWorld {
       else {
         m.mesh.mend(run, first, count);
         if (run.cast) run.cast.mesh.mend(run.cast.run, first + m.base, count);
+        if (run.pre) run.pre.mesh.mend(run.pre.run, first + m.base, count);
       }
     }
   }

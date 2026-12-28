@@ -2,6 +2,7 @@
 import { loadSoldiers } from './render/models/soldiers.js';
 import { WORLD } from '../shared/acts.js';
 import './render/globals.js'; // must run before any material is created (global fog + shared uniforms)
+import { Pace } from './render/pace.js';
 import { GameRenderer } from './render/renderer.js';
 import { comfort, REDUCED_FLASH } from './render/comfort.js';
 import { UI } from './ui/ui.js';
@@ -360,6 +361,7 @@ function applySettings(s) {
   document.documentElement.style.setProperty('--tsize', s.touchSize || 1); // (the touch buttons' size: ui/touch.css)
   renderer.setQuality(s.quality || 'medium');
   renderer.setRenderScale(s.renderScale ?? 1);
+  game.pace?.set(s.autoQuality !== false);
   renderer.setPs1(s.ps1, s.ps1Strength);
   renderer.setFov(s.fov || 75);
   game.input.sensitivity = s.sensitivity || 1;
@@ -451,6 +453,9 @@ function keepStill() {
 let last = performance.now();
 let fpsAcc = 0;
 let fpsFrames = 0;
+const pace = new Pace(renderer);
+game.pace = pace;
+pace.set(settings.autoQuality !== false);
 let stopped = false; // the page is about to be loaded again (reloadInto): nothing more is drawn
 function frame(now) {
   if (stopped) return;
@@ -472,6 +477,8 @@ function frame(now) {
       fpsFrames = 0;
     }
   }
+  if (game.state === 'playing' && !game.building && !game.warm) pace.frame(dt);
+  else pace.rest();
   if (dt > 0.1) dt = 0.1;
   const t0 = performance.now();
   try {

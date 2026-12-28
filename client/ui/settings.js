@@ -49,6 +49,7 @@ const TABS = [
         hint: 'How far out grass is drawn. Further costs frame rate; all the way down, none at all (No grass)',
       },
       { k: 'renderScale', label: 'Render scale', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, hint: 'Lower draws fewer pixels: faster, softer' },
+      { k: 'autoQuality', label: 'Keep it smooth', type: 'toggle', hint: 'Below 55 frames a second the picture gets a little softer by itself, and sharp again when there is room' },
       { head: 'View' },
       { k: 'fov', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => Math.round(v) + '°', hint: 'Wider sees more at the edges' },
       { k: 'ps1', label: 'PS1 shader', type: 'toggle', hint: 'Low resolution, wobbling polygons, dithered colour, thicker fog' },

@@ -89,6 +89,7 @@ varying vec3 vGPos;
 varying vec3 vGNrm;
 uniform sampler2D tSurfNoise;
 uniform vec4 uSurfA;
+uniform vec2 uLite;
 uniform vec4 uSurfStain;
 uniform vec4 uSurfDust;
 #ifdef SURF_STATIC
@@ -121,9 +122,12 @@ float surfGloss = uSurfA.z;
   vec2 sp = wall > 0.5 ? vec2( dot( vGPos.xz, vec2( -gn.z, gn.x ) ) / hl, vGPos.y ) : vGPos.xz;
   float up = max( gn.y, 0.0 );
   #ifdef SURF_STATIC
-    vec4 nA = texture2D( tSurfNoise, sp * 0.043 );
-    vec4 nB = texture2D( tSurfNoise, sp * 0.137 + 0.37 );
-    float run = smoothstep( 0.45, 0.85, texture2D( tSurfNoise, vec2( sp.x * 0.61, sp.y * 0.021 ) + 0.11 ).g ) * wall;
+    vec4 nA = texture2D( tSurfNoise, sp * 0.043 ), nB = vec4( 0.5 );
+    float run = 0.0;
+    if ( uLite.x < 0.5 ) {
+      nB = texture2D( tSurfNoise, sp * 0.137 + 0.37 );
+      run = smoothstep( 0.45, 0.85, texture2D( tSurfNoise, vec2( sp.x * 0.61, sp.y * 0.021 ) + 0.11 ).g ) * wall;
+    }
     float g0 = 1.0 - smoothstep( 0.0, uSurfA.w * 1.5, vGround );
   #else
     // things that move keep to their tile's own wear: noise in their object space would be the same on every
@@ -171,7 +175,7 @@ float surfGloss = uSurfA.z;
     // walls only (floors and roofs face up or down): mud splashed up by rain, darker right at the ground
     float side = 1.0 - smoothstep( 0.5, 0.85, abs( gn.y ) );
     float s = vGPos.x + vGPos.z;
-    float edge = grimeNoise( s * 2.3 ) * 0.28 + grimeNoise( s * 9.1 ) * 0.1;
+    float edge = uLite.x < 0.5 ? grimeNoise( s * 2.3 ) * 0.28 + grimeNoise( s * 9.1 ) * 0.1 : 0.19;
     float splash = ( 1.0 - smoothstep( 0.0, uSurfA.w, vGround - edge * uSurfA.w * 1.25 ) ) * side;
     diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.5, 0.43, 0.34 ), splash * 0.8 );
     diffuseColor.rgb *= mix( 1.0, mix( 0.5, 1.0, smoothstep( -0.05, 0.35, vGround ) ), side );
@@ -224,6 +228,7 @@ function surfacePatch(mat, name, isStatic = false) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${SURF_FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${SURF_FRAG_MAIN}`)
+      .replace('#include <normal_fragment_maps>', 'if ( uLite.x < 0.5 ) {\n#include <normal_fragment_maps>\n}')
       .replace('#include <opaque_fragment>', `${SURF_FRAG_GLOSS}\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'surface';

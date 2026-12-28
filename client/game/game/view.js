@@ -206,7 +206,7 @@ export const methods = {
     w.gasp = Math.max(0, w.gasp - dt);
     this.holdingBreath = hold;
     const sp = Math.hypot(s.vx, s.vz);
-    const to = !aiming || !wdef || this.settings.weaponSway === false ? 0 : (wdef.damage >= 100 ? 0.0052 : wdef.slot === 1 ? 0.0032 : 0.0036) * (s.crouch ? 0.5 : 1) * (1 + Math.min(1, sp / 2.8) * 1.1) * (s.onGround ? 1 : 2) * (s.stamina < 25 ? 1.6 : 1) * (this.self.hp < 35 ? 1.35 : 1) * (hold ? 0.08 : w.gasp > 0 ? 1.9 : 1);
+    const to = !aiming || !wdef || this.settings.weaponSway === false ? 0 : (wdef.damage >= 100 ? 0.0034 : 0.0009) * (s.crouch ? 0.5 : 1) * (1 + Math.min(1, sp / 2.8) * 1.1) * (s.onGround ? 1 : 2) * (s.stamina < 25 ? 1.6 : 1) * (this.self.hp < 35 ? 1.35 : 1) * (hold ? 0.08 : w.gasp > 0 ? 1.9 : 1);
     w.k += (to - w.k) * Math.min(1, dt * (hold ? 7 : 3.5));
     w.t += dt * (w.gasp > 0 ? 1.7 : 1);
     const x = w.k * (Math.sin(w.t * 0.95) + 0.35 * Math.sin(w.t * 2.3 + 1));
@@ -226,14 +226,14 @@ export const methods = {
     const aiming = self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
     const targetFov = this.warHud?.glass ? 9 : aiming ? baseFov * (partIn(partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[currentWeapon(s)] ?? ADS_ZOOM_ANY) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
-    this.fovCur += (targetFov - this.fovCur) * Math.min(1, dt * 12);
+    this.fovCur += (targetFov - this.fovCur) * (1 - Math.exp(-dt * (aiming ? 19 : 14)));
     if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
       cam.fov = this.fovCur;
       cam.updateProjectionMatrix();
     }
     // look sensitivity follows the zoom as it eases in and out (see AIM_SENS), so the turn rate never steps mid-turn.
     // The sprint fov is wider than the hip one and must not speed the turn up; settled at the hip it is the setting alone
-    this.aimT += ((aiming ? 1 : 0) - this.aimT) * Math.min(1, dt * 12);
+    this.aimT += ((aiming ? 1 : 0) - this.aimT) * (1 - Math.exp(-dt * 19));
     if (!aiming && this.aimT < 0.001) this.aimT = 0;
     const zoom = this.warHud?.glass || this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
     this.aimSway(dt, s, buttons, aiming, wdef);

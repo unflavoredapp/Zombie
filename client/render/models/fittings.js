@@ -175,8 +175,8 @@ function shared() {
     dot: [frame, box(0.03, 0.007, 0.05, 0, -0.0235, 0.004), box(0.025, 0.01, 0.042, 0, -0.031, 0.004), box(0.031, 0.006, 0.01, 0, -0.0375, -0.008), box(0.031, 0.006, 0.01, 0, -0.0375, 0.016)],
     trim: [knob(0.0042, 0.005, 0.0245, -0.012, -0.004), knob(0.0036, 0.036, 0, -0.0375, -0.008), knob(0.0036, 0.036, 0, -0.0375, 0.016), box(0.008, 0.0035, 0.007, 0, -0.0185, 0.018)],
     glass: lens,
-    point: new THREE.CircleGeometry(0.00095, 16),
-    halo: new THREE.CircleGeometry(0.0024, 18),
+    point: new THREE.CircleGeometry(0.0004, 12),
+    halo: new THREE.CircleGeometry(0.0009, 14),
     // the laser: a box in two halves on a clamp, two windows in front, a switch on top
     laser: [box(0.021, 0.02, 0.054, 0, 0, 0), box(0.0225, 0.0045, 0.044, 0, 0.0015, 0.001), box(0.012, 0.009, 0.026, -0.0125, 0.003, 0.004), tube(0.0056, 0.0056, 0.008, 0.0045, 0.0035, -0.03), tube(0.0044, 0.0044, 0.006, -0.005, -0.0045, -0.029)],
     laserTrim: [box(0.007, 0.0028, 0.012, 0, 0.0112, 0.008), tube(0.0032, 0.0032, 0.004, 0, 0, 0.029), knob(0.003, 0.0235, 0, -0.004, 0.016)],
@@ -189,7 +189,7 @@ function shared() {
     // (the coating on the glass: next to nothing, whatever light is on it: clear to look through)
     glassMat: new THREE.MeshPhongMaterial({ color: 0x2a3034, specular: 0x1a1512, shininess: 90, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     red: new THREE.MeshBasicMaterial({ color: 0xff2818, fog: false, side: THREE.DoubleSide }),
-    haloMat: new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    haloMat: new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
   };
   return geo;
 }
@@ -211,6 +211,7 @@ function redDot(view) {
       const p = new THREE.Mesh(q, m);
       p.position.z = z;
       p.visible = false;
+      p.userData.z = z;
       g.userData.lit.push(p);
       g.add(p);
     }

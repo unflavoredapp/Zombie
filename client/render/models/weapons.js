@@ -302,6 +302,7 @@ const DRINK_LIFT = [0.06, 0.17, 1.6];
 // M^(dt * 60) exactly: the old motion at 60 fps, the same curve at every other frame rate, and never further out
 // than that curve however long the frame. (Exported for scripts/test-netsync.js, which holds it to this.)
 const SPRING_HZ = 60;
+const _dotM = new THREE.Matrix4(), _dotO = new THREE.Vector3(), _dotD = new THREE.Vector3();
 export class Spring {
   constructor(k, c) {
     this.x = 0;
@@ -842,7 +843,8 @@ export class ViewModel {
       this.fitNow = s.fit | 0;
       this.optic = fitView(cur, s.fit | 0, s.skin | 0, s.round | 0, s.lamp);
     }
-    this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 14));
+    this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 19));
+    if (wantAds && this.adsT > 0.995) this.adsT = 1;
     const lit = cur?.fittings?.lit;
     if (lit) for (const m of lit) m.visible = this.adsT > 0.6; // (from the hip it would float about on whatever is behind it)
     this.fov = VM_FOV + (((isGun && cur.cfg.adsFov) || VM_FOV) - VM_FOV) * this.adsT;
@@ -870,7 +872,7 @@ export class ViewModel {
     this.ride *= Math.exp(-dt * (this.fireT < 0.16 ? 0.6 : 8));
     // the body's own movement: the arms are left a little behind when it starts, stops or changes sides, and swing back
     const vf = s.moveF || 0, vr = s.moveR || 0;
-    const gm = 1 - this.adsT * 0.75;
+    const gm = 1 - this.adsT * 0.94; // (down the sights the gun is held to the eye: it goes where the look goes, with next to nothing behind it)
     this.dragF.v += Math.max(-3, Math.min(3, vf - this.mvF)) * 0.055 * gm;
     this.dragR.v += Math.max(-3, Math.min(3, vr - this.mvR)) * 0.075 * gm;
     this.mvF = vf;
@@ -883,7 +885,7 @@ export class ViewModel {
     // Kept small: the weapon trails the view by about a degree at normal turn rates.
     const ldx = Math.max(-0.08, Math.min(0.08, s.lookDX || 0));
     const ldy = Math.max(-0.08, Math.min(0.08, s.lookDY || 0));
-    const swayGain = 1 - this.adsT * 0.7;
+    const swayGain = 1 - this.adsT * 0.95;
     this.swayX.v += ldx * 4.5 * swayGain;
     this.swayY.v += ldy * 4.5 * swayGain;
     this.swayX.step(dt);
@@ -909,12 +911,12 @@ export class ViewModel {
     // smooth walk bob, a slight look lag and a landing dip. Rotations pivot about the hands (not the eye),
     // so they read as the arms settling rather than the whole weapon swinging across the screen.
     // a walk swings them in a slow figure of eight; a run pumps them; crouched they are held close and move less; lying, not at all
-    const bobAmp = this.moveT * (1 - this.adsT * 0.85) * (1 - this.crouchT * 0.35) * (1 - this.proneT) * (1.7 + this.sprintT * 2.1);
+    const bobAmp = this.moveT * (1 - this.adsT * 0.95) * (1 - this.crouchT * 0.35) * (1 - this.proneT) * (1.7 + this.sprintT * 2.1);
     const bobRate = wantSprint ? 13.5 : (this.crouchT > 0.5 ? 7.2 : 9.0) + speed * 0.4;
     this.bobPhase += dt * bobRate * (0.3 + this.moveT * 0.7);
     const bp = this.bobPhase;
     const bobX = Math.sin(bp * 0.5), bobY = (Math.cos(bp) - 1) * 0.5; // lateral sway per stride, dip per step
-    const idleW = (1 - this.adsT * 0.75) * (1 - this.moveT * 0.6);
+    const idleW = (1 - this.adsT * 0.95) * (1 - this.moveT * 0.6);
     const bt = t * IDLE_RATE;
     const lagX = softClamp(this.swayX.x, 0.035), lagY = softClamp(this.swayY.x, 0.03);
     _e1.set(
@@ -1299,6 +1301,7 @@ export class ViewModel {
     const wq = this._wq.setFromEuler(_e1);
     this.weaponRoot.position.copy(wp);
     this.weaponRoot.quaternion.copy(wq);
+    this._collimate(cur);
     if (this.caseDue >= 0 && this.fireT >= this.caseDue) {
       this.caseDue = -1;
       if (!this.scoped) this.flash.eject(cfg.casing, meta.eject, wp, wq);
@@ -1405,6 +1408,20 @@ export class ViewModel {
   // handles, the links and the arms where it has them. s.camQ: the camera's orientation in the world (so the chain
   // hangs down whichever way the eye looks, and swings when the view turns); s.acc: the eye's acceleration (view
   // space); s.nkWind: the heavy attack's wind-up clock.
+  // The dot of a sight is not on its glass: its light comes out of it level, so it stands where the round goes whatever the gun does
+  // under it (a kick, a step), and is lost only when the glass has left it
+  _collimate(cur) {
+    const lit = cur?.fittings?.lit;
+    if (!lit?.[0]?.visible) return;
+    const g = lit[0].parent;
+    g.updateWorldMatrix(true, false);
+    const inv = _dotM.copy(g.matrixWorld).invert(), eye = _dotO.set(0, 0, 0).applyMatrix4(inv), dir = _dotD.set(0, 0, -1).transformDirection(inv);
+    for (const m of lit) {
+      const z = m.userData.z, t = (z - eye.z) / (dir.z || -1), x = eye.x + dir.x * t, y = eye.y + dir.y * t;
+      m.position.set(x, y, z);
+      m.scale.setScalar(Math.abs(x) < 0.0178 && Math.abs(y) < 0.0153 ? 1 : 1e-6);
+    }
+  }
   _updateNunchaku(dt, s, cur, sprint) {
     const nk = this._nkView(cur), core = nk.core, act = this.act;
     if (act && act.type === 'use') {

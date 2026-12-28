@@ -1,5 +1,6 @@
 // The settings as they are kept: their defaults, the range or the choices each may take, and loading and saving them
 // (localStorage 'stn.settings'). The panel that changes them is settings.js.
+import { slowGraphics } from '../game/graphics.js';
 import { lsGet, lsSet, clamp } from './dom.js';
 import { constrainedDevice } from '../game/lowmem.js';
 
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   voiceDuck: true,
   motifs: true, // a short phrase in the music for each kind of special as it comes and again as it closes in (audio/motifs.js)
   quality: 'medium',
+  autoQuality: true, // the resolution comes down by itself when the frame rate does (render/pace.js)
   grassDistance: 1, // x the quality preset's grass radius (0: no grass at all)
   renderScale: 1,
   ps1: false,
@@ -109,6 +111,8 @@ export function loadSettings() {
   } catch {}
   // a constrained device's first visit starts on the low budget, a little under its own pixels
   if (!s && constrainedDevice()) return fitSettings({ quality: 'low', renderScale: 1, grassDistance: 0 });
+  // (a first visit on graphics that are part of the processor starts on Low: what it can do better, its owner can ask for)
+  if (!s && slowGraphics()) return fitSettings({ quality: 'low' });
   return fitSettings(s);
 }
 

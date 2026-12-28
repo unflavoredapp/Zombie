@@ -515,6 +515,10 @@ class SurvivorInstance {
       }
       z.stateT += dt;
     }
+    // (far off: posed again only so many times a second - render/rates.js)
+    this.poseAge = (this.poseAge || 0) + dt;
+    if (s.every && this._seen && this.poseAge < s.every) return;
+    this.poseAge = 0;
     const seen = this._seen;
     this._seen = false;
     if (!seen && this.fadeT > this.fadeDur) return;
