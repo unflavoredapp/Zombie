@@ -2,7 +2,8 @@
 // see, what they are about to do. A line is thought of as it happens and sent as long after as it takes to type, or not at all if it is
 // no longer so. What would help the other side (where somebody is, what the bomb is doing) goes to their own side only. Each writes in a
 // manner of its own, few write much, and nobody writes with an enemy in front of them.
-import { PLACES } from '../shared/harrow.js';
+import { PLACES as TOWN } from '../shared/harrow.js';
+import { PLACES as HALL } from '../shared/meridian.js';
 import { S2C, Writer } from '../shared/protocol.js';
 import { ITEM_DEFS } from '../shared/defs.js';
 import { BOMB, PH } from '../shared/bomb.js';
@@ -58,7 +59,7 @@ export class BotChat {
   // where that is, as they would say it; '' where nothing has a name
   place(x, z, y = 0) {
     const w = this.g.world, at = { x, z };
-    if (w.arena) return PLACES.find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
+    if (w.arena) return (w.arena.map ? HALL : TOWN).find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
     const flags = this.m.flags || w.front?.flags;
     if (flags) {
       let best = null, d = 45;

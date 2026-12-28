@@ -9,6 +9,7 @@ import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
 import mapPic from './art/map-harrow.jpg';
+import hallPic from './art/map-meridian.jpg';
 import { Channel } from './channel.js';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
@@ -42,6 +43,7 @@ function setBadge(b, n) {
 // the maps to pick from, and what is played on each (on: which of shared/deathmatch.js MAPS)
 const GROUNDS = [
   { id: 'harrow', name: 'Harrow Cross', pic: mapPic, modes: ['snd', 'tdm', 'ffa'], on: 0 },
+  { id: 'meridian', name: 'Meridian Hall', pic: hallPic, modes: ['snd'], on: 1 },
 ];
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [

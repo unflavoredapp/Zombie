@@ -1,17 +1,20 @@
 // The room list in the middle of the lobby (splash.js): every public game on the server, a row each, by kind. A click on a row goes in,
 // and the map it is on is shown beside the list (MapPreview) while the pointer or the focus is on it.
 import { PHASE } from '../../shared/constants.js';
-import { MODES, MODE, MAPS, mapOf } from '../../shared/deathmatch.js';
+import { MODES, MODE, MAPS, mapOf, mapsOf } from '../../shared/deathmatch.js';
 import { el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
 import { seatsText } from './games.js';
-import mapPic from './art/map-harrow.jpg';
+import townPic from './art/map-harrow.jpg';
+import hallPic from './art/map-meridian.jpg';
 
-const mapName = (g) => MAPS[mapOf(g.seed)];
+const PICS = [townPic, hallPic];
+const mapName = (g) => (g.stand && mapsOf(g.mode | 0).length > 1 ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
+const mapPic = (g) => PICS[mapOf(g.seed, g.mode | 0)];
 
 const ROWS = 8; // at least this many lines, so that the list keeps its shape
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
-const STANDING = [[MODE.BOMB, 'snd', `${MAPS[0]}, day and night`, 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
+const STANDING = [[MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
 const STATE = { open: ['go', '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>'], wait: ['hold', '<svg viewBox="0 0 10 10"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>'], full: ['no', '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2.2"/></svg>'] };
 const KINDS = [
   ['', 'All rooms', () => true],
@@ -106,10 +109,10 @@ export class MapPreview {
   look(g) {
     this.game = g;
     if (!g) return this.idle();
-    this.put(mapPic, g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
+    this.put(mapPic(g), g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
   }
   idle() {
-    this.put(mapPic, 'The map', MAPS[0], 'A dry market town where two streets meet');
+    this.put(hallPic, 'New map', MAPS[1], 'A motor show by night. Search and Destroy');
   }
   put(pic, kicker, name, sub) {
     if (this.img.getAttribute('src') !== pic) this.img.src = pic;

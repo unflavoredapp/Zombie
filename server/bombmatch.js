@@ -1,4 +1,4 @@
-// Search and Destroy (act 8; the map: shared/harrow.js; shared/bomb.js): the match rules of deathmatch.js played in rounds. One side carries a bomb to one of
+// Search and Destroy (act 8; the maps: shared/harrow.js, meridian.js; shared/bomb.js): the match rules of deathmatch.js played in rounds. One side carries a bomb to one of
 // two sites and arms it, the other keeps it from them or cuts it in time. Whoever falls is out until the next round, and watches (client
 // game/killcam.js watch). The score is rounds won. What the bots make of it: server/bombbots.js.
 import { ITEM, SOUND, KILLER } from '../shared/defs.js';
@@ -21,9 +21,6 @@ export class BombMatch extends Deathmatch {
     this.phase = PH.PREP;
     this.bomb = { is: BOMB.CARRIED, by: 0, x: 0, y: 0, z: 0, site: NONE, fuse: 0 };
     this.last = { won: NONE, by: 0 };
-  }
-  nextSeed() {
-    return this.g.seed; // (one map)
   }
   get atk() {
     return attackers(this.round);

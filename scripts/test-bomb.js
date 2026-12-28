@@ -13,7 +13,7 @@ const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${info}`);
   if (!ok) bad++;
 };
-const g = new Game({ seed: 77, startAct: WORLD.BOMB, mode: MODE.BOMB, bots: 0, maxPlayers: 16, log: () => {} });
+const g = new Game({ seed: +(process.argv[2] || 77), startAct: WORLD.BOMB, mode: MODE.BOMB, bots: 0, maxPlayers: 16, log: () => {} });
 const session = g.onOpen({ send() {}, close() {}, end() {} });
 const w = new Writer(96);
 w.u8(C2S.JOIN);

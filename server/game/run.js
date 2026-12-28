@@ -2,11 +2,10 @@
 // one rolled once a valley has been played, rollWorld), a new run on it (startGame, populate: its loot, containers,
 // supplies and the day's dead), and the game emptied back to waiting (resetToWaiting, clearWorld). The schematics'
 // and supplies' hiding places (placeSchematics, placeSupplies) and the restart at the bridge are still in game.js.
-import { MAPS, mapOf } from '../../shared/deathmatch.js';
 import { PHASE, MOON } from '../../shared/constants.js';
 import { LOOT_TABLES, NOTIFY, ZONE } from '../../shared/defs.js';
 import { S2C, ENT, Writer, usePos } from '../../shared/protocol.js';
-import { WORLD, MAINLAND_START, isPlaneAct, isLateAct } from '../../shared/acts.js';
+import { WORLD, MAINLAND_START, isPlaneAct, isLateAct, isMatchAct } from '../../shared/acts.js';
 import { regrowTrees } from '../../shared/felling.js';
 import { clearLoadoutRun } from '../loadouts.js';
 import { worldFor } from '../../shared/worlds.js';
@@ -49,7 +48,7 @@ export const methods = {
     this.gather?.clear(); // (what was used up was of the world before this one)
     this.ringing?.clear();
     this.zm?.setWorld(); // (its grids and per-world caches)
-    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : act === WORLD.ARENA ? ` (${MAPS[mapOf(seed)]})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
+    this.log(`world seed ${seed}${act === WORLD.MAINLAND ? ' (the mainland)' : isMatchAct(act) ? ` (${this.world.arena?.name})` : act === WORLD.CAVE ? ' (the cave)' : act === WORLD.AIRPORT ? ' (the airport)' : ''} ${v === pre ? `built ahead (${pre.ms}ms)` : `generated in ${Date.now() - t0}ms`}`);
   },
 
   // Every playthrough gets a valley of its own: once a game has been played on this one, generate the next

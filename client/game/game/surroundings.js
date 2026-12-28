@@ -33,6 +33,7 @@ export const methods = {
   // How much sun/moon reaches the camera: blocked by buildings/terrain (ray cast towards the light)
   // and partly by tree crowns along that ray. Keeps the hands dark in the shade and under the canopy.
   lightVisibility(pos) {
+    if (this.env.hall) return 1; // (its light comes from under the roof)
     const L = this.env.lightDir;
     const w = this.world;
     raycastWorld(w, pos.x, pos.y, pos.z, L.x, L.y, L.z, 45, _sunRay, COL.NOBULLET | COL.NOBLOCK | COL.TREE);
@@ -129,6 +130,8 @@ export const methods = {
 
   surfaceAt(x, y, z) {
     const w = this.world;
+    if (w.arena?.indoors) return w.arena.lowAt(x, z) ? 'metal' : 'road';
+    if (w.arena && !w.front) return 'dirt';
     if (w.mine && w.mine.under(x, y + 0.3, z)) return 'dirt'; // (the floor of a drift)
     const th = w.heightAt(x, z);
     if (w.cave && y < th + 0.08 && th > WATER_LEVEL + 0.3) return 'gravel';
@@ -205,7 +208,8 @@ export const methods = {
     if (!g.finale) this.global.timeLeft = Math.max(0, g.timeLeft - dt);
     else if (!g.escapeStalled) this.global.escapeT = Math.max(0, g.escapeT - dt); // a stalled warm-up stands still
     this.env.gold = this.world.arena ? 0.8 : 0;
-    this.env.bright = this.world.front ? 1.6 : this.world.arena ? 1.6 : 1;
+    this.env.hall = !!this.world.arena?.indoors;
+    this.env.bright = this.env.hall ? 1 : this.world.front || this.world.arena ? 1.6 : 1;
     if (this.world.arena) this.weather.force ||= this.world.front ? { fog: 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : { fog: 0.1, wind: 0.3, rain: 0, bolts: 0, cloud: 0.12, noBolts: true, arena: true }; // (the town has one weather)
     else if (this.weather.force?.arena) this.weather.force = null;
     const weather = this.weather.update(dt, g, time, cam.position);

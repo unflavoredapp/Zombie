@@ -15,6 +15,7 @@ export function aerial(view, scene, box, n = 1024) {
   cam.updateMatrixWorld(true);
   const rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, samples: 4 });
   const hid = scene.children.filter((o) => o.visible && !o.isLight && !o.isCamera && !KEEP.has(o.name));
+  scene.getObjectByName('static-world')?.traverse((o) => o.visible && o.isMesh && o.material.userData?.overhead && hid.push(o)); // (indoors: the ceilings off)
   const fog = scene.fog?.density, was = [r.getRenderTarget(), r.autoClear, r.shadowMap.needsUpdate];
   const px = new Uint16Array(n * n * 4);
   try {

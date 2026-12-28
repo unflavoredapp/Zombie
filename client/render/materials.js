@@ -134,6 +134,69 @@ const ROOM = {
     chips(g, n, r, 5);
   }],
 };
+// Meridian Hall's floors and panelling (shared/meridian.js), drawn as a room's are but lit by the hall's own lamps alone
+const HALL = {
+  hall_tile: [2.4, (g, n, r) => {
+    const c = n / 2;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const v = 206 + r() * 10;
+      g.fillStyle = `rgb(${v}, ${v - 12}, ${v - 40})`;
+      g.fillRect(i * c, j * c, c, c);
+    }
+    for (let k = 0; k < 1600; k++) g.fillStyle = r() < 0.5 ? 'rgba(120, 100, 70, 0.1)' : 'rgba(255, 255, 255, 0.12)', g.fillRect(r() * n, r() * n, 2 + r() * 8, 1 + r() * 2);
+    g.strokeStyle = 'rgba(110, 96, 72, 0.75)', g.lineWidth = 2.5;
+    for (let k = 0; k <= 2; k++) g.beginPath(), g.moveTo(k * c, 0), g.lineTo(k * c, n), g.moveTo(0, k * c), g.lineTo(n, k * c), g.stroke();
+    g.fillStyle = '#4c4338';
+    for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) g.beginPath(), g.moveTo(i * c - 22, j * c), g.lineTo(i * c, j * c - 22), g.lineTo(i * c + 22, j * c), g.lineTo(i * c, j * c + 22), g.fill();
+    stains(g, n, r, 5, '80, 66, 44', 0.1);
+  }],
+  hall_panel: [2.4, (g, n, r) => {
+    g.fillStyle = '#86552c', g.fillRect(0, 0, n, n);
+    for (let k = 0; k < 900; k++) {
+      const x = r() * n, w = 1 + r() * 3;
+      g.fillStyle = r() < 0.6 ? 'rgba(58, 30, 12, 0.13)' : 'rgba(206, 146, 88, 0.12)';
+      g.fillRect(x, r() * n - n * 0.3, w, n * (0.2 + r() * 0.8));
+    }
+    for (let k = 0; k < 2; k++) {
+      const x = (k * n) / 2;
+      g.fillStyle = 'rgba(30, 14, 5, 0.75)', g.fillRect(x, 0, 4, n);
+      g.strokeStyle = 'rgba(38, 18, 7, 0.6)', g.lineWidth = 4, g.strokeRect(x + 34, 40, n / 2 - 64, n - 80);
+      g.strokeStyle = 'rgba(224, 168, 108, 0.35)', g.lineWidth = 2, g.strokeRect(x + 39, 45, n / 2 - 64, n - 80);
+    }
+  }],
+  hall_parquet: [1.6, (g, n, r) => ROOM.parquet[1](g, n, r)],
+  hall_green: [2, (g, n, r) => pile(g, n, r, '#66914a')],
+  hall_grey: [2, (g, n, r) => pile(g, n, r, '#8d8f8e', '#858786')],
+  hall_ceil: [2.4, (g, n, r) => {
+    g.fillStyle = '#d6d5cd', g.fillRect(0, 0, n, n);
+    for (let k = 0; k < 4200; k++) g.fillStyle = r() < 0.5 ? 'rgba(100, 98, 90, 0.2)' : 'rgba(255, 255, 255, 0.2)', g.fillRect(r() * n, r() * n, 1.6, 1.6);
+    g.strokeStyle = '#a3a49f', g.lineWidth = 5;
+    for (let k = 0; k <= 4; k++) g.beginPath(), g.moveTo((k * n) / 4, 0), g.lineTo((k * n) / 4, n), g.moveTo(0, (k * n) / 4), g.lineTo(n, (k * n) / 4), g.stroke();
+  }],
+};
+function pile(g, n, r, a, b = a) {
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) g.fillStyle = (i + j) % 2 ? b : a, g.fillRect((i * n) / 2, (j * n) / 2, n / 2, n / 2);
+  for (let k = 0; k < 14000; k++) g.fillStyle = r() < 0.5 ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.08)', g.fillRect(r() * n, r() * n, 2, 2);
+}
+function hallTex(kind, o = {}) {
+  const [metres, draw] = HALL[kind], n = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  let q = 11 + kind.length * 7919 + kind.charCodeAt(5);
+  draw(cv.getContext('2d'), n, () => (q = (q * 16807) % 2147483647) / 2147483647);
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1 / metres, 1 / metres);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return lambert({ map, ...o });
+}
+// what is over a room: no shadow of it falls into the room (the hall's light comes from where it is), and a picture from the air is taken without it
+function ceiling(mat, overhead = true) {
+  mat.userData.overhead = overhead;
+  mat.polygonOffset = true; // (which also keeps it out of the static world's depth pass)
+  mat.polygonOffsetFactor = mat.polygonOffsetUnits = 0;
+  return noShadow(mat);
+}
 function stains(g, n, r, many, rgb, a) {
   for (let k = 0; k < many; k++) {
     const x = r() * n, y = r() * n, d = n * (0.06 + r() * 0.2);
@@ -253,6 +316,27 @@ const DEFS = {
   town_road: () => surface('town_road', { color: new THREE.Color(2.75, 2.25, 1.6) }, 'concrete'),
   town_track: () => surface('town_track', { color: new THREE.Color(2.2, 1.75, 1.2) }, 'concrete'),
   town_earth: () => surface('town_earth', { color: new THREE.Color(2.05, 1.6, 1.05) }, 'concrete'),
+  // Meridian Hall's (shared/meridian.js)
+  hall_tile: () => hallTex('hall_tile'),
+  hall_panel: () => hallTex('hall_panel'),
+  hall_parquet: () => hallTex('hall_parquet'),
+  hall_green: () => hallTex('hall_green'),
+  hall_grey: () => hallTex('hall_grey'),
+  hall_white: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(1.5, 1.46, 1.36) }),
+  hall_block: () => lambert({ map: tileTex('concrete'), color: new THREE.Color(2.3, 2.35, 2.3) }),
+  hall_lino: () => lambert({ map: tileTex('concrete'), color: new THREE.Color(1.9, 1.95, 1.9) }),
+  hall_rose: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(1.05, 0.38, 0.42) }),
+  hall_teal: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(0.2, 0.62, 0.6) }),
+  hall_blue: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(0.14, 0.32, 0.68) }),
+  hall_red: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(0.75, 0.16, 0.13) }),
+  hall_brown: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(0.36, 0.19, 0.1) }),
+  hall_dark: () => lambert({ color: 0x24262a }),
+  hall_night: () => lambert({ color: 0x0a1018 }),
+  hall_ceil: () => ceiling(hallTex('hall_ceil', { emissive: 0x3c3a34 })),
+  hall_lawn: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(0.28, 0.52, 0.17) }),
+  hall_lamp: () => ceiling(new THREE.MeshBasicMaterial({ color: 0xfff6e2 })),
+  hall_glow: () => new THREE.MeshBasicMaterial({ color: 0xf4efe0 }),
+  duct: () => ceiling(lambert({ map: tileTex('metal'), color: new THREE.Color(1.9, 1.95, 2), emissive: 0x15181b }), false),
   brick: () => surface('brick'),
   shingles: () => surface('shingles'),
   tin: () => surface('tin'),

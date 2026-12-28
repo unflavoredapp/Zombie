@@ -236,7 +236,7 @@ export class Lobby {
     let bestKey = -1;
     for (const room of this.rooms.values()) {
       if (room.inviteOnly || room.startAct !== act || room.mode !== mode || room.closed || room.noRoom || room.pin) continue; // (pin: an older build's game, for that build's client)
-      if (map >= 0 && room.st.seed && mapOf(room.st.seed) !== map) continue;
+      if (map >= 0 && room.st.seed && mapOf(room.st.seed, mode) !== map) continue;
       const ending = room.st.phase === PHASE.GAMEOVER || room.st.phase === PHASE.VICTORY;
       const key = (ending ? 0 : 1000) + room.open;
       if (key > bestKey) {

@@ -28,6 +28,7 @@ const MAT_SURF = {
   door: SURF.WOOD, wood: SURF.WOOD, floorboards: SURF.WOOD, shingles: SURF.WOOD, charred: SURF.WOOD, bark: SURF.WOOD, hay: SURF.EARTH,
   concrete: SURF.STONE, concrete_pale: SURF.STONE, brick: SURF.STONE, stone: SURF.STONE, plaster: SURF.STONE, town_sand: SURF.STONE, town_clay: SURF.STONE, town_pale: SURF.STONE, town_ochre: SURF.STONE, town_brick: SURF.STONE, town_roof: SURF.STONE, town_road: SURF.STONE, town_track: SURF.EARTH, town_earth: SURF.EARTH, lime_cream: SURF.STONE, lime_ochre: SURF.STONE, lime_rose: SURF.STONE, lime_sand: SURF.STONE, lime_blue: SURF.STONE, rooftile: SURF.STONE, cobble: SURF.STONE, flag: SURF.STONE, step: SURF.STONE, pot: SURF.STONE, gravestone: SURF.STONE, stone_rough: SURF.STONE,
   rock: SURF.STONE, roadpaint: SURF.STONE, gravel: SURF.STONE, lino: SURF.STONE, ceiling: SURF.STONE, roofing: SURF.STONE,
+  duct: SURF.METAL, hall_night: SURF.GLASS, hall_lamp: SURF.GLASS, hall_glow: SURF.GLASS, hall_panel: SURF.WOOD, hall_brown: SURF.WOOD, hall_parquet: SURF.WOOD, hall_green: SURF.CLOTH, hall_grey: SURF.CLOTH,
   tin: SURF.METAL, tin_rust: SURF.METAL, rust: SURF.METAL, metal: SURF.METAL, iron: SURF.METAL, steel: SURF.METAL, chrome: SURF.METAL,
   olive: SURF.METAL, paint: SURF.METAL, dark: SURF.METAL, taillight: SURF.METAL, emissive_red: SURF.METAL,
   glass: SURF.GLASS, carglass: SURF.GLASS, canopy: SURF.GLASS, lampglow: SURF.GLASS, cabin: SURF.CLOTH, cabin_fine: SURF.CLOTH,

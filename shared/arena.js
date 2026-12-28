@@ -1,4 +1,5 @@
-// The map people fight each other on (shared/harrow.js), as a world: acts 5 and 8 (shared/acts.js), the second with its two bomb sites.
+// The maps people fight each other on (shared/harrow.js, and for Search and Destroy meridian.js by turns), as a world: acts 5 and 8
+// (shared/acts.js), the second with its two bomb sites.
 //
 // What is played on it is server/deathmatch.js and bombmatch.js. world.arena is what they need: where each team comes in, and spots to fight over.
 import { ZONE } from './defs.js';
@@ -6,6 +7,8 @@ import { mulberry32 } from './rng.js';
 import { createKit } from './worldkit.js';
 import { WORLD } from './acts.js';
 import { harrow, HARROW } from './harrow.js';
+import { meridian, MERIDIAN } from './meridian.js';
+import { MODE, mapOf } from './deathmatch.js';
 import { POS_SCALE_WIDE } from './protocol.js';
 import { groundQueries } from './worldquery.js';
 import { heightSampler } from './heightfield.js';
@@ -18,7 +21,8 @@ const LEVEL = 3;
 
 export function createArena(seed, act = WORLD.ARENA) {
   const bomb = act === WORLD.BOMB; // (Search and Destroy)
-  const SIZE = HARROW, { name } = SIZE;
+  const map = mapOf(seed, bomb ? MODE.BOMB : MODE.TDM), indoors = map === 1;
+  const SIZE = indoors ? MERIDIAN : HARROW, { name } = SIZE;
   const rng = mulberry32((seed ^ 0x51ab7) >>> 0);
   // flat inside the fence, and low dunes past it
   const heights = new Float32Array(N * N);
@@ -33,7 +37,8 @@ export function createArena(seed, act = WORLD.ARENA) {
   const { staticGrid, structGrid, parts, props, lights, roofs } = kit;
   const B = new kit.Builder(0, 0, 0, LEVEL);
   B.zone = ZONE.YARD;
-  const at = harrow({ B, lights, LEVEL });
+  const at = (indoors ? meridian : harrow)({ B, lights, LEVEL });
+  const lowAt = at.lows ? (x, z) => at.lows.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) : null;
   // ---- where they come in, and what they go for
   const { ends } = at;
   const posts = (bomb ? at.plan.flatMap((p) => [...p.hold, ...p.keep]) : at.posts).map(([x, z]) => ({ x, z }));
@@ -44,7 +49,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   return {
     seed, kind: act, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
     heights, roadDist: flat, roadKind: new Uint8Array(N * N), heightAt, floorAt, mine: null,
-    arena: { hx: SIZE.hx, hz: SIZE.hz, map: 0, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
+    arena: { hx: SIZE.hx, hz: SIZE.hz, map, indoors, lowAt, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt: () => 99, roadKindAt: () => 0, rayTerrain, isDeepWater: () => false,
     zoneAt: () => ZONE.YARD, zones: [zone], zoneById: { [ZONE.YARD]: zone }, roads: [road], highway: road,

@@ -242,7 +242,9 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   // (in one of the cave's crawls there is no standing up: cave/shape.js lowAt)
   const crawl = !!world.cave && !swim && !roped && world.cave.lowAt(s.x, s.z) && s.y - world.heightAt(s.x, s.z) < 1;
   const low = !!world.mine?.lowAt && !swim && !roped && s.y < world.arena.level - 3 && world.mine.lowAt(s.x, s.z); // (a cave's low places)
-  s.crouch = !s.zombie && (s.downed || crawl || low || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
+  // (nor in a match's air ducts, once in one)
+  const duct = s.crouch && world.arena?.lowAt && world.arena.lowAt(s.x, s.z);
+  s.crouch = !s.zombie && (s.downed || crawl || low || duct || (b & BTN.CROUCH && !disabled && !swim && wade < CROUCH_WADE)) ? 1 : 0; // (never ducking the eyes under the water)
   // flat on the ground: on their feet and free to, and not out of a slide
   if (!s.zombie && !s.downed && !crawl && b & BTN.PRONE && !disabled && !swim && !face && wade < CROUCH_WADE * 0.5 && s.onGround && s.slideT <= 0 && !s.hmg && !s.pet && !s.drag) s.crouch = PRONE;
   const weapon = currentWeapon(s);

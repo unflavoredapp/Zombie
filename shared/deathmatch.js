@@ -15,8 +15,9 @@ export const MODES = [
 ];
 export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 // the maps there are, and which of them a world's seed is of
-export const MAPS = ['Harrow Cross'];
-export const mapOf = (seed) => (seed >>> 0) % MAPS.length;
+export const MAPS = ['Harrow Cross', 'Meridian Hall'];
+export const mapsOf = (mode) => (mode === MODE.BOMB ? [0, 1] : [0]); // (Meridian Hall has its bombs and nothing else)
+export const mapOf = (seed, mode = MODE.TDM) => mapsOf(mode)[(seed >>> 0) % mapsOf(mode).length];
 export const TEAMS = [
   { name: 'Cutters', color: '#3fd49a', tint: 0x9cecc8 },
   { name: 'Salvors', color: '#ffc42e', tint: 0xffdf90 },
