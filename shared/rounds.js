@@ -19,6 +19,7 @@ const RIFLE = { s: 2, dps: 7, wind: 18 };
 const SHOT = { s: 2.6, dps: 8, wind: 9 }; // (a pellet)
 const HEAVY = { s: 3.5, dps: 9, wind: 100 }; // one shot at a time
 const BY_GUN = {
+  [ITEM.HONEY_BADGER]: RIFLE, [ITEM.SAK21]: RIFLE, [ITEM.H6]: HEAVY,
   [ITEM.M4A1]: RIFLE, [ITEM.AK47]: RIFLE, [ITEM.SHOTGUN]: SHOT, [ITEM.DB_SHOTGUN]: SHOT, [ITEM.AA12]: SHOT,
   [ITEM.HUNTING_RIFLE]: HEAVY, [ITEM.CROSSBOW]: HEAVY, [ITEM.DEAGLE]: { s: 2.4, dps: 7, wind: 34 }, [ITEM.REVOLVER]: { s: 2, dps: 7, wind: 28 },
 };

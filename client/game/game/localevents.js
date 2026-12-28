@@ -27,7 +27,7 @@ export const methods = {
         }
         case 'reload_done': {
           const w = currentWeapon(s);
-          a.playLocal(w === ITEM.SHOTGUN ? 'pump' : w === ITEM.HUNTING_RIFLE ? 'bolt' : w === ITEM.AT_RIFLE ? 'at_bolt' : w === ITEM.CROSSBOW ? 'xbow_load' : w === ITEM.RPG ? 'rpg_load' : w === ITEM.FLARE_GUN ? 'flare_close' : 'reload_end');
+          a.playLocal(w === ITEM.SHOTGUN ? 'pump' : w === ITEM.HUNTING_RIFLE || w === ITEM.H6 ? 'bolt' : w === ITEM.AT_RIFLE ? 'at_bolt' : w === ITEM.CROSSBOW ? 'xbow_load' : w === ITEM.RPG ? 'rpg_load' : w === ITEM.FLARE_GUN ? 'flare_close' : 'reload_end');
           break;
         }
         case 'melee':

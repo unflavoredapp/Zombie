@@ -6,6 +6,7 @@
 // A survivor here is a reference: a roster id (shared/characters.js), or a custom survivor's look key ('a:<code>':
 // shared/appearance.js lookKey). The creator's preview is a model of its own (transient), made again at every change.
 import * as THREE from 'three';
+import { loadSoldiers } from '../render/models/soldiers.js';
 import { lookKey } from '../../shared/appearance.js';
 
 let models = null; // models/characters.js, loaded with the stage (it pulls in every model builder)
@@ -73,13 +74,13 @@ class CharacterStage {
   }
 
   // pose one at its clock (standing easy) and show only it
-  pose(s, yaw) {
+  pose(s, yaw, act = null) {
     for (const p of this.people.values()) p.object.visible = false;
     if (this.preview) this.preview.sv.object.visible = false;
     if (this.star) this.star.sv.object.visible = false;
     s.object.visible = true;
     s.object.rotation.y = yaw;
-    s.update(1 / 60, { ...IDLE, time: this.time });
+    s.update(1 / 60, { ...IDLE, time: this.time, ...act });
     return s;
   }
 
@@ -196,12 +197,24 @@ class CharacterStage {
       sv.setStyle(kit.fit, kit.skin, 0, 0);
     }
     this.time += dt;
-    this.pose(sv, Math.PI - 0.5 + 0.12 * Math.sin(this.time * 0.45));
+    // what they do while they wait: at ease, looking about; the gun up and round the horizon; at ease; a look at the magazine
+    const u = this.time % 19, up = (a, b) => Math.max(0, Math.min(1, (u - a) / 0.55, (b - u) / 0.7)), sm = (x) => x * x * (3 - 2 * x);
+    const aim = sm(up(8, 11.4)), turn = Math.sin(this.time * 0.31) * 0.6 + Math.sin(this.time * 0.83) * 0.35;
+    this.act = { ease: 1 - aim, look: turn * (1 - aim), reloading: u > 14.5 && u < 16.4, pitch: aim * 0.05 };
+    this.pose(sv, Math.PI - 0.32 + 0.06 * Math.sin(this.time * 0.3) + aim * (0.2 + 0.35 * Math.sin((u - 8) * 1.7)), this.act);
     sv.object.updateMatrixWorld(true);
     const c = this.camera;
     c.aspect = w / h;
     c.fov = 22;
     c.updateProjectionMatrix();
+    if (kit.close) { // (from the knee up, as large as the space takes)
+      const t = Math.tan((c.fov * Math.PI) / 360);
+      const d = Math.max(0.74 / t, 0.52 / (t * c.aspect));
+      c.position.set(0, 1.3, d);
+      c.lookAt(0, 1.17, 0);
+      this.renderer.render(this.scene, c);
+      return;
+    }
     // (all of them, whichever way the space is short: 2.1 m of height, 1.5 of width)
     const t = Math.tan((c.fov * Math.PI) / 360);
     const d = Math.max(1.05 / t, 0.75 / (t * c.aspect));
@@ -238,6 +251,7 @@ export async function getStage() {
     stageWait = (async () => {
       models = models || (await import('../render/models/characters.js'));
       looks = looks || (await import('../render/models/looks.js'));
+      await loadSoldiers();
       stage = new CharacterStage();
       return stage;
     })();

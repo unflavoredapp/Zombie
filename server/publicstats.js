@@ -10,6 +10,7 @@
 // Names on it are the names players play under, as the leaderboard shows them; no game codes but those of the public
 // games running now (which /api/games lists anyway), no account ids, no guest keys.
 import { ITEM, ITEM_DEFS, ZTYPE, ZOMBIE_DEFS } from '../shared/defs.js';
+import { PVP_CAP, pvpInfo, pvpNeed, rankOf } from '../shared/pvp.js';
 import { DIFFICULTIES } from '../shared/difficulty.js';
 
 export const RANGES = { '7d': 7, '30d': 30, '90d': 90, all: null };
@@ -39,10 +40,18 @@ const OTHER_LABEL = {
 const DIFF_LABEL = Object.fromEntries(DIFFICULTIES.map((d) => [d.id, d.name]));
 export const label = (key) => OTHER_LABEL[key] || ZOMBIE_LABEL[key] || ITEM_LABEL[key] || String(key || 'Unknown').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
+const MELEE = Object.fromEntries(Object.entries(ITEM).filter(([, v]) => ITEM_DEFS[v]?.melee || ITEM_DEFS[v]?.kind === 'melee').map(([k]) => [k.toLowerCase(), 1]));
+const ME_TTL_MS = 5000;
+// the PvP XP a level begins at
+const xpAt = (level) => {
+  let xp = 0;
+  for (let l = 1; l < level; l++) xp += pvpNeed(l);
+  return xp;
+};
 const num = (v) => (v === null || v === undefined ? 0 : +v || 0);
 const numOrNull = (v) => (v === null ? null : num(v)); // (null: nothing to count it over)
 const pct = (a, b) => (num(b) ? Math.round((100 * num(a)) / num(b)) : 0);
-const MODE_LABEL = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest' };
+const MODE_LABEL = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas' };
 const modeLabel = (k) => MODE_LABEL[k] || label(k);
 const r1 = (v) => Math.round(num(v) * 10) / 10;
 const iso = (d) => (d instanceof Date ? d.toISOString() : d ? new Date(d).toISOString() : null);
@@ -216,6 +225,58 @@ export class PublicStats {
     const out = new Array(168).fill(0);
     for (const r of rows) if (r.h >= 0 && r.h < 168) out[r.h] = num(r.n);
     return out;
+  }
+
+  // One person's own record, for the lobby's Profile page. who: { userId } or { guestKey }; xp: their PvP XP. Beside it, the same three
+  // ratios for everybody of their rank (its five levels). null: nobody to look up
+  async profile(who, xp = 0) {
+    const col = who.userId ? 'user_id' : 'guest_key', id = who.userId || who.guestKey;
+    if (!id) return null;
+    const { rank } = rankOf(pvpInfo(xp).level);
+    const [mine, guns, recent, avg] = await Promise.all([
+      this.cached(`me:${id}`, ME_TTL_MS, () =>
+        this.q(
+          `SELECT count(*) AS matches, count(*) FILTER (WHERE won) AS wins, count(*) FILTER (WHERE mvp) AS mvps, sum(kills) AS kills, sum(deaths) AS deaths, sum(heads) AS heads, sum(revives) AS revives,
+                  sum(flags) AS flags, sum(shots) AS shots, sum(hits) AS hits, sum(seconds) AS seconds, max(best_streak) AS streak, max(best_multi) AS multi, max(longest) AS longest, max(kills) AS most, max(points) AS points
+             FROM pvp_players WHERE ${col} = $1`,
+          [id]
+        )
+      ),
+      this.cached(`me-guns:${id}`, ME_TTL_MS, () =>
+        this.q(
+          `SELECT w.key AS weapon, sum((w.value->>'kills')::int) AS kills, sum((w.value->>'heads')::int) AS heads, sum((w.value->>'shots')::int) AS shots, sum((w.value->>'hits')::int) AS hits
+             FROM pvp_players p, jsonb_each(p.weapons) w WHERE p.${col} = $1 GROUP BY 1 ORDER BY 2 DESC, 4 DESC LIMIT 24`,
+          [id]
+        )
+      ),
+      this.cached(`me-last:${id}`, ME_TTL_MS, () =>
+        this.q(`SELECT m.ended_at, m.mode, p.kills, p.deaths, p.heads, p.won, p.weapons FROM pvp_players p JOIN pvp_matches m ON m.id = p.match_id WHERE p.${col} = $1 ORDER BY m.ended_at DESC LIMIT 12`, [id])
+      ),
+      this.rankAverage(rank),
+    ]);
+    const t = Object.fromEntries(Object.entries(mine[0]).map(([k, v]) => [k, num(v)]));
+    return {
+      total: t,
+      average: avg,
+      weapons: guns.map((r) => ({ key: r.weapon, label: label(r.weapon), melee: !!MELEE[r.weapon], kills: num(r.kills), heads: num(r.heads), shots: num(r.shots), hits: num(r.hits) })),
+      recent: recent.reverse().map((r) => ({ at: iso(r.ended_at), mode: modeLabel(r.mode), kills: num(r.kills), deaths: num(r.deaths), heads: num(r.heads), won: !!r.won, by: Object.fromEntries(Object.entries(r.weapons || {}).map(([k, w]) => [k, num(w?.kills)])) })),
+    };
+  }
+
+  // a rank's kills a death, % of matches won and % of kills to the head, over everybody who holds it now
+  rankAverage(rank) {
+    const from = xpAt(rank * 5 + 1), to = rank * 5 + 6 > PVP_CAP ? 2147483647 : xpAt(rank * 5 + 6);
+    return this.cached(`rank:${rank}`, TTL_MS, async () => {
+      const r = (
+        await this.q(
+          `SELECT count(DISTINCT s.key) AS people, count(*) AS matches, count(*) FILTER (WHERE p.won) AS wins, sum(p.kills) AS kills, sum(p.deaths) AS deaths, sum(p.heads) AS heads
+             FROM pvp_players p JOIN player_stats s ON s.key = CASE WHEN p.user_id IS NOT NULL THEN 'u:' || p.user_id::text ELSE 'g:' || p.guest_key END
+            WHERE s.pvp_xp >= $1 AND s.pvp_xp < $2`,
+          [from, to]
+        )
+      )[0];
+      return num(r.matches) ? { people: num(r.people), kd: num(r.kills) / Math.max(1, num(r.deaths)), win: (100 * num(r.wins)) / num(r.matches), head: (100 * num(r.heads)) / Math.max(1, num(r.kills)) } : null;
+    });
   }
 
   // the best of everything since the first match: each the most one person did in one match

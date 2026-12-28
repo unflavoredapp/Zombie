@@ -31,7 +31,7 @@ const day = (t) => {
   return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
-const MODES = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest' };
+const MODES = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas' };
 
 
 export class AccountPanel extends Panel {

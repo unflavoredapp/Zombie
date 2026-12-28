@@ -4,12 +4,15 @@
 import { CAMO_OF } from '../../shared/deathmatch.js';
 import { getStage } from './stage.js';
 import { CAN } from '../render/models/fittings.js';
-import yardPic from './art/map-yard.jpg';
-import frontPic from './art/map-front.jpg';
-import brickPic from './art/map-brickworks.jpg';
-import { pvpInfo, dashesOf, rankName, nextOpen, opensAt, DASHES, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
+import yardPic from './art/card-tdm.jpg';
+import frontPic from './art/card-conquest.jpg';
+import valleyPic from './art/card-valley.jpg';
+import backPic from './art/lobby-back.jpg';
+import brickPic from './art/card-ffa.jpg';
+import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { rankIcon } from './ranks.js';
 import { Armory } from './armory.js';
+import { ProfilePage } from './profilepage.js';
 import { GAME } from '../../shared/brand.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
@@ -34,8 +37,8 @@ function setBadge(b, n) {
 
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
-  { id: 'conquest', name: 'Conquest', sub: '24 v 24 · flags, cars and helicopters', pic: frontPic },
-  { id: 'valley', name: 'Kestrel Valley', sub: 'Test · 24 v 24 · the big map', pic: frontPic },
+  { id: 'valley', name: 'Conquest', sub: '24 v 24 · Kestrel Valley', pic: valleyPic },
+  { id: 'conquest', name: 'Capture Areas', sub: '24 v 24 · the airport', pic: frontPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
 ];
@@ -48,6 +51,9 @@ export class Splash {
     // the walk around the valley behind it (game/menutour.js) fades to black through this at every cut
     this.cut = el('div', 'sp-cut', root);
     this.cutK = 0;
+    const back = el('img', 'lby-back', root);
+    back.src = backPic;
+    back.alt = '';
     el('div', 'sp-shade', root); // (the menu's side of the screen, darkened)
     el('div', 'ov-vignette', root);
     el('div', 'sp-fog', root);
@@ -72,6 +78,7 @@ export class Splash {
     el('i', 'logo-rule', l2);
     const nav = (this.nav = el('nav', 'lby-nav', top));
     nav.setAttribute('aria-label', 'Lobby');
+    const chip = el('div', 'lby-chip', top); // (who you are: the badge, the name and the way to the next rank)
     const tools = el('div', 'sp-tools', top);
     const tile = (parent, icon, text, fn, cls = '') => {
       const b = button('btn btn-ghost sp-tile' + (cls ? ' ' + cls : ''), parent);
@@ -94,16 +101,16 @@ export class Splash {
     const main = (this.main = el('div', 'sp-main', page));
     // two pages: Play (what to play, who you are standing in the middle, what you carry) and Rooms (the list, and the map)
     const pagePlay = el('div', 'lby-page play', main);
-    const colPlay = el('div', 'lby-col lby-play', pagePlay);
     const hero = (this.hero = el('div', 'lby-hero', pagePlay));
     this.heroView = el('div', 'lby-hero-v', hero);
+    this.heroView.title = 'Change who you play as';
     this.heroView.addEventListener('click', () => this.character.panel.show());
-    const colMe = el('div', 'lby-col lby-me', pagePlay);
-    const strip = el('div', 'lby-strip', pagePlay);
+    const colPlay = el('div', 'lby-play', pagePlay);
     const pageRooms = el('div', 'lby-page rooms', main);
     const colRooms = el('div', 'lby-col lby-mid', pageRooms);
     const colSide = el('div', 'lby-col lby-side', pageRooms);
-    this.pages = { play: pagePlay, rooms: pageRooms };
+    this.profile = new ProfilePage(ui, main);
+    this.pages = { play: pagePlay, rooms: pageRooms, profile: this.profile.root };
 
     // the invitation, on a page opened from a game's link
     const inv = (this.invite = el('div', 'sp-invite', colPlay));
@@ -134,8 +141,9 @@ export class Splash {
       return [t.id, b];
     });
 
-    // the way in: the big button, and under it who that will be as
-    const form = (this.form = el('form', 'sp-join', colPlay));
+    // under the cards: what you take in, and the big button
+    const foot = el('div', 'lby-go', colPlay);
+    const form = (this.form = el('form', 'sp-join', foot));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       this._join();
@@ -147,18 +155,16 @@ export class Splash {
     this.joinTxt = el('span', 'sp-jb-t', jt, 'Quick join');
     this.joinSub = el('span', 'sp-jb-sub', jt, '');
     svgEl('i', 'btn-ico sp-go', this.joinBtn, glyph('arrowRight'));
-    // "as <name> playing <survivor>": the name is typed right there (signed in, it is the account's, and opens it);
-    // the survivor opens the picker
-    // (over it, in the same card: the PvP rank)
-    const card = el('div', 'lby-card', colMe);
-    this.cardBadge = el('i', 'lby-badge', card);
-    const ct = el('div', 'lby-card-t', card);
+    // who that is, in the bar across the top; the badge opens the profile
+    this.cardBadge = button('lby-badge', chip);
+    this.cardBadge.title = 'Your profile';
+    this.cardBadge.setAttribute('aria-label', 'Your profile');
+    this.cardBadge.addEventListener('click', () => this.setPage('profile'));
+    const ct = el('div', 'lby-chip-t', chip);
     const as = el('p', 'sp-as', ct);
     this.cardRank = el('b', 'lby-rank', ct, '');
+    this.stripBar = el('i', '', el('div', 'lby-chip-b', ct));
     this.cardXp = el('span', 'lby-xp', ct, '');
-    // ...and the way to the next, along the foot of the page
-    this.stripBar = el('div', 'lby-strip-b', strip);
-    this.cardNext = el('span', 'lby-next', strip, '');
     this.name = el('input', 'sp-as-v sp-as-name', as);
     this.name.setAttribute('form', form.id); // (Enter in it is Play)
     this.name.type = 'text';
@@ -179,11 +185,11 @@ export class Splash {
     });
     this.name.addEventListener('blur', () => this._syncAs());
     // what they go into a match with, and the way to change it
-    const kitCard = (this.kitCard = button('lby-kit', colMe));
+    const kitCard = (this.kitCard = button('lby-kit', foot));
     kitCard.title = 'Armory: your guns and camos';
     kitCard.addEventListener('click', () => this.armory.show());
-    el('span', 'lby-h', kitCard, 'Loadout');
     this.kitGun = el('i', 'lby-gun', kitCard);
+    el('span', 'lby-h', kitCard, 'Loadout');
     this.kitName = el('b', '', kitCard, '');
     this.kitSub = el('span', 'lby-kit-sub', kitCard, '');
     onKit(() => this._syncKit());
@@ -206,7 +212,7 @@ export class Splash {
 
     // Who you are, in one card (account.js, progress.js): a guest is asked to sign in, once; signed in, the name
     // (the way to the account), the level and the XP to the next, and the runs on the record
-    const who = (this.who = el('div', 'sp-who', colMe));
+    const who = (this.who = el('div', 'sp-who', this.profile.side));
     this.avatar = el('span', 'sp-av', who, '?');
     this.avatar.setAttribute('aria-hidden', 'true');
     const wt = el('div', 'sp-who-txt', who);
@@ -221,7 +227,7 @@ export class Splash {
     this.signBtn.addEventListener('click', () => this.ui.accountPanel.show());
     // ...and their things under it: the level and the perks to pick (lit while one is waiting), the loadout, the
     // achievements. A guest who has played sees them too, as quiet links: what this browser has kept for them.
-    const mine = (this.mine = el('div', 'sp-mine', colMe));
+    const mine = (this.mine = el('div', 'sp-mine', this.profile.side));
     this.mineL = el('span', 'sp-mine-l', mine, 'Saved in this browser');
 
     this.err = el('div', 'sp-err', colPlay, '');
@@ -233,7 +239,7 @@ export class Splash {
     this.rooms = new RoomList(colRooms, this, () => this.creator.show(), (g) => this.preview.look(g));
     // the bar's tabs
     const tab = (text, fn) => button('lby-navb', nav, text).addEventListener('click', fn);
-    this.pageTabs = Object.fromEntries([['play', 'Play'], ['rooms', 'Rooms']].map(([id, text]) => {
+    this.pageTabs = Object.fromEntries([['play', 'Play'], ['profile', 'Profile'], ['rooms', 'Rooms']].map(([id, text]) => {
       const b = button('lby-navb', nav, text);
       b.addEventListener('click', () => this.setPage(id));
       return [id, b];
@@ -242,6 +248,7 @@ export class Splash {
     tab('Achievements', () => this.ui.achPanel.show());
     tab('Ranking', () => this._showLeaderboard());
     tab('Account', () => this.ui.accountPanel.show());
+    foot.append(kitCard, form);
 
     // More: the rest, as words
     const more = el('nav', 'sp-more', page);
@@ -379,6 +386,7 @@ export class Splash {
   }
 
   setPage(id) {
+    if (id === 'profile') this.profile.show();
     this.pageOn = id;
     for (const k in this.pages) {
       this.pages[k].hidden = k !== id;
@@ -396,17 +404,18 @@ export class Splash {
     const frame = (now) => {
       if (this.root.hidden) return;
       this.raf = requestAnimationFrame(frame);
-      if (now - last < 30 || this.pageOn !== 'play' || this.character.panel.visible || this.joining) return;
+      if (now - last < 30 || (this.pageOn !== 'play' && this.pageOn !== 'profile') || this.character.panel.visible || this.joining) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (st.canvas.parentNode !== this.heroView) this.heroView.appendChild(st.canvas);
-      const w = this.heroView.clientWidth;
-      const h = this.heroView.clientHeight;
+      const view = this.pageOn === 'profile' ? this.profile.view : this.heroView;
+      if (st.canvas.parentNode !== view) view.appendChild(st.canvas);
+      const w = view.clientWidth;
+      const h = view.clientHeight;
       const ref = lobbyRef();
       if (w < 10 || h < 10 || ref === null) return;
       const k = kitAt(lastProgress()?.pvp?.xp || 0);
       const g = GUNS[k.gun];
-      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || CAMO_OF[0] });
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), close: true });
     };
     if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
   }
@@ -456,7 +465,7 @@ export class Splash {
     this.modes.hidden = this.invited;
     for (const [id, b] of this.modeBtns) b.classList.toggle('on', id === this.mode);
     for (const [, b] of this.modeBtns) b.disabled = this.joining || this.finding;
-    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
+    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Play' : full ? 'Game full' : 'Join game';
     this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : TILES.find((t) => t.id === this.mode).name;
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
@@ -494,11 +503,8 @@ export class Splash {
     this.cardBadge.innerHTML = rankIcon(at.level, dashesOf(xp));
     this.cardRank.textContent = rankName(at.level);
     this.cardXp.textContent = at.need ? `Level ${at.level} · ${at.into} / ${at.need} XP` : `Level ${at.level}`;
-    const n = nextOpen(at.level);
-    this.cardNext.hidden = !n;
-    this.stripBar.innerHTML = '';
-    for (let i = 0; i < DASHES; i++) el('i', i < dashesOf(xp) ? 'on' : '', this.stripBar);
-    this.cardNext.textContent = n ? `Level ${n} unlocks: ${opensAt(n).join(', ')}` : '';
+    this.stripBar.style.width = `${Math.round(at.frac * 100)}%`;
+    this.profile.sync();
     this._syncKit();
   }
 

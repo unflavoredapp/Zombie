@@ -35,12 +35,16 @@ export const GUNS = [
   { name: 'Hunting rifle', gun: ITEM.HUNTING_RIFLE, fit: 0, level: 6, blurb: 'One shot, one second' },
   { name: 'Crossbow', gun: ITEM.CROSSBOW, fit: FIT.DOT, level: 10, blurb: 'One quiet bolt' },
   { name: 'AA-12', gun: ITEM.AA12, fit: 0, level: 1, blurb: 'Full-auto buckshot', plain: true }, // (last: a kit is kept by its number here. plain: its own grey, unless a camo is picked)
+  { name: 'SAK-21', gun: ITEM.SAK21, fit: 0, level: 1, blurb: 'Hits hard, sees far', plain: true },
+  { name: 'Honey Badger', gun: ITEM.HONEY_BADGER, fit: FIT.DOT, level: 1, blurb: 'Short, quiet, quick', plain: true },
+  { name: 'Hera H6', gun: ITEM.H6, fit: 0, level: 1, blurb: 'Scoped, one bolt at a time', plain: true },
 ];
 export const STARTERS = 4; // the first of them, which bots carry
 export const SIDEARMS = [
   { name: 'Pistol', gun: ITEM.PISTOL, level: 1 },
   { name: 'Revolver', gun: ITEM.REVOLVER, level: 4 },
   { name: 'Desert Eagle', gun: ITEM.DEAGLE, level: 8 },
+  { name: 'G34', gun: ITEM.G34, level: 1 },
 ];
 export const CAMOS = [
   { name: 'Team colors', item: 0, level: 1 },

@@ -1,0 +1,9 @@
+Models used under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/), changed: resized, recoloured, simplified, split into parts.
+
+Modern Tactical Vest / Plate Carrier   by Exactly     https://sketchfab.com/3d-models/modern-tactical-vest-plate-carrier-abe8e567ae72431384ee7535845b6f45
+low-poly G34 Gen6                      by D_U         https://sketchfab.com/3d-models/low-poly-g34-gen6-ee45c46235c148e893bf4d9a96dead1c
+low-poly Q Honey Badger                by D_U         https://sketchfab.com/3d-models/low-poly-q-honey-badger-72e54e4bdf894b87bfa7297761902296
+Low-Poly SAK-21                        by TastyTony   https://sketchfab.com/3d-models/low-poly-sak-21-a63b9da9df36450e88a777c4e6110380
+Low-Poly Hera H6                       by TastyTony   https://sketchfab.com/3d-models/low-poly-hera-h6-b1e761fac6aa4f8fae75406649461955
+
+The soldiers: Microsoft Rocketbox avatar library, MIT License (../soldiers/LICENSE.txt).

@@ -1,6 +1,8 @@
 // A survivor (a player's avatar): the model of a roster survivor or a custom one, alive and turned (getSurvivorRig),
 // and the instance that poses it - walking, crouching, seated, swimming, holding and using what it holds, carrying a
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
+import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
+import { TEAMS } from '../../../../shared/deathmatch.js';
 import { fitWorld, dressPack, tinted } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
@@ -52,6 +54,13 @@ const _qL = new THREE.Quaternion();
 const _qTmp = new THREE.Quaternion();
 // weapon mount under the right hand: guns/throwables Rx(-90deg) (barrel along the forearm),
 // melee identity (handle through the fist, blade out of the thumb side) - see the weapon space conventions in weapons/parts.js
+// a soldier's hands (soldiers.js): the right one leans with a pistol grip, and the left holds the fore-end in its palm from under. TILT: rad the fist
+// is tipped on the grip; CUP: where in the left hand (its own space) what it holds goes; LEFT_Q: that hand on a gun level ahead
+const TILT = 0.24, BLADE = 0.5;
+const _qMountInvSoldier = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF - TILT, 0, 0));
+const CUP = new THREE.Vector3(0.046, -0.088, 0.002);
+const LEFT_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.38, 1.22, 'ZYX'));
+const LEFT_QP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.75, 0.35, 0.35, 'ZYX'));
 const _qMountInvGun = new THREE.Quaternion().setFromEuler(new THREE.Euler(HALF, 0, 0));
 const _qMountInvMelee = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -133,6 +142,8 @@ function createMouth(rig) {
   return m;
 }
 
+const SIDE_TINT = [0xe4f0ff, 0xffe6d8]; // (soldiers.js: the sides' colors, faint, on their cloth)
+
 class SurvivorInstance {
   // character: a roster id, or a custom look's key ('a:<code>'); transient: a model of its own, let go with it (the
   // creator's preview, rebuilt at every change)
@@ -144,10 +155,11 @@ class SurvivorInstance {
     this.transient = transient;
     if (!transient) holdLook(this.look);
     const rnd = mulberry32(this.seed * 7 + 3);
-    this.rigH = getSurvivorRig(this.look, false, transient);
+    this.soldier = custom ? null : soldierRig(soldierOf(this.look)); // (a body of soldiers.js: which one goes with the team, setTeam)
+    this.rigH = this.soldier || getSurvivorRig(this.look, false, transient);
     this.rigZ = null;
     this.P = this.rigH.P;
-    const inst = instantiateRig(this.rigH, getCharacterMaterial(), 1.6);
+    const inst = instantiateRig(this.rigH, this.soldier?.material || getCharacterMaterial(), 1.6);
     this.mesh = inst.mesh;
     this.bones = inst.bones;
     this.skeleton = inst.skeleton;
@@ -231,8 +243,9 @@ class SurvivorInstance {
     };
     this.deadDir = this.seed & 1 ? 1 : -1;
     this._seen = true;
-    this.mesh.onBeforeRender = () => {
+    this.mesh.onBeforeRender = (_r, _s, camera) => {
       this._seen = true;
+      if (this.soldier && !this.zombie && camera.isPerspectiveCamera) this.mesh.geometry = soldierLod(this.soldier, _S.setFromMatrixPosition(camera.matrixWorld).distanceTo(_T.setFromMatrixPosition(this.mesh.matrixWorld))); // (from the next frame on)
     };
   }
 
@@ -245,7 +258,7 @@ class SurvivorInstance {
       if (this.weapon.parent === this.mount) this.mount.remove(this.weapon);
       this.weapon = null;
     }
-    this.mount.rotation.set(this.hold === HOLD_MELEE ? 0 : -HALF, 0, 0);
+    this.mount.rotation.set(this.hold === HOLD_MELEE ? 0 : this.soldier && (this.hold === HOLD_RIFLE || this.hold === HOLD_PISTOL) ? TILT - HALF : -HALF, 0, 0);
     // a throwable is wider than the fist: held against the palm, not through it
     this.mount.position.copy(MOUNT_POS);
     if (THROW_RADIUS[item]) this.mount.position.x = FIST_PALM_X - THROW_RADIUS[item];
@@ -282,6 +295,15 @@ class SurvivorInstance {
 
   // the deathmatch: the whole of them in their team's color (0: their own)
   setTeam(color) {
+    if (this.soldier) {
+      // (a side is told by what it wears; its color only over that)
+      const side = TEAMS.findIndex((t) => t.tint === color);
+      this.soldier = soldierRig(soldierOf(this.look, side));
+      if (!this.zombie) this.mesh.geometry = this.soldier.geometry;
+      this.mesh.material = color ? tinted(this.soldier.material, SIDE_TINT[side] ?? color, 1.25) : this.soldier.material;
+      this.plainMat = this.soldier.material;
+      return;
+    }
     this.plainMat ||= this.mesh.material;
     this.mesh.material = color ? tinted(this.plainMat, color, 1.15) : this.plainMat;
   }
@@ -304,7 +326,7 @@ class SurvivorInstance {
     this.zombie = v;
     this.pack.visible = this.packOn && !v;
     if (v && !this.rigZ) this.rigZ = getSurvivorRig(this.look, true, this.transient);
-    this.mesh.geometry = v ? this.rigZ.geometry : this.rigH.geometry;
+    this.mesh.geometry = v ? this.rigZ.geometry : (this.soldier || this.rigH).geometry;
     if (this.weapon) this.weapon.visible = !v;
     if (!v && this.item && !this.weapon) this.setWeapon(this.item);
     this.z.state = -1;
@@ -539,7 +561,7 @@ class SurvivorInstance {
     if (this.zombie || this.s.dead) this.talkT = 0; // (shut at once, not after the hold)
     const on = this.talkT > 0;
     if (!on) this.mouthOpen = 0;
-    this.mouth.visible = on;
+    this.mouth.visible = on && !this.soldier;
     if (on) this.mouth.scale.set(1 - 0.2 * this.mouthOpen, MOUTH_SLIT + (1 - MOUTH_SLIT) * this.mouthOpen, 1);
   }
 
@@ -753,6 +775,53 @@ class SurvivorInstance {
     const cp = chestPitch(p);
     R(p, NECK, (pitch - cp) * 0.4, nb ? -(p[SPINE * 4 + 1] + p[CHEST * 4 + 1] + p[HIPS * 4 + 1]) * 0.4 : 0, 0);
     R(p, HEAD, (pitch - cp) * 0.6, nb ? -(p[SPINE * 4 + 1] + p[CHEST * 4 + 1] + p[HIPS * 4 + 1]) * 0.5 : 0, 0);
+    if (this.soldier) {
+      // the cheek on the stock while the gun is up
+      // ...and the left shoulder brought round ahead of the right, so that the left hand gets out along the gun (solveArms turns it back)
+      const c = this.hold === HOLD_RIFLE ? (1 - run) * (1 - (s.ease || 0)) * (1 - this.proneW) : 0, b = (this.blade = Math.max(c, this.hold === HOLD_RIFLE ? this.proneW * (1 - mv) * 0.75 : 0) * BLADE);
+      A(p, SPINE, 0, -0.45 * b, 0);
+      A(p, CHEST, 0, -0.55 * b, 0);
+      A(p, NECK, 0, 0.5 * b, 0);
+      A(p, HEAD, 0, 0.5 * b, 0);
+      A(p, NECK, -0.1 * c, 0, -0.06 * c);
+      A(p, HEAD, -0.04 * c, -0.05 * c, -0.13 * c);
+      // crouched and still: down on the right knee, the left foot flat ahead. On the move, one foot well before the other
+      const kn = cr * (1 - mv) * (1 - this.slideW) * (1 - this.proneW) * (1 - sit) * (1 - air);
+      if (kn > 0.01) {
+        const to = (b, x, y, z) => {
+          p[b * 4] = lerp(p[b * 4], x, kn);
+          p[b * 4 + 1] = lerp(p[b * 4 + 1], y, kn);
+          p[b * 4 + 2] = lerp(p[b * 4 + 2], z, kn);
+        };
+        to(THIGH_L, 1.42, 0.12, -0.16);
+        to(THIGH_L + 1, -1.42, 0, 0);
+        to(THIGH_L + 2, 0, 0, 0);
+        to(THIGH_R, 0.12, -0.3, 0.14);
+        to(THIGH_R + 1, -1.62, 0, 0);
+        to(THIGH_R + 2, -0.1, 0, 0);
+        to(SPINE, -0.08 + pitch * 0.25, 0, 0);
+        to(CHEST, -0.06 + pitch * 0.3, 0, 0);
+        p[this.nb * 4 + 1] = lerp(p[this.nb * 4 + 1], this.P.thighLen * 0.13 + 0.07 + this.P.shinLen * 0 - this.P.kneeY + 0.0, kn);
+      }
+    }
+    // at ease (s.ease): the weight on one leg and then the other, the free knee slack, the chest breathing, the head going round (s.look)
+    if (s.ease !== undefined) {
+      const w = Math.sin(t * 0.42), a = 0.5 + 0.5 * w, br = Math.sin(t * 1.55);
+      A(p, HIPS, 0, 0.05 * w, 0.045 * w);
+      A(p, SPINE, 0.012 * br, -0.03 * w, -0.055 * w);
+      A(p, CHEST, 0.018 * br, 0, 0.02 * w);
+      A(p, CLAV_L, 0, 0, -0.02 * br);
+      A(p, CLAV_R, 0, 0, 0.02 * br);
+      A(p, THIGH_L, 0.14 * a, 0.18, -0.09 - 0.045 * w);
+      A(p, THIGH_L + 1, -0.24 * a, 0, 0);
+      A(p, THIGH_L + 2, 0.1 * a, 0, 0);
+      A(p, THIGH_R, 0.14 * (1 - a) - 0.05, -0.22, 0.1 - 0.045 * w);
+      A(p, THIGH_R + 1, -0.24 * (1 - a), 0, 0);
+      A(p, THIGH_R + 2, 0.1 * (1 - a) + 0.05, 0, 0);
+      A(p, NECK, 0, (s.look || 0) * 0.45, 0);
+      A(p, HEAD, 0.02 * br - 0.05 * Math.abs(s.look || 0), (s.look || 0) * 0.55, -0.03 * w);
+      p[this.nb * 4 + 1] -= 0.012;
+    }
     // arms (FK baseline; IK overrides for held items)
     const aSw = mv * lerp(0.35, 0.8, run) * Math.sin(ph);
     arm(p, 0, 0.05 - aSw, 0.1, 0, 0.25 + run * 1.0 + 0.1 * mv, 0);
@@ -919,13 +988,33 @@ class SurvivorInstance {
       // far enough forward that the butt ends at the front of the shoulder (STOCK_POCKET) instead of inside the arm
       if (this.item === ITEM.RPG) _grip.set(0.1, cy - 0.12 + RPG_LIFT, -0.24); // (its tube rides on top of the shoulder)
       else _grip.set(0.1, cy - 0.12, Math.min(-0.24, STOCK_POCKET - this.stockZ));
+      if (this.soldier && this.item !== ITEM.RPG) {
+        const b = this.blade || 0, l = Math.max(0.2, this.stockZ + 0.012);
+        wy = b;
+        _grip.set(0.125 - l * Math.sin(b), cy - 0.035, -0.085 - l * Math.cos(b));
+      } // (at the shoulder: the sights come up to the eye)
       if (run > 0.01) {
         // low-ready while sprinting
         wx = lerp(wx, -0.7, run);
-        wy = lerp(0, 0.6, run);
+        wy = lerp(wy, 0.6, run);
         _grip.x += 0.03 * run;
-        _grip.y -= 0.1 * run;
-        _grip.z += 0.1 * run;
+        _grip.y -= (this.soldier ? 0.24 : 0.1) * run;
+        _grip.z += (this.soldier ? 0.07 : 0.1) * run;
+      }
+      const ez = s.ease || 0;
+      if (ez > 0.01) {
+        // at ease (s.ease): the gun hung low across the body, muzzle down to the left, the butt by the right elbow
+        wx = lerp(wx, -0.62 - cp, ez);
+        wy = lerp(wy, 0.82, ez);
+        wz = lerp(wz, 0.12, ez);
+        _grip.lerp(_off.set(0.115, cy - 0.33, -0.235), ez);
+      }
+      if (this.soldier && run > 0.01 && this.item !== ITEM.RPG) {
+        // running: across the body in both hands, swung a little with the stride
+        const sw = Math.sin(this.phase);
+        wx = lerp(wx, -0.55 - cp + 0.05 * sw, run);
+        wy = lerp(wy, 0.85 + 0.08 * sw, run);
+        _grip.lerp(_off.set(0.13, cy - 0.29 + 0.012 * Math.abs(sw), -0.24), run);
       }
       wx += rl * -0.35;
       wz += rl * 0.5;
@@ -997,7 +1086,7 @@ class SurvivorInstance {
     _e.set(wx, wy, wz, 'YXZ');
     _qW.setFromEuler(_e);
     // hand orientation = weapon * mount^-1 ; wrist target = grip - Qh * mountPos
-    _qH.copy(_qW).multiply(hold === HOLD_MELEE ? _qMountInvMelee : _qMountInvGun);
+    _qH.copy(_qW).multiply(hold === HOLD_MELEE ? _qMountInvMelee : this.soldier && (hold === HOLD_RIFLE || hold === HOLD_PISTOL) ? _qMountInvSoldier : _qMountInvGun);
     _mountW.copy(this.mount.position).applyQuaternion(_qH);
     _T.copy(_grip).sub(_mountW);
     // right arm
@@ -1020,7 +1109,7 @@ class SurvivorInstance {
       else _lh.set(0, -0.05, 0.02);
       if (rl > 0.01) {
         // reach for the magazine / ammo
-        _lh.lerp(_off.set(0, -0.12, -0.12), rl * (0.5 + 0.5 * Math.sin(time * 6)));
+        _lh.lerp(_off.set(0, this.soldier ? -0.05 : -0.12, -0.14), rl * (0.5 + 0.5 * Math.sin(time * 6)));
       }
       _lh.applyQuaternion(_qW).add(_grip);
       _T2.copy(_lh);
@@ -1028,6 +1117,12 @@ class SurvivorInstance {
       _T2.x -= 0.03;
       _T2.y -= 0.05;
       _T2.z += 0.05;
+      if (this.soldier) {
+        const pist = hold === HOLD_PISTOL && rl < 0.5; // (round the right hand, not under a fore-end)
+        if (pist) _T2.set(-0.012, -0.012, -0.012).applyQuaternion(_qW).add(_grip);
+        else _T2.copy(_lh);
+        _T2.sub(_off.copy(CUP).applyQuaternion(_qH.copy(_qW).multiply(pist ? LEFT_QP : LEFT_Q)));
+      }
       // the crawl's other hand: out ahead on the ground and back under the chest
       if (go > 0.01) _T2.lerp(_off.set(-0.24, cy + 0.12 - 0.2 * ca, -0.3 + 0.07 * Math.max(0, Math.cos(this.phase))), go);
     } else if (hold === HOLD_THROW && this.pulseThrow < 0.6) {
@@ -1044,7 +1139,8 @@ class SurvivorInstance {
       b[FARM_L].quaternion.copy(_qL);
       // left hand: palm up under the handguard
       _e.set(wx + HALF * 0.9, wy, wz - 1.2, 'YXZ');
-      _qH.setFromEuler(_e);
+      if (this.soldier) _qH.copy(_qW).multiply(hold === HOLD_PISTOL && rl < 0.5 ? LEFT_QP : LEFT_Q);
+      else _qH.setFromEuler(_e);
       _qTmp.copy(clavL).multiply(b[UARM_L].quaternion).multiply(_qL).invert().multiply(_qH);
       b[HAND_L].quaternion.copy(_qTmp);
     } else if (hold === HOLD_MELEE) {
@@ -1120,7 +1216,7 @@ class SurvivorInstance {
     this.skeleton.dispose();
     if (this.object.parent) this.object.parent.remove(this.object);
     if (this.transient) {
-      this.rigH.geometry.dispose();
+      if (!this.soldier) this.rigH.geometry.dispose();
       if (this.rigZ) this.rigZ.geometry.dispose();
     } else if (!this.disposed) dropLook(this.look);
     this.disposed = true;
