@@ -93,7 +93,7 @@ for (let k = 0; k < 6; k++) cls.u8(0); // (the sidearm's camo and rounds, what i
 g.onMessage(ann.session, cls.bytes().slice());
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });
-run(TDM.RESPAWN + 0.2);
+for (let i = 0; i < 90 && (i < 5 || !ann.alive); i++) run(0.1); // (a medic near by may keep her a while)
 check('she comes back as the class she picked', ann.state.weapons[0] === GUNS[3].gun);
 check('...without what her level has not opened', ann.kit.side === 0 && ann.kit.camo === 0);
 check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.KILL && !ann.xpRun.some((n) => n), ann.pvp);

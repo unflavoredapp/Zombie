@@ -1,9 +1,9 @@
 [
-  ["28.12.2026", "Map", "Harrow Cross", "The first map of our own: a worn old town with a clock tower, a works hall, a bombed-out square and real cars in the streets. All three modes play here, 8 v 8. The old maps are gone."],
-  ["28.12.2026", "Match", "New map and score", "The map is a picture from the air, on the spawn screen and in the corner. [+] and [-] zoom it, [M] shows all of it. The score shows the mode, what you play to and the clock between the two teams."],
-  ["28.12.2026", "Shop", "Dinar and the shop", "Everything that pays XP pays the same in Dinar. If you have the level and the Dinar, you can buy it: guns, attachments, bullets, camos and cards. What your level had already opened stays yours."],
-  ["28.12.2026", "Shop", "Three more slots", "Buy slots 6, 7 and 8, and grenades, bandages, a medkit, a Molotov, a riot vest and more to put in them."],
-  ["28.12.2026", "Inventory", "New inventory", "In the lobby: your soldier, what is in each slot, and everything you own. Attachments, bullets and camo go on under Items."],
-  ["28.12.2026", "Update", "oneshotGG is a Windows game now", "It has its own launcher and runs on the whole screen. No browser and no black window."],
-  ["28.12.2026", "Update", "New deploy screen", "Pick a class and your guns next to the map, before you go in and every time you come back."]
+  ["28.12.2026", "Guns", "You see every hit", "A white cross for a hit, blue when a vest took it, gold for the head, red when they are down. Louder hits, whoever is struck lights up, and their health bar shows what you took."],
+  ["28.12.2026", "Guns", "Aiming", "Guns fire as fast as they say, the AK kills with one round to the head, legs hurt less, and scoped rifles need their scope. A burst you hold down stays on its mark."],
+  ["28.12.2026", "Movement", "Movement", "22 new movements on every soldier. Jump through windows, no more stopping dead under a door, and the gun takes a moment to come up after a run."],
+  ["28.12.2026", "Map", "Meridian Hall", "A motor show by night, for Search and Destroy only. Crouch through the air vents to come out behind them."],
+  ["28.12.2026", "Map", "The new map view", "A plan from straight above, with every wall, car, vent and place name on it. [M] shows all of it."],
+  ["28.12.2026", "Match", "Spectate", "Type spectate in the chat and you look through the eyes of somebody on your team. Click for the next, spectate off to play."],
+  ["28.12.2026", "Map", "Harrow Cross", "The first map of our own: a worn old town with a clock tower, a works hall, a bombed-out square and real cars in the streets. All three modes play here, 8 v 8. The old maps are gone."]
 ]

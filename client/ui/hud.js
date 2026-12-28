@@ -271,7 +271,7 @@ export class Hud {
     const a = clamp(amount || 0, 0, 100);
     if (a <= 0) return;
     if (angle != null) this.dmgDir.hit(angle, a);
-    const peak = clamp(0.28 + a / 45, 0.3, 1);
+    const peak = clamp(0.2 + a / 80, 0.22, 0.8);
     this.blood.getAnimations().forEach((x) => x.cancel());
     this.blood.animate([{ opacity: peak }, { opacity: peak * 0.8, offset: 0.2 }, { opacity: 0 }], {
       duration: 700 + a * 16,

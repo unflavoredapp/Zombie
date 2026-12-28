@@ -7,7 +7,7 @@ import { constrainedDevice } from '../game/lowmem.js';
 const KEY = 'stn.settings';
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  sensitivity: 1.0,
+  sensitivity: 0.5,
   aimSensitivity: 1.0,
   fov: 75,
   masterVolume: 0.4,

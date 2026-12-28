@@ -78,6 +78,11 @@ const SETTLED = 2; // (a flight's answer: it put itself where it is)
 const _flight = { ox: 0, oy: 0, oz: 0, nx: 0, ny: 0, nz: 0, dx: 0, dy: 0, dz: 0, len: 0, hitWorld: false, hx: 0, hy: 0, hz: 0 };
 
 // buckshot loses its punch with distance
+// In a match: a head is worth more to a gun that kicks like the AK, legs are worth less, and a small round tires on the way
+const HEAD_OF = { [ITEM.AK47]: 2.8, [ITEM.SHOTGUN]: 1.5, [ITEM.DB_SHOTGUN]: 1.5, [ITEM.AA12]: 1.5 };
+const LEG_LINE = 0.72, LEG_MUL = 0.8; // m over the feet, standing
+const TIRES = new Set([ITEM.MP5, ITEM.PISTOL, ITEM.G34, ITEM.REVOLVER, ITEM.DEAGLE, ITEM.HONEY_BADGER]);
+const tired = (weapon, t) => (TIRES.has(weapon) ? 1 - 0.3 * Math.max(0, Math.min(1, (t - 20) / 25)) : 1);
 const pelletFalloff = (t) => Math.max(0.25, Math.min(1, 1 - (t - 8) / 30));
 
 export class Combat {
@@ -85,7 +90,7 @@ export class Combat {
     this.g = game;
   }
 
-  // the hit marker on the screen of the player with id `to` (flags: 8 struck, 2 killed, 1 in the head)
+  // the hit marker on the screen of the player with id `to` (flags: 8 struck, 2 killed, 1 in the head, 4 a vest took some of it, 16 they cannot be hurt yet)
   hitMark(to, flags) {
     this.g.emit(
       (w) => {
@@ -199,7 +204,7 @@ export class Combat {
     const t = this.rewindTime(p);
     const load = g.match ? loadedIn(p, ev.weapon) : 0, rd = roundOf(load); // (what it is loaded with: shared/rounds.js)
     const deadeye = playerMods(p).headshot; // (on the dead only: a turned player is not what the perk is for)
-    let hitFlags = 0;
+    let hitFlags = 0, guarded = false;
     const tmp = { x: 0, y: 0, z: 0 };
     for (let i = 0; i < n; i++) {
       let dx = _dirs[i * 3];
@@ -246,7 +251,7 @@ export class Combat {
         if (pierced >= maxPierce) break;
         let d = dmg;
         if (def.pellets > 1) d *= pelletFalloff(h.t);
-        const headMul = h.head ? (h.isPlayer ? 2 : (h.e.boss ? 1.6 : def.headMul) * deadeye * le.headshot) : 1;
+        const headMul = h.head ? (h.isPlayer ? HEAD_OF[ev.weapon] ?? 2 : (h.e.boss ? 1.6 : def.headMul) * deadeye * le.headshot) : 1;
         d *= headMul;
         // the anti-tank rifle: made for the big ones
         if (def.bossMul && !h.isPlayer && h.e.kind === ENT.ZOMBIE && bigOne(h.e)) d *= def.bossMul;
@@ -254,6 +259,17 @@ export class Combat {
         const hx = ox + dx * h.t;
         const hy = oy + dy * h.t;
         const hz = oz + dz * h.t;
+        if (h.isPlayer && g.match) {
+          d *= tired(ev.weapon, h.t);
+          if (!h.head && !h.e.state.crouch && hy - h.e.state.y < LEG_LINE) d *= LEG_MUL;
+          // (nobody can be hurt yet who has only just come in: it is said so, and no blood drawn)
+          if (g.match.safe(h.e)) {
+            g.impact(IMPACT.SPARK, hx, hy, hz, -dx, -dy, -dz);
+            if (!hitFlags) guarded = true;
+            pierced++;
+            continue;
+          }
+        }
         const green = !h.isPlayer && greenBlood(h.e.ztype);
         // a shade frozen by light is hard as stone: bullets chip it instead of drawing blood
         g.impact(h.e.lit ? IMPACT.DIRT : green ? IMPACT.GREEN_BLOOD : IMPACT.BLOOD, hx, hy, hz, -dx, -dy, -dz);
@@ -277,7 +293,7 @@ export class Combat {
           if (h.spot) g.zm.spotStruck(h.e, p, dx, dz);
           if (!killed && le.ignite && this.g.rng() < le.ignite) this.ignite(h.e, p, ev.weapon);
         }
-        hitFlags |= 8 | (h.head ? 1 : 0) | (killed ? 2 : 0);
+        hitFlags |= 8 | (h.head ? 1 : 0) | (killed ? 2 : 0) | (h.isPlayer && h.e.soaked > 0 ? 4 : 0);
         pierced++;
         dmg *= 0.7;
       }
@@ -287,7 +303,7 @@ export class Combat {
       g.track?.hit(p, ev.weapon, hitFlags & 1);
       g.match?.record.hit(p, ev.weapon);
       this.hitMark(p.id, hitFlags);
-    }
+    } else if (guarded) this.hitMark(p.id, 16);
   }
 
   // How far a pellet from (ox, oy, oz) along (dx, dy, dz) flies before the world stops it (the weapon's range when

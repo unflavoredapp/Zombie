@@ -11,7 +11,7 @@
 // the most - so it never comes between the sights and that round. It rises for the first PUNCH_RISE of its time and
 // eases back for the rest.
 export const CLIMB_UP = 45, CLIMB_DOWN = 16;
-export const PUNCH_AUTO = 0.5, PUNCH_SINGLE = 1.4, PUNCH_AIMED = 0.5, PUNCH_TIME = 0.9, PUNCH_MAX = 0.3, PUNCH_RISE = 0.15;
+export const PUNCH_AUTO = 0.5, PUNCH_SINGLE = 1.4, PUNCH_AIMED = 0.5, PUNCH_TIME = 0.78, PUNCH_MAX = 0.3, PUNCH_RISE = 0.15;
 
 // the view's climb a frame of dt later, on its way to `target` (shotClimb of the predicted state)
 export function stepClimb(cur, target, dt) {

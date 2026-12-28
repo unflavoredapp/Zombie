@@ -1,6 +1,6 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
-import { emblem, flagSvg } from './flags.js';
+import { flagImg } from './flags.js';
 import { Deploy } from './deploy.js';
 import { el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
@@ -126,7 +126,7 @@ export class MatchHud {
       S.s.style.setProperty('--team', TEAMS[team].color);
       S.name.textContent = m.ffa ? (k ? (rival?.name || '').replace(/ \[BOT\]$/, '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
       // (each under its own sign; in a free-for-all nobody has one)
-      if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : emblem(team));
+      if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : flagImg(team));
       S.n.textContent = String(score[team]).padStart(3, '0');
       S.fill.style.width = `${Math.min(100, (score[team] / goal) * 100)}%`;
     });
@@ -176,6 +176,7 @@ export class MatchHud {
         el('span', '', r, ROUNDS[load].name);
       }
       if (killer.head) el('span', 'match-head', this.by, 'headshot');
+      if (killer.left) el('span', '', this.by, `had ${killer.left} health left`); // (so that one knows whether one's own rounds told)
       playerCard(this.kcCard, killer);
     }
     const when = m.bomb ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
@@ -302,7 +303,7 @@ export class MatchHud {
       const H = this.halves[k];
       H.h.style.setProperty('--team', TEAMS[team].color);
       H.h.hidden = m.ffa && k === 1;
-      if (H.flag) H.flag.innerHTML = m.ffa ? '' : flagSvg(team);
+      if (H.flag) H.flag.innerHTML = m.ffa ? '' : flagImg(team);
       H.name.textContent = m.ffa ? 'Free-for-all' : `${TEAMS[team].name} · ${m.score[team]}`;
       H.rows.textContent = '';
       for (const p of list) if (p.team === team) {

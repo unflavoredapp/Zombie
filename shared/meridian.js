@@ -6,7 +6,7 @@
 //   - The defenders come in at the goods dock in the north, behind the corridor.
 //   - A is the picture gallery in the west: from the show floor, through the cloakroom off the concourse, or from the stores behind it.
 //   - B is the loading bay in the east: from the show floor, through the offices, or from the plant room.
-//   - Between the rooms run the air ducts, a metre and a third high: whoever crouches gets from the cloakroom, the offices and the corridor
+//   - Between the rooms run the air ducts, a metre and a half high: whoever crouches gets from the cloakroom, the offices and the corridor
 //     onto the show floor and into both sites without being seen in a doorway.
 //
 // x runs west to east, z north (-) to south (+). The floor is y 0.
@@ -17,7 +17,7 @@ export const MERIDIAN = { hx: 40, hz: 32, name: 'Meridian Hall' };
 const { PI, SQRT1_2, hypot, atan2, max, min, abs } = Math;
 const seen = { collide: false };
 const LOW = 3.6, MID = 5, HIGH = 7.2; // m: the ceilings of the rooms, the concourse, the show floor
-export const DUCT = { W: 1.24, H: 1.34 };
+export const DUCT = { W: 1.24, H: 1.5 };
 const OZ = -3, OA = 16, OV = OA * Math.tan(PI / 8); // the show floor: its middle, from there to a side, and half a side
 
 export function meridian({ B, lights, LEVEL }) {

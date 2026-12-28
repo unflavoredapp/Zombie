@@ -156,9 +156,9 @@ export class Effects {
         const g = kind === IMPACT.GREEN_BLOOD;
         // a spit of small drops back out of the wound (the normal points back along the shot), a splash and a puff of
         // mist where it struck: gone in under half a second, and never big enough to hide what was hit. Past 5 m the
-        // drops are drawn bigger (twice the size by 15 m): at their true size a hit across the road is a pixel or two
+        // drops are drawn bigger (three times the size by 25 m): at their true size a hit across the road is a pixel or two
         const e = this.eye;
-        const far = e ? 1 + Math.min(1, Math.max(0, (Math.hypot(x - e.x, y - e.y, z - e.z) - 5) / 10)) : 1;
+        const far = e ? 1 + Math.min(2, Math.max(0, (Math.hypot(x - e.x, y - e.y, z - e.z) - 5) / 10)) : 1;
         for (let i = 0; i < 9; i++) {
           const s = this.rnd(0.8, 4);
           const vx = nx * s + this.rnd(-1.1, 1.1), vy = ny * s + this.rnd(-0.4, 1.8), vz = nz * s + this.rnd(-1.1, 1.1);

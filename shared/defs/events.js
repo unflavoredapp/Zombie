@@ -6,7 +6,7 @@ export const EVT = uniqueIds('EVT', {
   SOUND: 1, // sound u8, x,y,z (i16)
   SHOT: 2, // shooterId u16, weapon u8, yaw u16, pitch i16, seed u16, spread u8, recoil pitch u8 (1/500 rad)
   IMPACT: 3, // kind u8, x,y,z, (blood/dirt/wood/metal/spark/acid)
-  HITMARK: 4, // flags u8 (1 headshot, 2 kill) - private to shooter
+  HITMARK: 4, // flags u8 (1 headshot, 2 kill, 4 a vest took some of it, 16 cannot be hurt yet) - private to shooter
   DAMAGE: 5, // amount u8, fromX,fromZ i16 - private to victim
   KILLFEED: 6, // killerKind u8, killerId u16, victimId u16, weapon u8, flags
   NOTIFY: 7, // msg u8, arg u16, text?

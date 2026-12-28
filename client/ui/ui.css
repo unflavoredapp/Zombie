@@ -983,11 +983,12 @@ body {
 }
 
 .stn-ui .hm {
+  --c: #fff;
   position: absolute;
   left: 0;
   top: 0;
-  width: max(22px, calc(32 * var(--u)));
-  height: max(22px, calc(32 * var(--u)));
+  width: max(34px, calc(46 * var(--u)));
+  height: max(34px, calc(46 * var(--u)));
   transform: translate(-50%, -50%);
   opacity: 0;
 }
@@ -1000,20 +1001,46 @@ body {
 
 .stn-ui .hm path {
   fill: none;
-  stroke: #fff;
-  stroke-width: 2.2;
-  stroke-linecap: square;
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+  stroke: var(--c);
+  stroke-width: 2.4;
+}
+
+.stn-ui .hm path.o {
+  stroke: #000;
+  stroke-width: 4.6;
+  stroke-opacity: 0.85;
+}
+
+.stn-ui .hm.vest {
+  --c: #7fd4ff;
 }
 
 .stn-ui .hm.hs {
-  width: max(28px, calc(42 * var(--u)));
-  height: max(28px, calc(42 * var(--u)));
+  --c: #ffc21f;
+  width: max(42px, calc(56 * var(--u)));
+  height: max(42px, calc(56 * var(--u)));
 }
 
-.stn-ui .hm.hs path {
-  stroke: #ff2e2a;
-  stroke-width: 2.8;
+.stn-ui .hm.kill {
+  --c: #ff2a20;
+  width: max(50px, calc(66 * var(--u)));
+  height: max(50px, calc(66 * var(--u)));
+}
+
+.stn-ui .hm.kill path.i {
+  stroke-width: 3.2;
+}
+
+.stn-ui .hm.kill path.o {
+  stroke-width: 5.6;
+}
+
+.stn-ui .hm.guard {
+  --c: #c9ced3;
+}
+
+.stn-ui .hm.guard path.i {
+  stroke-dasharray: 2 1.6;
 }
 
 .stn-ui .hm-skull {

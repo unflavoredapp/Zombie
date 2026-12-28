@@ -234,8 +234,8 @@ export class UI {
   }
 
   // ------------------------------------------------------------ events
-  hitmarker(headshot, kill) {
-    this.hud.hitmarker(headshot, kill);
+  hitmarker(headshot, kill, what) {
+    this.hud.hitmarker(headshot, kill, what);
   }
 
   damage(amount, angle) {

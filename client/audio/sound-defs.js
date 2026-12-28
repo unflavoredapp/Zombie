@@ -47,7 +47,7 @@ const R_FLESH = { key: 'hit_flesh', vol: 1.2, pitch: [0.85, 1.05], layer: true }
 // bullet impacts on flesh: in the world, and as the shooter's own quiet "that hit" confirmation (no tonal chime)
 const R_BULLET_FLESH = { key: 'hit_bullet', vol: 0.5, pitch: [0.85, 1.05] };
 const R_HEADSHOT = { key: 'hit_head', vol: 1.8, pitch: [0.92, 1.05] };
-const R_HIT_CONFIRM = { key: 'hit_bullet', vol: 1.6, pitch: [0.8, 0.95], lp: 6500 };
+const R_HIT_CONFIRM = { key: 'hit_bullet', vol: 1.6, pitch: [0.8, 0.95], lp: 9500 };
 const R_HEAD_CONFIRM = { key: 'hit_head', vol: 1.8, pitch: [0.9, 1.0], lp: 9000 };
 // zombie voices (human performances, pitched down for a heavier, less human throat). Levels measured in play: one
 // zombie at arm's length sits a little under a pistol shot; a swarm is held together by the category's `crowd`.
@@ -355,9 +355,10 @@ export const LOCAL = {
   deck_thump: { bank: 'deck_thump', vol: 0.5, jit: 0.06, send: 0.12 },
   build: { bank: 'build', vol: 0.65, rec: R_HAMMER },
   build_fail: { bank: 'build_fail', vol: 0.45, bus: 'ui' },
-  hitmarker: { bank: 'flesh', vol: 0.1, bus: 'ui', jit: 0.06, send: 0, rec: R_HIT_CONFIRM },
+  hitmarker: { bank: 'flesh', vol: 0.32, bus: 'ui', jit: 0.06, send: 0, rec: R_HIT_CONFIRM },
+  hit_vest: { bank: 'flesh', vol: 0.3, bus: 'ui', jit: 0.05, send: 0, rec: { key: 'imp_metal', vol: 1.2, pitch: [1.25, 1.4], lp: 8000 } }, // (a plate took it)
   kill_ding: { bank: 'bike_bell', vol: 0.34, bus: 'ui', jit: 0, send: 0.04 }, // (a second kill in a row, and each after it: a match)
-  headshot: { bank: 'headshot_w', vol: 0.15, bus: 'ui', jit: 0.05, send: 0, rec: R_HEAD_CONFIRM },
+  headshot: { bank: 'headshot_w', vol: 0.36, bus: 'ui', jit: 0.05, send: 0, rec: R_HEAD_CONFIRM },
   hurt: { bank: 'hurt', vol: 0.65, jit: 0.05, send: 0.05, rec: R_P_HURT },
   heal: { bank: 'heal', vol: 0.35, bus: 'ui', jit: 0, send: 0 },
   bandage: { bank: 'bandage', vol: 0.5, rec: R_BANDAGE },

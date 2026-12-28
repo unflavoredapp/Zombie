@@ -120,18 +120,21 @@ export class MatchMap {
   draw(world, g, eg, n, size, d, dt) {
     // (a match's own map: the plan of plan2d.js; [M]: all of it, north up and with its names)
     const air = world.arena && !world.front ? planOf(world) : null, whole = air && document.body.classList.contains('big-map');
-    const me = d.self, y = me.y ?? 0, [x, z, yaw] = whole ? [air.x, air.z, 0] : [me.x, me.z, me.yaw];
+    const me = d.self, y = me.y ?? 0, A = world.arena;
+    // (near an edge the map stops and it is we who move on it: it is never looked at past its end)
+    const stay = (v, h) => (h > this.range * 0.92 ? Math.max(-h + this.range * 0.92, Math.min(h - this.range * 0.92, v)) : 0);
+    const [x, z, yaw] = whole ? [air.x, air.z, 0] : air ? [stay(me.x, A.hx), stay(me.z, A.hz), me.yaw] : [me.x, me.z, me.yaw];
     const w = this.at;
     if (air) this.at = { world, x: air.x, z: air.z, y };
     else if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
     const want = (d.self.riding ? RIDE : world.front ? WALK : YARD) * (document.body.classList.contains('big-map') ? 1.9 : near); // ([M]: more of it, and large)
-    if (whole) this.range = air.span / 2;
+    if (whole) this.range = Math.max(world.arena.hx, world.arena.hz) + 2;
     else this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
     const range = Math.min(this.range, this.span * 0.7), a = this.at, src = air ? (whole ? air.cv : air.bare) : this.cv, span = air ? air.span : this.span, spm = air ? air.n / air.span : this.ppm;
     const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;
     const k = n / (2 * range) / spm;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#04070a';
+    g.fillStyle = air ? air.out : '#04070a';
     g.fillRect(0, 0, n, n);
     g.setTransform(k * c, k * s, -k * s, k * c, half, half);
     g.drawImage(src, -(x - a.x + span / 2) * spm, -(z - a.z + span / 2) * spm);
@@ -294,7 +297,7 @@ export class MatchMap {
     }
     // you
     eg.save();
-    if (whole) eg.translate(...on(me.x, me.z)), eg.rotate(-me.yaw), eg.translate(-half, -half);
+    if (air) eg.translate(...on(me.x, me.z)), whole && eg.rotate(-me.yaw), eg.translate(-half, -half);
     eg.beginPath();
     eg.moveTo(half, half - 7.5 * u);
     eg.lineTo(half + 5.4 * u, half + 5.6 * u);

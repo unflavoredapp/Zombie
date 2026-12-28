@@ -11,6 +11,9 @@ export const methods = {
     if (!text) return;
     // Old clients may still send `/admin <password>`; consume it so a former secret is never broadcast as chat.
     if (/^\/admin(?:\s|$)/i.test(text)) return this.sendChat(p, 0, CHATF.SYSTEM, 'Admin access comes from your signed-in account.');
+    // (in a match anybody may look on: "spectate", with or without the stroke, and a name, next or off after it)
+    const look = this.match && /^\/?(?:spectate|spec|watch)(?:\s+(.{1,24}))?$/i.exec(text);
+    if (look && (!p.admin || !look[1] || this.match.mates(p).length)) return this.lookOn(p, (look[1] || '').trim());
     if (p.admin && text.startsWith('/')) {
       const args = text.slice(1).split(/\s+/);
       this.track.event('admin', p, { command: args.join(' ').slice(0, 60) }); // (a match with these in it is no ordinary one)

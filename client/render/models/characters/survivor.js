@@ -23,6 +23,7 @@ import {
 import { clearPose, R, A, chestPitch, arm, legCycle, blendPose } from './posekit.js';
 import { poseHumanoid } from './pose.js';
 import { gaitLen } from './gait.js';
+import { Moves } from './moves.js';
 import { STRIDE, LOPE } from './stride.js';
 import { SURVIVOR_LOOKS, PACK_PIVOT, getSurvivorRig, holdLook, dropLook } from './survivorrig.js';
 
@@ -216,6 +217,7 @@ class SurvivorInstance {
     this.leanF = this.leanR = 0;
     this.slideW = 0;
     // struck by a round (struck): a jerk of the trunk, a give in the legs, a snap of the head, all springs; and how they go down
+    this.moves = new Moves(((seed | 0) * 2654435761) >>> 1);
     this.jerk = { f: 0, vf: 0, r: 0, vr: 0, t: 0, vt: 0, h: 0, vh: 0, k: 0 };
     this.fell = null; // the last blow { dx, dz, power, head, side }: the one that kills says which way
     this.turnDead = 0;
@@ -350,6 +352,7 @@ class SurvivorInstance {
   }
 
   fire() {
+    this.moves.fire(this.item);
     this.pulseFire = 0;
     this.fireK = Math.min(1, this.fireK + 0.45);
   }
@@ -487,6 +490,7 @@ class SurvivorInstance {
       cyc = gaitLen(z, speed > 3, speed); // the runner gait plants its feet against this stride
     }
     this.stepMotion(dt, s, speed);
+    this.moves.step(dt, this, s, speed);
     // (backing off, the same stride is walked backwards)
     this.phase += (dt * speed * TAU * (this.zombie ? 1 : this.mBack)) / cyc;
     // zombie-mode / death state machine (advances even when culled)
@@ -803,10 +807,12 @@ class SurvivorInstance {
       A(p, rear + 2, 0.5 * a, 0, 0);
       p[this.nb * 4 + 1] -= 0.035 * a;
     }
+    if (!nb) this.moves.body(p, this, s, speed);
     // head: rest of the pitch
     const cp = chestPitch(p);
     R(p, NECK, (pitch - cp) * 0.4, nb ? -(p[SPINE * 4 + 1] + p[CHEST * 4 + 1] + p[HIPS * 4 + 1]) * 0.4 : 0, 0);
     R(p, HEAD, (pitch - cp) * 0.6, nb ? -(p[SPINE * 4 + 1] + p[CHEST * 4 + 1] + p[HIPS * 4 + 1]) * 0.5 : 0, 0);
+    if (!nb) this.moves.head(p, this);
     if (this.soldier) {
       // the cheek on the stock while the gun is up
       // ...and the left shoulder brought round ahead of the right, so that the left hand gets out along the gun (solveArms turns it back)
@@ -1133,6 +1139,15 @@ class SurvivorInstance {
     }
     if (this.soldier && this.gun) {
       const m = this.rm;
+      wx += m.rx;
+      wy += m.ry;
+      wz += m.rz;
+      _grip.x += m.x;
+      _grip.y += m.y;
+      _grip.z += m.z;
+    }
+    if (this.gun) {
+      const m = this.moves.gun;
       wx += m.rx;
       wy += m.ry;
       wz += m.rz;

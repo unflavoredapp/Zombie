@@ -47,11 +47,11 @@ export const methods = {
         if (!g.killcam.note('wound', a)) g.showWound(...a);
       },
       hitmark(flags) {
-        g.ui.hitmarker(!!(flags & 1), !!(flags & 2));
+        g.ui.hitmarker(!!(flags & 1), !!(flags & 2), flags);
         g.vm.meleeHit();
         // a quiet meaty thwack confirms a gun hit (melee hits already sound MELEE_HIT); kills are heard as the death cry
         const s = g.prediction.state;
-        if (!s.zombie && (g.gun.manning || !WEAPONS[currentWeapon(s)]?.melee)) g.audio.playLocal(flags & 1 ? 'headshot' : 'hitmarker', { volume: 0.7 });
+        if (!s.zombie && (g.gun.manning || !WEAPONS[currentWeapon(s)]?.melee)) g.audio.playLocal(flags & 1 ? 'headshot' : flags & 20 ? 'hit_vest' : 'hitmarker', { volume: flags & 16 ? 0.35 : 0.7 });
       },
       damage(amount, fx, fz) {
         g.damageFx = Math.min(1, g.damageFx + amount / 40);

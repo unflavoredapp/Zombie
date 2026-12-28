@@ -160,37 +160,41 @@ export class Deploy {
   paint(world) {
     if (this.world === world) return;
     this.world = world;
-    const P = planOf(world);
-    this.box = { x: P.x, z: P.z, span: P.span };
-    const n = (this.cv.width = this.cv.height = 1100), g = this.cv.getContext('2d'), ppm = n / P.span, step = 10;
+    const P = planOf(world), A = world.arena, w = this.field.clientWidth || 600, h = this.field.clientHeight || 540, k = Math.min(2, 1100 / Math.max(w, h) + 0.0001);
+    const cw = (this.cv.width = Math.round(w * k)), ch = (this.cv.height = Math.round(h * k)), g = this.cv.getContext('2d');
+    // as large as it goes, what lies round it out to every edge
+    const ppm = (this.ppm = Math.min(cw / (A.hx * 2 + 5), ch / (A.hz * 2 + 5))), n = Math.max(cw, ch), side = P.span * ppm, step = 10;
+    this.ppw = ppm / cw;
+    g.fillStyle = P.out;
+    g.fillRect(0, 0, cw, ch);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(P.cv, 0, 0, n, n);
+    g.drawImage(P.cv, (cw - side) / 2, (ch - side) / 2, side, side);
     // a grid to call a place by, and how long ten metres are
-    g.strokeStyle = 'rgba(225, 240, 250, 0.13)';
+    g.strokeStyle = 'rgba(240, 248, 255, 0.15)';
     g.lineWidth = 1;
-    g.fillStyle = 'rgba(200, 214, 224, 0.8)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    g.shadowColor = '#000', g.shadowBlur = 4;
     g.font = `600 ${n * 0.018}px Oswald, 'Arial Narrow', Arial, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    for (let k = 0; k * step < P.span; k++) {
-      const p = Math.round(k * step * ppm) + 0.5, mid = p + (step * ppm) / 2;
-      g.beginPath(), g.moveTo(p, 0), g.lineTo(p, n), g.moveTo(0, p), g.lineTo(n, p), g.stroke();
-      if (mid > n - 12) continue;
-      g.fillText(String.fromCharCode(65 + k), mid, n * 0.014);
-      g.fillText(String(k + 1), n * 0.014, mid);
+    for (const [len, x] of [[cw, true], [ch, false]]) for (let i = 0; i * step * ppm < len; i++) {
+      const p = Math.round(i * step * ppm) + 0.5, mid = p + (step * ppm) / 2;
+      g.beginPath(), x ? (g.moveTo(p, 0), g.lineTo(p, ch)) : (g.moveTo(0, p), g.lineTo(cw, p)), g.stroke();
+      if (mid < len - 12) x ? g.fillText(String.fromCharCode(65 + i), mid, n * 0.014) : g.fillText(String(i + 1), n * 0.014, mid);
     }
     g.strokeStyle = '#fff';
     g.lineWidth = 3;
-    const bx = n * 0.045, by = n * 0.985;
+    const bx = n * 0.045, by = ch - n * 0.014;
     g.beginPath(), g.moveTo(bx, by - 7), g.lineTo(bx, by), g.lineTo(bx + step * ppm, by), g.lineTo(bx + step * ppm, by - 7), g.stroke();
     g.fillText(`${step} m`, bx + (step * ppm) / 2, by - n * 0.013);
+    g.shadowBlur = 0;
   }
   marks(d) {
     const px = Math.min(2, devicePixelRatio || 1), w = Math.round(this.field.clientWidth * px), h = Math.round(this.field.clientHeight * px);
     if (this.over.width !== w || this.over.height !== h) (this.over.width = w), (this.over.height = h);
-    const g = this.over.getContext('2d'), side = Math.min(w, h), u = side / 520, B = this.box, A = d.world.arena;
+    const g = this.over.getContext('2d'), u = Math.min(w, h) / 520, m = this.ppw * w, A = d.world.arena;
     g.clearRect(0, 0, w, h);
-    const on = (x, z) => [w / 2 + ((x - B.x) / B.span) * side, h / 2 + ((z - B.z) / B.span) * side];
+    const on = (x, z) => [w / 2 + x * m, h / 2 + z * m];
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     if (d.m.ffa) return;

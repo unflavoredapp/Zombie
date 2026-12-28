@@ -84,7 +84,7 @@ const TABS = [
     desc: 'How the view turns with the mouse, or with a finger on a phone.',
     rows: [
       { head: 'Mouse' },
-      { k: 'sensitivity', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.05, fmt: (v) => v.toFixed(2) + '×', mouse: true },
+      { k: 'sensitivity', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => `${v.toFixed(2)}× · ${((Math.PI * 2) / (0.0022 * v) / 800 * 2.54).toFixed(0)} cm`, hint: 'The cm: how far an 800 DPI mouse goes for one full turn', mouse: true },
       { k: 'aimSensitivity', label: 'Aim sensitivity', type: 'range', min: 0.25, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) + '×', hint: 'While aiming, on top of the zoom' },
       { k: 'invertY', label: 'Invert mouse Y', type: 'toggle' },
       { k: 'rawMouse', label: 'Raw mouse input', type: 'toggle', hint: 'Off = OS mouse acceleration applies', mouse: true },

@@ -60,14 +60,14 @@ export class BombMatch extends Deathmatch {
   }
   // the bomb to one of the attackers: a person before a bot
   give() {
-    const all = [...this.g.players.values()].filter((p) => p.team === this.atk && (p.alive || this.phase === PH.PREP));
+    const all = [...this.g.players.values()].filter((p) => p.team === this.atk && !p.spectateId && (p.alive || this.phase === PH.PREP));
     const them = all.some((p) => !p.bot) ? all.filter((p) => !p.bot) : all;
     this.bomb.by = them.length ? them[Math.floor(this.g.rng() * them.length)].id : 0;
   }
   // how many of a side are up
   up(team) {
     let n = 0;
-    for (const p of this.g.players.values()) if (p.team === team && p.alive) n++;
+    for (const p of this.g.players.values()) if (p.team === team && p.alive && !p.spectateId) n++;
     return n;
   }
   win(team, by) {
@@ -114,6 +114,21 @@ export class BombMatch extends Deathmatch {
     return false; // (one life)
   }
   tally() {}
+  // (one life: whoever looks on has given theirs up for this round, and what they carried)
+  leave(p) {
+    super.leave(p);
+    if (!p.alive || this.phase !== PH.LIVE) return;
+    if (this.bomb.is === BOMB.CARRIED && this.bomb.by === p.id) this.drop(p.state);
+    if (p.tdm) p.tdm.arm = null;
+    this.shout();
+  }
+  back(p) {
+    if (this.phase === PH.PREP) return super.back(p);
+    p.alive = false;
+    p.respawnT = 0;
+    p.tdm.fellT = undefined;
+    p.selfSync = this.g.playersDirty = true;
+  }
   leader() {
     return this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
   }
@@ -139,7 +154,7 @@ export class BombMatch extends Deathmatch {
   }
   // the bomb is a job for both hands, and nobody leaves before the round is on. (Client: game/bomb.js shape says the same)
   shape(p, buttons) {
-    if (p.tdm?.staged) return 0;
+    if (p.tdm?.staged || p.spectateId) return 0;
     if (this.over) return buttons;
     if (this.phase === PH.PREP) return this.early(p) ? buttons & ~BTN.ATTACK : buttons & ~HELD;
     return p.tdm?.arm ? (buttons & ~HELD) | BTN.CROUCH : buttons;

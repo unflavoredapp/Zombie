@@ -69,6 +69,7 @@ export const methods = {
     const { power } = caliberOf(weapon);
     const e = id === this.myId ? null : this.entities.ents.get(id);
     e?.view?.struck?.(dx, dz, power, y - e.ry, !!(flags & 1), !!(flags & 4));
+    if (this.match) e?.view?.flash?.(flags & 4 ? 1 : flags & 1 ? 0.9 : 0.65); // (whoever is struck lights up with it)
     if (id === this.myId && !this.killcam.on) return this.vm.jolt?.(power);
     this.effects.wound(x, y, z, dx, dy, dz, power, !!(flags & 1), !!(flags & 2), !!(flags & 4));
     if (flags & 2 && !(flags & 1)) this.audio.play(SOUND.METAL_HIT ?? SOUND.FLESH_HIT, { x, y, z, volume: 0.35 });

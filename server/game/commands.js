@@ -54,6 +54,35 @@ export const methods = {
     this.sendChat(p, 0, CHATF.SYSTEM, 'Spectating off.');
   },
 
+  // Somebody in a match who would rather look on (chat.js: "spectate"): out of the fight at once, and behind the eyes of the nearest of their own
+  // side. word: '' or next: the next of them; off: back into it; or a name
+  lookOn(p, word = '') {
+    const say = (t) => this.sendChat(p, 0, CHATF.SYSTEM, t), key = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (p.team === undefined) return;
+    if (/^(off|stop|back|play)$/.test(key)) {
+      if (!p.spectateId) return;
+      p.spectateId = 0;
+      p.invDirty = p.selfSync = this.playersDirty = true;
+      this.match.back(p);
+      return say('You are back in the match.');
+    }
+    const s = p.state, all = this.match.mates(p).sort((a, b) => Math.hypot(a.state.x - s.x, a.state.z - s.z) - Math.hypot(b.state.x - s.x, b.state.z - s.z));
+    if (!all.length) return say('Nobody on your side is up.');
+    let to = all[0];
+    if (key && key !== 'next') to = all.find((q) => q.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(key));
+    else if (p.spectateId) {
+      const l = [...all].sort((a, b) => a.id - b.id);
+      to = l[(l.findIndex((q) => q.id === p.spectateId) + 1) % l.length];
+    }
+    if (!to) return say(`Nobody on your side is called ${word}.`);
+    const first = !p.spectateId;
+    p.spectateId = to.id;
+    p.invDirty = p.selfSync = this.playersDirty = true;
+    if (first) this.match.leave(p);
+    this.followSpectators();
+    if (first) say('Looking on. Click for the next one, type "spectate off" to play again.');
+  },
+
   // An admin watching someone else is put on that survivor each tick, so zombie sight and sound follow the watch.
   // If the one they were watching is gone, the watch moves to the next survivor still in the run, or ends.
   followSpectators() {
@@ -61,11 +90,12 @@ export const methods = {
       if (!p.spectateId) continue;
       let t = this.players.get(p.spectateId);
       if (!t || t === p || !t.alive || t.zombie) {
-        const others = [...this.players.values()].filter((o) => o !== p && o.alive && !o.zombie).sort((a, b) => a.id - b.id);
+        const others = this.match && p.team !== undefined ? this.match.mates(p) : [...this.players.values()].filter((o) => o !== p && o.alive && !o.zombie).sort((a, b) => a.id - b.id);
         t = others[0] || null;
         p.spectateId = t ? t.id : 0;
         p.invDirty = true;
-        if (!t) this.sendChat(p, 0, CHATF.SYSTEM, 'Spectating off.');
+        if (!t && !this.match) this.sendChat(p, 0, CHATF.SYSTEM, 'Spectating off.');
+        if (!t && this.match) this.match.back(p);
       }
       if (!t) continue;
       const s = p.state;

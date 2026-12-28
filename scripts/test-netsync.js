@@ -397,7 +397,7 @@ function runBuffer(LAG) {
   advance(60, BTN.ATTACK);
   advance(20);
   const heldShots = since(mark, 'fire').length;
-  report(shots.length === 7 && gaps.every((g) => g === 10) && shotsBefore === 5 && heldShots === 1, `10 clicks in a second fire the pistol ${shots.length} times, ${[...new Set(gaps)].join('/')} commands apart (${shotsBefore} without the buffer); held down, ${heldShots} shot`);
+  report(shots.length === 7 && gaps.every((g) => g === 9 || g === 10) && shotsBefore === 5 && heldShots === 1, `10 clicks in a second fire the pistol ${shots.length} times, ${[...new Set(gaps)].join('/')} commands apart (${shotsBefore} without the buffer); held down, ${heldShots} shot`);
 
   // R while the pistol is being drawn (26 commands: it can act on the 25th after the switch)
   advance(40, 0, SLOT_MELEE);

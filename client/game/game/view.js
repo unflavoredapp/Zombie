@@ -118,7 +118,16 @@ export const methods = {
     // the gun's climb and the last round's punch (aimview.js): the view is lifted by both, so the sights or the
     // crosshair are where the next round goes
     const gdef = self.alive && !s.zombie && !this.gun.manning ? WEAPONS[currentWeapon(s)] : null;
+    const climbed = this.viewClimb, pulled = this.input.pitch - (this.lastPitch ?? this.input.pitch);
     this.viewClimb = stepClimb(this.viewClimb, gdef && !gdef.melee ? shotClimb(s, gdef, aimingWith(s, buttons)) : 0, dt);
+    // (a burst held down on its mark: as the gun settles the aim is given back what the hand took off it, so the sights stay there)
+    this.heldDown = this.viewClimb > 0 ? Math.max(0, Math.min(Math.max(climbed, this.viewClimb), (this.heldDown || 0) - pulled)) : 0;
+    if (this.viewClimb < climbed && this.heldDown > 0) {
+      const back = Math.min(this.heldDown, climbed - this.viewClimb);
+      this.input.pitch += back;
+      this.heldDown -= back;
+    }
+    this.lastPitch = this.input.pitch;
     this.punchT += dt;
     const viewKick = this.viewClimb + this.punch * punchAt(this.punchT / this.punchLen);
     this.camShake = Math.max(0, (this.camShake || 0) - dt * 2.5);

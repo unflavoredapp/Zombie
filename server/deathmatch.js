@@ -110,11 +110,25 @@ export class Deathmatch {
     p.bot.role = role;
     p.wish = { round: pick([0, 0, 0, 1, 2]), gun: role === 'sniper' ? (pvpInfo(p.pvp).level >= GUNS[5].level ? 5 : 10) : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
   }
+  // who somebody may look out of the eyes of: their own side, up and playing (alone: anybody)
+  mates(p) {
+    return [...this.g.players.values()].filter((q) => q !== p && q.alive && !q.spectateId && q.team !== undefined && (this.ffa || q.team === p.team));
+  }
+  // out of the fight to look on, and back into it (commands.js lookOn)
+  leave(p) {
+    if (p.tdm) p.tdm.staged = 0;
+    this.dirty = true;
+  }
+  back(p) {
+    p.alive = false;
+    p.respawnT = 0.05;
+    this.dirty = true;
+  }
   enemies(p, q) {
-    return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
+    return p !== q && !p.spectateId && !q.spectateId && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
   }
   safe(p) {
-    return this.over > 0 || (p.tdm && (this.g.time < p.tdm.guard || p.tdm.staged));
+    return this.over > 0 || !!p.spectateId || (p.tdm && (this.g.time < p.tdm.guard || p.tdm.staged));
   }
 
   // a body, kitted out, at its own end - or away from it when the other team is standing there
@@ -439,6 +453,7 @@ export class Deathmatch {
   }
   // what of somebody's keys counts (game/input.js)
   shape(p, buttons) {
+    if (p.spectateId) return 0;
     return p.tdm?.staged ? 0 : buttons;
   }
   holds(p) {

@@ -4,6 +4,7 @@ import { el, svgEl, fmtTime, parsePrompt, clamp, replay } from '../dom.js';
 import { glyph } from '../icons.js';
 import { DamageDir } from '../hud2.js';
 
+const HIT_X = 'M-10.6-10.6L-4.6-4.6M10.6-10.6L4.6-4.6M-10.6 10.6L-4.6 4.6M10.6 10.6L4.6 4.6'; // (drawn twice, black under its colour: seen on any wall)
 export const centerMethods = {
   _buildCenter(layer) {
     // ---- centre: crosshair, hitmarker, use ring, prompt, context
@@ -15,7 +16,7 @@ export const centerMethods = {
       'div',
       'hm',
       center,
-      '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-9.5-9.5L-3.6-3.6M9.5-9.5L3.6-3.6M-9.5 9.5L-3.6 3.6M9.5 9.5L3.6 3.6"/></svg>',
+`<svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="o" d="${HIT_X}"/><path class="i" d="${HIT_X}"/></svg>`,
     );
     this.killSkull = svgEl('div', 'hm-skull', center, glyph('skull'));
     this.useWrap = svgEl(
@@ -182,19 +183,19 @@ export const centerMethods = {
   },
 
   // ------------------------------------------------------------ events
-  hitmarker(headshot, kill) {
+  // what: a vest took some of it (4), or they could not be hurt yet (16). White a body, blue a vest, gold a head, red one down
+  hitmarker(headshot, kill, what = 0) {
     const hm = this.hm;
-    hm.classList.toggle('hs', !!headshot);
-    hm.classList.toggle('kill', !!kill);
+    for (const [c, on] of [['kill', kill], ['hs', headshot && !kill], ['vest', what & 4 && !headshot && !kill], ['guard', what & 16]]) hm.classList.toggle(c, !!on);
     hm.getAnimations().forEach((a) => a.cancel());
-    const s0 = headshot ? 1.5 : 1.15;
     hm.animate(
       [
-        { opacity: 1, transform: `translate(-50%,-50%) scale(${s0})` },
-        { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.35 },
-        { opacity: 0, transform: 'translate(-50%,-50%) scale(1)' },
+        { opacity: 1, transform: 'translate(-50%,-50%) scale(1.3)' },
+        { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: kill ? 0.1 : 0.18 },
+        { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.55 },
+        { opacity: 0, transform: `translate(-50%,-50%) scale(${kill ? 1.12 : 1})` },
       ],
-      { duration: kill ? 420 : headshot ? 320 : 240, easing: 'ease-out' },
+      { duration: kill ? 600 : headshot ? 400 : 320, easing: 'ease-out' },
     );
     if (kill) {
       const k = this.killSkull;

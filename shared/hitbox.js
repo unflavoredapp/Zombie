@@ -6,9 +6,10 @@ import { rayCylinder, raySphere } from './collision.js';
 
 // a player, survivor or zombie, standing or crouched
 export function playerHitbox(zombie, crouch, yaw = 0) {
+  // (as the body is drawn: kneeling, the middle of its head is 1.3 m up)
   // (lying: low and long, the head out in front)
   if (crouch === 2) return { r: 0.5, top: 0.36, headY: 0.36, headR: 0.19, hx: -Math.sin(yaw) * 0.34, hz: -Math.cos(yaw) * 0.34 };
-  return { r: zombie ? 0.42 : 0.38, top: crouch ? 1.0 : 1.42, headY: crouch ? 1.12 : 1.6, headR: 0.2, hx: 0, hz: 0 };
+  return { r: zombie ? 0.42 : 0.38, top: crouch ? 1.12 : 1.42, headY: crouch ? 1.3 : 1.6, headR: 0.2, hx: 0, hz: 0 };
 }
 
 // a zombie of ZOMBIE_DEFS entry `def` facing `yaw`. legs: the legs shot off it (bit 0 the left, bit 1 the right);

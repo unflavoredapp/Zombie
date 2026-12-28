@@ -128,6 +128,7 @@ export function shotSpread(s, def, aiming) {
   const sp = Math.hypot(s.vx, s.vz);
   const heat = Math.min(s.recoil, HEAT_MAX) / HEAT_MAX;
   let spread = def.spread * (1 + BLOOM * heat * Math.sqrt(heat)) + def.moveSpread * Math.min(1.6, sp / WALK_SPEED) * (fx ? fx.move : 1);
+  if (def.hipSpread && !aiming) spread += def.hipSpread; // (a scoped rifle is no use without its scope)
   if (fx) spread *= aiming ? fx.aim : fx.hip;
   if (!s.onGround) spread += AIR_SPREAD;
   if (s.crouch) spread *= s.crouch === PRONE ? PRONE_SPREAD : CROUCH_SPREAD;
@@ -854,7 +855,7 @@ function finishReload(s, wdef, mi, pm, events) {
 // event the server resolves the shot from (its seed draws the pellets: shotDirections)
 function fireRound(s, cmd, mi, weapon, wdef, aiming, pm, events) {
   s.mags[mi]--;
-  s.cooldown = wdef.rate;
+  s.cooldown = Math.max(s.cooldown, -CMD_DT) + wdef.rate; // (what the last step ran over by is the next round's: a gun is as fast as it says)
   const spread = shotSpread(s, wdef, aiming);
   const recoilPitch = shotClimb(s, wdef, aiming);
   s.recoil = Math.min(HEAT_MAX, s.recoil + pm.recoil);

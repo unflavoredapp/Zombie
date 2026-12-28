@@ -338,8 +338,8 @@ export class Markers {
       const name = el('b', 'wmk-name', txt);
       const sub = el('span', 'wmk-sub', txt);
       const bar = el('i', 'wmk-bar', e);
-      const fill = el('i', '', bar);
-      m = { e, ico, name, sub, bar, fill, k: {} };
+      const bite = el('i', 'bite', bar), fill = el('i', '', bar);
+      m = { e, ico, name, sub, bar, bite, fill, k: {} };
       this.pool[i] = m;
     }
     return m;
@@ -358,6 +358,10 @@ export class Markers {
       if (k.color !== it.color) m.name.style.color = k.color = it.color || '';
       if (k.sub !== it.sub) m.sub.textContent = k.sub = it.sub || '';
       if (k.bar !== bar) {
+        // (what a hit has just taken stands white for a moment, and runs out)
+        const from = k.bar;
+        if (from > bar && bar >= 0 && k.whose === it.name) m.bite.animate([{ transform: `scaleX(${from})`, opacity: 1 }, { transform: `scaleX(${from})`, opacity: 1, offset: 0.35 }, { transform: `scaleX(${bar})`, opacity: 1, offset: 0.98 }, { opacity: 0 }], { duration: 450, easing: 'ease-in' });
+        k.whose = it.name;
         k.bar = bar;
         m.bar.hidden = bar < 0;
         if (bar >= 0) m.fill.style.transform = `scaleX(${clamp(bar, 0, 1).toFixed(3)})`;

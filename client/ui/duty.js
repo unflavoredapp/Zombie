@@ -1,20 +1,19 @@
-// What is on the screen of a match about oneself: one panel, bottom left - the class and how one stands, the weapon in hand with its rounds, health,
-// armour and breath - and down the right what one carries, which is only there while it is being changed: it slides in, what is picked steps out of
+// What is on the screen of a match about oneself: one panel, bottom left - the class and how one stands, the weapon in hand with its rounds, health
+// and armour - and down the right what one carries, which is only there while it is being changed: it slides in, what is picked steps out of
 // the row, and it goes again. In place of the campaign's vitals and slots (hud/vitals.js, hud/weapons.js), off the same data (Hud.update).
 import { WEAPONS, ITEM_DEFS } from '../../shared/defs.js';
 import { el, svgEl, clamp } from './dom.js';
 import { itemIcon } from './icons.js';
 import { classOf } from './classes.js';
+import standPic from './art/man-stand.png';
+import crouchPic from './art/man-crouch.png';
+import pronePic from './art/man-prone.png';
 import './ux-duty.css';
 
 const STAY = 1700; // ms the row stays after the last change
 const N = 4;
-const MAN = [
-  // standing, crouched, lying
-  '<svg viewBox="0 0 40 60"><circle cx="20" cy="8" r="5.4"/><path d="M12.500 16h15l2.600 15-3.800.9L25 24v11l3 22h-6L20 40l-2 17h-6l3-22V24l-1.300 7.900-3.800-.9z"/><path d="M8 25l24-7 1 3L9 28.500z" class="g"/></svg>',
-  '<svg viewBox="0 0 40 60"><circle cx="22" cy="22" r="5.400"/><path d="M14 29h15l1 13-9 2 10 5-1 8h-6l.500-5L12 47l1-10z"/><path d="M8 38l24-6 1 3L9 41.500z" class="g"/></svg>',
-  '<svg viewBox="0 0 40 60"><circle cx="8" cy="42" r="5"/><path d="M13 41l12 1 13 7-1 5-15-4-10-1z"/><path d="M1 49h15v3H1z" class="g"/></svg>',
-];
+// the soldier as he is, standing, down on a knee, lying (made from the model itself: scripts/bake-art.mjs)
+const MAN = [standPic, crouchPic, pronePic].map((src) => `<img src="${src}" alt="" draggable="false">`);
 
 export class Duty {
   constructor(parent) {
@@ -36,7 +35,6 @@ export class Duty {
     };
     this.hp = bar('hp', 'HP');
     this.ap = bar('ap', 'AP');
-    this.sp = bar('sp', 'SP');
     this.list = el('div', 'du-list', root);
     this.rows = Array.from({ length: N }, (_, k) => {
       const r = el('div', 'du-item', this.list);
@@ -98,7 +96,5 @@ export class Duty {
     put(this.hp, 'hp', h.hp || 0, h.maxHp || 100);
     put(this.ap, 'ap', h.armor || 0, h.armorMax || 0);
     if (this.ap.r.hidden !== !(h.armorMax > 0)) this.ap.r.hidden = !(h.armorMax > 0);
-    put(this.sp, 'sp', h.stamina || 0, 100);
-    if (c.ex !== !!h.exhausted) this.sp.r.classList.toggle('low', (c.ex = !!h.exhausted));
   }
 }

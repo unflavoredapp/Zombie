@@ -71,7 +71,7 @@ export const methods = {
       if (id) {
         el('span', '', this.eyesTag, 'Watching');
         el('b', '', this.eyesTag, this.name(id).replace(/ \[BOT\]$/, '')).style.color = this.teamColor(id);
-        el('em', '', this.eyesTag, 'click: next');
+        el('em', '', this.eyesTag, asked ? 'click: next · type "spectate off" to play' : 'click: next');
       }
     }
   },
@@ -87,7 +87,7 @@ export const methods = {
   },
   // a click: the next one's
   nextEyes(d = 1) {
-    if (this.inventory.spectate) return void this.conn.chat('/spectate next');
+    if (this.inventory.spectate) return void this.conn.chat('spectate next');
     if (this.bombs.live) return void this.killcam.watch(this.bombs.nextEyes(d));
     const l = this.watchable().sort((a, b) => a - b), i = l.indexOf(this.eyesOf);
     if (l.length) this.killcam.watch((this.eyesOf = l[(i + d + l.length) % l.length]));
@@ -154,7 +154,7 @@ export const methods = {
     if (!this.self.alive && this.deadFor < 0.3) this.asked = this.gone = false;
     const fell = !!m && !m.bomb && !this.self.alive && (!cam.on || cam.live) && !cam.wait && this.deadFor > 0.7 && !this.gone;
     if (fell && !this.asked) (this.asked = true), this.conn.action(ACT.SPAWN_AT, AT.HOLD);
-    const up = !!m && !m.over && this.state === 'playing' && m.teams.has(this.myId) && !this.ui.pauseOpen && ((first && !this.ready) || fell);
+    const up = !!m && !m.over && this.state === 'playing' && m.teams.has(this.myId) && !this.ui.pauseOpen && !this.inventory.spectate && ((first && !this.ready) || fell);
     if (up === !!this.deployUp) return;
     this.deployUp = up;
     if (up) this.shutScreens('map', 'board', 'bestiary', 'roster', 'inventory');
@@ -238,7 +238,8 @@ export const methods = {
   matchKill(killerId, victimId, gun, head) {
     if (victimId === this.myId) {
       this.streak = this.multi = 0;
-      this.killedBy = killerId && killerId !== this.myId ? { id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
+      const was = this.entities.ents.get(killerId)?.q;
+      this.killedBy = killerId && killerId !== this.myId ? { left: was ? Math.max(1, Math.round((was[7] / 255) * 100)) : 0, id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
       this.killcam.died(killerId);
       return;
     }
@@ -246,7 +247,7 @@ export const methods = {
     this.multi = this.time - (this.lastKill ?? -99) < MULTI_S ? (this.multi || 0) + 1 : 1;
     this.lastKill = this.time;
     this.streak = (this.streak || 0) + 1;
-    if (this.multi > 1) this.audio.playLocal('kill_ding', { rate: 1 + 0.13 * Math.min(6, this.multi) }); // (higher with each)
+    this.audio.playLocal('kill_ding', { rate: 0.87 + 0.13 * Math.min(7, this.multi) }); // (higher with each)
     this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { head, multi: this.multi, streak: this.streak, kind: WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast' });
   },
 

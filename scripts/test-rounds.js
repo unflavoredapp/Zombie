@@ -1,6 +1,7 @@
 // What a gun is loaded with (shared/rounds.js) and an admin's switches (server/game/commands.js POWERS), against a real match: each kind of round does
 // what it says and gives something up for it, only the levels that open one may load it, and nobody but an admin turns a switch on.
 import { Game } from '../server/game.js';
+import { NAMES } from '../server/bots.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, WEAPONS, KILLER } from '../shared/defs.js';
 import { C2S, ACT, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
@@ -99,7 +100,7 @@ check('...and they come back not burning', bob.alive && !bob.lit);
 {
   // ---- the bots go up as anybody does
   let kept = null;
-  const m = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, botXp: { Riley: 5000 }, keepBots: (a) => (kept = a) });
+  const m = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, botXp: Object.fromEntries(NAMES.filter((_, k) => k % 2).map((n) => [n, 5000])), keepBots: (a) => (kept = a) });
   m.onOpen({ send() {}, close() {}, end() {} });
   const w = new Writer(96);
   w.u8(C2S.JOIN);
@@ -108,11 +109,11 @@ check('...and they come back not burning', bob.alive && !bob.lit);
   const ses = m.onOpen({ send() {}, close() {}, end() {} });
   m.onMessage(ses, w.bytes().slice());
   for (let i = 0; i < 40; i++) m.update();
-  const bots = [...m.players.values()].filter((p) => p.bot), riley = bots.find((p) => p.bot.who === 'Riley'), dana = bots.find((p) => p.bot.who === 'Dana');
+  const bots = [...m.players.values()].filter((p) => p.bot), riley = bots.find((p) => NAMES.indexOf(p.bot.who) % 2), dana = bots.find((p) => !(NAMES.indexOf(p.bot.who) % 2)); // (whoever of the known has come, and of the others)
   check('a bot starts at level 1, or where it got to', pvpInfo(dana.pvp).level === 1 && riley.pvp === 5000 && pvpInfo(riley.pvp).level > 1, `${dana.pvp} ${riley.pvp}`);
   m.match.reward(dana, 300, 0);
   m.bots.bank();
-  check('...earns as a person does, and it is kept', dana.pvp === 300 && kept?.Dana === 300 && !kept.Riley, JSON.stringify(kept));
+  check('...earns as a person does, and it is kept', dana.pvp === 300 && kept?.[dana.bot.who] === 300 && !kept[riley.bot.who], JSON.stringify(kept));
   m.bots.bank();
   check('...once', dana.bot.earned === 0);
 }

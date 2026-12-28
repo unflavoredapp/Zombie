@@ -18,7 +18,7 @@ import { BotJobs, longWay } from './botjobs.js';
 import { botsOf } from './botcount.js';
 import { countItem, addItem } from './inventory.js';
 
-const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus', 'Ivan', 'Tess', 'Rook', 'Abel', 'Kira', 'Moss', 'Dale', 'Yuri', 'Faye', 'Bram', 'Cass', 'Dov', 'Esme', 'Finn', 'Greer', 'Hale', 'Iris', 'Jude', 'Kemp', 'Lars', 'Mina', 'Nash', 'Orla', 'Pike', 'Quinn', 'Rhea', 'Saul', 'Tova', 'Vic', 'Wren', 'Xan', 'Yara', 'Zeke', 'Bea'];
+export const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus', 'Ivan', 'Tess', 'Rook', 'Abel', 'Kira', 'Moss', 'Dale', 'Yuri', 'Faye', 'Bram', 'Cass', 'Dov', 'Esme', 'Finn', 'Greer', 'Hale', 'Iris', 'Jude', 'Kemp', 'Lars', 'Mina', 'Nash', 'Orla', 'Pike', 'Quinn', 'Rhea', 'Saul', 'Tova', 'Vic', 'Wren', 'Xan', 'Yara', 'Zeke', 'Bea'];
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const THINK = 5; // ticks between two looks round (each bot on its own beat)
 const SIGHT = 34; // how far off one of the dead is shot at...

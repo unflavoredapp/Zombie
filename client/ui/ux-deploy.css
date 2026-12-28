@@ -50,7 +50,7 @@
 .stn-ui .dp-wait { font: 700 3.5em/1 var(--dp-f); font-variant-numeric: tabular-nums; }
 .stn-ui .dp-count { display: flex; gap: 1.15em; font: 700 1.75em/1 var(--dp-f); font-variant-numeric: tabular-nums; } .stn-ui .dp-count span { display: flex; align-items: center; gap: 0.25em; } .stn-ui .dp-count i { display: block; width: 0.95em; height: 0.95em; } .stn-ui .dp-count svg { display: block; width: 100%; height: 100%; fill: #fff; } .stn-ui .dp-count b { font-weight: 700; }
 .stn-ui .dp-map { position: relative; flex: 1; min-height: 0; border: 2px solid #e6e8ea; background: #10161b; overflow: hidden; }
-.stn-ui .dp-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .stn-ui .dp-plan { object-fit: contain; }
+.stn-ui .dp-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .stn-ui .dp-plan { object-fit: fill; }
 .stn-ui .dp-pole { position: absolute; font-size: 1.7em; font-weight: 700; line-height: 1; color: rgba(255, 255, 255, 0.34); } .stn-ui .dp-pole.N { top: 0.35em; left: 50%; transform: translateX(-50%); } .stn-ui .dp-pole.S { bottom: 0.35em; left: 50%; transform: translateX(-50%); } .stn-ui .dp-pole.E { right: 0.45em; top: 50%; transform: translateY(-50%); } .stn-ui .dp-pole.W { left: 0.45em; top: 50%; transform: translateY(-50%); }
 .stn-ui .dp-go { display: flex; justify-content: flex-end; padding-top: 0.9em; }
 .stn-ui .dp-ok { min-width: 9.5em; min-height: 2.1em; border: 1px solid #b9bcbf; background: linear-gradient(180deg, #a3a6a9, #7b7e81); color: #fff !important; font: 600 1.25em/1 var(--dp-f) !important; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); } .stn-ui .dp-ok:hover, .stn-ui .dp-ok:focus-visible { filter: brightness(1.18); outline: 0; }
