@@ -21,7 +21,7 @@ floor.rotation.x = -Math.PI / 2;
 S.add(floor);
 const POSES = {
   ease: { ease: 1, look: 0.3 }, idle: {}, walk: { speed: 4.3 }, run: { speed: 7.5, sprint: true }, crouch: { crouch: true }, crouchwalk: { crouch: true, speed: 2 }, prone: { prone: true }, crawl: { prone: true, speed: 0.9 },
-  slide: { crouch: true, speed: 7 }, reload: { reloading: true }, up: { pitch: 0.7 }, down: { pitch: -0.7 }, air: { onGround: false },
+  slide: { crouch: true, speed: 7 }, reload: { reloading: true }, up: { pitch: 0.7 }, down: { pitch: -0.7 }, fire: { shoot: 1 }, air: { onGround: false },
 };
 const CAMS = { front: [0.35, 0.12], left: [1.57, 0.08], right: [-1.57, 0.08], back: [2.8, 0.15], top: [0.8, 0.8], frontr: [-0.6, 0.1] };
 const poses = list('poses', 'idle,walk,run,crouch,prone,slide'), cams = list('cams', 'front,left,right'), T = +(q.get('t') || 1.3), close = q.get('close') === '1';
@@ -41,8 +41,9 @@ poses.forEach((full, r) => {
   for (; time < (at ? +at + 0.6 : T); ) {
     time += 1 / 60;
     sv.object.position.z -= (st.speed || 0) / 60;
+    if (st.shoot && time >= 0.6 && time < 0.6 + 1 / 60) sv.fire(); // (fire@S: S seconds after a first shot)
     sv.object.updateMatrixWorld(true);
-    sv._inst._seen = true;
+    sv._inst._seen = sv._inst.now = true;
     sv.update(1 / 60, { ...st, ...(at && st.reloading && time < 0.6 ? { reloading: false } : {}), time });
   }
   sv.object.updateMatrixWorld(true);

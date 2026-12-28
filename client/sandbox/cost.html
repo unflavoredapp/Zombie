@@ -6,6 +6,6 @@ await loadSoldiers();
 const S = new THREE.Scene(), men = [];
 for (let i = 0; i < 48; i++) { const m = createSurvivor(i, i % 4); m.setWeapon([137, 136, 138, 61, 63, 64][i % 6]); S.add(m.object); men.push(m); }
 const out = [];
-for (const near of [true, false]) { let t0 = 0; for (let f = 0; f < 240; f++) { if (f === 60) t0 = performance.now(); men.forEach((m, i) => { m._inst._seen = true; m._inst.near = near && i < 12; m.update(1 / 60, { speed: i % 3 ? 5 : 0, sprint: i % 3 === 2, crouch: false, pitch: 0, onGround: true, reloading: i % 5 === 0 && f % 120 > 10, dead: false, time: f / 60 }); }); } out.push(`${near ? '12 close up' : 'all far'}: ${((performance.now() - t0) / 180).toFixed(2)} ms a frame for 48`); }
+for (const near of [true, false]) { let t0 = 0; for (let f = 0; f < (near ? 1380 : 240); f++) { if (f === (near ? 1200 : 60)) t0 = performance.now(); men.forEach((m, i) => { m._inst._seen = true; m._inst.near = near && i < 12; m.update(1 / 60, { speed: i % 3 ? 5 : 0, sprint: i % 3 === 2, crouch: false, pitch: 0, onGround: true, reloading: i % 5 === 0 && f % 120 > 10, dead: false, time: f / 60 }); }); if (near && f < 1200) { const b = performance.now(); while (performance.now() - b < 8.5); } } out.push(`${near ? '12 close up' : 'all far'}: ${((performance.now() - t0) / 180).toFixed(2)} ms a frame for 48`); }
 window.__out = out.join('\n'); window.__ready = true;
 </script>

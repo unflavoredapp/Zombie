@@ -3,10 +3,12 @@
 // down -y, palm -x, thumb -z; the left is its mirror.
 import * as THREE from 'three';
 import { gunApart } from '../weapons.js';
+import { fieldAt } from './gunfield.js';
 
 export const PALM = 0.029; // m: how far the skin of the palm is off the hand's bone
 const FIRST = [24, 39]; // the first finger bone of the left hand, of the right
-const REST = [0.35, 0.45, 0.3]; // rad: how the fingers are bent in the mesh (scripts/soldiers/bake.mjs)
+// rad: how each finger is bent in the mesh, from straight (measured on it; scripts/soldiers/bake.mjs bends it a little from what it was drawn as)
+const REST = [null, [0.58, 0.64, 0.31], [0.66, 0.58, 0.45], [0.74, 0.55, 0.35], [0.92, 0.49, 0.37]];
 // joints in the mesh (right hand): x, y, z of each, and how far the tip is past the last
 const J = [
   [[-0.014, -0.026, -0.03], [-0.024, -0.045, -0.049], [-0.039, -0.065, -0.066]],
@@ -15,8 +17,9 @@ const J = [
   [[0.001, -0.09, 0.022], [-0.022, -0.115, 0.024], [-0.045, -0.122, 0.025]],
   [[-0.005, -0.081, 0.041], [-0.028, -0.098, 0.042], [-0.043, -0.101, 0.043]],
 ];
-const TIP = [0.024, 0.019, 0.02, 0.019, 0.016], FAT = [0.0115, 0.0102, 0.0102, 0.0098, 0.0088];
-const OPEN = [-0.1, 0.12, 0.08], SHUT = [1.3, 1.6, 1.0];
+const TIP = [0.031, 0.025, 0.027, 0.024, 0.02];
+// how thick each joint of them is, in its glove (m, its radius)
+const FAT = [[0.0145, 0.0135, 0.0105], [0.0136, 0.0115, 0.0086], [0.0136, 0.012, 0.009], [0.013, 0.0115, 0.0088], [0.0118, 0.0102, 0.0074]];
 const V = (a) => new THREE.Vector3(...a);
 const THUMB_REST = [[-0.35, -0.66, -0.66], [-0.5, -0.66, -0.55], [-0.5, -0.7, -0.5]].map((a) => V(a).normalize());
 // the thumb, from out of the way to shut: over a grip, up the side of a fore-end, round a magazine or a shell
@@ -96,7 +99,7 @@ export const gripShape = (item) =>
     if (!a) return box([0, -0.016, 0.004], [0.014, 0.09, 0.024], 0.012, -0.25);
     // (no pistol grip: the wrist of a straight stock, a bar the hand goes over)
     const g = [[a.body, 0, 0, 0]], w0 = within(g, [-0.03, -0.09, 0.0], [0.03, 0.09, 0.012]), w1 = within(g, [-0.03, -0.09, 0.05], [0.03, 0.09, 0.062]);
-    if (w0 && w1 && w0[1][1] - w0[0][1] < 0.062) {
+    if (w0 && w1 && w0[1][1] - w0[0][1] < 0.087) {
       const y0 = (w0[0][1] + w0[1][1]) / 2, y1 = (w1[0][1] + w1[1][1]) / 2;
       return Object.assign(box([0, y0, 0.006], [(w0[1][0] - w0[0][0]) / 2, (w0[1][1] - w0[0][1]) / 2, 0.3], 0.013, Math.atan2(y0 - y1, 0.05)), { bar: true });
     }
@@ -123,9 +126,31 @@ export function reachOf(sh, d) {
 }
 
 // ---------------------------------------------------------------- shutting them
-const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
-let E = M.elements, SH = null;
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
+let E = M.elements, SH = null, FD = null, DZ = 0;
+const G = M3.elements, M4 = new THREE.Matrix4(), G2 = M4.elements;
+let F2 = null;
+/** ...and out of a second field as well. */
+export function alsoAgainst(f, pos, quat) {
+  F2 = f;
+  if (f) M4.compose(pos, quat, ONE).invert();
+}
+/** What the hand is to keep out of from here on: the shape sh and/or the field f, whose space is at pos, quat in the hand's; dz: f moved along z. */
+export function against(sh, f, pos, quat, dz = 0) {
+  F2 = null;
+  SH = sh;
+  FD = f;
+  DZ = dz;
+  M3.compose(pos, quat, ONE).invert();
+  if (sh) M.compose(pos, quat, ONE).multiply(M2.compose(sh.c, sh.q, ONE)).invert();
+}
+const field = (x, y, z) => fieldAt(FD, G[0] * x + G[4] * y + G[8] * z + G[12], G[1] * x + G[5] * y + G[9] * z + G[13], G[2] * x + G[6] * y + G[10] * z + G[14] - DZ);
+/** m from the skin of what is held, in the hand's space (a field knows no more than 18 mm). */
 const dist = (x, y, z) => {
+  const d = FD ? (SH ? Math.min(field(x, y, z), boxed(x, y, z)) : field(x, y, z)) : boxed(x, y, z);
+  return F2 ? Math.min(d, fieldAt(F2, G2[0] * x + G2[4] * y + G2[8] * z + G2[12], G2[1] * x + G2[5] * y + G2[9] * z + G2[13], G2[2] * x + G2[6] * y + G2[10] * z + G2[14])) : d;
+};
+const boxed = (x, y, z) => {
   const px = Math.abs(E[0] * x + E[4] * y + E[8] * z + E[12]) - SH.h.x + SH.r, py = Math.abs(E[1] * x + E[5] * y + E[9] * z + E[13]) - SH.h.y + SH.r, pz = Math.abs(E[2] * x + E[6] * y + E[10] * z + E[14]) - SH.h.z + SH.r;
   const ax = Math.max(px, 0), ay = Math.max(py, 0), az = Math.max(pz, 0);
   return Math.sqrt(ax * ax + ay * ay + az * az) + Math.min(Math.max(px, py, pz), 0) - SH.r;
@@ -134,70 +159,207 @@ const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _c = new THREE.Q
 const thumbDir = (out, line, q, t) => out.copy(line[0][q]).lerp(line[1][q], t).normalize();
 
 /**
- * Where the fingers of a hand come to rest. side 1 right, -1 left; pos, quat: the shape's parent (the gun, say) in the hand's space; out: 13 numbers,
- * the four fingers' three bends (rad, from straight) and how far the thumb is shut. first: the first finger that is shut (2 leaves the index be).
+ * Where the fingers of a hand come to rest on what against() has. side 1 right, -1 left; out: the four fingers' three bends (rad, from straight),
+ * how far the index is swung out of its plane, and which way the thumb's three joints point (9 numbers). first: the first finger that is shut
+ * (2 leaves the index be). warm: from how out has them.
  */
-export function closeOn(out, side, sh, pos, quat, thumb, first = 1, give = 0) {
-  M.compose(pos, quat, ONE).multiply(M2.compose(sh.c, sh.q, ONE)).invert();
-  E = M.elements;
-  SH = sh;
+const cu = [0, 0, 0], tr = [0, 0, 0];
+/** How badly a finger f bent as cu lies: off the skin of what is held, or (much worse) in it. */
+function wrapCost(f, s, give) {
+  const j = J[f];
+  let x = j[0][0] * s, y = j[0][1], ang = 0, c = 0;
+  for (let q = 0; q < 3; q++) {
+    const n = j[q + 1], len = n ? Math.hypot(n[0] - j[q][0], n[1] - j[q][1]) : TIP[f], z = j[q][2], dz = n ? n[2] - z : 0, r = FAT[f][q] - give;
+    ang += cu[q];
+    const dx = -s * Math.sin(ang) * len, dy = -Math.cos(ang) * len;
+    let gap = 1;
+    for (let t = 0.33; t < 1.1; t += 0.333) {
+      const g = dist(x + dx * t, y + dy * t, z + dz * t) - r;
+      if (g < gap) gap = g;
+      if (g < 0) c += g * g * 14;
+    }
+    if (gap > 0) c += gap * gap * (q ? 1 : 0.25);
+    x += dx;
+    y += dy;
+  }
+  const lim = Math.max(0, -0.2 - cu[0]) + Math.max(0, cu[0] - 1.45) + Math.max(0, 0.05 - cu[1]) + Math.max(0, cu[1] - 1.75) + Math.max(0, 0.03 - cu[2]) + Math.max(0, cu[2] - 1.15);
+  return c + lim * lim * 0.01 + (cu[2] - 0.6 * cu[1] - 0.05) ** 2 * 1.2e-5 - (cu[0] + cu[1]) * 0.9e-5;
+}
+const STARTS = [[0.15, 0.5, 0.35], [0.55, 1.1, 0.6], [1.15, 1.3, 0.75], [0.1, 1.4, 0.8]];
+export function closeOn(out, side, thumb, first = 1, give = 0, warm = false) {
   const s = side;
   for (let f = first; f < 5; f++) {
-    const j = J[f], r = FAT[f] - give, o = (f - 1) * 3;
-    let x = j[0][0] * s, y = j[0][1], ang = 0;
-    const z = j[0][2];
-    for (let q = 0; q < 3; q++) {
-      const next = j[q + 1], len = next ? Math.hypot(next[0] - j[q][0], next[1] - j[q][1]) : TIP[f], dz = next ? next[2] - j[q][2] : 0;
-      let a = OPEN[q], max = q === 2 ? Math.min(SHUT[2], out[o + 1] * 0.7 + 0.15) : SHUT[q];
-      const free = (b) => {
-        // (bent toward the palm: -x on the right hand)
-        const t = ang + b, dx = -s * Math.sin(t) * len, dy = -Math.cos(t) * len;
-        return Math.min(dist(x + dx * 0.55, y + dy * 0.55, z + dz * 0.5), dist(x + dx, y + dy, z + dz)) - r;
-      };
-      if (free(a) > 0) {
-        let lo = a;
-        for (a += 0.14; a < max && free(a) > 0; a += 0.14) lo = a;
-        let hi = Math.min(a, max);
-        if (free(hi) > 0) lo = hi;
-        else for (let i = 0; i < 4; i++) free((lo + hi) / 2) > 0 ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2);
-        a = lo;
+    const o = (f - 1) * 3;
+    const search = (st, reps) => {
+      let best = wrapCost(f, s, give);
+      for (; st > 0.012; st *= 0.5)
+        for (let rep = 0; rep < reps; rep++)
+          for (let k = 0; k < 3; k++)
+            for (const d of [st, -st]) {
+              cu[k] += d;
+              const c = wrapCost(f, s, give);
+              if (c < best) best = c;
+              else cu[k] -= d;
+            }
+      return best;
+    };
+    let best = 1;
+    if (warm) {
+      for (let q = 0; q < 3; q++) tr[q] = cu[q] = out[o + q];
+      best = search(0.07, 1);
+      for (let q = 0; q < 3; q++) tr[q] = cu[q];
+    } else
+      for (const st of STARTS) {
+        for (let q = 0; q < 3; q++) cu[q] = st[q];
+        const c = search(0.3, 2);
+        if (c < best) (best = c), (tr[0] = cu[0]), (tr[1] = cu[1]), (tr[2] = cu[2]);
       }
-      out[o + q] = a;
-      ang += a;
-      x -= s * Math.sin(ang) * len;
-      y -= Math.cos(ang) * len;
-    }
+    for (let q = 0; q < 3; q++) out[o + q] = tr[q];
   }
+  if (first === 1) out[12] = 0;
   const line = THUMB[thumb];
   let t = 0;
   for (let k = 1; k <= 10; k++) {
     let x = J[0][0][0] * s, y = J[0][0][1], z = J[0][0][2], ok = true;
     for (let q = 0; q < 3 && ok; q++) {
-      const len = q < 2 ? Math.hypot(J[0][q + 1][0] - J[0][q][0], J[0][q + 1][1] - J[0][q][1], J[0][q + 1][2] - J[0][q][2]) : TIP[0];
       thumbDir(_d, line, q, k / 10);
-      const ex = x + _d.x * s * len, ey = y + _d.y * len, ez = z + _d.z * len;
-      if (q && (dist((x + ex) / 2, (y + ey) / 2, (z + ez) / 2) < FAT[0] - give || dist(ex, ey, ez) < FAT[0] - give)) ok = false;
+      const ex = x + _d.x * s * TL[q], ey = y + _d.y * TL[q], ez = z + _d.z * TL[q];
+      if (q && (dist((x + ex) / 2, (y + ey) / 2, (z + ez) / 2) < FAT[0][q] - give || dist(ex, ey, ez) < FAT[0][q] - give)) ok = false;
       (x = ex), (y = ey), (z = ez);
     }
     if (!ok) break;
     t = k / 10;
   }
-  out[12] = t;
+  thumbLine(out, side, thumb, t);
+  return thumbTo(out, side, null, 3);
+}
+/** The thumb t of the way from open to shut along a line of THUMB, into out. */
+export function thumbLine(out, side, thumb, t) {
+  for (let q = 0; q < 3; q++) {
+    thumbDir(_d, THUMB[thumb], q, t);
+    out[13 + q * 3] = _d.x * side;
+    out[14 + q * 3] = _d.y;
+    out[15 + q * 3] = _d.z;
+  }
+}
+const TL = [0, 1].map((q) => Math.hypot(J[0][q + 1][0] - J[0][q][0], J[0][q + 1][1] - J[0][q][1], J[0][q + 1][2] - J[0][q][2])).concat(TIP[0]);
+const _m = new THREE.Vector3(), _w = new THREE.Vector3();
+/** p moved out to r from the skin of what is held; whether it had to be. */
+function push(p, r) {
+  const d = dist(p.x, p.y, p.z), e = 0.003;
+  if (d >= r) return false;
+  _g.set(dist(p.x + e, p.y, p.z) - dist(p.x - e, p.y, p.z), dist(p.x, p.y + e, p.z) - dist(p.x, p.y - e, p.z), dist(p.x, p.y, p.z + e) - dist(p.x, p.y, p.z - e));
+  if (_g.lengthSq() < 1e-12) return false;
+  p.addScaledVector(_g.normalize(), r - d);
+  return true;
+}
+const pt = [0, 1, 2, 3].map(() => new THREE.Vector3()), _g = new THREE.Vector3();
+/** The thumb bent (out has it) so that its tip is at to (hand space; or nowhere in particular), and pushed out of whatever it is in. */
+export function thumbTo(out, side, to, n = 8, by = null) {
+  pt[0].set(J[0][0][0] * side, J[0][0][1], J[0][0][2]);
+  for (let q = 0; q < 3; q++) pt[q + 1].set(out[13 + q * 3], out[14 + q * 3], out[15 + q * 3]).multiplyScalar(TL[q]).add(pt[q]);
+  if (by) pt[1].copy(by[0]), pt[2].copy(by[1]); // (which way round it goes)
+  for (let it = 0; it < n + 5; it++) {
+    if (to && it < n) { // (the last few only to get it clear)
+      pt[3].copy(to);
+      for (let q = 2; q > 0; q--) pt[q].sub(pt[q + 1]).setLength(TL[q]).add(pt[q + 1]);
+    }
+    for (let q = 1; q < 4; q++) {
+      const a = pt[q - 1], b = pt[q], r = FAT[0][q - 1] - 0.0015;
+      push(b, q === 3 && to ? 0.0095 : r);
+      if (push(_m.lerpVectors(a, b, 0.5), r)) {
+        _m.sub(_w.lerpVectors(a, b, 0.5));
+        b.add(_m);
+        if (q > 1) a.add(_m);
+      }
+    }
+    for (let q = 0; q < 3; q++) pt[q + 1].sub(pt[q]).setLength(TL[q]).add(pt[q]);
+  }
+  for (let q = 0; q < 3; q++) {
+    _g.copy(pt[q + 1]).sub(pt[q]).normalize();
+    out[13 + q * 3] = _g.x;
+    out[14 + q * 3] = _g.y;
+    out[15 + q * 3] = _g.z;
+  }
   return out;
 }
+// ---------------------------------------------------------------- the index finger, by itself
+const ix = [0, 0, 0, 0];
+const IL = [0, 1].map((q) => Math.hypot(J[1][q + 1][0] - J[1][q][0], J[1][q + 1][1] - J[1][q][1])).concat(TIP[1]);
+function indexCost(side, to, line) {
+  let x = 0, y = 0, a = 0, c = 0;
+  const cs = Math.cos(ix[3]), sn = Math.sin(ix[3]);
+  let px = 0, py = 0, pz = 0;
+  for (let q = 0; q < 3; q++) {
+    a += ix[q];
+    const dx = -side * Math.sin(a) * IL[q], dy = -Math.cos(a) * IL[q];
+    for (const f of q === 2 ? [0.55, 1] : [0.5, 1]) {
+      // (its plane swung about x at the knuckle)
+      px = J[1][0][0] * side + x + dx * f;
+      py = J[1][0][1] + (y + dy * f) * cs;
+      pz = J[1][0][2] + (y + dy * f) * sn;
+      const r = FAT[1][q] - 0.0012, d = dist(px, py, pz);
+      if (d < r) c += (r - d) * (r - d) * (q === 2 && f < 1 ? 1 : 3);
+      if (q === 2 && f < 1) c += (px - to.x) ** 2 + (py - to.y) ** 2 + (pz - to.z) ** 2;
+    }
+    x += dx;
+    y += dy;
+  }
+  const lim = Math.max(0, -0.25 - ix[0]) + Math.max(0, ix[0] - 1.2) + Math.max(0, 0.02 - ix[1]) + Math.max(0, ix[1] - 1.7) + Math.max(0, -ix[2]) + Math.max(0, ix[2] - 1.1) + Math.max(0, Math.abs(ix[3]) - 0.6);
+  return c + lim * lim * 0.01 + (line ? (ix[1] - 0.12) ** 2 + (ix[2] - 0.08) ** 2 : 0.5 * (ix[2] - 0.55 * ix[1]) ** 2) * 1.2e-5 + ix[3] * ix[3] * 0.4e-5;
+}
+/** The index finger's pad at to (hand space), its joints clear of what against() has; line: straight along it. In out[0..2], out[12]. warm: from there. */
+export function indexTo(out, side, to, line, warm) {
+  if (warm) (ix[0] = out[0]), (ix[1] = out[1]), (ix[2] = out[2]), (ix[3] = out[12]);
+  else (ix[0] = 0.2), (ix[1] = line ? 0.15 : 0.7), (ix[2] = line ? 0.1 : 0.4), (ix[3] = 0);
+  let best = indexCost(side, to, line);
+  for (let st = warm ? 0.08 : 0.3; st > 0.008; st *= 0.5)
+    for (let rep = 0; rep < (warm ? 1 : 3); rep++)
+      for (let k = 0; k < 4; k++)
+        for (const s of [st, -st]) {
+          ix[k] += s;
+          const c = indexCost(side, to, line);
+          if (c < best) best = c;
+          else ix[k] -= s;
+        }
+  (out[0] = ix[0]), (out[1] = ix[1]), (out[2] = ix[2]), (out[12] = ix[3]);
+  return Math.sqrt(best);
+}
+// the palm's skin and the knuckles: where a hand meets what it holds
+export const SKIN = [];
+for (const y of [-0.04, -0.058, -0.076, -0.09]) for (const z of [-0.018, 0.004, 0.026]) SKIN.push([-PALM + (y < -0.08 ? 0.006 : 0), y, z, 0.0015]);
+for (let f = 1; f < 5; f++) SKIN.push([J[f][0][0], J[f][0][1], J[f][0][2], FAT[f][0] - 0.001]);
+SKIN.push([-0.02, -0.036, -0.036, 0.011]);
+/** How much further off (m along the palm's normal; less than none: nearer) the hand has to be for its palm just to touch. from: where to look from. */
+export function palmGap(side, from = 0.04) {
+  // (the hand drawn off by from, then let in till it touches)
+  let last = from;
+  for (let o = from; o > -0.02; o -= 0.004) {
+    for (const [x, y, z, r] of SKIN) {
+      const d = dist((x + o) * side, y, z);
+      if (d < r + 0.0005) return last - (last === from ? 0 : 0);
+    }
+    last = o;
+  }
+  return last;
+}
 
-/** Turns the finger bones of a hand to the bends in b (as closeOn gives them). */
-export function bendFingers(bones, side, b, thumb) {
+/** Turns the finger bones of a hand to what is in b (as closeOn has it). */
+export function bendFingers(bones, side, b) {
   const at = FIRST[side > 0 ? 1 : 0];
-  for (let f = 1; f < 5; f++) for (let q = 0; q < 3; q++) bones[at + f * 3 + q].quaternion.setFromAxisAngle(_d.set(0, 0, 1), -side * (b[(f - 1) * 3 + q] - REST[q]));
+  for (let f = 1; f < 5; f++)
+    for (let q = 0; q < 3; q++) {
+      const o = bones[at + f * 3 + q].quaternion.setFromAxisAngle(_d.set(0, 0, 1), -side * (b[(f - 1) * 3 + q] - REST[f][q]));
+      if (f === 1 && !q && b[12]) o.premultiply(_a.setFromAxisAngle(_d.set(1, 0, 0), b[12]));
+    }
   _b.identity();
   for (let q = 0; q < 3; q++) {
-    thumbDir(_d, THUMB[thumb], q, b[12]);
+    _d.set(b[13 + q * 3], b[14 + q * 3], b[15 + q * 3]).normalize();
     _u.copy(THUMB_REST[q]);
-    _d.x *= side;
     _u.x *= side;
     _a.setFromUnitVectors(_u, _d);
     bones[at + q].quaternion.copy(_c.copy(_b).invert()).multiply(_a);
     _b.copy(_a);
   }
 }
+export const indexBase = (side) => new THREE.Vector3(J[1][0][0] * side, J[1][0][1], J[1][0][2]);

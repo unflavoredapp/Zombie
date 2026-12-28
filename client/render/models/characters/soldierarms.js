@@ -6,7 +6,8 @@ import { WEAPONS, ITEM } from '../../../../shared/defs.js';
 import { gunApart } from '../weapons.js';
 import { handQ } from '../weapons/parts.js';
 import { CHEST, CLAV_L, UARM_L, FARM_L, HAND_L, CLAV_R, UARM_R, FARM_R, HAND_R } from './skeleton.js';
-import { PALM, FIST, SHELL, KNOB, foreShape, gripShape, magShape, reachOf, closeOn, bendFingers } from './fingers.js';
+import { PALM, FIST, SHELL, KNOB, foreShape, gripShape, magShape, reachOf, against, alsoAgainst, closeOn, palmGap, indexTo, indexBase, thumbLine, thumbTo, bendFingers, SKIN } from './fingers.js';
+import { gunField, fieldAt } from './gunfield.js';
 
 const HALF = Math.PI / 2, WRIST = 0.8, TWIST = [22, 23]; // rad: as far as a wrist bends; the bones soldiers.js adds
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), qt = () => new THREE.Quaternion();
@@ -20,6 +21,24 @@ export function track(u, ...k) {
 }
 const jolt = (u, at, len = 0.05) => (u < at ? 0 : Math.exp(-(u - at) / len) * Math.sin(Math.min(Math.PI, ((u - at) / len) * 2.2)));
 
+// ---------------------------------------------------------------- triggers and safeties
+// where a finger's pad goes on each gun's trigger (y, z of its face, m, read off the models: client/sandbox/triggers.html), and what keeps it safe,
+// which the thumb works: a lever on the left side at y, z; a slide on the tang behind the receiver; or a revolver's hammer, drawn back
+const TRIGGERS = {
+  [ITEM.SAK21]: [0.025, -0.058, 'lever', 0.045, -0.012], [ITEM.HONEY_BADGER]: [0.016, -0.052, 'lever', 0.044, -0.008], [ITEM.H6]: [0.011, -0.07, 'lever', 0.048, -0.016], [ITEM.G34]: [0.027, -0.05, 'lever', 0.052, -0.004],
+  [ITEM.SHOTGUN]: [-0.038, -0.082, 'tang', 0, 0.004], [ITEM.AK47]: [0.018, -0.044, 'lever', 0.037, -0.004], [ITEM.M4A1]: [0.011, -0.041, 'lever', 0.031, -0.004], [ITEM.MP5]: [-0.005, -0.038, 'lever', 0.017, -0.004],
+  [ITEM.AA12]: [0.027, -0.056, 'lever', 0.049, -0.012], [ITEM.HUNTING_RIFLE]: [0.02, -0.05, 'tang', 0, 0.03], [ITEM.DB_SHOTGUN]: [-0.038, -0.086, 'tang', 0, 0.0], [ITEM.CROSSBOW]: [-0.04, -0.086, 'tang', 0, 0.0],
+  [ITEM.PISTOL]: [0.02, -0.065, 'lever', 0.042, -0.012], [ITEM.REVOLVER]: [0.02, -0.065, 'hammer', 0.078, 0.022], [ITEM.DEAGLE]: [0.02, -0.065, 'lever', 0.046, -0.008],
+};
+/** The skin of a gun at y, z from its side (s: -1 left, 1 right): x; or (s 0) from above at z: y. */
+function skinAt(f, s, y, z) {
+  if (!s) {
+    for (let t = 0.1; t > -0.05; t -= 0.002) if (fieldAt(f, 0, t, z) < 0.0008) return t;
+    return 0.03;
+  }
+  for (let x = 0.05; x > 0.004; x -= 0.0015) if (fieldAt(f, x * s, y, z) < 0.0008) return x * s;
+  return 0.014 * s;
+}
 // ---------------------------------------------------------------- kinds of reload
 const kinds = new Map();
 /** How a gun is reloaded: kind, whose hand works its action at the end, and how. */
@@ -32,8 +51,10 @@ export function kindOf(item) {
   k.knob = m.boltKnob || m.chargeKnob || null;
   k.bolt = !!p.bolt; // (worked by hand after every shot)
   k.pump = !!p.pump;
+  const tr = TRIGGERS[item];
+  if (tr) k.trig = { y: tr[0], z: tr[1], safe: tr[2], sy: tr[3], sz: tr[4] };
   k.end = pistol ? 'slide' : k.kind !== 'mag' ? 'none' : k.bolt || (k.knob && k.knob.x > 0.02) ? 'right' : item === ITEM.MP5 ? 'chop' : k.knob ? 'catch' : 'none';
-  if (item === ITEM.AA12) k.end = 'right';
+  if (item === ITEM.AA12) k.end = 'none'; // (its handle is on top: left alone)
   kinds.set(item, k);
   return k;
 }
@@ -183,7 +204,7 @@ export function armTo(o, side, C, cup, Q, qW, axis, lim, pole, w = 1) {
 // ---------------------------------------------------------------- where a hand goes
 // a place for a hand: p what it holds (chest space), q how it is turned, cup where that goes in the hand; sh its shape and gp, gq where the shape's
 // own space is (chest space); lim: how freely the hand goes round it; thumb: how the thumb lies
-const place = () => ({ p: v3(), q: qt(), cup: v3(), sh: null, gp: v3(), gq: qt(), lim: [0, 0], thumb: 'fore', open: 0 });
+const place = () => ({ p: v3(), q: qt(), cup: v3(), sh: null, gp: v3(), gq: qt(), lim: [0, 0], thumb: 'fore', open: 0, f: null, dz: 0 });
 const A = place(), B = place();
 const dir = v3(), iq = qt();
 /** Fills cup so that the skin of the palm is on the shape: x by the shape, y down the hand, z along it. */
@@ -203,10 +224,12 @@ function mix(a, b, w) {
     a.sh = b.sh;
     a.gp.copy(b.gp);
     a.gq.copy(b.gq);
+    a.f = b.f;
+    a.dz = b.dz;
     a.thumb = b.thumb;
   }
 }
-const LEFT_FORE = handQ(-1, [0.72, 0.18, -0.68], [-0.12, 0.98, 0.16]); // under it, the palm up, the fingers across and ahead
+const LEFT_FORE = handQ(-1, [0.86, -0.24, -0.45], [0.3, 0.94, 0.08]); // under it from its left, the palm up, the fingers across and up its far side
 const LEFT_MAG = handQ(-1, [0.05, 0.12, -1], [1, 0, 0.12]); // from its left, the fingers ahead round the front
 const LEFT_SLAP = handQ(-1, [0.35, 0.05, -0.94], [0.1, 1, 0]);
 const LEFT_CATCH = handQ(-1, [0.1, 0.35, -0.93], [1, 0.05, 0.1]);
@@ -230,9 +253,53 @@ function onGun(h, G, W, g, q, sh, thumb, lim) {
   h.gp.copy(G);
   h.gq.copy(W);
   h.thumb = thumb;
+  h.f = BODY;
+  h.dz = 0;
   h.lim[0] = lim[0];
   h.lim[1] = lim[1];
   h.open = 0;
+}
+let BODY = null; // (the field of the gun in hand, or null)
+const dP = v3(), dQ = qt(), eQ = qt();
+/** Lets h's hand in till its palm lies on what it holds (or draws it off till it does), as the hand was turned last (o.handD). */
+function settlePalm(o, h, side) {
+  if (!h.f) return;
+  const k = side > 0 ? 1 : 0;
+  dQ.copy(h.q);
+  if (o.handD) dQ.premultiply(o.handD[k]);
+  dP.copy(h.p).sub(gv3.copy(h.cup).applyQuaternion(dQ));
+  eQ.copy(dQ).invert();
+  against(h.sh === KNOB || h.sh === SHELL ? null : h.box ? h.sh : null, h.f, dP.sub(h.gp).negate().applyQuaternion(eQ), dQ.copy(eQ).multiply(h.gq), h.dz);
+  h.cup.x -= side * palmGap(side);
+}
+const gv3 = v3(), gv2q = qt();
+const cO = v3(), cP = v3(), cN = v3(), cQ = qt(), cW = qt();
+/** Moves where h wants a hand to, till its palm is out of the gun (and out of mag, where that is in the gun): 3 cm at most. */
+function clearPalm(o, h, side, G, W, mag) {
+  if (!BODY) return;
+  cW.copy(W).invert();
+  cQ.copy(h.q);
+  if (o.handD) cQ.premultiply(o.handD[side > 0 ? 1 : 0]);
+  cO.copy(h.p).sub(cP.copy(h.cup).applyQuaternion(cQ)).sub(G).applyQuaternion(cW);
+  cQ.premultiply(cW);
+  const at = (x, y, z) => Math.min(fieldAt(BODY, x, y, z), mag ? fieldAt(mag, x, y, z) : 1);
+  let gone = 0;
+  for (let it = 0; it < 6 && gone < 0.03; it++) {
+    let worst = 0.0008, X0 = 0, Y0 = 0, Z0 = 0;
+    for (const [x, y, z, r] of SKIN) {
+      cP.set(x * side, y, z).applyQuaternion(cQ).add(cO);
+      const d = r - at(cP.x, cP.y, cP.z);
+      if (d > worst) (worst = d), (X0 = cP.x), (Y0 = cP.y), (Z0 = cP.z);
+    }
+    if (worst <= 0.0008) break;
+    const e = 0.004;
+    cN.set(at(X0 + e, Y0, Z0) - at(X0 - e, Y0, Z0), at(X0, Y0 + e, Z0) - at(X0, Y0 - e, Z0), at(X0, Y0, Z0 + e) - at(X0, Y0, Z0 - e));
+    if (cN.lengthSq() < 1e-10) break;
+    worst = Math.min(worst, 0.03 - gone);
+    gone += worst;
+    cO.add(cN.setLength(worst));
+    h.p.add(cN.applyQuaternion(W));
+  }
 }
 const small = place(), lh = place(), pouchAt = place(), held = place();
 /** ...and with a small thing (a knob, a shell) in the fingertips. */
@@ -241,7 +308,8 @@ function pinch(h, G, W, g, q, sh, lim, side, y = -0.118, z = -0.012) {
   h.gp.copy(h.p);
   h.cup.set(-side * (PALM + 0.014), y, z);
 }
-const none = [0, 0], FORE_LIM = [0.7, 0.5], GRIP_LIM = [0.35, 0.35], MAG_LIM = [0.7, 0.35], LOOSE = [0.5, 0.5];
+const BASE = indexBase(1), YAW = -0.38;
+const none = [0, 0], FORE_LIM = [0.2, 0.3], GRIP_LIM = [0.16, 0.2], MAG_LIM = [0.7, 0.35], LOOSE = [0.5, 0.5];
 const gv = v3(), gv2 = v3(), pole = v3(), pole2 = v3(), parts = {};
 
 /**
@@ -251,6 +319,12 @@ export function gunArms(o, s, G, W, c) {
   const P = o.P, cy = P.shoulderY - P.chestY, k = kindOf(o.item), u = o.relU, rl = c.rl, fire = o.pulseFire;
   o.handQ ||= [qt(), qt()];
   o.handP ||= [v3(), v3()];
+  o.handD ||= [qt(), qt()];
+  (o.gunG ||= v3()).copy(G);
+  (o.gunW ||= qt()).copy(W);
+  const near = o.near !== false;
+  BODY = near ? gunField(o.item, 'body', o.now) : null;
+  const MAG = near ? gunField(o.item, 'mag', o.now) : null;
   for (const n in parts) delete parts[n];
   // the action after a shot
   let pump = 0, act = 0;
@@ -263,8 +337,25 @@ export function gunArms(o, s, G, W, c) {
   const lean = gs.bar ? -0.12 : 2 * Math.atan2(gs.q.x, gs.q.w), HIGH = 0.003; // (well up the grip, the web of the thumb under the receiver)
   gv.set(gs.c.x, HIGH, gs.c.z + (HIGH - gs.c.y) * Math.tan(lean));
   if (gs.bar) gv.copy(gs.c);
-  onGun(A, G, W, gv, Q1.setFromAxisAngle(X, HALF + clamp(lean, -0.5, 0.1) * 0.8), gs, 'grip', GRIP_LIM);
-  cupOn(A, 1, -0.07, 0);
+  const T = k.trig;
+  // (the wrist in behind the grip, the palm on its right hind corner)
+  onGun(A, G, W, gv, Q1.setFromAxisAngle(Y, YAW).multiply(Tw.setFromAxisAngle(X, HALF + (gs.bar ? -0.6 : clamp(lean, -0.5, 0.1) * 0.8))), gs, 'grip', GRIP_LIM);
+  if (T && BODY) {
+    // the hand goes where its first finger comes to the trigger
+    if (T.back === undefined) {
+      // (the web of the thumb against the back of the grip)
+      T.back = 0.02;
+      for (let z = 0.085; z > -0.03; z -= 0.0015) if (fieldAt(BODY, 0, T.y - 0.006, z) < 0.002) { T.back = z; break; }
+      // (and the middle finger just under the guard)
+      T.up = T.y - 0.008;
+      for (let y = T.y - 0.045; y < T.y - 0.004; y += 0.001) if (Math.min(fieldAt(BODY, 0, y, T.z), fieldAt(BODY, 0, y, T.z + 0.01)) < 0.002) { T.up = clamp(y + 0.0095, T.y - 0.022, T.y + 0.006); break; }
+      if (gs.bar) T.up = gs.c.y + 0.014; // (round the wrist of the stock from over it, the first finger down to the trigger)
+      T.at = gs.bar ? T.z + 0.06 : clamp(T.back - 0.034, T.z + 0.014, T.z + 0.04);
+    }
+    A.p.set(0, T.up, T.at).applyQuaternion(W).add(G);
+    A.cup.set(-PALM - 0.012, BASE.y, BASE.z);
+    settlePalm(o, A, 1);
+  } else cupOn(A, 1, -0.07, 0);
   let away = 0;
   const toKnob = (t0, t1, t2, t3, x, pull, lift) => {
     const w = track(x, t0, 0, t1, 1, t2, 1, t3, 0);
@@ -320,13 +411,20 @@ export function gunArms(o, s, G, W, c) {
   }
   pole.set(0.8, -0.55, 0.3).lerp(pole2.set(0.95, -0.25, 0.55), Math.max(c.run, c.ease));
   armTo(o, 1, A.p, A.cup, A.q, W, X, A.lim, pole);
+  o.handD[1].copy(o.handQ[1]).multiply(iq.copy(A.q).invert());
   // (however the hand came out, the gun points where it points)
   iq.copy(o.handQ[1]).invert();
   o.mount.quaternion.copy(iq).multiply(W);
   o.mount.position.copy(G).sub(o.handP[1]).applyQuaternion(iq);
   const tight = c.run * 0.0012 * (1 + Math.sin(o.phase * 2)) + 0.002 * c.kick;
-  const along = away > 0.02 || c.run > 0.3 || c.ease > 0.3 || rl > 0.2;
-  hand(o, 1, A, away > 0.5 ? 1 : 2, tight, along, fire);
+  // safe while there is nothing to shoot at; the thumb puts it off as they start to, and on again a while after
+  const safe = c.run > 0.5 || c.ease > 0.5 || rl > 0.3 || fire > 2.6;
+  if (o.safe === undefined) o.safe = safe ? 1 : 0;
+  if (safe !== !!o.safeTo) (o.safeTo = safe), (o.safeAt = 0);
+  o.safeAt = (o.safeAt ?? 1) + (o._dt || 0.016);
+  const turn = safe ? sstep(0.2, 0.32, o.safeAt) : 1 - sstep(0.02, 0.13, o.safeAt);
+  o.safe = safe ? Math.max(o.safe, turn) : Math.min(o.safe, turn);
+  hand(o, 1, A, away > 0.5 ? 1 : 2, tight, safe || away > 0.02, fire, false, away > 0.5 ? null : k.trig);
 
   // ---- the left hand
   const pist = k.pistol || c.pistol;
@@ -339,6 +437,8 @@ export function gunArms(o, s, G, W, c) {
     A.gp.copy(o.handP[1]);
     A.gq.copy(o.handQ[1]);
     A.thumb = 'flat';
+    A.f = null;
+    A.dz = 0;
     A.lim[0] = A.lim[1] = 0.35;
     A.open = 0;
     cupOn(A, -1, -0.078, 0.006);
@@ -356,25 +456,32 @@ export function gunArms(o, s, G, W, c) {
     const fs = foreShape(o.item, o.leftGrip ? o.leftGrip.y : 0.05, gv.z);
     gv.set(fs.c.x, fs.c.y, gv.z);
     onGun(A, G, W, gv, LEFT_FORE, fs, 'fore', FORE_LIM);
-    cupOn(A, -1, -0.1, 0);
+    // (its far edge at the second joints, so that they go up round it)
+    dir.set(0, -1, 0).applyQuaternion(gv2q.copy(LEFT_FORE)).applyQuaternion(iq.copy(W)).applyQuaternion(o.handD[0]).applyQuaternion(iq.invert());
+    cupOn(A, -1, -clamp(0.116 - fs.h.x / Math.max(0.6, Math.abs(dir.x)), 0.078, 0.1), 0);
+    A.dz = pump * 0.085;
+    settlePalm(o, A, -1);
   }
   const hip = Math.max(c.run, c.ease);
   let back = 0;
   if (rl > 0.01) {
     const H = lh;
     copy(H, A);
-    back = reloadLeft(o, k, u, G, W, H) * rl;
+    back = reloadLeft(o, k, u, G, W, H, MAG) * rl;
     mix(A, H, rl);
     if (rl > 0.5) A.open = H.open;
     if (H.shell) copy(held, H), (shell = 0);
   }
+  if (rl > 0.5) clearPalm(o, A, -1, G, W, k.kind === 'mag' && (u < 0.14 || u > 0.575) ? MAG : null);
   if (c.go > 0.01) A.p.lerp(gv.set(-0.24, cy + 0.12 - 0.2 * c.crawl, -0.36 + 0.07 * Math.max(0, Math.cos(o.phase))), c.go);
   pole.set(-0.55, -1, 0.15).lerp(pole2.set(-1, -0.3, 0.3), hip).lerp(pole2.set(-0.75, -0.3, 0.8), back);
   const free = pist ? c.run * (1 - rl) : 0;
   if (free < 0.98) armTo(o, -1, A.p, A.cup, A.q, W, Z, A.lim, pole, 1 - free);
+  o.handD[0].copy(o.handQ[0]).multiply(iq.copy(A.q).invert());
   if (free > 0.5) A.open = 0.55;
   hand(o, 0, A, 1, tight, false, 9, free > 0.5);
   drawParts(o, k, G, W, shell);
+  drawSafety(o, k);
 }
 function onChest(h, p, q, sh) {
   h.p.copy(p);
@@ -383,18 +490,20 @@ function onChest(h, p, q, sh) {
   h.gp.copy(p);
   h.gq.copy(q);
   h.thumb = 'mag';
+  h.f = null;
+  h.dz = 0;
   h.lim[0] = h.lim[1] = 0.5;
   h.open = 0;
 }
 function copy(a, b) {
   a.p.copy(b.p), a.q.copy(b.q), a.cup.copy(b.cup), a.gp.copy(b.gp), a.gq.copy(b.gq);
   (a.sh = b.sh), (a.thumb = b.thumb), (a.open = b.open), (a.shell = false);
-  (a.lim[0] = b.lim[0]), (a.lim[1] = b.lim[1]);
+  (a.lim[0] = b.lim[0]), (a.lim[1] = b.lim[1]), (a.f = b.f), (a.dz = b.dz);
 }
 
 const magAt = v3(), axis = v3();
 /** The left hand's way through a reload at u, from where h has it; returns how much its elbow is by the ribs. */
-function reloadLeft(o, k, u, G, W, h) {
+function reloadLeft(o, k, u, G, W, h, MAG) {
   if (k.kind === 'bolt') return 0;
   if (k.kind === 'mag') {
     const g = k.meta.magGrab || gv2.set(0, k.pistol ? -0.05 : -0.03, k.pistol ? 0.02 : -0.13), ms = magShape(o.item, g);
@@ -418,16 +527,26 @@ function reloadLeft(o, k, u, G, W, h) {
     B.lim[0] = MAG_LIM[0];
     B.lim[1] = MAG_LIM[1];
     cupOn(B, -1, -0.064, 0.004);
+    B.f = MAG;
+    B.dz = 0;
+    settlePalm(o, B, -1);
     B.open = o.magGone ? 0.8 : track(u, 0.31, 0, 0.345, 0.8, 0.385, 0.8, 0.415, 0);
     mix(h, B, track(u, 0, 0, 0.115, 1));
     h.open = Math.max(h.open * (u < 0.13 ? 1 : 0), B.open);
     // a push home with the heel of the hand
     if (u > 0.585) {
-      gv.copy(g).addScaledVector(axis, (k.pistol ? 0.045 : 0.085) + track(u, 0.6, 0.0, 0.63, 0.05, 0.655, 0, 0.68, 0.01));
+      const mb = k.parts.mag.geometry.boundingBox || (k.parts.mag.geometry.computeBoundingBox(), k.parts.mag.geometry.boundingBox), low = (g.y - (mb.min.y + k.parts.mag.pivot.y)) / Math.max(0.5, -axis.y);
+      gv.copy(g).addScaledVector(axis, low + 0.002 + track(u, 0.6, 0.02, 0.63, 0.055, 0.655, 0, 0.68, 0.012));
+      if (k.bottomZ === undefined) k.bottomZ = bottomZ(k.parts.mag, mb);
+      gv.z = k.bottomZ;
       onGun(B, G, W, gv, LEFT_SLAP, ms, 'flat', LOOSE);
-      B.cup.set(PALM + 0.004, -0.05, 0);
+      B.cup.set(PALM + 0.002, -0.055, 0);
+      B.f = MAG;
       B.open = 0.7;
-      mix(h, B, track(u, 0.59, 0, 0.63, 1));
+      const w = track(u, 0.585, 0, 0.632, 1);
+      mix(h, B, w);
+      // (out round the side of it and under)
+      h.p.add(gv.set(-0.06, -0.02, 0).multiplyScalar(Math.sin(w * Math.PI)).applyQuaternion(W));
       h.open = 0.7;
     }
     const last = track(u, 0.68, 0, 0.745, 1);
@@ -438,6 +557,7 @@ function reloadLeft(o, k, u, G, W, h) {
       else gv.x -= 0.05 * hit;
       onGun(B, G, W, gv, k.end === 'chop' ? LEFT_CHOP : LEFT_CATCH, KNOB, 'flat', LOOSE);
       B.cup.set(PALM - 0.002, -0.07, 0);
+      settlePalm(o, B, -1);
       B.open = 0.55;
       mix(h, B, last);
       h.open = 0.55;
@@ -451,6 +571,7 @@ function reloadLeft(o, k, u, G, W, h) {
       onGun(B, G, W, gv, LEFT_SLIDE, SLIDE, 'mag', LOOSE);
       B.gp.copy(B.p);
       cupOn(B, -1, -0.085, 0);
+      settlePalm(o, B, -1);
       mix(h, B, last);
       if (sl) parts.slide = { z: pull * (1 - shut) };
       leave(o, h, G, W, track(u, 0.815, 0, 0.95, 1));
@@ -461,7 +582,7 @@ function reloadLeft(o, k, u, G, W, h) {
   const x = k.kind === 'each' ? (o.relT || 0) / k.time : track(u, 0.12, 0, 0.14, 0.02, 0.82, 2), f = x - Math.floor(x), port = gv.copy(k.meta.loadPort || gv2.set(0, 0.085, -0.08));
   if (k.parts.barrels) parts.barrels = { rx: -0.5 * track(u, 0.02, 0, 0.12, 1, 0.84, 1, 0.92, 0) };
   if (k.parts.cyl) parts.cyl = { x: -0.03 * track(u, 0.04, 0, 0.12, 1, 0.84, 1, 0.92, 0) };
-  port.y -= 0.03 * (1 - track(f, 0.62, 0, 0.72, 1));
+  port.y -= 0.013 + 0.026 * (1 - track(f, 0.62, 0, 0.72, 1));
   port.z += 0.045 * (1 - track(f, 0.7, 0, 0.88, 1));
   pinch(B, G, W, port, LEFT_SHELL, SHELL, LOOSE, -1);
   const S2 = pouchAt;
@@ -478,6 +599,13 @@ function reloadLeft(o, k, u, G, W, h) {
 }
 const SLIDE = { c: v3(), h: v3(0.0125, 0.013, 0.09), r: 0.005, q: qt() };
 const home = place();
+/** z of the middle of a magazine's floor. */
+function bottomZ(m, b) {
+  const p = m.geometry.attributes.position;
+  let a = 9, c = -9;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < b.min.y + 0.012) (a = Math.min(a, p.getZ(i))), (c = Math.max(c, p.getZ(i)));
+  return (a + c) / 2 + m.pivot.z;
+}
 /** Back to where the hand was before the reload (o.homeL: kept by gunArms). */
 function leave(o, h, G, W, w) {
   if (w <= 0) return;
@@ -486,47 +614,136 @@ function leave(o, h, G, W, w) {
 }
 
 // ---------------------------------------------------------------- the fingers
-const hp = v3(), hq = qt();
-const OPEN_HAND = [0.12, 0.3, 0.2, 0.1, 0.26, 0.18, 0.14, 0.3, 0.2, 0.22, 0.36, 0.22, 0.1], SWING = [0.42, 0.6, 0.4, 0.5, 0.68, 0.45, 0.58, 0.72, 0.48, 0.64, 0.74, 0.5, 0.35];
-function hand(o, k, h, first, give, along, fire, swing = false) {
-  const f = ((o.fing ||= [])[k] ||= { now: Float32Array.from(SWING), to: new Float32Array(13), thumb: 'fore' }), side = k ? 1 : -1, dt = o._dt || 0.016;
-  if (o.near !== false || !f.n) {
-    f.n = 1;
+const gP = v3(), gQ = qt(), hp = v3(), hq = qt(), tg = v3(), by = [v3(), v3()];
+const made = (b, thumb, t) => [-1, 1].map((side) => {
+  const out = new Float32Array(22);
+  out.set(b);
+  thumbLine(out, side, thumb, t);
+  return out;
+});
+const OPEN_HAND = made([0.12, 0.3, 0.2, 0.1, 0.26, 0.18, 0.14, 0.3, 0.2, 0.22, 0.36, 0.22], 'fore', 0.1), SWING = made([0.42, 0.6, 0.4, 0.5, 0.68, 0.45, 0.58, 0.72, 0.48, 0.64, 0.74, 0.5], 'fore', 0.35);
+const FISTED = made([0.95, 1.35, 0.8, 1.05, 1.4, 0.85, 1.1, 1.4, 0.85, 1.1, 1.3, 0.8], 'grip', 0.8);
+/** The fingers of hand k (1 right) on h. first 2: the index is on its own - along the gun, or on the trigger; T: where that and the safety are. */
+function hand(o, k, h, first, give, along, fire, swing = false, T = null) {
+  const side = k ? 1 : -1, f = ((o.fing ||= [])[k] ||= { now: SWING[k].slice(), to: SWING[k].slice(), n: 0 }), dt = o._dt || 0.016;
+  // (hands that are doing nothing new: one frame in three, each soldier's in his turn)
+  const still = !o.now && f.n > 2 && f.sh === h.sh && f.f === h.f && fire > 0.4 && !(o.relU > 0 && o.relU < 1) && (k === 0 || o.safeAt > 0.5) && f.op === h.open;
+  f.op = h.open;
+  if ((o.near !== false || !f.n) && !(still && (f.beat = (f.beat ?? Math.floor(Math.random() * 3)) + 1) % 3)) {
     iq.copy(o.handQ[k]).invert();
     hp.copy(h.gp).sub(o.handP[k]).applyQuaternion(iq);
     hq.copy(iq).multiply(h.gq);
-    if (swing) f.to.set(SWING);
-    else closeOn(f.to, side, h.sh, hp, hq, h.thumb, first, give + 0.001);
-    if (first === 2) {
-      // the finger on the trigger, or straight along the gun while there is nothing to shoot at
-      const pull = fire < 0.12 ? 1 - fire / 0.12 : 0;
-      f.to[0] = along ? 0.02 : 0.38 + 0.05 * pull;
-      f.to[1] = along ? 0.14 : 0.8 + 0.32 * pull;
-      f.to[2] = along ? 0.1 : 0.35 + 0.18 * pull;
+    if (swing) f.to.set(SWING[k]);
+    else {
+      // (afresh when there is something new in the hand, and now and then: it may have been moved to where another way round it is better)
+      const small = h.sh === KNOB || h.sh === SHELL, warm = f.sh === h.sh && f.f === h.f && ++f.n % 24 !== 0;
+      f.wrap ||= new Float32Array(22);
+      f.sh = h.sh;
+      f.f = h.f;
+      if (small || !h.f || h.sh === SLIDE) {
+        // (a thing by itself; and the gun behind it, where there is one)
+        against(h.sh, null, hp, hq);
+        if (BODY) alsoAgainst(BODY, gP.copy(o.gunG).sub(o.handP[k]).applyQuaternion(iq), gQ.copy(iq).multiply(o.gunW));
+        closeOn(f.wrap, side, h.thumb, first, give + 0.001, warm);
+      } else {
+        against(null, h.f, hp, hq, h.dz);
+        if (h.f !== BODY && BODY) alsoAgainst(BODY, gP.copy(o.gunG).sub(o.handP[k]).applyQuaternion(iq), gQ.copy(iq).multiply(o.gunW));
+        closeOn(f.wrap, side, h.thumb, first, give + 0.0015, warm);
+      }
+      f.to.set(f.wrap);
+      if (first === 2 && T && h.f) {
+        const F = h.f, K = o.kindT === T ? o.trigX : ((o.kindT = T), (o.trigX = { r: skinAt(F, 1, T.y + 0.024, T.z - 0.012), l: T.safe === 'lever' ? skinAt(F, -1, T.sy, T.sz) : 0, top: T.safe === 'tang' ? skinAt(F, 0, 0, T.sz) : 0 }));
+        const pull = fire < 0.13 ? 1 - fire / 0.13 : 0;
+        if (along) tg.set(K.r + 0.0095, T.y + 0.022, T.z - 0.02);
+        else tg.set(0.002, T.y - 0.001, T.z - 0.0086 + 0.006 * pull);
+        indexTo(f.ix ||= new Float32Array(22), side, tg.applyQuaternion(hq).add(hp), along, f.n && f.was === along && f.item === o.item);
+        f.was = along;
+        f.item = o.item;
+        for (const i of [0, 1, 2, 12]) f.to[i] = f.ix[i];
+        // the thumb: on the safety while it is on and as it goes over; then forward along the gun's other side
+        const sf = o.safe, on = along ? 1 : 1 - sstep(0.16, 0.34, o.safeAt);
+        const zb = T.back;
+        if (T.safe === 'lever') {
+          tg.set(K.l - 0.0095, T.sy + 0.003 - 0.012 * (1 - sf), T.sz - 0.01 + 0.007 * (1 - sf)), gv3.set(K.l - 0.0095, T.sy - 0.024, Math.min(T.sz - 0.02, zb - 0.034));
+          by[0].set(0.004, T.y + 0.004, zb + 0.014), by[1].set(K.l - 0.012, T.y + 0.01, zb - 0.002);
+        } else if (T.safe === 'tang') {
+          tg.set(-0.002, K.top + 0.0085, T.sz - 0.012 * (1 - sf)), gv3.set(-0.018, K.top - 0.006, T.sz - 0.018);
+          by[0].set(0.022, K.top - 0.004, T.sz + 0.04), by[1].set(0.008, K.top + 0.012, T.sz + 0.02);
+        } else {
+          tg.set(0, T.sy + 0.006 - 0.012 * (1 - sf), T.sz + 0.01 * (1 - sf)), gv3.set(-0.021, T.sy - 0.036, T.sz - 0.034);
+          by[0].set(0.006, T.sy - 0.034, zb + 0.016), by[1].set(-0.006, T.sy - 0.012, zb + 0.014);
+        }
+        for (const v of by) v.applyQuaternion(hq).add(hp);
+        tg.lerp(gv3, 1 - on).applyQuaternion(hq).add(hp);
+        thumbTo(f.to, side, tg, 14, by);
+      } else if (first === 2) {
+        const pull = fire < 0.12 ? 1 - fire / 0.12 : 0;
+        f.to[0] = along ? 0.02 : 0.38 + 0.05 * pull;
+        f.to[1] = along ? 0.14 : 0.8 + 0.32 * pull;
+        f.to[2] = along ? 0.1 : 0.35 + 0.18 * pull;
+        f.to[12] = 0;
+      }
     }
-    const op = clamp(h.open, 0, 1);
-    if (op > 0.01) for (let i = 0; i < 13; i++) f.to[i] = lerp(f.to[i], Math.min(f.to[i], OPEN_HAND[i]), op);
-    // (never quite still: a hand settling on what it holds)
+    f.n ||= 1;
+    const op = clamp(h.open, 0, 1), O = OPEN_HAND[k];
+    if (op > 0.01) for (let i = 0; i < 22; i++) f.to[i] = lerp(f.to[i], i < 12 ? Math.min(f.to[i], O[i]) : O[i], op);
+    if (!swing && k === 0 && (op > 0.01 || h.sh === SHELL || h.sh === KNOB)) thumbTo(f.to, side, null, 0);
+    // (never quite still: a hand easing on what it holds)
     const t = o.time || 0;
-    if (!swing) for (let i = first === 2 ? 1 : 0; i < 4; i++) f.to[i * 3 + 1] += 0.03 * Math.max(0, Math.sin(t * 0.7 + i * 0.9 + k)) - 0.03;
+    if (!swing) for (let i = first === 2 ? 1 : 0; i < 4; i++) f.to[i * 3 + 1] -= 0.03 * Math.max(0, Math.sin(t * 0.7 + i * 0.9 + k));
   }
-  const r = 1 - Math.exp(-dt * (first === 2 && fire < 0.12 ? 60 : 22));
-  for (let i = 0; i < 13; i++) f.now[i] += (f.to[i] - f.now[i]) * r;
-  bendFingers(o.bones, side, f.now, h.thumb);
+  const r = 1 - Math.exp(-dt * 22), q = first === 2 && fire < 0.25 ? 1 - Math.exp(-dt * 60) : r;
+  for (let i = 0; i < 22; i++) f.now[i] += (f.to[i] - f.now[i]) * (i < 3 || i > 11 ? q : r);
+  bendFingers(o.bones, side, f.now);
 }
 /** The hands of somebody with nothing in them (or something in the fist only). */
 export function restHands(o, fist) {
   for (const k of [0, 1]) {
-    const f = ((o.fing ||= [])[k] ||= { now: Float32Array.from(SWING), to: new Float32Array(13) });
+    const f = ((o.fing ||= [])[k] ||= { now: SWING[k].slice(), to: SWING[k].slice(), n: 0 }), to = k && fist ? FISTED[k] : SWING[k];
     const r = 1 - Math.exp(-(o._dt || 0.016) * 14);
-    for (let i = 0; i < 13; i++) f.now[i] += ((k && fist ? FISTED[i] : SWING[i]) - f.now[i]) * r;
-    bendFingers(o.bones, k ? 1 : -1, f.now, k && fist ? 'grip' : 'fore');
+    for (let i = 0; i < 22; i++) f.now[i] += (to[i] - f.now[i]) * r;
+    bendFingers(o.bones, k ? 1 : -1, f.now);
   }
 }
-const FISTED = [0.95, 1.35, 0.8, 1.05, 1.4, 0.85, 1.1, 1.4, 0.85, 1.1, 1.3, 0.8, 0.8];
 
 // ---------------------------------------------------------------- the gun's own parts
 let shellGeo = null, shellMat = null;
+const levers = {};
+/** The safety on the gun: a lever that swings down from ahead, or a slide pushed on. */
+function drawSafety(o, k) {
+  const T = k.trig, X0 = o.kindT === T ? o.trigX : null;
+  if (!T || !X0 || T.safe === 'hammer' || o.near === false) {
+    if (o.lever) o.lever.visible = false;
+    return;
+  }
+  if (!o.lever || o.lever.parent !== o.weapon || o.lever.kind !== T.safe) {
+    o.lever?.removeFromParent();
+    if (!levers.mat) {
+      levers.mat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.45, metalness: 0.6 });
+      const hub = new THREE.CylinderGeometry(0.0046, 0.0052, 0.004, 14).rotateZ(HALF).toNonIndexed(), arm = new THREE.BoxGeometry(0.0032, 0.0052, 0.017).translate(-0.0012, 0, -0.0095).toNonIndexed(), end = new THREE.BoxGeometry(0.005, 0.0062, 0.004).translate(-0.002, 0, -0.0165).toNonIndexed();
+      levers.lever = merge([hub, arm, end]);
+      levers.tang = merge([0, 1, 2, 3].map((i) => new THREE.BoxGeometry(0.009, 0.0028 + (i % 2) * 0.0012, 0.0035).translate(0, 0.001, i * 0.0035 - 0.005).toNonIndexed()));
+    }
+    o.lever = new THREE.Mesh(levers[T.safe], levers.mat);
+    o.lever.kind = T.safe;
+    o.weapon.add(o.lever);
+  }
+  o.lever.visible = true;
+  if (T.safe === 'lever') {
+    o.lever.position.set(X0.l - 0.0015, T.sy, T.sz);
+    o.lever.rotation.x = -1.35 * (1 - o.safe);
+  } else o.lever.position.set(0, X0.top, T.sz - 0.012 * (1 - o.safe));
+}
+function merge(gs) {
+  const n = gs.reduce((a, g) => a + g.attributes.position.count, 0), out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const a = new Float32Array(n * 3);
+    let at = 0;
+    for (const g of gs) a.set(g.attributes[name].array, at), (at += g.attributes[name].array.length);
+    out.setAttribute(name, new THREE.BufferAttribute(a, 3));
+  }
+  return out;
+}
 function drawParts(o, k, G, W, shell) {
   const wm = o.weapon?.getObjectByName('weaponMesh');
   if (!wm || !k.a) return;

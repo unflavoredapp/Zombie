@@ -15,7 +15,7 @@ for (const g of [137, 136, 138, 135, 61, 63, 64, 134, 60, 62]) for (const [n, st
   for (let t = 0; t < T; t += 1 / 60) {
     m.object.position.z -= (st.speed || 0) / 60;
     m.object.updateMatrixWorld(true);
-    i._seen = true;
+    i._seen = i.now = true;
     m.update(1 / 60, { speed: 0, sprint: false, crouch: false, pitch: 0, onGround: true, reloading: false, dead: false, ...st, time: t });
     if (t < (n === 'reload' ? 0.1 : 1)) continue;
     m.object.updateMatrixWorld(true);

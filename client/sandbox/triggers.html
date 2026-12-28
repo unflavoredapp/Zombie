@@ -1,0 +1,21 @@
+<!doctype html><style>body{margin:0;background:#ccc}b{position:absolute;font:14px sans-serif}</style><script type="module">
+// every gun round its trigger, from its left, a line a centimetre (0 0 red), to read where things are
+import * as THREE from 'three';
+import { gunApart } from '../render/models/weapons.js';
+const G = [137, 136, 138, 135, 60, 61, 63, 64, 134, 62, 0, 0], R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+import { ITEM } from '../../shared/defs.js';
+const L = [137, 136, 138, 135, 60, 61, 63, 64, 134, 62, ITEM.DB_SHOTGUN, ITEM.CROSSBOW, ITEM.PISTOL, ITEM.REVOLVER, ITEM.DEAGLE];
+R.setSize(innerWidth, innerHeight); document.body.append(R.domElement); R.setScissorTest(true);
+const w = innerWidth / 5, h = innerHeight / 3;
+L.forEach((g, i) => {
+  const S = new THREE.Scene(); S.background = new THREE.Color(0xffffff);
+  const a = gunApart(g), m = new THREE.MeshNormalMaterial({ transparent: true, opacity: 0.75, side: 2 });
+  S.add(new THREE.Mesh(a.body, m)); for (const n in a.parts) { const p = new THREE.Mesh(a.parts[n].geometry, m); p.position.copy(a.parts[n].pivot); S.add(p); }
+  const pts = [[], []]; for (let k = -12; k <= 12; k++) { const c = k === 0 ? 1 : 0; pts[c].push(-0.2, k / 100, -0.12, -0.2, k / 100, 0.12, -0.2, -0.12, k / 100, -0.2, 0.12, k / 100); }
+  pts.forEach((p, c) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); S.add(new THREE.LineSegments(b, new THREE.LineBasicMaterial({ color: c ? 0xff0000 : 0x888888 }))); });
+  const H = 0.07, C = new THREE.OrthographicCamera(-H * w / h, H * w / h, H, -H, 0.01, 2); C.position.set(-1, 0.02, -0.03); C.lookAt(0, 0.02, -0.03);
+  const x = (i % 5) * w, y = innerHeight - (Math.floor(i / 5) + 1) * h; R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(S, C);
+  const b = document.createElement('b'); b.textContent = g; b.style.left = x + 4 + 'px'; b.style.top = Math.floor(i / 5) * h + 4 + 'px'; document.body.append(b);
+});
+window.__ready = true;
+</script>

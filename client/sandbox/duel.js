@@ -38,7 +38,7 @@ men.forEach((m, k) => {
   S.add(m.object);
 });
 const POSE = [{}, {}, { crouch: true }, {}, {}, { crouch: true }, {}, {}, { crouch: true }, {}];
-const relOf = (g) => (WEAPONS[g].reloadEach ? WEAPONS[g].reload * 3 : WEAPONS[g].reload), LEAD = 1.75; // (three shells of a tube; s of shooting first)
+const relOf = (g) => (WEAPONS[g].reloadEach ? WEAPONS[g].reload * 3 : WEAPONS[g].reload), LEAD = 2.0; // (three shells of a tube; s of shooting first)
 // the muzzle's flash
 const cv = document.createElement('canvas');
 cv.width = cv.height = 128;
@@ -68,8 +68,9 @@ function tick() {
   const at = (time - starts[k]) % spans[k], w = time - starts[k] < spans[k] ? 0 : 1;
   const cut = w !== who;
   if (cut) (who = w), (shot = 0);
-  const firing = at > 0.3 && at < (D.auto ? 1.3 : 0.75 + D.rate);
-  if (firing && at > 0.3 + shot * Math.max(D.rate, 0.09)) {
+  // one shot, the safety going off before it; then the rest
+  const firing = shot ? at > 1.05 + (shot - 1) * Math.max(D.rate, 0.09) && at < (D.auto ? 1.6 : 1.1) : at > 0.42;
+  if (firing) {
     shot++;
     men[w].fire();
     men[w]._inst.mount.updateWorldMatrix(true, true);
@@ -80,13 +81,24 @@ function tick() {
     lit = 0.045;
   } else if ((lit -= DT) < 0) fire.visible = light.visible = false;
   men.forEach((m, i) => {
-    m._inst._seen = true;
+    m._inst._seen = m._inst.now = true;
     const st = { speed: 0, sprint: false, crouch: false, pitch: 0, onGround: true, reloading: i === w && at > LEAD && at < LEAD + relOf(g), dead: false, ...(i === w ? POSE[k % POSE.length] : {}) };
     m.update(DT, { ...st, time });
   });
   // round whoever is at it: from their left, by the front, to their right
   const u = at / spans[k], m = men[w], yaw = m.object.rotation.y + (w ? -1 : 1) * (1.9 - 3.8 * u), low = POSE[k % POSE.length].crouch ? 0.42 : 0;
   v.set(0, 1.3 - low, -0.34).applyMatrix4(m.object.matrixWorld);
+  // (first close on the trigger hand: the first of them from his left, the other from his right)
+  if (at < 0.95) {
+    const side = w ? 1 : -1;
+    v.set(0, 0.012, -0.03).applyMatrix4(m._inst.weapon.matrixWorld);
+    look.lerp(v, cut ? 1 : 0.3);
+    v.add(new THREE.Vector3(side * 0.4, 0.05, -0.12).applyQuaternion(m.object.quaternion));
+    eye.lerp(v, cut ? 1 : 0.3);
+    C.position.copy(eye);
+    C.lookAt(look);
+    return;
+  }
   look.lerp(v, cut ? 1 : 0.12);
   v.add(new THREE.Vector3(-Math.sin(yaw) * 1.42, 0.1, -Math.cos(yaw) * 1.42));
   eye.lerp(v, cut ? 1 : 0.1);
