@@ -78,12 +78,12 @@ export const VEHICLES = {
   [VEH.DIRT]: {
     name: 'Dirt bike', air: true, top: 26, accel: 9.5, brake: 10.5, rev: 1.8, wb: 1.44, lock: 0.62, lockTop: 0.07, steerRate: 3, grip: 10.5, hb: 0.36, roll: 0.3, coast: 1.4, drag: 0.0026, off: 0.45, offTop: 0.2,
     step: 0.42, h: 1.7, wade: 0.6, circles: [[-0.62, 0.33], [-0.03, 0.31], [0.6, 0.33]], half: 1.05, halfW: 0.32, tall: 1.2,
-    tank: 90, burn: 0, hp: 260, seats: [[0, 1.05, 0.26]], eye: 0.6, noise: 0, idle: 0, throwAt: 9.5, shell: false, two: true,
+    tank: 90, burn: 0, hp: 260, seats: [[0, 1.05, 0.26]], eye: 0.47, eyeZ: 0.3, noise: 0, idle: 0, throwAt: 9.5, shell: false, two: true,
   },
   [VEH.ATV]: {
     name: 'Quad', air: true, top: 20, accel: 7.6, brake: 10, rev: 5, wb: 1.28, lock: 0.6, lockTop: 0.075, steerRate: 2.8, grip: 10.5, hb: 0.38, roll: 0.35, coast: 1.6, drag: 0.004, off: 0.4, offTop: 0.15,
     step: 0.45, h: 1.6, wade: 0.7, circles: [[-0.6, 0.56], [0.05, 0.5], [0.62, 0.56]], half: 1.08, halfW: 0.6, tall: 1.1,
-    tank: 90, burn: 0, hp: 480, seats: [[0, 1.0, 0.24], [0, 1.03, 0.62]], eye: 0.62, noise: 0, idle: 0, throwAt: 13, shell: false, two: false,
+    tank: 90, burn: 0, hp: 480, seats: [[0, 1.0, 0.24], [0, 1.03, 0.62]], eye: 0.5, eyeZ: 0.28, noise: 0, idle: 0, throwAt: 13, shell: false, two: false,
   },
   // The attack helicopter: two in it, one behind the other - the pilot at the back and higher, and in front whoever has the gun under
   // its chin (gunner: that seat)
