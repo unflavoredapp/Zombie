@@ -42,7 +42,7 @@ export const scenes = {
     if (L) this.send(PMSG.CARD, { k: 'id', id: p.id, u: u.k, n: p.name, look: p.look, f: p.f ? 1 : 0, no: L.no, born: L.born, addr: L.addr, sex: L.sex, tall: L.tall, eyes: L.eyes, exp: L.exp, ...(back ? { status: L.status, points: L.points, want: p.warrant || '', done: 1 } : {}) });
   },
   // from one hand to the other, through the window
-  *hands(p, o, u) {
+  *papers(p, o, u) {
     p.giving = true;
     yield 0.8;
     o.taking = true;
@@ -69,12 +69,14 @@ export const scenes = {
   },
   *getOut(u, side = -1.45) {
     const o = u.o;
+    if (!o.car) return;
     yield 1.1 + (1 - o.energy) * 1.2;
     this.out(o, this.traffic.spot(u.car, 0.2, side));
     yield 0.4;
   },
   *getIn(u) {
     const o = u.o;
+    if (o.car || o.hp <= 0) return;
     o.gun = false;
     yield this.walk(o, [this.traffic.spot(u.car, 0.3, -1.45)], 1.6);
     yield 0.5;
@@ -85,6 +87,7 @@ export const scenes = {
   // ---------------------------------------------------------------- a traffic stop
   *stop(u, c, why, call = null, told = false) {
     const T = this.traffic, o = u.o, d = c.driver, rng = this.rng;
+    if (!d || !this.people.has(d.id)) return this.over_(call);
     u.going = true;
     u.prey = c;
     u.state = `After a ${this.looks(c)}`;
@@ -95,6 +98,8 @@ export const scenes = {
       // (it is caught up with: whoever has blue lights somewhere behind them does not hurry)
       if (t > 12 && c.state === 'drive') c.pace = Math.min(c.pace, t > 45 ? 0.45 : 0.72);
       if (c.gone || t > 210) return (c.keep = c.stays = false), this.log(`Unit ${u.k + 1} could not find the ${this.looks(c)}`, 'note');
+      if (c.driver !== d || c.bent) return this.over_(call);
+      if (this.fire && !this.fire.over && this.fire.c === c && this.fire.u !== u) return yield* this.assist(u, this.fire.u);
       if (c.hunted && c.hunted !== u) return;
       const q = far(u.car, c), near = q < 17 && Math.abs(u.car.y - c.y) < 2 && (c.x - u.car.x) * u.car.dx + (c.z - u.car.z) * u.car.dz > 0 && c.dx * u.car.dx + c.dz * u.car.dz > 0.5 && !this.net.nodes[this.net.lanes[c.lane].to].edge;
       if (near) break;
@@ -107,6 +112,26 @@ export const scenes = {
       yield 0.35;
     }
     u.going = false;
+    if (this.jobOn === c) {
+      // (they are in the bank. Nobody goes in: whoever comes out is met)
+      u.car.state = 'stopped';
+      u.car.dest = null;
+      u.car.siren = false;
+      u.car.lit = true;
+      u.state = 'Outside the bank';
+      yield* this.getOut(u);
+      o.gun = true;
+      this.say(o, line(rng, 'O', 'outside', '', { u: u.k + 1 }), true);
+      const s = this.shelter(o, c, 14);
+      if (s) yield this.walk(o, [s], 3.6, POSE.COVER);
+      o.look_ = c;
+      let left = 80;
+      yield (dt) => this.jobOn !== c || (left -= dt) < 0;
+      yield 0.5;
+      if (this.fire && !this.fire.over && this.fire.c === c) return yield* this.assist(u, this.fire.u);
+      if (c.gone || c.driver !== d) return this.over_(call);
+      return yield* this.fight(u, c, 'job'), this.over_(call);
+    }
     c.hunted = u;
     u.car.siren = u.car.lit = true;
     c.pace = Math.min(c.pace, 0.9);
@@ -116,8 +141,23 @@ export const scenes = {
     yield 1.2 + rng() * 2.4;
     // ---- do they stop at all?
     const flee = d.runs ? 1 : (d.robber ? 0.85 : d.stolen ? 0.45 : d.warrant ? 0.28 : d.drunk ? 0.08 : 0.012) * (0.6 + d.nerve * 0.8);
-    if (rng() < flee) return yield* this.chase(u, c);
-    let at = null;
+    if (!d.ctl && rng() < (c.crew ? 0.96 : flee)) return yield* this.chase(u, c);
+    if (d.ctl) {
+      // (theirs to decide: over to the side and stop, or not)
+      T.send(u.car, c.lane, c.s);
+      u.car.tail = c;
+      let left = 26, still = 0;
+      yield (dt) => {
+        T.send(u.car, c.lane, Math.max(3, c.s - 8));
+        u.car.dest.through = true;
+        still = c.v < 0.6 ? still + dt : 0;
+        return still > 1.6 || (left -= dt) < 0 || !d.ctl || d.car !== c;
+      };
+      if (d.car !== c) return yield* this.approach(u, d, 'taking a car');
+      if (still <= 1.6) return yield* this.chase(u, c);
+      c.state = 'stopped';
+    }
+    let at = d.ctl ? { lane: c.lane, s: c.s } : null;
     for (let n = 0; n < 60 && !at; n++) {
       at = T.kerb(c, 9 + c.v * 1.5);
       if (!at) yield 0.4;
@@ -126,7 +166,8 @@ export const scenes = {
     }
     if (!at) return this.let_(c);
     let there = false;
-    T.send(c, at.lane, at.s, () => ((there = true), (c.state = 'stopped')));
+    if (d.ctl) there = true;
+    else T.send(c, at.lane, at.s, () => ((there = true), (c.state = 'stopped')));
     let wait = 45, slow = 0, again = 3;
     // (the unit comes up behind: never past where it is to stand)
     u.near = false;
@@ -154,6 +195,7 @@ export const scenes = {
     yield 1.5;
     // ---- the plate first: some always do, some do not
     const careful = why === 'call' || rng() < 0.35 + o.years * 0.02 + (o.calm - 0.5) * 0.4;
+    if (c.crew) return yield* this.fight(u, c, 'job'), this.over_(call);
     if (careful) {
       u.state = 'Running the plate';
       yield this.say(o, said(rng, DESK.ask.slice(0, 1), '', { p: c.plate, u: u.k + 1 }), true);
@@ -176,7 +218,7 @@ export const scenes = {
     yield this.speak(o, 'hello', V);
     if (yield* this.menace(u, c, V, 0.5)) return this.over_(call);
     yield this.speak(d, 'hello', V);
-    yield* this.hands(d, o, u);
+    yield* this.papers(d, o, u);
     // (somebody reaches for their papers, and it looks like something else)
     if (['edge', 'hard'].includes(toneOf(o)) && ['nervous', 'polite'].includes(d.mood) && rng() < 0.34) {
       o.gun = true;
@@ -254,7 +296,7 @@ export const scenes = {
       o.look_ = by;
       yield this.say(o, said(rng, ASKBY, toneOf(o)));
       yield 0.5;
-      yield* this.hands(by, o, u);
+      yield* this.papers(by, o, u);
       u.state = 'Checking the passenger';
       yield this.say(o, `Unit ${u.k + 1}, 10-27 and 10-29 on a passenger, ${by.name}.`, true);
       yield 2.4;
@@ -369,6 +411,7 @@ export const scenes = {
   let_(c) {
     c.hunted = null;
     c.spared = this.t + 400;
+    if (c.driver) c.driver.seen_ = this.t + 14;
     c.keep = false;
     c.state = 'drive';
     c.off = false;
@@ -377,6 +420,7 @@ export const scenes = {
     c.stays = false;
     if (c.driver && !c.driver.car && !c.driver.held && c.driver.hp > 0 && this.people.has(c.driver.id)) this.into(c.driver, c);
     if (c.driver?.car === c) c.driver.pose = POSE.DRIVE;
+    if (c.driver?.ctl) this.wheel(c);
   },
   over_(call) {
     if (call) call.done = true;
@@ -520,7 +564,7 @@ export const scenes = {
     const T = this.traffic, rng = this.rng, d = c.driver, call = u.call, V = { s: this.street(c), n: d.name.split(' ')[1], c: this.looks(c), p: c.plate, x: d.warrant };
     for (const q of [u.o]) if (!q.car) yield* this.getIn(u);
     this.tally_.chases++;
-    c.state = 'flee';
+    c.state = d.ctl ? 'free' : 'flee';
     c.off = false;
     c.dest = null;
     c.stays = true;
@@ -559,7 +603,10 @@ export const scenes = {
       held = near < 13 && c.v < 4 ? held + 0.25 : 0;
       // (too fast into a corner, or into something)
       const l = this.net.lanes[c.lane];
-      if (l.link && l.turn !== 's' && !l.hw && rng() < 0.018 + d.nerve * 0.012 + pack.length * 0.005) {
+      this.driveby(c, pack);
+      if (c.state === 'crashed') break;
+      if (d.car !== c) return yield* this.fight(u, this.afoot(d), d.gun ? '' : 'bare'), this.over_(call);
+      if (!d.ctl && l.link && l.turn !== 's' && !l.hw && rng() < 0.018 + d.nerve * 0.012 + pack.length * 0.005) {
         c.state = 'crashed';
         c.bent = true;
         c.latTo = c.lat = 2.4;
@@ -579,7 +626,7 @@ export const scenes = {
         c.keep = false;
         return this.over_(call);
       }
-      if (held > 2 || t > nerve) {
+      if (held > 2 || (!d.ctl && t > nerve * (c.crew ? 1.5 : 1))) {
         c.state = 'stopped';
         break;
       }
@@ -595,7 +642,13 @@ export const scenes = {
     u.car.siren = false;
     u.state = 'Suspect stopped';
     feel(u.o, { calm: -0.06, energy: -0.08 });
-    const r = rng();
+    if (c.crew) return yield* this.fight(u, c, 'chase'), this.over_(call);
+    if (d.ctl) {
+      let left = 7;
+      yield (dt) => (left -= dt) < 0 || d.gun || d.ctl?.give || d.car !== c || !d.ctl;
+      if (d.car !== c || d.gun) return yield* this.fight(u, d.car === c ? c : this.afoot(d), d.gun ? '' : 'bare'), this.over_(call);
+    }
+    const r = d.ctl ? 1 : rng();
     if (d.hp > 25 && d.armed && r < 0.62) return yield* this.fight(u, c, 'chase'), this.over_(call);
     if (d.hp > 40 && r < 0.6) return yield* this.foot(u, c), this.over_(call);
     yield* this.felony(u, c, V, call);
@@ -733,6 +786,7 @@ export const scenes = {
       q.look_ = p;
       yield 6.5;
       // (the sooner somebody is with them, the better it goes)
+      if (!m.people.has(p.id)) return;
       const lives = p.kind !== WHO.OFFICER && p.hp > -20 && !p.out ? true : !p.out && m.rng() < Math.max(0.12, (p.kind === WHO.OFFICER ? 0.9 : 0.66) - Math.max(0, m.t - t0 - 18) * 0.011 + Math.max(-0.3, p.hp * 0.006));
       if (lives) m.tally_.saved++, m.rate(1.5, 1), m.log(`${p.name} is alive, on the way to St. Brigid`, 'good', a);
       else if (p.kind === WHO.OFFICER) m.tally_.fallen++, m.rate(0, -6), m.log(`Officer ${p.name} did not make it`, 'hot', a);
@@ -769,7 +823,7 @@ export const scenes = {
     u.car.siren = u.car.lit = true;
     u.state = `Backing up Unit ${v.k + 1}`;
     if (this.fire && !this.fire.over && this.fire.u === v) this.later.push({ t: 5.5 + this.rng() * 3 + u.k * 0.4, f: () => u.o.hp > 0 && this.say(u.o, line(this.rng, 'O', 'coming', '', { u: u.k + 1 }), true) });
-    for (let t = 0; t < 140; t += 0.4) {
+    for (let t = 0; t < 140 && o.car; t += 0.4) {
       const q = v.scene || v.car, hot = this.fire && !this.fire.over;
       if (!v.scene && t > 3) break;
       const d = far(u.car, q);
@@ -787,7 +841,7 @@ export const scenes = {
     u.car.dest = null;
     u.car.siren = false;
     u.scene = v.scene;
-    yield* this.getOut(u);
+    if (o.car) yield* this.getOut(u);
     const c = v.scene;
     if (c) {
       const fight = this.fire && !this.fire.over;

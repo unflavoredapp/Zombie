@@ -135,6 +135,7 @@ export class Traffic {
 
   drive(c, dt) {
     const { lanes } = this.net;
+    if (c.state === 'free') return; // (steered by somebody: hands.js)
     if (c.state === 'stopped' || c.state === 'crashed') {
       c.v = Math.max(0, c.v - 7 * dt);
       c.brake = c.state === 'stopped' && !c.off;

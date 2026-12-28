@@ -41,3 +41,8 @@ Anything a player has to manage between matches to keep up, and anything bought 
 ## Experiments
 
 Special rounds, vehicles and walls that come down are here to be tried. What does not make a better fight goes.
+
+## Crews, and taking somebody over
+
+- **Crews** (`server/patrol/gangs.js`) come in twos to fours, masked, for the bank, a wallet or nothing at all. What they set out to do is given; how it goes is not: each of them decides for themselves to run, shoot, stay in the car or give up (`gunfight.js`).
+- **Taking somebody over** (`server/patrol/hands.js`): the player may be any driver or passer-by. The police get no hint of who is played. They answer what they see: speeding, shouting, a gun.

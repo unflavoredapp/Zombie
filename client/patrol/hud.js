@@ -3,7 +3,7 @@
 // calls down the side, what has been going on, a card for a car that has been clicked - and, through a body cam, what is said and what a body
 // cam writes over its picture.
 import { el, button } from '../ui/dom.js';
-import { ORDER, HUES, CAR, CAR_NAME, PAINT, UNITS, DEED, DIAL, CODES, CELLS, makeOf } from '../../shared/patrol/patrol.js';
+import { ORDER, HUES, CAR, CAR_NAME, PAINT, UNITS, DEED, DIAL, CODES, ACTS, makeOf } from '../../shared/patrol/patrol.js';
 import { faceOf, portrait } from './folk.js';
 import { placeName } from '../../shared/patrol/roads.js';
 import { roadNet } from '../../shared/patrol/city.js';
@@ -19,10 +19,14 @@ const clock = (s) => {
 };
 // what may be set off: [deed, name, what it does, where: 'street' | 'car' | 'unit']
 const DEEDS = [
-  ['On a street', [[DEED.ROBBERY, 'Robbery', 'A shop is held up, a car waits outside'], [DEED.ARGUMENT, 'Street fight', 'Two people, one parking spot'], [DEED.CRASH, 'Crash', 'Two cars, both drivers out']], 'street'],
+  ['Gangs', [[DEED.MUG, 'Street robbery', 'Ski masks out of a car, somebody loses their wallet'], [DEED.CREW, 'Armed crew', 'A car full of them, and they will not stop']], 'street'],
+  ['On a street', [[DEED.ROBBERY, 'Shop robbery', 'A shop is held up, a car waits outside'], [DEED.ARGUMENT, 'Street fight', 'Two people, one parking spot'], [DEED.CRASH, 'Crash', 'Two cars, both drivers out']], 'street'],
   ['To a driver', [[DEED.SHOOT, 'Opens fire', 'Armed, and will not be taken'], [DEED.GUN, 'Has a gun', 'What they do with it is up to them'], [DEED.RUN, 'Will run', 'Does not stop for the lights'], [DEED.SPEED, 'Speeds', 'Foot down, red lights too'], [DEED.DRUNK, 'Drives drunk', 'All over the lane'], [DEED.STOLEN, 'Stole the car', 'The plate comes back hot']], 'car'],
   ['To an officer', [[DEED.CALM, 'Calm down', 'Patient, kinder'], [DEED.TEMPER, 'Lose patience', 'Short, quick to anger'], [DEED.REST, 'Second wind', 'Rested, less shaken']], 'unit'],
 ];
+// what whoever is taken over can do: [act, name, 'foot' | 'car' | '', key]
+const DOES = [[ACTS.DOOR, 'Get in or out', '', 'E'], [ACTS.SHOUT, 'Shout at the police', '', '1'], [ACTS.PUNCH, 'Punch', 'foot', '2'], [ACTS.DANCE, 'Dance', 'foot', '3'], [ACTS.HORN, 'Horn', 'car', '2'], [ACTS.BURN, 'Burnout', 'car', '3'], [ACTS.GUN, 'Gun', '', '4'], [ACTS.HANDS, 'Give up', '', '5']];
+export const doesKey = (k, car) => DOES.find((d) => d[3] === k && (!d[2] || (d[2] === 'car') === car))?.[0];
 const DIALS = [
   [DIAL.PACE, 'Speed', ['Paused', 'Half', 'Normal', 'Double', 'Four times']], [DIAL.CRIME, 'Crime', ['Quiet', 'Low', 'Normal', 'High', 'Out of hand']], [DIAL.GUNS, 'Guns about', ['None', 'Few', 'Normal', 'Many', 'Everywhere']],
   [DIAL.TRAFFIC, 'Traffic', ['Empty', 'Light', 'Normal', 'Busy', 'Rush hour']], [DIAL.TEMPER, 'Police temper', ['Saints', 'Patient', 'As they are', 'Short', 'Boiling']], [DIAL.HOUR, 'Hour', ['Day', 'Evening', 'As it goes', 'Night', 'Dead of night']],
@@ -126,6 +130,19 @@ export class PatrolHud {
     this.act(foot, 'B', 'Send backup', () => patrol.send(ORDER.BACKUP));
     this.act(foot, 'F', 'Break off', () => patrol.send(ORDER.FREE));
     this.act(foot, 'N', 'Voices', () => patrol.key('KeyN'));
+    // ---- somebody taken over: who, how they stand with the police, what they can do
+    this.me = el('div', 'ptl-me', this.root);
+    const mt = el('div', 'ptl-me-t', this.me);
+    this.meN = el('b', '', mt);
+    this.meS = el('span', '', mt);
+    this.meA = el('div', 'ptl-me-a', this.me);
+    this.meB = DOES.map(([id, name, where, key]) => {
+      const b = this.act(this.meA, key, name, () => patrol.act(id));
+      return { id, where, b, t: b.lastChild };
+    });
+    this.act(this.meA, 'Esc', 'Let go', () => patrol.take(null));
+    el('p', '', this.me, 'WASD to move, Shift to run, Space to brake, F or left click to shoot');
+    this.me.hidden = true;
     this.cctv = el('div', 'ptl-cctv', this.root);
     this.cctvT = el('b', '', this.cctv);
     this.cctv.hidden = true;
@@ -147,6 +164,7 @@ export class PatrolHud {
         return;
       }
       if (e.button || shut) return;
+      if (patrol.mine) return void (patrol.trigger = true);
       this.drag = { x: e.clientX, y: e.clientY, x1: e.clientX, y1: e.clientY };
       cv.setPointerCapture?.(e.pointerId);
     });
@@ -155,6 +173,7 @@ export class PatrolHud {
       if (this.drag) (this.drag.x1 = e.clientX), (this.drag.y1 = e.clientY);
       patrol.edge = document.fullscreenElement ? [e.clientX < 3 ? -1 : e.clientX > innerWidth - 3 ? 1 : 0, e.clientY < 3 ? 1 : e.clientY > innerHeight - 3 ? -1 : 0] : null;
     });
+    addEventListener('pointerup', () => (patrol.trigger = false));
     cv.addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = null;
@@ -221,6 +240,9 @@ export class PatrolHud {
     }
     el('h5', '', at, 'Anywhere');
     const g = el('div', 'ptl-deeds', at);
+    const bank = button('', g, 'Rob the bank');
+    bank.title = 'Three or four in ski masks at Alder Savings, Main St';
+    bank.addEventListener('click', () => (this.c.give(DEED.BANK), this.c.toBank()));
     this.wantB = button('', g, 'A wanted person returns');
     this.wantB.title = 'Somebody who got away, or somebody new, drives into the city';
     this.wantB.addEventListener('click', () => this.c.give(DEED.WANTED));
@@ -283,13 +305,19 @@ export class PatrolHud {
       const U = S.units[q.unit];
       title = U.n;
       l.push(['See through their eyes', () => c.watch(q.unit)], ['Send backup', () => c.send(ORDER.BACKUP, 1 << q.unit)], ['Break off', () => c.send(ORDER.FREE, 1 << q.unit)], [U.a ? 'Take orders only' : 'Think for themselves', () => c.send(ORDER.AUTO, 1 << q.unit)], null);
-      for (const [id, name] of DEEDS[2][1]) l.push([name, () => c.give(id, q.unit), 'd']);
+      for (const [id, name] of DEEDS[3][1]) l.push([name, () => c.give(id, q.unit), 'd']);
+    } else if (q.person) {
+      const P = q.person;
+      title = P.name || 'Somebody';
+      l.push(['Take over', () => c.take(P)], null);
+      if (P.id) for (const [id, name] of DOES.filter((d) => d[2] !== 'car' && d[0] !== ACTS.DOOR)) l.push([name, () => c.act(id, P.id), 'd']);
     } else if (q.car) {
       const k = q.car;
       c.car = k.id;
       title = `${PAINT[k.tint][0]} ${CAR_NAME[k.type]}, ${k.plate}`;
+      l.push(['Take over the driver', () => c.take({ car: k.id })], null);
       l.push([`${us || 'Nearest unit'}: pull it over`, () => c.stopCar(k)], ['Run the plate', () => c.send(ORDER.CHECK, 0, k.id)], null);
-      for (const [id, name] of DEEDS[1][1]) l.push([`Driver: ${name.toLowerCase()}`, () => c.give(id, k.id), 'd']);
+      for (const [id, name] of DEEDS[2][1]) l.push([`Driver: ${name.toLowerCase()}`, () => c.give(id, k.id), 'd']);
     } else if (q.call) {
       title = q.call.title;
       l.push([`Send ${us || 'the nearest unit'}`, () => c.send(ORDER.CALL, c.picked || c.nearest(q.call), q.call.id)]);
@@ -298,7 +326,7 @@ export class PatrolHud {
       title = placeName(roadNet(), at.x, at.z);
       if (us) l.push([`Send ${us} here`, () => c.sendTo(at)]);
       l.push(['Look here', () => c.goTo(at.x, at.z)], null);
-      for (const [id, name] of [...DEEDS[0][1], [DEED.DRUNK, 'Drunk driver'], [DEED.STOLEN, 'Stolen car']]) l.push([`${name} here`, () => c.give(id, 0, at), 'd']);
+      for (const [id, name] of [...DEEDS[0][1], ...DEEDS[1][1], [DEED.DRUNK, 'Drunk driver'], [DEED.STOLEN, 'Stolen car']]) l.push([`${name} here`, () => c.give(id, 0, at), 'd']);
     }
     this.pop.textContent = '';
     el('h6', '', this.pop, title);
@@ -393,7 +421,7 @@ export class PatrolHud {
   // the words under the picture: of whoever is near the unit that is watched, or selected, and its radio
   words() {
     const c = this.c, now = performance.now(), k = c.cam ? c.cam - 1 : c.picked && !(c.picked & (c.picked - 1)) ? Math.log2(c.picked) : -1;
-    const l = this.lines.filter((m) => now - m.at < m.dur && (m.u === k || (m.u === -1 && (c.cam || k >= 0)) || (!m.r && k >= 0 && c.near(m.id, k)))).slice(-(c.cam ? 3 : 2)), key = l.map((m) => m.at).join() + c.cam;
+    const l = this.lines.filter((m) => now - m.at < m.dur && (m.u === k || (m.u === -1 && (c.cam || k >= 0)) || (!m.r && (c.mine ? c.byMe(m.id) : k >= 0 && c.near(m.id, k))))).slice(-(c.cam ? 3 : 2)), key = l.map((m) => m.at).join() + c.cam;
     if (key === this.subKey) return;
     this.subKey = key;
     this.subs.textContent = '';
@@ -411,6 +439,9 @@ export class PatrolHud {
     const c = this.c, S = c.state, cam = !!c.cam;
     if (!S) return;
     document.body.classList.toggle('patrol-jail', !!c.jail);
+    document.body.classList.toggle('patrol-me', !!c.mine);
+    this.me.hidden = !c.mine;
+    if (c.mine) this.whoIAm(S, c.mine);
     this.cctv.hidden = !c.jail;
     if (this.wasCam !== cam) {
       this.wasCam = cam;
@@ -438,7 +469,20 @@ export class PatrolHud {
     this.callList(S);
     this.words();
     this.sums(S);
-    cam ? this.lens(S, dt) : c.jail ? this.wipe() : this.marks(S);
+    cam ? this.lens(S, dt) : c.jail || c.mine ? this.wipe() : this.marks(S);
+  }
+  whoIAm(S, m) {
+    const key = `${m.p}|${m.c}|${m.g}|${m.am}|${m.hp}|${m.h}|${m.w}|${m.hu}`;
+    if (key === this.meKey) return;
+    this.meKey = key;
+    this.meN.textContent = m.n;
+    const cops = m.w.length, car = !!m.c;
+    this.meS.textContent = m.hu ? 'The police are after you. Pull over, or do not' : cops ? 'An officer is dealing with you' : car ? 'At the wheel' : 'On foot';
+    this.meS.className = m.hu || cops ? 'hot' : '';
+    for (const q of this.meB) {
+      q.b.hidden = !!q.where && (q.where === 'car') !== car;
+      q.t.textContent = q.id === ACTS.DOOR ? (car ? 'Get out' : 'Take a car') : q.id === ACTS.GUN ? (m.g ? `Put the gun away (${m.am})` : 'Pull a gun') : q.id === ACTS.HANDS ? (m.h ? 'Hands down' : 'Hands up') : DOES.find((d) => d[0] === q.id)[1];
+    }
   }
   wipe() {
     this.look.hidden = true;
@@ -535,6 +579,11 @@ export class PatrolHud {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
+    // (somebody on foot, under the pointer)
+    if (this.at && !this.drag && !c.arm) {
+      const w = c.personAt(...this.at), q = w && c.put(w.x, c.g.world.arena.level + 2.15, w.z);
+      if (q) (g.fillStyle = '#ffb02e'), g.beginPath(), g.moveTo(q[0], q[1] + 7 * u), g.lineTo(q[0] - 7 * u, q[1] - 5 * u), g.lineTo(q[0] + 7 * u, q[1] - 5 * u), g.closePath(), g.fill(), (g.font = `600 ${14 * u}px ${FONT}`), this.word(w.name || 'Right click to take over', q[0], q[1] - 16 * u, '#fff');
+    }
     const Y = c.g.world.arena.level, box = (x, y, w, h, r, fill, line) => {
       g.beginPath();
       g.roundRect(x, y, w, h, r);

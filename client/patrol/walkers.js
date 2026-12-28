@@ -27,6 +27,11 @@ export class Walkers {
     if ((s -= w.d) < w.w) return [x0 + w.w - s, z0 + w.d, -1, 0];
     return [x0, z0 + w.d - (s - w.w), 0, -1];
   }
+  // w is somebody now: another comes along elsewhere
+  away(w) {
+    if (w.body) (w.body.w = null), (w.body.body.object.visible = false), (w.body = null);
+    w.s += (w.w + w.d) * (0.8 + this.rng() * 0.4);
+  }
   update(dt, eye, time, scared) {
     const near = [];
     for (const w of this.l) {

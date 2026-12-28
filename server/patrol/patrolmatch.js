@@ -6,7 +6,7 @@ import { MODE } from '../../shared/deathmatch.js';
 import { mulberry32 } from '../../shared/rng.js';
 import { roadNet } from '../../shared/patrol/city.js';
 import { nearestLane, placeName, HALF_ROAD } from '../../shared/patrol/roads.js';
-import { UNITS, PMSG, ORDER, CAR, CAR_NAME, PAINT, POSE, WHO, SHIFT, DIAL } from '../../shared/patrol/patrol.js';
+import { UNITS, PMSG, ORDER, CAR, CAR_NAME, PAINT, POSE, WHO, SHIFT, DIAL, DEED } from '../../shared/patrol/patrol.js';
 import { Deathmatch } from '../deathmatch.js';
 import { Traffic } from './traffic.js';
 import { createPeople, moodOf, toneOf, feel } from './people.js';
@@ -14,6 +14,8 @@ import { line } from './lines.js';
 import { scenes } from './scenes.js';
 import { gunfight } from './gunfight.js';
 import { jail } from './jail.js';
+import { gangs } from './gangs.js';
+import { hands } from './hands.js';
 
 const CARS = [18, 38, 60, 76, 92]; // on the road at once, by the dial
 const PACE = [0, 0.5, 1, 2, 4]; // how fast the night goes
@@ -52,6 +54,8 @@ export class PatrolMatch extends Deathmatch {
     this.nextP = 1;
     this.jobs = new Set();
     this.later = [];
+    this.mine = null;
+    this.jobOn = null;
     this.things = []; // what lies about: { id, k, x, y, z, yaw, t }
     this.calls = [];
     this.callId = 1;
@@ -153,6 +157,7 @@ export class PatrolMatch extends Deathmatch {
   }
   live(dt) {
     this.t += dt;
+    this.steered(dt);
     this.traffic.step(dt);
     this.traffic.feed(CARS[this.dials[DIAL.TRAFFIC]], dt);
     this.hold(dt);
@@ -220,6 +225,7 @@ export class PatrolMatch extends Deathmatch {
   }
 
   move(p, dt) {
+    if (p.ctl && !p.car && !p.held && p.pose !== POSE.DOWN) return;
     if (p.car) {
       if (p.car.gone) return this.leave(p);
       const right = p.seat === 1 || p.seat === 3 ? 0.38 : -0.38, q = this.traffic.spot(p.car, (p.seat > 1 ? -0.7 : 0.15) + (p.car.type === CAR.TRUCK ? 2.1 : p.car.type === CAR.VAN ? 1.1 : 0), right);
@@ -362,6 +368,7 @@ export class PatrolMatch extends Deathmatch {
     for (const k of [...this.calls]) {
       k.age += dt;
       if (k.car) k.car.gone || k.car.hunted ? 0 : ((k.x = k.car.x), (k.z = k.car.z));
+      if (k.p) (k.p.held || k.p.hp <= 0 || !this.people.has(k.p.id) || k.age > 90) && !k.units.length && (k.done = true), (k.x = k.p.x), (k.z = k.p.z);
       if (k.done || (k.car && k.car.gone)) {
         this.calls.splice(this.calls.indexOf(k), 1);
         if (!k.done) this.log(`${k.title}: the car has left the city`, 'bad'), this.rate(-2, -4);
@@ -381,6 +388,11 @@ export class PatrolMatch extends Deathmatch {
       const l = T.cars.filter((c) => c.unit === undefined && c.driver?.id && !c.hunted && c.state === 'drive' && !this.net.lanes[c.lane].hw && !this.net.nodes[this.net.lanes[c.lane].to].edge && !c.driver.warrant && c.type !== CAR.AMBULANCE);
       return l[Math.floor(this.rng() * l.length)];
     };
+    // (and now and then a crew)
+    if (!kind && this.rng() < 0.05 + 0.055 * this.dials[DIAL.CRIME]) {
+      const k = this.heist(this.rng() < 0.4 ? DEED.BANK : this.rng() < 0.7 ? DEED.MUG : DEED.CREW);
+      if (k) return k;
+    }
     kind ||= r < 0.26 ? 'drunk' : r < 0.48 ? 'stolen' : r < 0.64 ? 'robbery' : r < 0.86 ? 'argument' : 'crash';
     const k = { id: this.callId++, kind, units: [], age: 0, wait: 22 + this.rng() * 14, x: 0, z: 0 };
     const lane = (L) => (spot ? [...L].sort((a, b) => far(this.at(a.id, a.len / 2), spot) - far(this.at(b.id, b.len / 2), spot))[0] : L[Math.floor(this.rng() * L.length)]);
@@ -444,6 +456,7 @@ export class PatrolMatch extends Deathmatch {
   }
   answer(u, k) {
     if (k.units.includes(u.k)) return;
+    if (k.p && !k.p.car) return void (this.begin_(u, this.approach(u, k.p, k.kind === 'robbery' ? 'shooting' : 'hitting people')), (u.call = k), k.units.push(u.k), this.speak(u.o, 'copy', {}, true));
     this.begin_(u, k.car ? this.stop(u, k.car, k.kind === 'drunk' ? 'weaving' : 'call', k) : this.attend(u, k));
     u.call = k;
     k.units.push(u.k);
@@ -459,6 +472,9 @@ export class PatrolMatch extends Deathmatch {
       if (c && c.driver && !c.known) this.play(this.check(c));
       return;
     }
+    if (what === ORDER.TAKE) return mask ? this.take(mask, id, x, z) : this.letGo();
+    if (what === ORDER.STEER) return void (this.mine && (this.mine.p.ctl.keys = mask));
+    if (what === ORDER.ACT) return this.does(mask, id);
     if (what === ORDER.JAIL) return this.jailer(id, mask);
     if (what === ORDER.SET) return this.set(mask, id);
     if (what === ORDER.DIRECT) return this.direct(mask, id, x, z);
@@ -523,7 +539,7 @@ export class PatrolMatch extends Deathmatch {
     }
   }
   tellMove() {
-    const cars = this.traffic.cars, folk = [...this.people.values()].filter((p) => !p.car || p.car.state !== 'drive' || p.unit !== undefined || p.car.hunted), conns = [...this.g.players.values()].map((p) => p.session?.conn).filter(Boolean);
+    const cars = this.traffic.cars, folk = [...this.people.values()].filter((p) => !p.car || p.ctl || p.car.state !== 'drive' || p.unit !== undefined || p.car.hunted), conns = [...this.g.players.values()].map((p) => p.session?.conn).filter(Boolean);
     if (!conns.length) return;
     // who somebody is, once
     for (const c of conns) {
@@ -559,10 +575,11 @@ export class PatrolMatch extends Deathmatch {
       w.i16(Math.round(p.z * 60));
       w.u8(Math.round(p.y * 20));
       w.u8(turn(p.yaw));
-      w.u8(p.pose | (p.gun ? 32 : 0) | (p.talkT > this.t ? 64 : 0));
+      w.u8((p.dance && p.pose === POSE.STAND ? POSE.DANCE : p.pose) | (p.gun ? 32 : 0) | (p.talkT > this.t ? 64 : 0));
       w.u16(p.car ? p.car.id : 0);
       w.u8(p.seat);
       w.u8((p.held ? 1 : 0) | ((p.hurt || 0) << 1) | (p.giving ? 8 : 0) | (p.taking ? 16 : 0) | (p.drunk ? 32 : 0) | (p.steady ? 64 : 0) | (p.touch ? 128 : 0));
+      // (what does not fit there: dancing goes by the pose of whoever stands)
       w.u8(p.gun && p.look_ ? turn(Math.atan2(-(p.look_.x - p.x), -(p.look_.z - p.z))) : turn(p.yaw));
     }
     for (const c of conns) c.send(w.bytes().slice());
@@ -574,10 +591,11 @@ export class PatrolMatch extends Deathmatch {
       units: this.units.map((u) => ({ k: u.k, n: u.o.name, y: u.o.years, m: u.o.hp > 0 ? moodOf(u.o) : 'Down', e: Math.round(u.o.energy * 100), hp: Math.round(u.o.hp), s: u.state, c: u.car.id, p: u.o.id, a: u.auto ? 1 : 0, b: this.loose(u) ? 0 : 1, sc: u.scene ? 1 : 0, st: u.o.stats, q: u.prey?.id || 0 })),
       calls: this.calls.map((k) => ({ id: k.id, kind: k.kind, title: k.title, text: k.text, place: k.car ? this.where(k) : k.place, x: Math.round(k.x), z: Math.round(k.z), age: Math.round(k.age), units: k.units, car: k.car?.id || 0 })),
       cars: hot.map((c) => [c.id, c.known || null]),
+      mine: this.mine ? { p: this.mine.p.id, c: this.mine.p.car?.id || 0, n: this.mine.p.name, g: this.mine.p.gun ? 1 : 0, am: this.mine.p.mind?.ammo ?? 0, hp: Math.round(this.mine.p.hp), h: this.mine.p.ctl.give || this.mine.p.pose === POSE.HANDS ? 1 : 0, w: this.units.filter((u) => u.scene && (u.scene === this.mine.p.car || u.scene.driver === this.mine.p)).map((u) => u.k), hu: this.mine.p.car?.hunted ? 1 : 0 } : null,
       sum: this.sum, dials: this.dials, pace: PACE[this.dials[DIAL.PACE]] * this.slow, want: this.wanted.length, ward: this.ward.length,
       things: this.things.map((q) => [q.id, q.k, +q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), +q.yaw.toFixed(2)]),
       jail: this.cells.map((q) => ({ id: q.id, n: q.name, l: q.look, f: q.f, m: q.mood, w: q.what, h: q.hurt, c: q.cell, no: q.no, t: Math.round(q.t), b: Math.max(0, Math.round(q.bail - q.t)) })),
     });
   }
 }
-Object.assign(PatrolMatch.prototype, scenes, gunfight, jail);
+Object.assign(PatrolMatch.prototype, scenes, gunfight, jail, gangs, hands);

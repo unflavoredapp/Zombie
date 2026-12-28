@@ -167,7 +167,7 @@ export class Splash {
     el('p', '', sheet, 'Six officers, one small city, and whatever you decide happens in it.');
     const go = button('start-go', sheet, 'Start the shift');
     go.addEventListener('click', () => this._join());
-    el('small', '', sheet, 'Right click anybody or anything for what you can do. P pauses, Space looks through an officer\'s eyes.');
+    el('small', '', sheet, 'Right click anybody or anything for what you can do, or to take them over. P pauses, Space looks through an officer\'s eyes.');
     this.joinBtn = el('button', 'btn btn-blood sp-joinbtn', form);
     this.joinBtn.type = 'submit';
     const jt = el('span', 'sp-jb-text', this.joinBtn);

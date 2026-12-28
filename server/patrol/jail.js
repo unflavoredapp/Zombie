@@ -5,7 +5,7 @@ import { feel } from './people.js';
 import { line } from './lines.js';
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const BAIL = { 'drunk driving': 150, 'talking back': 40, 'a street fight': 110, 'failing to appear': 200, 'driving without a license': 90, fleeing: 240, possession: 320, 'running from a stop': 240 };
+const BAIL = { 'drunk driving': 150, 'talking back': 40, 'a street fight': 110, 'failing to appear': 200, 'driving without a license': 90, fleeing: 240, assault: 260, possession: 320, 'running from a stop': 240 };
 
 export const jail = {
   book(p, what, hurt = 0) {
@@ -58,6 +58,10 @@ export const jail = {
     if (deed <= DEED.CRASH && !(deed === DEED.STOLEN && c) && !(deed === DEED.DRUNK && c)) {
       const k = this.newCall(['robbery', 'stolen', 'drunk', 'argument', 'crash'][deed], { x, z });
       if (!k) this.log('Not there: no room on that street', 'bad');
+      return;
+    }
+    if (deed === DEED.BANK || deed === DEED.MUG || deed === DEED.CREW) {
+      if (!this.heist(deed, x || z ? { x, z } : null)) this.log(deed === DEED.BANK ? 'The bank is taken already, or its kerb is' : 'Not there: no room on that street', 'bad');
       return;
     }
     if (deed === DEED.WANTED) {

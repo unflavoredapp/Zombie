@@ -3,7 +3,7 @@
 // like, turns round and fires, goes down behind a car, comes straight at them, drives off, stands there, gives up, or says so and does not. The officers
 // have theirs. Who is hit, where, and what is left of them then, is each bullet's business.
 import { raycastWorld } from '../../shared/collision.js';
-import { LANE, HALF_ROAD } from '../../shared/patrol/roads.js';
+import { LANE, HALF_ROAD, nearestLane } from '../../shared/patrol/roads.js';
 import { POSE, WHO, PMSG } from '../../shared/patrol/patrol.js';
 import { feel } from './people.js';
 import { line } from './lines.js';
@@ -40,6 +40,7 @@ export const gunfight = {
   // a head for it
   mind(d) {
     const r = this.rng;
+    if (d.mind && d.mind.grit === undefined) d.mind = null;
     return (d.mind ||= { aim: 0.2 + r() * 0.42, legs: 4.4 + r() * 1.8, mad: r() * r(), grit: r(), ammo: 5 + Math.floor(r() * 12), mags: r() < 0.4 ? 1 : 0, fear: 0.12 + r() * 0.4 - d.nerve * 0.18 });
   },
   // somebody shoots at somebody. What comes of it: null, or where it went in
@@ -59,139 +60,245 @@ export const gunfight = {
     return part;
   },
 
+  // c: the car they came in (or, for somebody on foot, what stands in for one: afoot()). how: 'chase', 'bare' (nobody has a gun), 'job' (a heist)
   *fight(u, c, how = '') {
-    const T = this.traffic, rng = this.rng, d = c.driver, V = { s: this.where(c), u: u.k + 1 }, M = this.mind(d);
-    if (this.fire && !this.fire.over && this.fire.d !== d) this.fire.over = this.fire.over || false;
-    const F = (this.fire = { c, d, u, t: 0, over: false, shots: 0, trail: [], lane: null, s: 0 });
-    this.tally_.shootings++;
-    d.gun = true;
-    d.held = false;
+    const T = this.traffic, rng = this.rng, d = c.driver, V = { s: this.where(c), u: u.k + 1 }, bare = how === 'bare';
+    const all = [d, ...(c.crew || [])].filter((p) => p && p.hp > 0 && !p.held && this.people.has(p.id) && !p.fought);
+    if (!all.length) return;
+    const F = (this.fire = { c, d: all[0], u, t: 0, over: false, shots: 0, bare });
+    if (!bare) this.tally_.shootings++;
     u.scene = c;
     u.car.lit = true;
-    u.state = 'SHOTS FIRED';
-    for (const b of this.nearest(c, (q) => q !== u && q.o.hp > 0, 3)) if (b.auto) this.begin_(b, this.assist(b, u));
-    if (u.o.car && far(u.car, c) < 40) yield* this.getOut(u);
-    this.bystanders(c);
-
-    // ---- what they may do, and how much they would like to
-    const plans = {
-      seat: { ok: () => d.car === c && M.ammo > 0, w: () => (F.t < 1.5 ? 1.7 : 1.1 - M.fear), go: () => 1.2 + rng() * 4, tick: () => ((d.look_ = F.mark), this.trigger(d, F, 0.3 + rng() * 0.55)) },
-      bail: { ok: () => d.car === c, w: () => 0.9 + M.fear, go: () => {
+    u.state = bare ? 'Chasing on foot' : 'SHOTS FIRED';
+    if (bare) this.say(u.o, line(rng, 'O', 'foot', '', { s: this.street(d) }), true), this.log(`Running on foot, ${V.s}`, 'hot', d);
+    for (const b of this.nearest(c, (q) => q !== u && q.o.hp > 0, bare ? 1 : all.length > 1 ? 5 : 3)) if (b.auto) this.begin_(b, this.assist(b, u));
+    if (u.o.car && far(u.car, d) < 60) yield* this.getOut(u);
+    if (!c.afoot) this.bystanders(c);
+    const L = all.map((p) => {
+      const f = Object.assign(Object.create(F), { root: F, d: p, M: this.mind(p), trail: [], lane: null, s: 0, plan: null, was: null, left: 0, unseen: 0, clean: 0, end: '' });
+      if (bare) (f.M.ammo = f.M.mags = 0), (f.M.fear = Math.max(f.M.fear, 0.45));
+      p.gun = !bare;
+      p.held = false;
+      p.fought = true;
+      return (f.plans = this.plans(f, c, how)), f;
+    });
+    F.all = L;
+    let told = 0;
+    for (;;) {
+      yield 0.1;
+      F.t += 0.1;
+      const open = L.filter((f) => !f.end);
+      if (!open.length) break;
+      const cops = this.units.filter((q) => q.o.hp > 0 && !q.o.car && open.some((f) => far(q.o, f.d) < (q === u || q.with === u ? 110 : 60)));
+      F.up = cops.length;
+      for (const f of open) this.suspect(f, cops, u);
+      // ---- the officers: each at whoever is nearest that they can see
+      if (!bare && F.shots > 0 && !told) {
+        told = 1;
+        this.log(`SHOTS FIRED, ${V.s}`, 'hot', c);
+        this.say(u.o, line(rng, 'O', all.length > 1 ? 'many' : 'shots', '', { ...V, n: ['two', 'three', 'four', 'five'][all.length - 2] || 'several' }), true);
+        this.central(line(rng, 'C', 'shots', '', { ...V, b: this.units.filter((q) => q.with === u).map((q) => `Unit ${q.k + 1}`).join(', ') || 'Any unit' }), 2.6);
+      }
+      if (told === 1 && F.t > 6 && cops.length < 2 && u.o.hp > 0 && rng() < 0.03) (told = 2), this.say(u.o, line(rng, 'O', 'need', '', V), true);
+      const left = L.filter((f) => !f.end);
+      if (left.length) for (const q of cops) {
+        const f = left.reduce((a, b) => (far(q.o, b.d) + (this.between(q.o, b.d) === 2 ? 35 : 0) < far(q.o, a.d) + (this.between(q.o, a.d) === 2 ? 35 : 0) ? b : a));
+        this.officer(q, f, u);
+      }
+      for (const q of this.units) if (q.o.hp <= 0 && !q.o.fell) this.fallen(q, c), left.forEach((f) => (f.M.fear += 0.12));
+      if (F.t > 210) for (const f of left) f.end = 'gone', this.vanish(f);
+    }
+    F.over = true;
+    // ---- somebody drove off with it, and it goes on from there
+    const off = L.find((f) => f.end === 'drove');
+    for (const f of L) f.d.fought = false;
+    if (off && u.o.hp > 0) {
+      if (u.call) u.call.units.length || 0;
+      return yield* this.chase(u, c);
+    }
+    if (off) return this.away(off);
+    if (L.length > 1) return yield* this.crewEnd(F, L, u, V);
+    const f = L[0], up = this.units.filter((q) => q.o.hp > 0 && !q.o.car && far(q.o, f.d) < 80), w = up.sort((a, b) => far(a.o, f.d) - far(b.o, f.d))[0];
+    if (f.end === 'gone') return yield* this.escaped(f, u);
+    if (f.end === 'drop') yield* this.dropped(f, u, w, up, V);
+    else yield* this.yields(f, u, w, up, V);
+  },
+  // what each may do, and how much they would like to
+  plans(f, c, how) {
+    const T = this.traffic, rng = this.rng, { d, M, root: F } = f;
+    return {
+      seat: { ok: () => d.car === c && M.ammo > 0, w: () => (F.t < 1.5 ? 1.7 : 1.1 - M.fear), go: () => 1.2 + rng() * 4, tick: () => ((d.look_ = f.mark), this.trigger(d, f, 0.3 + rng() * 0.55)) },
+      bail: { ok: () => d.car === c, w: () => 0.9 + M.fear + (d.seat ? 0.8 : 0), go: () => {
         // (out on whichever side the officer is not, mostly)
-        const o = F.mark || u.o, side = ((o.x - c.x) * -c.dz + (o.z - c.z) * c.dx > 0) === rng() < 0.82 ? -1.6 : 1.6;
-        this.out(d, T.spot(c, 0.25, side));
+        const o = f.mark || F.u.o, own = d.seat === 1 || d.seat === 3 ? 1.6 : -1.6, side = d.seat ? own : ((o.x - c.x) * -c.dz + (o.z - c.z) * c.dx > 0) === rng() < 0.82 ? -1.6 : 1.6;
+        c.riders = (c.riders || []).filter((q) => q !== d);
+        this.out(d, T.spot(c, d.seat > 1 ? -0.8 : 0.25, side));
         return 0.35;
       } },
-      drive: { ok: () => d.car === c && !c.bent && c.state !== 'crashed', w: () => 0.55 + M.fear * 1.4 + (how === 'chase' ? -0.35 : 0), go: () => ((F.drove = true), 0) },
+      drive: { ok: () => d.car === c && !d.seat && !c.bent && c.state !== 'crashed' && !F.all.some((q) => q !== f && !q.end && !q.d.car && far(q.d, c) < 14 && F.t < 14), w: () => 0.55 + M.fear * 1.4 + (how === 'chase' ? -0.35 : 0), go: () => ((f.drove = true), 0) },
+      back: { ok: () => !d.car && !c.afoot && !c.bent && F.all.some((q) => q !== f && !q.end && q.d.car === c && !q.d.seat) && far(d, c) < 30 && d.hurt !== 1, w: () => 1.7 + M.fear, go: () => ((d.look_ = null), this.walk(d, [T.spot(c, -0.4, 1.7)], M.legs), 5), tick: () => {
+        if (far(d, c) > 2.6) return false;
+        c.riders = [...(c.riders || []), d];
+        this.into(d, c, 1 + (c.riders.length % 3));
+        return true;
+      } },
       run: { ok: () => !d.car && d.hurt !== 1, w: () => 0.8 + M.fear * 1.9 + (M.ammo ? 0 : 1.3), go: () => {
-        this.route(F, d);
-        F.away = 4 + rng() * rng() * 75; // m: as far as they feel like
-        F.fires = M.ammo && rng() < 0.3 + M.mad * 0.5; // (over the shoulder, too)
+        this.route(f, d);
+        f.away = 4 + rng() * rng() * 75 + (F.bare ? 25 : 0); // m: as far as they feel like
+        f.fires = M.ammo && rng() < 0.3 + M.mad * 0.5; // (over the shoulder, too)
         return 30;
       }, tick: (dt) => {
-        F.away -= M.legs * dt;
-        const ok = this.along(F, d, M.legs * (d.hurt ? 0.8 : 1), dt);
-        if (F.fires && rng() < 0.035) this.trigger(d, F, 0.6);
-        return !ok || F.away <= 0;
+        f.away -= M.legs * dt;
+        const ok = this.along(f, d, M.legs * (d.hurt ? 0.8 : 1), dt);
+        if (f.fires && rng() < 0.035) this.trigger(d, f, 0.6);
+        return !ok || f.away <= 0;
       } },
-      limp: { ok: () => !d.car && d.hurt === 1, w: () => 0.6 + M.fear, go: () => (this.route(F, d), 1.5 + rng() * 5), tick: (dt) => !this.along(F, d, 1.1, dt) },
-      turn: { ok: () => !d.car && M.ammo > 0, w: () => 1.5 - M.fear + M.mad, go: () => ((d.to = null), (d.way = null), 0.9 + rng() * 2.8), tick: () => ((d.look_ = F.mark), (d.pose = POSE.AIM), this.trigger(d, F, 0.22 + rng() * 0.5)) },
-      cover: { ok: () => !d.car && !!this.shelter(d, F.mark, 16), w: () => 1.5 - M.mad * 0.8, go: () => {
-        const s = this.shelter(d, F.mark, 16);
+      limp: { ok: () => !d.car && d.hurt === 1, w: () => 0.6 + M.fear, go: () => (this.route(f, d), 1.5 + rng() * 5), tick: (dt) => !this.along(f, d, 1.1, dt) },
+      turn: { ok: () => !d.car && M.ammo > 0, w: () => 1.5 - M.fear + M.mad, go: () => ((d.to = null), (d.way = null), 0.9 + rng() * 2.8), tick: () => ((d.look_ = f.mark), (d.pose = POSE.AIM), this.trigger(d, f, 0.22 + rng() * 0.5)) },
+      cover: { ok: () => !d.car && !!this.shelter(d, f.mark, 16), w: () => 1.5 - M.mad * 0.8, go: () => {
+        const s = this.shelter(d, f.mark, 16);
         this.walk(d, [s], M.legs * (d.hurt ? 0.4 : 1), POSE.COVER);
         return 4 + rng() * 11;
       }, tick: () => {
         if (d.to) return;
-        d.look_ = F.mark;
-        F.peek = (F.peek ?? 0.6) - 0.1;
-        if (F.peek < -0.9) F.peek = 0.5 + rng() * 1.6;
-        d.pose = F.peek < 0 && M.ammo ? POSE.AIM : POSE.COVER;
-        if (F.peek < -0.2) this.trigger(d, F, 0.3 + rng() * 0.4);
+        d.look_ = f.mark;
+        f.peek = (f.peek ?? 0.6) - 0.1;
+        if (f.peek < -0.9) f.peek = 0.5 + rng() * 1.6;
+        d.pose = f.peek < 0 && M.ammo ? POSE.AIM : POSE.COVER;
+        if (f.peek < -0.2) this.trigger(d, f, 0.3 + rng() * 0.4);
       } },
-      rush: { ok: () => !d.car && M.ammo > 0 && F.mark && far(F.mark, d) < 24 && d.hurt !== 1, w: () => M.mad * 1.4, go: () => 1 + rng() * 2.2, tick: () => {
-        const n = far(F.mark, d);
+      rush: { ok: () => !d.car && M.ammo > 0 && f.mark && far(f.mark, d) < 24 && d.hurt !== 1, w: () => M.mad * 1.4, go: () => 1 + rng() * 2.2, tick: () => {
         d.look_ = null;
-        if (n > 3) d.to = { x: F.mark.x, z: F.mark.z, v: 3.4 };
-        else d.to = null;
-        this.trigger(d, F, 0.45);
+        d.to = far(f.mark, d) > 3 ? { x: f.mark.x, z: f.mark.z, v: 3.4 } : null;
+        this.trigger(d, f, 0.45);
       } },
-      freeze: { ok: () => true, w: () => 0.16, go: () => 0.7 + rng() * 1.6, tick: () => void ((d.to = null), (d.look_ = F.mark)) },
-      give: { ok: () => F.t > 1.6, w: () => Math.max(0, M.fear - 0.45) * 2.4 * (1.25 - M.grit) * (F.up > 1 ? 1.5 : 1) + (M.ammo ? 0 : 0.7) + (d.hurt === 1 ? 0.8 : 0) + (d.hp < 45 ? 0.6 : 0), go: () => ((F.gives = true), 0) },
+      freeze: { ok: () => true, w: () => 0.16, go: () => 0.7 + rng() * 1.6, tick: () => void ((d.to = null), (d.look_ = f.mark)) },
+      give: { ok: () => F.t > 1.6 && F.up > 0, w: () => Math.max(0, M.fear - 0.45) * 2.4 * (1.25 - M.grit) * (F.up > 1 ? 1.5 : 1) + (M.ammo ? 0 : F.bare ? 0.15 : 0.7) + (d.hurt === 1 ? 0.8 : 0) + (d.hp < 45 ? 0.6 : 0), go: () => ((f.gives = true), 0) },
     };
-    const choose = () => {
-      const l = Object.entries(plans).filter(([k, p]) => p.ok() && (k !== F.was || k === 'seat')).map(([k, p]) => [k, Math.max(0.02, p.w()) * (0.55 + rng() * 0.9)]);
+  },
+  // one of them, for a tenth of a second
+  suspect(f, cops, u) {
+    const { d, M, root: F } = f, rng = this.rng;
+    if (!this.people.has(d.id)) return void (f.end = 'gone');
+    const seen = cops.filter((q) => this.between(d, q.o) < 2);
+    f.mark = (seen.length ? seen : cops).map((q) => q.o).sort((a, b) => far(a, d) - far(b, d))[0] || null;
+    M.fear = Math.max(0, Math.min(1.2, M.fear + 0.0022 * cops.length - 0.002 + (d.hp < 60 ? 0.003 : 0)));
+    if (d.hp <= 0 || (d.hp < 26 && rng() < 0.012)) {
+      f.end = 'drop';
+      d.hp = Math.min(d.hp, 12);
+      return this.falls(f, u);
+    }
+    if (d.ctl) {
+      // (somebody else is doing the thinking: hands.js)
+      if (d.ctl.give) f.gives = true;
+      if (d.ctl.fire && !F.bare) this.trigger(d, f, 0.26);
+      if (!F.trail0 || far(F.trail0, d) > 2.5) (F.trail0 = { x: d.x, z: d.z }), f.trail.push(F.trail0);
+    } else if (!f.plan || (f.left -= 0.1) <= 0) {
+      f.was = f.plan;
+      d.look_ = d.to = d.way = null;
+      const l = Object.entries(f.plans).filter(([k, p]) => p.ok() && (k !== f.was || k === 'seat')).map(([k, p]) => [k, Math.max(0.02, p.w()) * (0.55 + rng() * 0.9)]);
       let r = rng() * l.reduce((s, q) => s + q[1], 0);
-      for (const [k, w] of l) if ((r -= w) <= 0) return k;
-      return l[0]?.[0] || 'freeze';
-    };
-    let plan = null, left = 0, unseen = 0, told = 0, clean = 0;
-    for (;;) {
-      yield 0.1;
-      F.t += 0.1;
-      const cops = this.units.filter((q) => q.o.hp > 0 && !q.o.car && (q === u || q.with === u || far(q.o, d) < 60) && far(q.o, d) < 110);
-      F.up = cops.length;
-      const seen = cops.filter((q) => this.between(d, q.o) < 2);
-      F.mark = (seen.length ? seen : cops).map((q) => q.o).sort((a, b) => far(a, d) - far(b, d))[0] || null;
-      // ---- the one with the gun
-      if (!plan || (left -= 0.1) <= 0) {
-        F.was = plan;
-        d.look_ = null;
-        d.to = d.way = null;
-        plan = choose();
-        left = plans[plan].go();
-      } else if (plans[plan].tick?.(0.1) === true) left = 0;
-      M.fear = Math.max(0, Math.min(1.2, M.fear + 0.0022 * cops.length - 0.002 + (d.hp < 60 ? 0.003 : 0)));
-      if (F.drove) {
-        d.gun = false;
-        F.over = true;
-        if (u.o.hp > 0) return yield* this.chase(u, c);
-        return this.away(F);
-      }
-      if (F.gives) {
-        // (some only say so)
-        if (M.ammo && rng() < 0.05 + M.mad * 0.12 && !F.lied) {
-          F.gives = false;
-          F.lied = true;
-          this.say(d, line(rng, 'D', 'give', ''));
-          if (d.car) this.out(d, T.spot(c, 0.2, -1.6));
-          d.gun = false;
-          d.pose = POSE.HANDS;
-          yield 1.6 + rng() * 2.4;
-          this.say(d, line(rng, 'D', 'pull', ''));
-          d.gun = true;
-          M.fear = 0;
-          plan = null;
-          continue;
-        }
+      f.plan = l[0]?.[0] || 'freeze';
+      for (const [k, w] of l) if ((r -= w) <= 0) {
+        f.plan = k;
         break;
       }
-      // ---- the officers
-      if (F.shots > 0 && !told) {
-        told = 1;
-        this.log(`SHOTS FIRED, ${V.s}`, 'hot', c);
-        this.say(u.o, line(rng, 'O', 'shots', '', V), true);
-        this.central(line(rng, 'C', 'shots', '', { ...V, b: this.units.filter((q) => q.with === u).map((q) => `Unit ${q.k + 1}`).join(', ') || 'Any unit' }), 2.6);
-      }
-      if (told === 1 && F.t > 6 && cops.length < 2 && u.o.hp > 0 && rng() < 0.03) (told = 2), this.say(u.o, line(rng, 'O', 'need', '', V), true);
-      for (const q of cops) this.officer(q, F, u);
-      for (const q of this.units) if (q.o.hp <= 0 && !q.o.fell) this.fallen(q, c), (M.fear += 0.15);
-      if (d.hp <= 0) break;
-      if (d.hp < 26 && rng() < 0.012) (d.fainted = true), (d.hp = Math.min(d.hp, 12));
-      if (d.fainted) break;
-      // ---- out of everybody's sight for long enough
-      unseen = seen.length || (F.mark && far(F.mark, d) < 14) ? 0 : unseen + 0.1;
-      clean = cops.length ? 0 : clean + 0.1;
-      if (unseen > 15 || clean > 9 || F.t > 190) {
-        F.over = true;
-        d.gun = false;
-        return yield* this.escaped(F, u);
-      }
+      f.left = f.plans[f.plan].go();
+    } else if (f.plans[f.plan].tick?.(0.1) === true) f.left = 0;
+    if (f.drove) {
+      f.end = 'drove';
+      // (whoever is not in it is left to look after themselves)
+      return;
     }
-    F.over = true;
+    if (f.lying > 0) {
+      // (hands up, and not meant)
+      if ((f.lying -= 0.1) > 0) return void ((d.pose = POSE.HANDS), (d.to = null), (f.left = 9));
+      this.say(d, line(rng, 'D', 'pull', ''));
+      (d.gun = true), (M.fear = 0), (f.plan = null);
+    }
+    if (f.gives) {
+      if (!d.ctl && M.ammo && rng() < 0.05 + M.mad * 0.12 && !f.lied) {
+        (f.gives = false), (f.lied = true), (f.lying = 1.6 + rng() * 2.4), (d.gun = false);
+        this.say(d, line(rng, 'D', 'give', ''));
+        if (d.car) this.out(d, this.traffic.spot(d.car, 0.2, -1.6));
+        return;
+      }
+      f.end = 'give';
+      d.gun = false;
+      d.to = d.way = d.look_ = null;
+      if (F.all.length > 1) {
+        this.say(d, line(rng, 'D', 'give', ''));
+        if (d.car) this.out(d, this.traffic.spot(d.car, d.seat > 1 ? -0.8 : 0.2, d.seat === 1 || d.seat === 3 ? 1.6 : -1.6));
+        d.pose = POSE.KNEEL;
+        this.lay('gun', { x: d.x + 0.9, z: d.z + 0.6 }, 0.17, rng() * 6, 90);
+      }
+      return;
+    }
+    // ---- out of everybody's sight for long enough
+    f.unseen = seen.length || (f.mark && far(f.mark, d) < 14) ? 0 : f.unseen + 0.1;
+    f.clean = cops.length ? 0 : f.clean + 0.1;
+    if (f.unseen > 15 || f.clean > (F.all.length > 1 ? 16 : 9)) (f.end = 'gone'), F.all.length > 1 && this.vanish(f);
+  },
+  falls(f, u) {
+    const { d, root: F } = f, V = { s: this.where(d) };
+    if (F.all.length < 2) return; // (dropped() sees to it)
+    if (d.car) this.out(d, this.traffic.spot(d.car, d.seat > 1 ? -0.8 : 0.1, d.seat === 1 || d.seat === 3 ? 1.7 : -1.7));
+    d.gun = false;
     d.to = d.way = d.look_ = null;
-    const up = this.units.filter((q) => q.o.hp > 0 && !q.o.car && far(q.o, d) < 80), w = up.sort((a, b) => far(a.o, d) - far(b.o, d))[0];
-    if (d.hp <= 0 || d.fainted) yield* this.dropped(F, u, w, up, V);
-    else yield* this.yields(F, u, w, up, V);
+    d.pose = POSE.DOWN;
+    d.out = d.hp <= -55 && this.rng() < 0.75;
+    this.lay('gun', { x: d.x - 0.6, z: d.z - 0.5 }, 0.17, this.rng() * 6, 120);
+    const w = this.units.filter((q) => q.o.hp > 0 && !q.o.car).sort((a, b) => far(a.o, d) - far(b.o, d))[0] || u;
+    if (w.o.hp > 0) this.say(w.o, line(this.rng, 'O', 'down', '', V), true);
+    this.medic(F.c, d);
+  },
+  vanish(f) {
+    const { d } = f;
+    this.log(`${d.name} got away, ${this.where(d)}. Be on the lookout`, 'bad', d);
+    this.wanted.push({ ...d, warrant: 'shooting at an officer', armed: true, hp: Math.max(40, d.hp), car: null, to: null, way: null, look_: null, pose: POSE.STAND, fought: false, ctl: null, mind: { ...d.mind, ammo: 8, fear: 0.2 } });
+    if (d.car && !d.seat) this.away(f);
+    else this.leave(d);
+  },
+  // several of them, and it is over: who is on their knees is cuffed and taken in, one to a car; who is down has the ambulance coming
+  *crewEnd(F, L, u, V) {
+    const { c } = F, rng = this.rng, up = () => this.units.filter((q) => q.o.hp > 0 && !q.o.car && L.some((f) => far(q.o, f.d) < 90)), give = L.filter((f) => f.end === 'give'), drop = L.filter((f) => f.end === 'drop');
+    this.after(c, { hp: drop.length ? 0 : 1 }, up());
+    c.hunted = null;
+    c.driver = null;
+    c.tow = 90;
+    if (u.call) u.call.done = true;
+    for (const q of up()) (q.o.to = null), (q.o.pose = POSE.AIM), (q.o.look_ = (give[0] || drop[0] || L[0]).d);
+    yield 1.2;
+    for (const f of [...give, ...drop]) {
+      const w = up().sort((a, b) => far(a.o, f.d) - far(b.o, f.d))[0];
+      if (!w || !this.people.has(f.d.id)) continue;
+      this.say(w.o, line(rng, 'O', f.end === 'drop' ? 'breathing' : 'kneel', ''));
+      yield this.walk(w.o, [{ x: f.d.x + 0.7, z: f.d.z + 0.4 }], 2.6, POSE.AIM);
+      w.o.gun = false;
+      w.o.look_ = f.d;
+      yield 1.3;
+      f.d.held = true;
+      if (f.end === 'give') f.d.pose = POSE.CUFFED;
+    }
+    for (const q of up()) (q.o.gun = false), (q.o.pose = POSE.STAND);
+    const w = up()[0];
+    if (w) this.say(w.o, line(rng, 'O', 'code4', '', V), true), this.central(line(rng, 'C', 'clear', '', V), 2.4);
+    let mine = null;
+    for (const f of give) {
+      if (!this.people.has(f.d.id)) continue;
+      const q = up().filter((x) => x !== u && !x.has).sort((a, b) => far(a.o, f.d) - far(b.o, f.d))[0], what = F.what || 'shooting at an officer';
+      if (q) (q.has = 1), this.begin_(q, this.takeIn(q, { driver: f.d, x: f.d.x, z: f.d.z, ghost: true }, what, null, f.d));
+      else if (!mine && u.o.hp > 0) mine = f;
+      else this.later.push({ t: 20, f: () => this.people.has(f.d.id) && (this.book(f.d, what, f.d.hurt), this.leave(f.d)) }); // (the van comes for the rest)
+    }
+    for (const q of this.units) q.has = 0;
+    for (const f of drop) (this.tally_.arrests++), w && w.o.stats.arrests++;
+    if (u.o.hp <= 0) return;
+    if (mine) return yield* this.takeIn(u, { driver: mine.d, x: mine.d.x, z: mine.d.z, ghost: true }, F.what || 'shooting at an officer', u.call, mine.d);
+    const mate = up().find((q) => q !== u && far(q.o, u.o) < 30);
+    if (mate) yield* this.words(u, mate);
+    yield 6;
+    yield* this.shaken(u);
   },
   // a pull of it, no sooner than every so often
   trigger(p, F, every) {
@@ -204,22 +311,25 @@ export const gunfight = {
       return;
     }
     M.ammo--;
-    F.shots++;
+    F.root.shots++;
+    d.shotT = F.root.t;
     p.aimAt = F.mark;
     if (this.shoot(p, F.mark, M.aim) && F.mark.hp > 0 && this.rng() < 0.6) this.say(F.mark, line(this.rng, 'O', 'imhit', ''), true);
   },
   // an officer in it, for a tenth of a second
   officer(q, F, u) {
     const o = q.o, d = F.d, rng = this.rng, n = far(o, d), way = this.between(o, d), M = d.mind;
-    if (o.quick === undefined || o.fightOf !== F) {
-      o.fightOf = F;
+    if (o.quick === undefined || o.fightOf !== F.root) {
+      o.fightOf = F.root;
+      o.prey_ = d;
       o.quick = F.t + Math.max(0.2, 1.25 - o.calm * 0.6 - o.years * 0.018 - o.energy * 0.2) * (q === u ? 1 : 0.6);
       o.rounds = 15;
       o.at_ = 0;
       o.moveT = 0;
     }
+    if (o.prey_ !== d) (o.prey_ = d), (o.at_ = 0), (o.look_ = null);
     if (F.t < o.quick) return;
-    if (!o.gun) {
+    if (!o.gun && !F.bare) {
       o.gun = true;
       if (F.shots) this.say(o, line(rng, 'O', 'gun', '', { s: this.where(o) }));
     }
@@ -254,7 +364,7 @@ export const gunfight = {
       o.look_ = null;
       if (n > 5 || d.to) o.to = { x: d.x, z: d.z, v: 4.7 + o.energy * 1.3 - o.hurt };
       // (close enough to bring them down)
-      if (n < 1.5 && rng() < 0.12 + (o.calm + o.energy) * 0.08) F.gives = true;
+      if (n < 1.5 && rng() < 0.12 + (o.calm + o.energy) * 0.08) F.gives = F.caught = true;
       return;
     }
     if (o.moveT <= 0 && !o.to && o.pose !== POSE.COVER && rng() < 0.35) {
@@ -278,7 +388,7 @@ export const gunfight = {
     const part = this.shoot(o, d, 0.24 + o.calm * 0.24 + o.years * 0.006 - o.hurt * 0.12);
     M.fear += part ? 0.22 : 0.022;
     if (part && d.hp > 0) {
-      if (part === 'arm' && rng() < 0.4) (M.ammo = 0), (M.mags = 0), (d.gun = false);
+      if (part === 'arm' && !d.ctl && rng() < 0.4) (M.ammo = 0), (M.mags = 0), (d.gun = false);
       if (part === 'leg') (F.away = 0), (d.to = d.way = null);
       this.say(d, line(rng, 'D', 'hurt', ''));
     }
@@ -334,7 +444,7 @@ export const gunfight = {
   // whoever else is in the car: down in the footwell, or out of it and away
   bystanders(c) {
     for (const p of c.riders || []) {
-      if (p.car !== c || p.held) continue;
+      if (p.car !== c || p.held || (c.crew || []).includes(p)) continue;
       if (this.rng() < 0.45) p.pose = POSE.KNEEL;
       else this.flees(p, c);
     }
@@ -364,8 +474,8 @@ export const gunfight = {
     if (!w) return yield* this.escaped(F, u);
     yield 0.8;
     d.pose = POSE.KNEEL;
-    this.lay('gun', { x: d.x + 0.9, z: d.z + 0.6 }, 0.17, this.rng() * 6, 90);
-    for (const q of up) (q.o.to = null), (q.o.look_ = d), (q.o.pose = POSE.AIM);
+    if (!F.bare) this.lay('gun', { x: d.x + 0.9, z: d.z + 0.6 }, 0.17, this.rng() * 6, 90);
+    for (const q of up) (q.o.to = null), (q.o.look_ = d), (q.o.pose = F.bare ? POSE.STAND : POSE.AIM);
     this.say(w.o, line(rng, 'O', 'kneel', ''));
     yield 1.4;
     w.o.gun = false;
@@ -375,9 +485,8 @@ export const gunfight = {
     d.held = true;
     d.pose = POSE.CUFFED;
     for (const q of up) (q.o.gun = false), (q.o.pose = POSE.STAND);
-    this.say(w.o, line(rng, 'O', 'code4', '', V), true);
-    this.central(line(rng, 'C', 'clear', '', V), 2.4);
-    this.after(c, d, up);
+    if (F.bare) this.say(w.o, line(rng, 'O', 'caught', '', V), true);
+    else this.say(w.o, line(rng, 'O', 'code4', '', V), true), this.central(line(rng, 'C', 'clear', '', V), 2.4), this.after(c, d, up);
     if (d.hurt || d.hp < 70) {
       // (somebody has to look at that first)
       this.say(w.o, line(rng, 'O', 'medic', '', V), true);
@@ -385,15 +494,16 @@ export const gunfight = {
       yield* this.tended(F, u, w, V);
       return;
     }
-    yield* this.bring(F, u, w, 'shooting at an officer');
+    yield* this.bring(F, u, w, F.what || (F.bare ? 'running from a stop' : 'shooting at an officer'));
   },
   // in cuffs and on their feet: into the car of whoever has them
   *bring(F, u, w, what) {
     const { c, d } = F;
     c.hunted = null;
-    if (w === u) return yield* this.takeIn(u, c, what, u.call, d);
+    const q = c.afoot || c.driver !== d ? { driver: d, x: d.x, z: d.z, ghost: true } : c;
+    if (w === u) return yield* this.takeIn(u, q, what, u.call, d);
     if (u.call) u.call.done = true;
-    this.begin_(w, this.takeIn(w, c, what, null, d));
+    this.begin_(w, this.takeIn(w, q, what, null, d));
     if (u.o.hp > 0) yield* this.shaken(u);
   },
   // shot, and down
@@ -450,20 +560,25 @@ export const gunfight = {
     this.say(u.o.hp > 0 ? u.o : (this.units.find((q) => q.o.hp > 0) || u).o, line(this.rng, 'O', 'lost', '', { s: this.where(d) }), true);
     this.central(line(this.rng, 'C', 'bolo', '', { s: this.where(d), n: d.name }), 2.6);
     this.log(`${d.name} got away, ${this.where(d)}. Be on the lookout`, 'bad', d);
-    this.rate(-2, -8);
-    this.wanted.push({ ...d, warrant: 'shooting at an officer', armed: true, hp: Math.max(40, d.hp), car: null, to: null, way: null, look_: null, pose: POSE.STAND, mind: { ...d.mind, ammo: 8, fear: 0.2 } });
+    this.rate(-2, F.bare ? -4 : -8);
+    this.wanted.push({ ...d, fought: false, ctl: null, warrant: F.bare ? 'fleeing' : 'shooting at an officer', armed: !F.bare, hp: Math.max(40, d.hp), car: null, to: null, way: null, look_: null, pose: POSE.STAND, mind: { ...d.mind, ammo: 8, fear: 0.2 } });
     if (d.car === c && !c.bent) (c.state = 'drive'), (c.off = false), (c.dest = null), (c.hunted = null), (c.stays = c.keep = false), (c.pace = 1.3), (d.warrant = 'shooting at an officer');
     else {
       this.leave(d);
       (c.driver = null), (c.hunted = null), (c.tow = 35);
     }
     if (u.call) u.call.done = true;
-    if (u.o.hp > 0) yield* this.shaken(u);
+    if (u.o.hp > 0) yield* F.bare ? this.getIn(u) : this.shaken(u);
+  },
+  // what stands in for a car, for somebody who has none
+  afoot(p) {
+    const l = nearestLane(this.net, p.x, p.z);
+    return { driver: p, x: p.x, y: p.y, z: p.z, dx: 0, dz: -1, len: 0.4, v: 0, lane: l?.lane ?? 0, s: l?.s ?? 0, riders: [], crew: (p.gang || []).filter((q) => q !== p), afoot: true, bent: true, state: 'stopped', plate: '', type: 0, tint: 0, id: 0 };
   },
   away(F) {
     const { c } = F;
     (c.state = 'drive'), (c.off = false), (c.dest = null), (c.hunted = null), (c.stays = c.keep = false), (c.pace = 1.35);
-    c.driver.warrant = 'shooting an officer';
+    if (c.driver) c.driver.warrant = 'shooting an officer';
     this.log(`They are driving off, ${this.where(c)}`, 'bad', c);
   },
 };

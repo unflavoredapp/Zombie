@@ -100,3 +100,10 @@ body.patrolling .stn-ui :is(.chat, .toasts, .vitals, .weap, .inf-stack, .xh, .cr
 .stn-ui .start-go { margin-top: 10px; padding: 15px 34px; border: 0; border-radius: 4px; background: #ffb02e; color: #14191f; font: 600 clamp(20px, 1.6vw, 27px) / 1.1 inherit; font-family: inherit; cursor: pointer; }
 .stn-ui .start-go:hover { background: #ffc661; } .stn-ui .start-go:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .stn-ui .start small { font-size: 15px; line-height: 1.45; color: #b4c0cb; }
+
+/* somebody taken over */
+body.patrol-me .stn-ui :is(.ptl-left, .ptl-right, .ptl-car, .ptl-papers) { display: none !important; }
+.stn-ui .ptl-me { position: absolute; left: 50%; bottom: calc(18 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; gap: calc(7 * var(--u)); } .stn-ui .ptl-me p { margin: 0; font-size: calc(14 * var(--u)); color: #dbe2e8; text-shadow: 0 1px 3px #000; }
+.stn-ui .ptl-me-t { display: flex; align-items: baseline; gap: calc(12 * var(--u)); padding: calc(4 * var(--u)) calc(16 * var(--u)); background: var(--bg); } .stn-ui .ptl-me-t b { font-size: calc(20 * var(--u)); } .stn-ui .ptl-me-t span { color: var(--dim); } .stn-ui .ptl-me-t .hot { color: #ff9d8c; }
+.stn-ui .ptl-me-a { display: flex; flex-wrap: nowrap; white-space: nowrap; justify-content: center; gap: calc(6 * var(--u)); } .stn-ui .ptl .ptl-me-a button { background: var(--bg); } .stn-ui .ptl .ptl-me-a button:hover { background: #2c3947; }
+body.patrol-me .stn-ui .ptl-subs { bottom: calc(168 * var(--u)); } body.patrol-me .stn-ui .ptl-subs p { font-size: calc(22 * var(--u)); }

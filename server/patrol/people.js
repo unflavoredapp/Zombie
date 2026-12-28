@@ -12,15 +12,16 @@ export const createPeople = (rng, dial = () => 2) => {
   const pick = (l) => l[Math.floor(rng() * l.length)];
   const between = (a, b) => a + rng() * (b - a);
   const used = new Set();
-  const name = () => {
+  const HERS = new Set(['Rosa', 'Imani', 'June', 'Priya', 'Nadia', 'Mei', 'Lena', 'Ivy', 'Greta', 'Kit', 'Yara', 'Elsa', 'Dot', 'Paula', 'Nora', 'Carmen', 'Tess', 'Joan']);
+  const name = (f) => {
     for (let k = 0; ; k++) {
-      const n = `${pick(FIRST)} ${pick(LAST)}`;
+      const n = `${pick(f === undefined ? FIRST : FIRST.filter((q) => HERS.has(q) === f))} ${pick(LAST)}`;
       if (!used.has(n) || k > 30) return used.add(n), used.size > 500 && used.clear(), n;
     }
   };
   const plate = () => `${1 + Math.floor(rng() * 9)}${pick(PLATE)}${pick(PLATE)}${pick(PLATE)}${100 + Math.floor(rng() * 900)}`;
   // (their look: a seed for the client to dress; f: which voice)
-  const person = () => ({ name: name(), look: 1 + Math.floor(rng() * 60000), f: rng() < 0.5 });
+  const person = (f = rng() < 0.5) => ({ name: name(f), look: 1 + Math.floor(rng() * 60000), f });
   const date = (y, m = 1 + Math.floor(rng() * 12), d = 1 + Math.floor(rng() * 28)) => `${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}/${y}`;
   // their licence: what is printed on it, and what Records has to say of it
   const papers = (p) => {
@@ -31,7 +32,7 @@ export const createPeople = (rng, dial = () => 2) => {
   // a driver: how they take things, how they drive, and what a check of them turns up
   const driver = (o = {}) => {
     const r = rng(), d = {
-      ...person(), mood: pick(['polite', 'polite', 'nervous', 'chatty', 'rude', 'quiet', 'polite', 'nervous']),
+      ...person(o.f), mood: pick(['polite', 'polite', 'nervous', 'chatty', 'rude', 'quiet', 'polite', 'nervous']),
       drunk: false, stolen: false, warrant: '', armed: false, wrong: '', nerve: rng(), hp: 100, stops: 0, ...o,
     };
     d.id_ = papers(d);

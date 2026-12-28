@@ -20,7 +20,8 @@ export function settle(b, p, dt, time, far = false, mine = false) {
   else if (moving) {
     m = p.hurt ? (v > 1.8 ? 'm_run_injured' : 'm_walk_bruised') : p.drunk && v < 2 ? 'm_walk_drunk' : v > 4.4 ? 'm_run_fast_01' : v > 2.2 ? g + 'run_neutral' : v > 1.45 ? g + 'walk_fast_01' : g + 'walk_neutral_01';
     rate = Math.min(1.9, Math.max(0.55, v / speedOf(m)));
-  } else if (low) m = 'm_crouch_idle';
+  } else if (P === POSE.DANCE) m = id % 2 ? 'm_dancing_cool' : 'm_dancing_neutral';
+  else if (low) m = 'm_crouch_idle';
   else if (P === POSE.WRITE) m = 'm_documents_note';
   else if (P === POSE.DOWN || p.gun || P === POSE.HANDS || P === POSE.CUFFED) m = p.gun || P === POSE.DOWN ? g + 'idle_neutral_01' : g + 'idle_nervous_01';
   else if (p.phone) m = p.phone > 1 ? 'm_cell_phone_textmessage' : g + 'cell_phone_talk_01';
@@ -74,12 +75,19 @@ export function settle(b, p, dt, time, far = false, mine = false) {
     if (p.taking) A[1] = [sx + 0.05, sy - 0.02, sz - 0.5, 0.3, [0, 0.05, -1], [-0.5, 0.8, 0]];
     else if (p.tense || p.touch) A[1] = [sx + 0.23, H + 0.02, sz + 0.02, 0.35, [0.1, -1, -0.1], [-1, 0, 0]];
   }
+  // (a punch: out, and back)
+  if (b.punch > 0) {
+    b.punch = Math.max(0, b.punch - dt * 2.6);
+    const e = Math.sin(Math.min(1, (1 - b.punch) * 1.25) * Math.PI);
+    A[1] = [sx + 0.12 - 0.1 * e, sy + 0.08 + 0.05 * e, sz - 0.2 - 0.42 * e, 1, [0, 0.1, -1], [0, -1, 0]];
+    A[0] = [sx - 0.16, sy + 0.1, sz - 0.22, 1, [0.3, 0.8, -0.5], [1, 0, 0]];
+  }
   for (const s of [0, 1]) {
     const a = A[s], was = b.want?.[s];
-    b.reach[s] = ease(b.reach[s], a ? 1 : 0, dt * (P === POSE.HANDS || p.gun ? 9 : 5));
+    b.reach[s] = ease(b.reach[s], a ? 1 : 0, dt * (b.punch > 0 ? 22 : P === POSE.HANDS || p.gun ? 9 : 5));
     if (a) {
       if (b.reach[s] < 0.05 || !was) b.goal[s].set(a[0], a[1], a[2]);
-      else b.goal[s].lerp(_w.set(a[0], a[1], a[2]), Math.min(1, dt * 16));
+      else b.goal[s].lerp(_w.set(a[0], a[1], a[2]), Math.min(1, dt * (b.punch > 0 ? 34 : 16)));
       (b.want ||= [])[s] = a;
     }
     const w = b.reach[s], q = a || was;

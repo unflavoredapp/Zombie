@@ -205,6 +205,21 @@ export function createCity(seed) {
   places.station.s = st.s;
   const ho = nearestLane(R, places.hospital.x, places.hospital.z - 22, (l) => l.name === 'Cannery St');
   Object.assign(places.hospital, { lane: ho.lane, s: ho.s });
+  // the bank: a house on Main St, near the middle of town, with its name over the door
+  let bank = null, bb = 1e9;
+  for (const b of buildings) {
+    const l = nearestLane(R, b.x, b.z, (k) => k.name === 'Main St'), m = Math.hypot(b.x, b.z);
+    if (l && l.d < 26 && b.floors > 1 && b.w > 9 && m < bb) (bb = m), (bank = { b, l });
+  }
+  if (bank) {
+    const { b, l } = bank, L = R.lanes[l.lane], i = Math.max(1, L.at.findIndex((a) => a >= l.s)), px = L.p[i * 3 - 3], pz = L.p[i * 3 - 1], ex = L.p[i * 3] - px, ez = L.p[i * 3 + 2] - pz, n = Math.hypot(ex, ez) || 1;
+    // (square to the street)
+    let nx = -ez / n, nz = ex / n;
+    if ((px - b.x) * nx + (pz - b.z) * nz < 0) (nx = -nx), (nz = -nz);
+    const c = Math.cos(b.ry), k = Math.sin(b.ry), out = Math.abs(nx * k + nz * c) > 0.7 ? b.d / 2 : b.w / 2;
+    board(b.x + nx * (out + 0.42), b.z + nz * (out + 0.42), 4.7, Math.atan2(nx, nz), 8.4, 1.25, 'ALDER SAVINGS BANK', '#f4e7bf', '#173a2c');
+    places.bank = { x: b.x + nx * (out + 0.7), z: b.z + nz * (out + 0.7), lane: l.lane, s: l.s, name: 'Alder Savings Bank' };
+  }
   const start = { x: places.station.x, z: places.station.z - 40, yaw: 0 };
   return {
     seed, kind: WORLD.PATROL, size: CITY.size, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,

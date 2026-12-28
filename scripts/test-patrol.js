@@ -5,7 +5,7 @@ import { Game } from '../server/game.js';
 import { MODE } from '../shared/deathmatch.js';
 import { mulberry32 } from '../shared/rng.js';
 import { roadNet } from '../shared/patrol/city.js';
-import { ORDER, LENGTH, CAR, CAR_NAME, UNITS, DEED, DIAL } from '../shared/patrol/patrol.js';
+import { ORDER, LENGTH, CAR, CAR_NAME, UNITS, DEED, KEY, ACTS, DIAL } from '../shared/patrol/patrol.js';
 import { Traffic } from '../server/patrol/traffic.js';
 import { createPeople } from '../server/patrol/people.js';
 import { C2S, S2C, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
@@ -93,6 +93,43 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   assert.equal(k.M.cells.length >= 1, true);
   k.M.order(q, ORDER.JAIL, 0, k.M.cells[k.M.cells.length - 1].id);
   assert.ok(!k.M.cells.some((x) => x.name === p.name), 'let out');
+}
+
+// ---- crews: whatever they are set to, it comes about and it ends, and no unit is left at a scene with nobody in it
+for (const deed of [DEED.BANK, DEED.MUG, DEED.CREW]) {
+  const k = start(40 + deed), q = [...k.M.g.players.values()][0];
+  k.run(5);
+  const n = k.M.calls.length;
+  k.M.order(q, ORDER.DIRECT, deed, 0, 10, 20);
+  let most = 0;
+  for (let i = 0; i < 300; i++) k.run(1), (most = Math.max(most, k.M.calls.length));
+  assert.ok(most > n, `deed ${deed}: nobody called it in`);
+}
+
+// ---- somebody taken over: they walk, they drive, and a gun in the street brings the police
+{
+  const k = start(31), M = k.M, q = [...M.g.players.values()][0];
+  k.run(5);
+  const l = M.at(M.units[0].car.lane, M.units[0].car.s), at = M.traffic.spot(l, 0, 6);
+  M.order(q, ORDER.TAKE, 3, 5, at.x, at.z);
+  const p = M.mine.p, x = p.x, z = p.z;
+  M.order(q, ORDER.STEER, KEY.GO);
+  k.run(2);
+  assert.ok(Math.hypot(p.x - x, p.z - z) > 1, 'they walk where they are walked');
+  M.order(q, ORDER.STEER, 0);
+  M.order(q, ORDER.ACT, ACTS.GUN);
+  assert.ok(p.gun, 'the gun is out');
+  let met = false;
+  for (let i = 0; i < 240 && !met; i++) k.run(1), (met = p.held || p.hp < 100 || M.units.some((u) => /SHOTS|gun/i.test(u.state)));
+  assert.ok(met, 'somebody came about the gun');
+  M.order(q, ORDER.TAKE, 0);
+  assert.ok(!M.mine, 'let go');
+  const c = M.traffic.cars.find((w) => w.unit === undefined && w.driver?.id && !w.hunted && w.state === 'drive');
+  M.order(q, ORDER.TAKE, 1, c.id);
+  assert.equal(M.mine.p, c.driver);
+  M.order(q, ORDER.STEER, KEY.GO);
+  k.run(2);
+  assert.ok(c.fwd > 3 || c.bent, 'the car goes');
 }
 
 for (const seed of [3, 11, 19]) {

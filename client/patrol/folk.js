@@ -14,6 +14,7 @@ const WOMEN = CIVIL.filter((k) => k.includes('female')), MEN = CIVIL.filter((k) 
 export const faceOf = (kind, seed, f) => {
   if (kind === 0) return f ? 'officer_f' : ['officer_m', 'officer_m2'][seed % 2];
   if (kind === 2) return f ? 'medical_female_03' : 'medical_male_02';
+  if (seed >= 100000) return CIVIL[(seed - 100000) % CIVIL.length]; // (taken over off the pavement: their own face)
   const l = f ? WOMEN : MEN;
   return l[(Math.imul(seed, 2654435761) >>> 8) % l.length];
 };

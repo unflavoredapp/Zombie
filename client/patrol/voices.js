@@ -50,6 +50,20 @@ export class Voices {
   ctx() {
     return this.audio?._ctx || null;
   }
+  horn(d) {
+    const c = this.ctx();
+    if (!c || d > 120) return;
+    const g = c.createGain(), v = 0.16 / (1 + d / 14);
+    g.gain.setValueAtTime(0, c.currentTime);
+    g.gain.linearRampToValueAtTime(v, c.currentTime + 0.02);
+    g.gain.setValueAtTime(v, c.currentTime + 0.5);
+    g.gain.linearRampToValueAtTime(0, c.currentTime + 0.56);
+    g.connect(c.destination);
+    for (const f of [392, 494]) {
+      const o = c.createOscillator();
+      (o.type = 'sawtooth'), (o.frequency.value = f), o.connect(g), o.start(), o.stop(c.currentTime + 0.6);
+    }
+  }
   click(loud = 0.4) {
     const c = this.ctx();
     if (!c || !this.on) return;

@@ -3,7 +3,7 @@
 // game/commander.js.)
 import * as THREE from 'three';
 import { ACT } from '../../shared/protocol.js';
-import { PMSG, ORDER, POSE, CAR, WHO, DIAL } from '../../shared/patrol/patrol.js';
+import { PMSG, ORDER, POSE, CAR, WHO, DIAL, KEY, ACTS } from '../../shared/patrol/patrol.js';
 import { nearestLane } from '../../shared/patrol/roads.js';
 import { roadNet, KERB } from '../../shared/patrol/city.js';
 import { raycastWorld } from '../../shared/collision.js';
@@ -13,9 +13,9 @@ import { Walkers } from './walkers.js';
 import { Cars } from './cars.js';
 import { People } from './people.js';
 import { Cells } from './cells.js';
-import { warm } from './folk.js';
+import { warm, CIVIL } from './folk.js';
 import { Voices } from './voices.js';
-import { PatrolHud } from './hud.js';
+import { PatrolHud, doesKey } from './hud.js';
 
 const NEAR = 14, FAR = 240;
 const TILT = [0.7, 1.12];
@@ -38,6 +38,7 @@ export class Patrol {
         if (ui.pauseOpen) return;
         if (!this.hud.pop.hidden) this.hud.shut();
         else if (this.arm) this.disarm();
+        else if (this.mine) this.take(null);
         else if (this.cam) this.watch(-1);
         else if (this.jail) this.cell >= 0 ? (this.cell = -1) : this.peek(false);
         else if (this.car) this.car = 0;
@@ -83,7 +84,7 @@ export class Patrol {
     return !!this.g.match?.patrol && !!this.g.world?.patrol && this.g.state === 'playing' && this.snaps.length > 1;
   }
   get above() {
-    return this.on && !this.cam && !this.jail;
+    return this.on && !this.cam && !this.jail && !this.mine;
   }
 
   // ---------------------------------------------------------------- what comes
@@ -151,7 +152,26 @@ export class Patrol {
   bang(m) {
     const g = this.g, P = this.view?.people.list;
     if (!P) return;
-    if (m.crash) return void g.effects?.explosion?.(m.x, g.world.arena.level + 0.8, m.z, 1.2, 1);
+    if (m.crash) return void (m.soft ? g.audio.play?.(m.hard ? 1 : 1, { x: m.x, y: g.world.arena.level + 1, z: m.z }) : g.effects?.explosion?.(m.x, g.world.arena.level + 0.8, m.z, 1.2, 1));
+    if (m.horn) return this.voices?.horn?.(Math.hypot(m.x - g.camera.position.x, m.z - g.camera.position.z));
+    if (m.burn) return void (this.burns ||= []).push({ car: m.burn, t: g.time });
+    if (m.punch) {
+      const q = P.get(m.punch), w = P.get(m.b);
+      if (q?.body) q.body.punch = 1;
+      if (w) setTimeout(() => this.view?.people.struck(w, q), 170);
+      return;
+    }
+    if (m.x !== undefined && !m.b) {
+      const q = P.get(m.a);
+      if (!q) return;
+      this.view.people.fire(q);
+      this.shotT = g.time;
+      this.view.people.muzzle(q, _v);
+      const lx = m.x - _v.x, lz = m.z - _v.z, l = Math.hypot(lx, lz) || 1;
+      g.effects?.worldMuzzle?.(_v, 1, Math.atan2(-lx, -lz), 0);
+      g.effects?.tracer?.(_v.x, _v.y, _v.z, lx / l, 0.02, lz / l, 40, 1);
+      return void g.audio.play(1, { x: _v.x, y: _v.y, z: _v.z });
+    }
     const a = P.get(m.a), b = P.get(m.b);
     if (!a || !b) return;
     this.view.people.fire(a);
@@ -200,6 +220,56 @@ export class Patrol {
     this.hud.note(a.name);
     this.arm = null;
   }
+  // ---- somebody taken over: { id } | { car } | { walker }, or null to let go
+  get mine() {
+    return this.state?.mine || null;
+  }
+  take(p) {
+    if (!p) return this.send(ORDER.TAKE, 0), this.keys.clear(), (this.eye = null), (this.taken = 0);
+    if (this.cam) this.watch(-1);
+    if (this.jail) this.peek(false);
+    this.disarm();
+    this.car = 0;
+    this.keys.clear();
+    this.chase = null;
+    if (p.car) this.send(ORDER.TAKE, 1, p.car);
+    else if (p.walker) this.send(ORDER.TAKE, 3, CIVIL.indexOf(p.walker.key) | (p.walker.p.f ? 128 : 0), { x: p.walker.x, z: p.walker.z }), this.view.walkers.away(p.walker);
+    else this.send(ORDER.TAKE, 2, p.id);
+  }
+  act(id, who = 0) {
+    this.g.conn.action(ACT.PATROL, ORDER.ACT, id, who, 0, 0);
+  }
+  toBank() {
+    const b = this.g.world.patrol.places.bank;
+    if (b) this.goTo(b.x, b.z), (this.h = 40);
+  }
+  // the keys, as they are held, to whoever is steered
+  steer(dt) {
+    const m = this.mine;
+    if (!m) return void (this.sent = -1);
+    const k = this.keys, h = (...c) => c.some((q) => k.has(q)), b = (h('KeyW', 'ArrowUp') ? KEY.GO : 0) | (h('KeyS', 'ArrowDown') ? KEY.BACK : 0) | (h('KeyA', 'ArrowLeft') ? KEY.LEFT : 0) | (h('KeyD', 'ArrowRight') ? KEY.RIGHT : 0) | (h('ShiftLeft', 'ShiftRight') ? KEY.FAST : 0) | (h('KeyF') || this.trigger ? KEY.FIRE : 0) | (h('Space') ? KEY.STOP : 0);
+    this.sentT = (this.sentT || 0) - dt;
+    if (b === this.sent && this.sentT > 0) return;
+    this.sent = b;
+    this.sentT = 0.5;
+    this.g.conn.action(ACT.PATROL, ORDER.STEER, b, 0, 0, 0);
+  }
+  byMe(id) {
+    const p = this.view?.people.list.get(this.mine?.p), q = this.view?.people.list.get(id);
+    return id === this.mine?.p || (!!p?.on && !!q?.on && Math.hypot(p.x - q.x, p.z - q.z) < 26);
+  }
+  // somebody on their feet under the pointer: one of the server's, or of the pavement's
+  personAt(px, py, r = 24) {
+    if (!this.above || this.h > 130) return null;
+    let best = null, bd = r;
+    const at = (x, z, o) => {
+      const q = this.put(x, this.g.world.arena.level + 1, z), d = q ? Math.hypot(q[0] - px, q[1] - py) : 1e9;
+      if (d < bd) (bd = d), (best = o);
+    };
+    for (const p of this.view.people.list.values()) if (p.on && !p.car && p.unit < 0 && p.kind !== WHO.MEDIC && !p.held) at(p.x, p.z, p);
+    for (const w of this.view.walkers.l) if (w.body) at(w.x, w.z, { walker: w, x: w.x, z: w.z });
+    return best;
+  }
   // the cells' camera, on or off, or at one door
   peek(on = !this.jail, cell = -1) {
     if (on && this.cam) this.watch(-1);
@@ -219,7 +289,8 @@ export class Patrol {
   }
   // what is there on the screen: { unit } | { car } | { call } | { at }
   what(px, py) {
-    const c = this.carAt(px, py), k = this.callAt(px, py);
+    const w = this.personAt(px, py), c = this.carAt(px, py), k = this.callAt(px, py);
+    if (w && !k && !(c && this.put(c.x, c.y + 0.7, c.z) && Math.hypot(this.put(c.x, c.y + 0.7, c.z)[0] - px, this.put(c.x, c.y + 0.7, c.z)[1] - py) < 12)) return { person: w };
     return k ? { call: k } : c ? (c.unit >= 0 ? { unit: c.unit } : { car: c }) : { at: this.under(px, py) };
   }
   pick(mask, add = false) {
@@ -265,6 +336,13 @@ export class Patrol {
     }
   }
   key(code) {
+    if (this.mine) {
+      const d = /^Digit([1-5])$/.exec(code)?.[1] || (code === 'KeyE' ? 'E' : ''), what = d && doesKey(d, !!this.mine.c);
+      if (d && what !== undefined) return this.act(what), true;
+      if (code === 'KeyH') return this.act(this.mine.c ? ACTS.HORN : ACTS.SHOUT), true;
+      if (/^(Key[WASDF]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space)$/.test(code)) return this.keys.add(code), true;
+      if (code !== 'KeyP' && code !== 'KeyN') return false;
+    }
     const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (digit) {
       const k = digit[1] - 1, bit = 1 << k;
@@ -298,6 +376,7 @@ export class Patrol {
     return false;
   }
   wheel(d) {
+    if (this.mine) return void (this.zoom = Math.max(0.55, Math.min(2.4, (this.zoom || 1) * (d > 0 ? 1.12 : 0.89))));
     if (!this.cam) this.h = Math.max(NEAR, Math.min(FAR, this.h * (d > 0 ? 1.13 : 0.885)));
   }
   // where on the ground the pointer is
@@ -326,7 +405,7 @@ export class Patrol {
     });
   }
   click(px, py, add, twice) {
-    if (this.cam || this.jail) return;
+    if (this.cam || this.jail || this.mine) return;
     const a = this.arm, c = this.carAt(px, py, a ? 34 : 26);
     if (a) {
       if (a.where === 'street') return this.deed(this.under(px, py), 0);
@@ -441,6 +520,9 @@ export class Patrol {
       p.asked = p.kind === WHO.DRIVER && p.parked && [...P.values()].some((w) => w.on && w.kind === WHO.OFFICER && !w.car && Math.hypot(w.x - p.x, w.z - p.z) < 2.4);
       if (p.kind === WHO.OFFICER) (p.tense = /edge|Shaken/.test(U[p.unit]?.m || '')), (p.window = p.pose === POSE.STAND && list.some((w) => w.unit < 0 && w.stopped && Math.hypot(w.x - p.x, w.z - p.z) < 1.9));
     }
+    this.steer(dt);
+    if (this.mine && !this.taken) (this.taken = 1), (this.keys.clear());
+    if (!this.mine) this.taken = 0;
     this.fly(dt);
     const s = list.filter((c) => c.siren || (c.lit && c.v > 6)).map((c) => ({ d: Math.hypot(c.x - g.camera.position.x, c.y - g.camera.position.y, c.z - g.camera.position.z) })).sort((m, n) => m.d - n.d);
     this.voices.sirens(s, dt);
@@ -469,7 +551,9 @@ export class Patrol {
     if (!this.on || !this.view) return false;
     const g = this.g, Y = g.world.arena.level;
     let fov = 58, near = 0.05;
-    if (!this.cam && !this.jail) {
+    // (somebody just taken over may not have come from the server yet)
+    const mine = !!this.mine && (this.byId.has(this.mine.c) || !!this.view.people.list.get(this.mine.p)?.on);
+    if (!this.cam && !this.jail && !mine) {
       const e = 1 - Math.exp(-dt * 9), o = (this.eye ||= { x: this.x, z: this.z, h: this.h });
       (o.x += (this.x - o.x) * e), (o.z += (this.z - o.z) * e), (o.h += (this.h - o.h) * e);
       const u = (o.h - NEAR) / (FAR - NEAR);
@@ -487,6 +571,23 @@ export class Patrol {
       cam.rotation.set(-tilt, this.yaw, 0);
       near = Math.max(0.05, o.h * 0.06);
       this.body = null;
+    } else if (mine) {
+      const c = this.byId.get(this.mine.c), p = c || this.view.people.list.get(this.mine.p), e = (this.chase ||= { yaw: p.yaw, x: p.x, y: p.y, z: p.z, d: 0 }), zoom = this.zoom || 1, far = (c ? 7.4 : 3.9) * zoom, up = (c ? 2.6 : 1.9) * (0.6 + 0.4 * zoom);
+      e.yaw = turn(e.yaw, p.yaw, 1 - Math.exp(-dt * (c ? 3.4 : 6)));
+      const k = 1 - Math.exp(-dt * 16);
+      (e.x += (p.x - e.x) * k), (e.y += (p.y - e.y) * k), (e.z += (p.z - e.z) * k);
+      if (Math.hypot(e.x - p.x, e.z - p.z) > 12) (e.x = p.x), (e.y = p.y), (e.z = p.z);
+      // (not through a wall)
+      const bx = Math.sin(e.yaw), bz = Math.cos(e.yaw), side = c ? 0 : 0.42;
+      raycastWorld(g.world, e.x, e.y + 1.6, e.z, bx, 0.12, bz, far + 0.4, _hit);
+      const room = _hit.t > 0 && !_hit.terrain ? Math.max(0.7, _hit.t - 0.35) : far;
+      e.d += (Math.min(far, room) - e.d) * (room < e.d ? 1 : Math.min(1, dt * 3));
+      cam.position.set(e.x + bx * e.d + bz * side, e.y + up, e.z + bz * e.d - bx * side);
+      cam.rotation.set(c ? -0.17 : -0.2, e.yaw, 0, 'YXZ');
+      fov = 64 + (c ? Math.min(14, (c.v || 0) * 0.45) : 0);
+      near = 0.06;
+      this.body = null;
+      Object.assign(this, { x: p.x, z: p.z, eye: null, h: Math.min(this.h, 45) });
     } else if (this.jail) {
       fov = this.view.cells.see(cam, g.time, this.cell);
       near = 0.05;
