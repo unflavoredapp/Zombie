@@ -1,0 +1,8 @@
+<!doctype html><link rel="stylesheet" href="../ui/ux-match.css" /><body style="background:#111;margin:10px;display:grid;grid-template-columns:repeat(2,600px);gap:10px"><script type="module">
+// every calling card, picture and border (client/ui/callcards.js, avatars.js)
+import { CARDS, PICS, BORDERS } from '../../shared/pvp.js'; import { cardArt } from '../ui/callcards.js'; import { picArt, borderArt } from '../ui/avatars.js';
+const put = (h, html, w = '100%') => { const d = document.createElement('div'); d.style.cssText = `height:${h}px;width:${w};overflow:hidden;position:relative;display:inline-block`; d.innerHTML = html; for (const s of d.children) s.style.cssText = 'width:100%;height:100%;position:absolute;inset:0'; return d; };
+if (location.hash !== '#pics') CARDS.forEach((c, k) => document.body.append(put(120, cardArt(k))));
+else { document.body.style.gridTemplateColumns = 'repeat(6,190px)'; PICS.forEach((p, k) => document.body.append(put(190, picArt(k) + borderArt(k % BORDERS.length)))); }
+window.__ready = true;
+</script>

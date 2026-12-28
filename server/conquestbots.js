@@ -1,6 +1,7 @@
 // How Conquest's bots play (laid onto Conquest, server/conquest.js): which flag each goes for, the walk or the drive to it, what
 // they do on it, and how one flies. The shooting is the deathmatch's (Deathmatch.think finds who to shoot at); hands and feet:
 // server/bots.js play.
+import { hides } from './botsense.js';
 import { BTN } from '../shared/constants.js';
 import { VACT } from '../shared/protocol.js';
 import { CQ, LEVEL_GAP, NOBODY } from '../shared/conquest.js';
@@ -208,14 +209,15 @@ export const conquestBots = {
       b.ride = 0;
       b.wedge = 0;
       b.lift = undefined;
-      b.spot = b.via = b.rush = b.sneak = null;
+      b.spot = b.via = b.rush = b.sneak = b.hide = b.out = b.shore = null;
       b.ram = undefined;
       b.low = false;
     }
-    this.hunt(p, bots); // who is in sight, and the dance while shooting (deathmatch.js)
+    const foe = this.hunt(p, bots); // who is in sight, and the dance while shooting (deathmatch.js)
     b.along = null;
     if (this.over || !this.flags.length) return void (b.go = false);
     if (b.flag === undefined || b.flag < 0 || g.time > b.flagT) this.aim(p);
+    if (!s.drive && !s.pass && hides(g, p, foe)) return;
     const f = this.flags[b.flag];
     if (s.drive || s.pass) return this.riding(p, f);
     const d = Math.hypot(f.x - s.x, f.z - s.z) + (this.sameFloor(p, f) ? 0 : 60); // (another floor is a way off, however near)
@@ -289,7 +291,7 @@ export const conquestBots = {
       return;
     }
     // hurt, and nobody in sight: down behind something till it is better
-    if (p.hp < 45 && seen < 8 && b.role !== 'rusher') {
+    if (p.hp < 45 && seen < 8 && !b.last.heard && b.role !== 'rusher') {
       b.go = false;
       b.low = true;
       b.face ??= s.yaw;
@@ -326,7 +328,7 @@ export const conquestBots = {
     b.tz = b.stand.z;
     b.ty = f.y;
     b.tu = f.under;
-    b.go = Math.hypot(b.tx - s.x, b.tz - s.z) > 1;
+    b.go = Math.hypot(b.tx - s.x, b.tz - s.z) > 1.3;
   },
   // along the way everybody knows to flag k, down the stairs or up them where it takes that
   walk(p, k, f) {

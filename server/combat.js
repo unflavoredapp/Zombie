@@ -787,6 +787,7 @@ export class Combat {
   explode(x, y, z, radius, opts) {
     const g = this.g;
     g.match?.replay.blast(x, y, z, radius, opts.kind || 0);
+    g.match?.barrage?.burst(x, y, z, radius, !!opts.shell);
     g.emit(
       (w) => {
         w.u8(EVT.EXPLOSION);
@@ -1132,7 +1133,7 @@ export class Combat {
     const px = ox + dx * back;
     const pz = oz + dz * back;
     const py = Math.max(oy + dy * back, g.world.floorAt(px, pz, oy));
-    this.explode(px, py + 0.2, pz, e.charge?.radius ?? WEAPONS[ITEM.RPG].rocket.radius, { zombies: e.charge?.damage ?? WEAPONS[ITEM.RPG].damage, kind: 0, owner, weapon: ITEM.RPG, mark: true });
+    this.explode(px, py + 0.2, pz, e.charge?.radius ?? WEAPONS[ITEM.RPG].rocket.radius, { shell: e.shell, zombies: e.charge?.damage ?? WEAPONS[ITEM.RPG].damage, kind: 0, owner, weapon: ITEM.RPG, mark: true });
     return true;
   }
 

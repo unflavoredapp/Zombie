@@ -6,7 +6,7 @@ import { ITEM, WEAPONS, KILLER } from '../shared/defs.js';
 import { C2S, ACT, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
 import { ROUNDS, biteOf } from '../shared/rounds.js';
 import { vestStops } from '../shared/ballistics.js';
-import { allowed, botRank, PVP_CAP } from '../shared/pvp.js';
+import { allowed, pvpInfo } from '../shared/pvp.js';
 import { TDM } from '../shared/deathmatch.js';
 import { eyeHeight } from '../shared/playersim.js';
 
@@ -41,7 +41,7 @@ const chat = (p, text) => g.handleChat(p, text);
 // ---- what may be loaded
 check('ball for everybody, the rest by level', ROUNDS[0].level === 1 && ROUNDS.slice(1).every((r) => r.level > 1) && allowed({ round: 1 }, 1).round === 0 && allowed({ round: 1 }, 3).round === 1 && allowed({ round: 9 }, 50).round === 0);
 check('none is ball and more: each gives something up', ROUNDS.slice(1).every((r) => r.dmg < 1 || r.pen < 0 || r.wall < 1));
-act(ann, ACT.CLASS, 0, 0, 0, 0, 0, 1);
+act(ann, ACT.CLASS, 0, 0, 0, 0, 0, 1, 0, 0);
 check('a level 1 asks for red tips and is given ball', ann.round === 0, String(ann.round));
 
 // ---- what each does: Ann shoots Bob from 6 m, through Combat.fire as her commands would
@@ -94,7 +94,26 @@ run(0.1);
 check('a fire that finishes them is a kill for whoever lit it', !bob.alive && ann.kills === k0 + 1 && !bob.lit);
 run(TDM.RESPAWN + 0.5);
 check('...and they come back not burning', bob.alive && !bob.lit);
-check('a bot has a rank, the same one each time', [1, 9, 400].every((id) => botRank(id).level >= 1 && botRank(id).level <= PVP_CAP && botRank(id).dashes < 6 && botRank(id).level === botRank(id).level));
+{
+  // ---- the bots go up as anybody does
+  let kept = null;
+  const m = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, botXp: { Riley: 5000 }, keepBots: (a) => (kept = a) });
+  m.onOpen({ send() {}, close() {}, end() {} });
+  const w = new Writer(96);
+  w.u8(C2S.JOIN);
+  w.u8(PROTOCOL_VERSION);
+  w.str('Eve');
+  const ses = m.onOpen({ send() {}, close() {}, end() {} });
+  m.onMessage(ses, w.bytes().slice());
+  for (let i = 0; i < 40; i++) m.update();
+  const bots = [...m.players.values()].filter((p) => p.bot), riley = bots.find((p) => p.bot.who === 'Riley'), dana = bots.find((p) => p.bot.who === 'Dana');
+  check('a bot starts at level 1, or where it got to', pvpInfo(dana.pvp).level === 1 && riley.pvp === 5000 && pvpInfo(riley.pvp).level > 1, `${dana.pvp} ${riley.pvp}`);
+  m.match.reward(dana, 300, 0);
+  m.bots.bank();
+  check('...earns as a person does, and it is kept', dana.pvp === 300 && kept?.Dana === 300 && !kept.Riley, JSON.stringify(kept));
+  m.bots.bank();
+  check('...once', dana.bot.earned === 0);
+}
 
 // ---- the switches
 const POW = ['god', 'noclip', 'wallhack', 'aimbot', 'endless'];

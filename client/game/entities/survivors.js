@@ -146,6 +146,7 @@ export const methods = {
       e.tinted = v;
       v.setTeam?.(tint);
     }
+    v.setRank?.(g.match?.teams.get(e.id)?.level || 0); // (on their sleeves)
     const grips = g.gun.gunner === e.id; // at the mounted gun: both hands on it, their own weapon put away
     // afloat in the lake or a pond (shared/swim.js): swimming, the weapon put away; in with a splash from a jump
     const afloat = !dead && !zombie && !carted && e.seatK === 0 && afloatAt(g.world, e.rx, e.ry, e.rz);

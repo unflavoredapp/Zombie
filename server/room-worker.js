@@ -32,6 +32,7 @@
 //                                  opened), 'deck' { owner, deck }, 'xfer' { id, kind, moves } (cards moved: a trade, a
 //                                  bet put up, paid or given back), 'escrows' { ids } (a game carried on from the last
 //                                  server: the bets it holds). Additive: an older build's game simply never sends them
+//   { t: 'bots', add: { name: XP } }  what the bots in this game have earned since the last time (botranks.js)
 //   { t: 'finished' }              ...the match is ended and its records posted
 //   { t: 'saved', buf }            the game, saved (gzipped: handoff.js), and its match ended as 'handoff'
 //   { t: 'saveFailed', error }     ...or it could not be, and its match ended as 'interrupted'
@@ -142,6 +143,7 @@ try {
     analytics: opts.analytics ? (rec) => post({ t: 'an', rec }) : undefined,
     achieve: opts.achievements ? (m) => post({ t: 'ach', ...m }) : undefined,
     bestiary: opts.bestiary ? (m) => post({ t: 'seen', ...m }) : undefined,
+    keepBots: (add) => post({ t: 'bots', add }),
     packs: opts.packs ? (m) => post({ t: 'pack', ...m }) : undefined,
     cards: new RemoteCollection('cards'),
     loadouts: new RemoteCollection('loadout'),

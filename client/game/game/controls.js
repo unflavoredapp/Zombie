@@ -89,6 +89,7 @@ export const methods = {
       return;
     }
     if (this.match && !ui.isTyping() && this.warHud?.key(code)) return;
+    if (this.homeT > 0 && (code === 'Enter' || code === 'NumpadEnter') && !ui.isTyping()) return void this.goHome();
     // the deathmatch: the class to come back as, picked while dead
     if (this.killcam.on && code === 'Space') return void this.killcam.stop();
     if (this.match && code === 'KeyR' && !ui.isTyping()) {

@@ -82,15 +82,60 @@ body.in-front .stn-ui .match-row { padding-top: calc(2.5 * var(--u)); padding-bo
 body.in-front .stn-ui .match-pops { top: 62%; }
 
 /* the kill cam: bars over and under it, and the killer's calling card */
-.stn-ui .match-kc { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: calc(24 * var(--u)) calc(40 * var(--u)); border: solid #000; border-width: calc(76 * var(--u)) 0; font-size: calc(17 * var(--u)); pointer-events: none; }
-.stn-ui .match-kc[hidden] { display: none; }
-.stn-ui .match-kc b, .stn-ui .match-kc span { position: absolute; top: calc(-52 * var(--u)); }
-.stn-ui .match-kc b { left: calc(40 * var(--u)); font-size: calc(26 * var(--u)); color: #ffc65a; text-transform: uppercase; }
-.stn-ui .match-kc span { right: calc(40 * var(--u)); top: calc(-46 * var(--u)); color: #d8d4c6; }
-.stn-ui .match-kc-card { display: grid; grid-template: 1fr auto / auto 1fr; width: calc(560 * var(--u)); height: calc(132 * var(--u)); margin: 0 auto calc(12 * var(--u)); background: #0c0e11; border: calc(2 * var(--u)) solid #0c0e11; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 calc(-4 * var(--u)) 0 0 var(--team); }
+.stn-ui .match-kc { position: absolute; inset: 0; pointer-events: none; color: #eef1f2; background: radial-gradient(ellipse 74% 78% at 50% 48%, transparent 58%, rgba(0, 0, 0, 0.62) 88%, #000 118%); }
+.stn-ui .match-kc[hidden], .stn-ui .match-kc [hidden] { display: none; }
+.stn-ui .match-kc .kc-lines { position: absolute; inset: 0; opacity: 0.34; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px); }
+.stn-ui .match-kc .kc-t { position: absolute; left: calc(64 * var(--u)); top: calc(44 * var(--u)); font-size: calc(40 * var(--u)); line-height: 1; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
+.stn-ui .match-kc .kc-bar { position: absolute; left: calc(64 * var(--u)); right: calc(64 * var(--u)); top: calc(94 * var(--u)); height: calc(6 * var(--u)); background: rgba(238, 241, 242, 0.24); }
+.stn-ui .match-kc .kc-bar i { position: absolute; inset: 0; background: #eef1f2; transform-origin: 0 50%; }
+.stn-ui .match-kc .kc-frame { position: absolute; left: calc(98 * var(--u)); right: calc(98 * var(--u)); top: calc(130 * var(--u)); bottom: calc(214 * var(--u)); }
+.stn-ui .match-kc .kc-frame > i { position: absolute; width: 17%; height: 30%; border: 0 solid rgba(238, 241, 242, 0.85); }
+.stn-ui .match-kc .kc-frame .a { left: 0; top: 0; border-width: 2px 0 0 2px; }
+.stn-ui .match-kc .kc-frame .b { right: 0; top: 0; border-width: 2px 2px 0 0; }
+.stn-ui .match-kc .kc-frame .c { left: 0; bottom: 0; border-width: 0 0 2px 2px; }
+.stn-ui .match-kc .kc-frame .d { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+.stn-ui .match-kc .kc-rec { position: absolute; left: calc(20 * var(--u)); top: calc(16 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(22 * var(--u)); font-weight: 700; color: #ff5040; text-transform: uppercase; }
+.stn-ui .match-kc .kc-rec::before { content: ''; width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: #ff5040; animation: kc-rec 1s steps(2, jump-none) infinite; }
+.stn-ui .match-kc .kc-rec.still::before { border-radius: 0; animation: none; }
+@keyframes kc-rec { from { opacity: 1; } to { opacity: 0.15; } }
+.stn-ui .match-kc .kc-left { position: absolute; left: 50%; top: calc(16 * var(--u)); transform: translateX(-50%); font-size: calc(22 * var(--u)); font-variant-numeric: tabular-nums; }
+.stn-ui .kc-keys { display: flex; justify-content: center; gap: calc(26 * var(--u)); margin-top: calc(10 * var(--u)); color: #eef1f2; font-size: calc(18 * var(--u)); }
+.stn-ui .kc-keys[hidden] { display: none; }
+.stn-ui .kc-keys > span { display: flex; align-items: center; gap: calc(8 * var(--u)); }
+.stn-ui .kc-keys em { font-style: normal; text-shadow: 0 1px 4px #000; }
+.stn-ui .kc-keys .kbd { background: #eef1f2; color: #14171b; border: 0; }
+.stn-ui .match-kc .kc-you { position: absolute; left: 0; top: 0; padding: calc(1 * var(--u)) calc(16 * var(--u)); background: #ffcb2e; color: #14171b; font-size: calc(16 * var(--u)); font-weight: 700; clip-path: polygon(calc(8 * var(--u)) 0, calc(100% - 8 * var(--u)) 0, 100% 50%, calc(100% - 8 * var(--u)) 100%, calc(8 * var(--u)) 100%, 0 50%); }
+/* (whose gun it was, on the panel our own is on: ux-arcade.css .weap .ammo) */
+.stn-ui .match-kc .kc-gun { position: absolute; right: calc(16 * var(--u)); bottom: calc(14 * var(--u)); display: grid; grid-template: auto auto / auto auto; align-items: center; column-gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) calc(20 * var(--u)) calc(8 * var(--u)) calc(46 * var(--u)); font-family: var(--arc-f); isolation: isolate; }
+.stn-ui .match-kc .kc-gun::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(270deg, var(--arc-y) calc(4 * var(--u)), var(--arc) calc(4 * var(--u))); clip-path: polygon(calc(24 * var(--u)) 0, 100% 0, 100% 100%, 0 100%); }
+.stn-ui .match-kc .kc-gun .match-ico { grid-area: 1 / 1; width: calc(132 * var(--u)); height: calc(48 * var(--u)); color: #fff; }
+.stn-ui .match-kc .kc-gun .match-ico svg { width: 100%; height: 100%; }
+.stn-ui .match-kc .kc-gun b { grid-area: 2 / 1; justify-self: center; font-weight: 500; font-size: calc(18 * var(--u)); letter-spacing: 0.04em; color: #fff; }
+.stn-ui .match-kc .kc-gun strong { grid-area: 1 / 2 / 3 / 3; font-size: calc(46 * var(--u)); font-weight: 600; line-height: 1; color: #fff; }
+.stn-ui .match-kc .kc-gun strong em { font-style: normal; font-size: 0.5em; color: var(--arc-y); }
+.stn-ui .match-kc .kc-gun span { position: absolute; right: calc(20 * var(--u)); bottom: calc(100% + 6 * var(--u)); color: var(--arc-y); font-size: calc(20 * var(--u)); text-transform: uppercase; text-shadow: 0 1px 4px #000; }
+.stn-ui .match-dead.cam .match-by, .stn-ui .match-dead.cam .match-dead-t { display: none; }
+.stn-ui .match-kc-card { position: relative; display: grid; grid-template: 1fr auto / auto 1fr; width: calc(560 * var(--u)); height: calc(132 * var(--u)); margin: 0 auto calc(12 * var(--u)); background: #0c0e11; border: calc(2 * var(--u)) solid #0c0e11; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 calc(-4 * var(--u)) 0 0 var(--team); }
 .stn-ui .match-kc-card[hidden] { display: none; }
-.stn-ui .match-kc-rank { grid-row: 1 / 3; display: grid; place-items: center; width: calc(128 * var(--u)); background: linear-gradient(#262b33, #14171c); border-right: calc(2 * var(--u)) solid #0c0e11; }
-.stn-ui .match-kc-rank svg { height: calc(104 * var(--u)); width: calc(92 * var(--u)); }
+.stn-ui .match-kc-pic { position: relative; grid-row: 1 / 3; width: calc(128 * var(--u)); height: calc(128 * var(--u)); background: #14171c; border-right: calc(2 * var(--u)) solid #0c0e11; }
+.stn-ui .match-kc-pic svg, .stn-ui .arm-grid.border .arm-ico svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stn-ui .match-kc-at { position: absolute; right: calc(8 * var(--u)); bottom: 0; height: calc(42 * var(--u)); display: flex; align-items: center; gap: calc(9 * var(--u)); }
+.stn-ui .match-kc-at b { font-size: calc(25 * var(--u)); font-weight: 600; color: var(--team); }
+.stn-ui .match-kc-at i { width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
+.stn-ui .match-kc-at svg { display: block; width: 100%; height: 100%; }
+.stn-ui .arm-grid.pic .arm-ico, .stn-ui .arm-grid.border .arm-ico { position: relative; width: 4.6em; height: 4.6em; }
+.stn-ui .arm-grid.pic .arm-ico svg { width: 100%; height: 100%; }
+.stn-ui .match-kc-card.arm-own { position: sticky; top: 0; z-index: 2; margin: 1em 0 0; }
+.pf { display: block; }
+.pf .pf-glow { animation: cc-breathe 1.6s ease-in-out infinite; }
+.pf .pf-march { animation: pf-march 1.4s linear infinite; }
+@keyframes pf-march { to { stroke-dashoffset: -12; } }
+.pf .pf-run { animation: pf-run 2.6s linear infinite; }
+.pf .pf-run.two { animation-duration: 4s; animation-direction: reverse; }
+@keyframes pf-run { to { stroke-dashoffset: -100; } }
+.pf .pf-lick { animation: cc-breathe 0.5s ease-in-out infinite; }
+.pf .pf-scan { animation: pf-scan 1.8s ease-in-out infinite alternate; }
+@keyframes pf-scan { to { transform: translateX(16px); } }
 .stn-ui .match-kc-art { min-height: 0; overflow: hidden; }
 .stn-ui .match-kc-art svg { display: block; width: 100%; height: 100%; }
 .stn-ui .match-kc-who { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(42 * var(--u)); padding-left: calc(12 * var(--u)); color: #fff; font-size: calc(23 * var(--u)); white-space: nowrap; }
@@ -104,10 +149,10 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .wmk.k-mate.foe .wmk-ico { width: calc(44 * var(--u)); height: calc(50 * var(--u)); margin: 0 auto calc(3 * var(--u)); }
 .stn-ui .wmk.k-mate.foe .wmk-ico:empty { display: none; }
 .stn-ui .wmk.k-mate.foe .wmk-ico svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000); }
-.stn-ui .match-dead.cam { bottom: calc(92 * var(--u)); }
+.stn-ui .match-dead.cam { bottom: calc(40 * var(--u)); }
 .stn-ui .match-dead:not(.kit) .match-kit { display: none; }
 .stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
-body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
+body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
 .stn-ui .match-by { width: fit-content; margin-inline: auto; padding: calc(4 * var(--u)) calc(16 * var(--u)); background: rgba(8, 10, 13, 0.78); }
 .stn-ui .match-by .match-ico { flex: none; color: #fff; position: static; margin: 0; align-self: center; height: calc(24 * var(--u)); }
 .stn-ui .match-dead-t, .stn-ui .match-more { width: fit-content; margin-inline: auto; padding: calc(3 * var(--u)) calc(14 * var(--u)); background: rgba(8, 10, 13, 0.7); }
@@ -196,3 +241,81 @@ body.in-killcam .stn-ui :is(.weap,.zpanel, .hotbar, .mmap, .hud-feed, .match-bar
 body.in-match .stn-ui:has(.match.tally) :is(.weap, .hotbar, .mmap, .hud-feed, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
 .stn-ui .match-board.final .match-half { background: rgba(9, 11, 14, 0.95); }
 body.in-front .stn-ui .match-half { max-height: 80vh; }
+
+/* ---- the calling cards' movement (ui/callcards.js). Transforms and opacity only, but for the lines that draw themselves */
+.cc { display: block; }
+.cc g, .cc path, .cc circle, .cc rect { transform-box: view-box; }
+.cc .cc-sheen { animation: cc-sheen 5.5s ease-in-out infinite; }
+@keyframes cc-sheen { 0%, 55% { transform: translateX(0) skewX(-20deg); } 85%, 100% { transform: translateX(520px) skewX(-20deg); } }
+.cc .cc-weld { stroke-dasharray: 100 100; animation: cc-draw 4s linear infinite; }
+@keyframes cc-draw { 0% { stroke-dashoffset: 100; opacity: 1; } 82% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.cc .cc-torch { animation: cc-torch 4s linear infinite; }
+@keyframes cc-torch { 0% { transform: translate(30px, 40px); opacity: 1; } 24.6% { transform: translate(120px, 34px); } 49.2% { transform: translate(210px, 41px); } 82% { transform: translate(330px, 33px); opacity: 1; } 84%, 100% { transform: translate(330px, 33px); opacity: 0; } }
+.cc .cc-spark { animation: cc-spark 0.8s ease-out infinite; }
+@keyframes cc-spark { 0% { transform: rotate(var(--a)) translateX(0); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(34px); opacity: 0; } }
+.cc .cc-flash { animation: cc-flash 0.17s steps(2, jump-none) infinite, cc-hush 3.4s linear infinite; }
+@keyframes cc-flash { 0% { opacity: 1; } 100% { opacity: 0.25; } }
+@keyframes cc-hush { 0%, 74% { visibility: visible; } 75%, 100% { visibility: hidden; } }
+.cc .cc-round { animation: cc-round 0.85s linear infinite; }
+@keyframes cc-round { 0% { transform: translateX(0); opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(-250px); opacity: 0; } }
+.cc .cc-kick { animation: cc-kick 0.17s linear infinite; }
+@keyframes cc-kick { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(2.5px); } }
+.cc .cc-brass { transform-box: fill-box; animation: cc-brass 0.84s linear infinite; }
+@keyframes cc-brass { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 40% { transform: translate(14px, -20px) rotate(260deg); } 100% { transform: translate(38px, 46px) rotate(700deg); opacity: 1; } }
+.cc .cc-dash { animation: cc-dash 0.7s linear infinite; }
+@keyframes cc-dash { 0% { transform: translateX(40px); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: translateX(-70px); opacity: 0; } }
+.cc .cc-run { animation: cc-bob 0.42s ease-in-out infinite alternate; }
+@keyframes cc-bob { from { transform: translateY(1.5px) rotate(-2deg); } to { transform: translateY(-2.5px) rotate(3deg); } }
+.cc .cc-aim { animation: cc-aim 4.2s ease-in-out infinite; }
+@keyframes cc-aim { 0% { transform: translate(110px, 52px) scale(1.5); } 28% { transform: translate(214px, 20px) scale(1.25); } 48%, 88% { transform: translate(268px, 26px) scale(0.92); } 56% { transform: translate(268px, 26px) scale(1.02); } 100% { transform: translate(110px, 52px) scale(1.5); } }
+.cc .cc-sun { animation: cc-breathe 4s ease-in-out infinite; }
+.cc .cc-drift { animation: cc-drift 20s linear infinite; }
+@keyframes cc-drift { from { transform: translateX(-170px); } to { transform: translateX(370px); } }
+.cc .cc-hover { animation: cc-hover 3.6s ease-in-out infinite; }
+@keyframes cc-hover { 0%, 100% { transform: translate(0, 0) rotate(-1deg); } 50% { transform: translate(-16px, 5px) rotate(1.5deg); } }
+.cc .cc-rotor { transform-box: fill-box; transform-origin: 50% 50%; animation: cc-rotor 0.16s linear infinite alternate; }
+@keyframes cc-rotor { from { transform: scaleX(1); } to { transform: scaleX(0.12); } }
+.cc .cc-blink { animation: cc-blink 1s steps(2, jump-none) infinite; }
+@keyframes cc-blink { from { opacity: 1; } to { opacity: 0.1; } }
+.cc .cc-ember { animation: cc-ember 4s linear infinite; }
+@keyframes cc-ember { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(-26px, -78px); opacity: 0; } }
+.cc .cc-tape { animation: cc-tape 1.6s linear infinite; }
+.cc .cc-tape.back { animation-direction: reverse; }
+@keyframes cc-tape { from { transform: translateX(0); } to { transform: translateX(24px); } }
+.cc .cc-pulse { animation: cc-breathe 1s ease-in-out infinite; }
+.cc .cc-pulse.beat { animation: cc-breathe 1.1s ease-out infinite; }
+@keyframes cc-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.cc .cc-n3 { animation: cc-blink 1s steps(2, jump-none) infinite; }
+.cc .cc-bolt { opacity: 0; animation: cc-bolt 4.6s linear infinite; }
+@keyframes cc-bolt { 0%, 60% { opacity: 0; } 61% { opacity: 1; } 63% { opacity: 0.1; } 65% { opacity: 0.9; } 72%, 100% { opacity: 0; } }
+.cc .cc-win { animation: cc-win 7s steps(1) infinite; }
+@keyframes cc-win { 0% { opacity: 1; } 46% { opacity: 0.1; } 80% { opacity: 1; } }
+.cc .cc-rain { animation: cc-rain 0.55s linear infinite; }
+@keyframes cc-rain { from { transform: translate(18px, -70px); } to { transform: translate(-1.6px, 2px); } }
+.cc .cc-wave { animation: cc-wave 1.5s ease-in-out infinite; }
+@keyframes cc-wave { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(5px); } }
+.cc .cc-ride { animation: cc-ride 2.8s ease-in-out infinite; }
+@keyframes cc-ride { 0%, 100% { transform: translate(-14px, 1px); } 50% { transform: translate(20px, -2px); } }
+.cc .cc-spin { transform-box: fill-box; transform-origin: 50% 50%; animation: cc-spin 0.3s linear infinite; }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+.cc .cc-ecg { stroke-dasharray: 34 66; animation: cc-ecg 2.2s linear infinite; }
+@keyframes cc-ecg { from { stroke-dashoffset: 134; } to { stroke-dashoffset: 34; } }
+.cc .cc-beat { transform-origin: 0 0; transform-box: fill-box; transform-origin: 50% 50%; animation: cc-beat 1.1s ease-out infinite; }
+@keyframes cc-beat { 0%, 40%, 100% { transform: scale(1); } 10% { transform: scale(1.14); } 20% { transform: scale(1.02); } 28% { transform: scale(1.09); } }
+.cc .cc-rays { transform-origin: 180px 38px; animation: cc-spin 26s linear infinite; }
+.cc .cc-flame { animation: cc-flame 0.9s ease-in-out infinite alternate; }
+@keyframes cc-flame { from { transform: scale(1, 0.78) skewX(4deg); } to { transform: scale(0.94, 1.14) skewX(-5deg); } }
+.cc .cc-jaw { animation: cc-jaw 1.6s ease-in-out infinite; }
+@keyframes cc-jaw { 0%, 60%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(5px); } 80% { transform: translateY(1px); } }
+.cc .cc-laugh { transform-box: fill-box; transform-origin: 50% 60%; animation: cc-laugh 1.6s ease-in-out infinite; }
+@keyframes cc-laugh { 0%, 60%, 100% { transform: rotate(0); } 70%, 90% { transform: rotate(-3deg) translateY(-1.5px); } 80% { transform: rotate(2deg); } }
+.cc .cc-eye { animation: cc-breathe 0.9s ease-in-out infinite; }
+.cc .cc-scythe { transform-origin: 196px 74px; animation: cc-scythe 4.4s ease-in-out infinite; }
+@keyframes cc-scythe { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(-9deg); } }
+.cc .cc-glint { stroke-dasharray: 16 100; animation: cc-glint 4.4s ease-in-out infinite; }
+@keyframes cc-glint { 0%, 45% { stroke-dashoffset: 18; } 70%, 100% { stroke-dashoffset: -100; } }
+.cc .cc-lamp { animation: cc-lamp 2.6s ease-in-out infinite; }
+@keyframes cc-lamp { 0%, 100% { transform: rotate(9deg); } 50% { transform: rotate(-9deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cc *, .pf * { animation: none !important; }
+}

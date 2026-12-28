@@ -58,7 +58,7 @@ const _near = [];
 const _way = { x: 0, z: 0, cost: 0 };
 const _ray = { t: -1, col: null, terrain: false };
 
-const freshBot = () => ({ seq: 0, foe: 0, foeT: 0, tx: 0, tz: 0, go: false, run: false, side: 0, sideT: 0, still: 0, lostT: 0, lx: 0, lz: 0, burst: 0, err: 0, errT: 0, pitch: 0, mate: 0, healT: 0, ty: 0, tu: false, job: null, skip: new Map(), at0: 0, hp0: 0, since: 0, swing: null, slot: 255, face: null, route: null, awayT: 0, kept: false });
+const freshBot = () => ({ out: null, hide: null, seq: 0, foe: 0, foeT: 0, tx: 0, tz: 0, go: false, run: false, side: 0, sideT: 0, still: 0, lostT: 0, lx: 0, lz: 0, burst: 0, err: 0, errT: 0, pitch: 0, mate: 0, healT: 0, ty: 0, tu: false, job: null, skip: new Map(), at0: 0, hp0: 0, since: 0, swing: null, slot: 255, face: null, route: null, awayT: 0, kept: false });
 
 export class Bots {
   constructor(game, want, none = false) {
@@ -67,6 +67,7 @@ export class Bots {
     this.none = !!none;
     this.still = false; // (an admin's /bots off: they stand where they are) // (tests: a match with nobody made up)
     this.saidAt = -99;
+    this.xp = new Map(Object.entries(game.botXp || {})); // what each has earned so far, by name (botranks.js)
     this.phase = -1;
     this.jobs = new BotJobs(game, this);
   }
@@ -103,7 +104,9 @@ export class Bots {
       for (const t of [0, 1]) {
         const have = [...g.players.values()].filter((p) => p.bot && p.team === t);
         for (let n = have.length; n < want[t]; n++) this.recruit(t);
+        if (have.length > want[t]) this.bank();
         for (const p of have.slice(want[t])) g.dismissBot(p);
+        if (!t && g.tick % (SERVER_TICK_RATE * 60) === 0) this.bank();
       }
     }
     let k = 0;
@@ -119,6 +122,18 @@ export class Bots {
     }
   }
 
+  // what they have earned since the last time, put by
+  bank() {
+    const add = {};
+    for (const p of this.g.players.values()) {
+      if (!p.bot?.earned) continue;
+      add[p.bot.who] = (add[p.bot.who] || 0) + p.bot.earned;
+      this.xp.set(p.bot.who, p.pvp);
+      p.bot.earned = 0;
+    }
+    if (Object.keys(add).length) this.g.keepBots?.(add);
+  }
+
   // one more of them, in a game that has an id to spare (null: none)
   recruit(team) {
     const g = this.g;
@@ -130,6 +145,8 @@ export class Bots {
     session.player = p;
     p.bot = freshBot();
     p.xpLoaded = true;
+    p.bot.who = name.replace(/ \[BOT\]$/, '');
+    p.pvp = this.xp.get(p.bot.who) || 0;
     if (team !== undefined) {
       g.match.enlist(p);
       p.team = g.match.ffa ? 0 : team;
@@ -545,6 +562,17 @@ export class Bots {
         far = md > 62;
         if (!far) return this.field(p, gx, gz);
       }
+    }
+    if (far && g.match?.routes) {
+      // (a match: by the ways that are worked out already, to the flag nearest to where it is bound)
+      const m = g.match, to = g.time < (b.nearT || 0) ? b.nearK : (b.nearT = g.time + 3, (b.nearK = m.flags.reduce((k, f, i) => (f.under || (k >= 0 && Math.hypot(f.x - gx, f.z - gz) >= Math.hypot(m.flags[k].x - gx, m.flags[k].z - gz)) ? k : i), -1)));
+      const n = to >= 0 && m.routes.dist(to, s.x, s.z) > 30 ? m.routes.next(to, s.x, s.z, 9, false, (b.nearWp ||= {})) : null;
+      const [ax, az] = n ? [n.x, n.z] : [s.x + ((gx - s.x) / d) * 40, s.z + ((gz - s.z) / d) * 40];
+      if (!n) return this.field(p, ax, az);
+      const l = Math.hypot(ax - s.x, az - s.z) || 1;
+      _way.x = (ax - s.x) / l;
+      _way.z = (az - s.z) / l;
+      return _way;
     }
     if (far) {
       let R = b.route;

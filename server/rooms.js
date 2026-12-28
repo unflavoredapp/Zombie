@@ -71,7 +71,7 @@ export class Lobby {
   // be and still be restored (s)
   // prepareMs: how long a server going down waits for the next one to have its games' valleys built (announce)
   // keepMs: how long a server going down waits at most for its own build to be in the store before it saves (KEEP_MS)
-  constructor({ stats, matches = null, achievements = null, bestiary = null, packs = null, cards = null, loadouts = null, gameOpts = {}, maxGames = defaultMaxGames(), maxPlayers = MAX_PLAYERS, roomMaxPlayers = MAX_PLAYERS, limits = true, idleMs = IDLE_MS, store = null, handoffMaxAge = 300, prepareMs = 3000, keepMs = KEEP_MS, settings = null, netMetrics = null, log = console.log }) {
+  constructor({ stats, matches = null, achievements = null, bestiary = null, packs = null, botRanks = null, cards = null, loadouts = null, gameOpts = {}, maxGames = defaultMaxGames(), maxPlayers = MAX_PLAYERS, roomMaxPlayers = MAX_PLAYERS, limits = true, idleMs = IDLE_MS, store = null, handoffMaxAge = 300, prepareMs = 3000, keepMs = KEEP_MS, settings = null, netMetrics = null, log = console.log }) {
     this.stats = stats;
     this.settings = settings; // the game's settings in the database (serversettings.js; none without one)
     this.netMetrics = netMetrics;
@@ -97,6 +97,7 @@ export class Lobby {
     this.onIncident = null; // ({ code, kind, text }) => void: a game crashed, stopped or could not be restored (adminpanel.js)
     this.closedToNew = false; // an admin stopped new games being made here (adminpanel.js): those running carry on, and can be joined
     this.gameOpts = gameOpts;
+    this.botRanks = botRanks; // what the bots have earned (botranks.js)
     this.maxGames = maxGames;
     this.maxPlayers = maxPlayers; // seats in a game nobody chose the size of (a quick join's)
     this.roomMaxPlayers = Math.max(maxPlayers, roomMaxPlayers); // the most a game can be made with

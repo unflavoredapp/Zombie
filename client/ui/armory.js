@@ -4,6 +4,8 @@ import { el, svgEl, button } from './dom.js';
 import { Panel } from './panel.js';
 import { itemIcon, glyph } from './icons.js';
 import { cardArt } from './callcards.js';
+import { picArt, borderArt } from './avatars.js';
+import { playerCard } from './playercard.js';
 import { roundIcon } from './roundicon.js';
 import { rankIcon } from './ranks.js';
 import { SKINS } from '../../shared/defs/mods.js';
@@ -11,7 +13,7 @@ import { ITEM } from '../../shared/defs.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 import { ACH_BY_ID } from '../../shared/achievements.js';
 import { onAchievements } from '../net/achievements.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, ROUNDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf, isOpen } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, BORDERS, ROUNDS, pvpInfo, rankName, nextOpen, opensAt, dashesOf, isOpen } from '../../shared/pvp.js';
 import { kitAt, setKit, challenges } from '../net/pvpkit.js';
 import { fetchProgress, lastProgress, onProgress } from '../net/progress.js';
 
@@ -28,12 +30,15 @@ export class Armory extends Panel {
     this.rank = el('b', '', t, '');
     this.xp = el('span', '', t, '');
     this.next = el('span', 'arm-next', t, '');
+    this.own = el('div', 'match-kc-card arm-own', this.body); // (as the others see it when we have put them down)
     this.rows = [
       ['gun', 'Gun', GUNS],
       ['side', 'Sidearm', SIDEARMS],
       ['round', 'Rounds', ROUNDS],
       ['camo', 'Camo', CAMOS],
       ['perk', 'Perk', PERKS],
+      ['pic', 'Profile picture', PICS],
+      ['border', 'Picture border', BORDERS],
       ['card', 'Calling card', CARDS],
     ].map(([key, title, list]) => {
       el('h3', 'arm-h', this.body, title);
@@ -42,6 +47,8 @@ export class Armory extends Panel {
         const b = button('arm-card', grid);
         const i = el('i', 'arm-ico', b);
         if (key === 'card') i.innerHTML = cardArt(k);
+        else if (key === 'pic') i.innerHTML = picArt(k);
+        else if (key === 'border') i.innerHTML = borderArt(k);
         else if (key === 'round') i.innerHTML = roundIcon(k);
         else if (key === 'camo') i.style.background = camoSwatch(o);
         else i.innerHTML = key === 'perk' ? itemIcon(o.medic ? ITEM.MEDKIT : ITEM.AMMO_762) : itemIcon(o.gun);
@@ -72,12 +79,15 @@ export class Armory extends Panel {
   sync() {
     const { level, into, need } = pvpInfo(pvpXp());
     const mine = kitAt(pvpXp()), done = challenges();
+    playerCard(this.own, { name: this.ui.splash?.playerName?.() || 'You', color: TEAMS[0].color, level, card: mine.card, pic: mine.pic, border: mine.border });
     this.badge.innerHTML = rankIcon(level, dashesOf(pvpXp()));
     this.rank.textContent = rankName(level);
     this.xp.textContent = need ? `Level ${level} · ${into} / ${need} XP to ${rankName(level + 1)}` : `Level ${level} · the top`;
     const n = nextOpen(level);
     this.next.textContent = n ? `Level ${n} opens: ${opensAt(n).join(', ')}` : 'Everything is open';
     for (const { key, list, cards } of this.rows) list.forEach((o, k) => {
+      // (each border round the picture that is worn)
+      if (key === 'border') cards[k].querySelector('.arm-ico').innerHTML = picArt(mine.pic) + borderArt(k);
       cards[k].disabled = !isOpen(o, level, done);
       cards[k].classList.toggle('on', mine[key] === k);
       cards[k].setAttribute('aria-pressed', String(mine[key] === k));

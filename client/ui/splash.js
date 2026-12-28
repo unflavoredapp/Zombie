@@ -408,14 +408,18 @@ export class Splash {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const view = this.pageOn === 'profile' ? this.profile.view : this.heroView;
-      if (st.canvas.parentNode !== view) view.appendChild(st.canvas);
+      if (st.canvas.parentNode !== view) {
+        // (the last stage's, let go of when a match began, would be left standing over it)
+        for (const c of view.querySelectorAll('canvas.cp-stage')) c.remove();
+        view.appendChild(st.canvas);
+      }
       const w = view.clientWidth;
       const h = view.clientHeight;
       const ref = lobbyRef();
       if (w < 10 || h < 10 || ref === null) return;
       const k = kitAt(lastProgress()?.pvp?.xp || 0);
       const g = GUNS[k.gun];
-      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), close: true });
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: g.fit | (g.quiet ? CAN : 0), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level, close: true });
     };
     if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
   }

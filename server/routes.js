@@ -35,6 +35,20 @@ export class Routes {
       const y = W.heightAt(x, z);
       if (y < WATER_LEVEL + 0.4 || Math.hypot(W.heightAt(x + 1, z) - W.heightAt(x - 1, z), W.heightAt(x, z + 1) - W.heightAt(x, z - 1)) > 1.15) this.shut[q] = 2;
     }
+    // the height one walks at, by a bridge: its deck is not to be got onto from the water under it, nor off it over the side
+    this.lev = null;
+    if (nav.deck.size) {
+      this.lev = new Float32Array(n).fill(NaN);
+      for (const [c, y] of nav.deck) {
+        const i = (c % nav.size) - nav.half - this.x0, j = Math.floor(c / nav.size) - nav.half - this.z0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          if (i + a < 0 || j + b < 0 || i + a >= this.w || j + b >= this.h) continue;
+          const q = (j + b) * this.w + i + a, own = nav.deck.get(c + b * nav.size + a);
+          if (!a && !b) this.lev[q] = y;
+          else if (own === undefined) this.lev[q] = W.heightAt(this.x0 + i + a + 0.5, this.z0 + j + b + 0.5);
+        }
+      }
+    }
     this.goals = goals;
     this.foot = goals.map((g) => this.solve(g, false));
     this.car = [];
@@ -86,6 +100,7 @@ export class Routes {
     const q = p + c * w + a;
     if (shut[q] === 1 || (car && shut[q])) return false;
     if (a && c && (shut[p + a] === 1 || shut[p + c * w] === 1)) return false;
+    if (this.lev && Math.abs(this.lev[p] - this.lev[q]) > 0.7) return false;
     // (a wall thinner than a cell is no cell of its own: the step is tried where the grid says one is near)
     return !nav.nearWall[Math.floor(this.z0 + j + nav.half) * nav.size + Math.floor(this.x0 + i + nav.half)] || nav.segClear(this.x0 + i + 0.5, this.z0 + j + 0.5, this.x0 + i + a + 0.5, this.z0 + j + c + 0.5);
   }
@@ -151,10 +166,12 @@ export class Routes {
     let good = -1;
     for (let n = 0; n < ahead && d[p] > 0; n++) {
       let b = p;
-      for (const [a, c] of CELLS) if (d[p + c * w + a] < d[b] && !(a && c && (this.shut[p + a] === 1 || this.shut[p + c * w] === 1))) b = p + c * w + a;
+      const i = p % w, j = (p / w) | 0;
+      // (never through a wall thinner than a cell, whatever the cell behind it says)
+      for (const [a, c] of CELLS) if (d[p + c * w + a] < d[b] && this.step(p, i, j, a, c, car)) b = p + c * w + a;
       if (b === p) break;
       p = b;
-      if (n > 0 && !car && !this.nav.segClear(x, z, (p % w) + this.x0 + 0.5, ((p / w) | 0) + this.z0 + 0.5)) break;
+      if (n > 0 && !car && !this.nav.bodyClear(x, z, (p % w) + this.x0 + 0.5, ((p / w) | 0) + this.z0 + 0.5)) break;
       good = p;
     }
     if (good < 0) return null;

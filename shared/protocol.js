@@ -48,7 +48,8 @@
 //   71: Conquest's map is the terminal, the jumbo and a level of its own under them (shared/airport/field.js); EVT.LIFT; ACT.SHOCK, the perk and the calling card in ACT.CLASS, the card in S2C.MATCH, ACT.SPAWN_AT beside a teammate, S2C.MATCH says who is a medic
 //   72: what a gun is loaded with (shared/rounds.js): the last byte of ACT.CLASS, the high half of the card's byte in S2C.MATCH, a lit bit in the self status; a bot has a rank in S2C.MATCH; an admin's wallhack, aimbot and endless ammunition (bits 5-7 of SELF.RIDE's arms byte)
 //   73: the replays at a match's end (S2C.REPLAY, shared/replaywire.js); EVT.PAID; the leaderboard's stats are the matches' own
-export const PROTOCOL_VERSION = 74;
+//   75: the picture and its border: the last two bytes of ACT.CLASS, a byte after the card's in S2C.MATCH
+export const PROTOCOL_VERSION = 75;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -167,7 +168,7 @@ export const ACT = uniqueIds('ACT', {
   SKIP: 36, // (nothing): skip the crossing's cutscene, once everyone connected has asked (PHASE.CROSSING, shared/acts.js)
   CAT_PUT: 37, // (nothing): the stray cat in this survivor's arms is set down (picking it up is ACT.INTERACT on it)
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
-  CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
+  CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card, u8 rounds, u8 picture, u8 border: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
   SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest. AT.MATE: then u16 whose side
   SHOCK: 43, // u16 who: the medic's paddles on somebody of their side who has fallen (server/medic.js)
   SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)

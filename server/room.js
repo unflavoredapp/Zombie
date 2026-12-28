@@ -95,7 +95,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all() };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;
@@ -351,6 +351,8 @@ export class Room {
         return this.lobby.matches?.push(m.rec, this);
       case 'ach':
         return this.lobby.achievements?.add(m.user, m.add, m.feats, m.strangers, this);
+      case 'bots':
+        return this.lobby.botRanks?.add(m.add);
       case 'seen':
         return this.lobby.bestiary?.add(m.user, m.mask);
       case 'pack': {

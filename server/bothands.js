@@ -7,6 +7,8 @@ import { WEAPONS, ITEM } from '../shared/defs.js';
 import { eyeHeight, shotClimb } from '../shared/playersim.js';
 import { wrapAngle } from '../shared/rng.js';
 import { COL } from '../shared/collision.js';
+import { pvpInfo } from '../shared/pvp.js';
+import { feel, ashore, duckOut, unstick } from './botsense.js';
 
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const DT = 1 / SERVER_TICK_RATE;
@@ -25,13 +27,19 @@ export const STYLES = {
   pilot: { ads: 13, strafe: 0.8, duck: 0.2, hop: 0.05, run: 1, sight: 95, close: 0 },
 };
 
-// what a bot is like for as long as it plays: good hands or bad, twitchy or slow
-export function temper(b, rng) {
-  const r = (rng() + rng() + rng()) / 3;
-  b.skill = 0.15 + r * 0.85; // (most in the middle)
-  b.lag = 0.26 - b.skill * 0.13; // s its aim is behind what it sees
-  b.react = 0.52 - b.skill * 0.28;
-  b.turn = 5 + b.skill * 5; // rad/s at the most
+// what a bot is like for as long as it plays: good hands or bad, twitchy or slow - always the same one, by its name - and a little better for
+// every rank. One in four is no good at all, as many are somebody to look out for, and the rest are in between
+export function temper(b, rng, level = 1) {
+  let h = 2166136261;
+  for (const c of b.who || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  const r = b.who ? (h % 997) / 997 : rng();
+  const own = r < 0.25 ? 0.04 + r * 0.8 : r < 0.72 ? 0.42 + (r - 0.25) * 0.6 : 0.82 + (r - 0.72) * 0.6;
+  b.skill = Math.min(1, own + Math.min(0.2, (level - 1) * 0.008));
+  b.wits = Math.min(1, own * 0.9 + 0.1 + Math.min(0.15, (level - 1) * 0.006)); // whether it thinks of cover, listens, sees a grenade (botsense.js)
+  b.lag = 0.27 - b.skill * 0.17; // s its aim is behind what it sees
+  b.react = 0.62 - b.skill * 0.42;
+  b.turn = 4.4 + b.skill * 6.6; // rad/s at the most
   b.pull = 0.25 + b.skill * 0.6; // how much of the gun's climb it holds down
   b.phase = rng() * 100;
   b.lane = (rng() - 0.5) * 3.4; // m it keeps to one side of the way everybody takes
@@ -42,21 +50,27 @@ export function playMatch(bots, p) {
   const b = p.bot;
   const s = p.state;
   const t = g.time;
-  if (b.skill === undefined) temper(b, g.rng);
+  if (b.skill === undefined) temper(b, g.rng, pvpInfo(p.pvp).level);
   const style = STYLES[b.role] || STYLES.assault;
   const eye = s.y + eyeHeight(s);
   let foe = b.foe ? g.ents[b.foe] : null;
   if (foe && !foe.alive) foe = null;
+  const spotted = foe;
   const gun = WEAPONS[s.weapons[s.slot]];
   const seated = !!s.pass;
 
   // ---- where it looks
-  const want = b.go && !seated ? bots.way(p, b.tx, b.tz, b.ty) : null;
+  const away = seated ? null : ashore(g, p) || duckOut(g, p); // (out of the water, off from a grenade: before anything else)
+  let want = away || (b.go && !seated ? bots.way(p, b.tx, b.tz, b.ty) : null);
+  if (away) want = { x: away.x, z: away.z };
+  // (on its way behind something, hurt: it does not stop to look)
+  const bolts = !!want && (!!away || (!!b.hide && !b.hide.in && !b.hide.dry && b.wits > 0.35));
   let yaw = s.yaw;
   let pitch = s.pitch * 0.85;
   let d = 0;
   let on = false; // near enough on them to fire
   let fast = 0.55; // how hard it swings the mouse, of what it can
+  if (bolts) foe = null;
   const sees = foe && b.sees;
   if (foe) {
     const f = foe.state;
@@ -68,6 +82,9 @@ export function playMatch(bots, p) {
       // (the first swing at somebody goes past them, or stops short)
       b.offX = (g.rng() < 0.65 ? 1 : -1) * Math.sign(wrapAngle(Math.atan2(-(f.x - s.x), -(f.z - s.z)) - s.yaw) || 1) * (0.03 + g.rng() * 0.11) * (1.25 - b.skill);
       b.offY = (g.rng() - 0.35) * 0.07 * (1.3 - b.skill);
+      // (somebody far off who is played by a person: the first of it goes past them, so that they know of it)
+      b.pastT = !foe.bot && far > 24 ? t + 0.7 + Math.min(1.8, (far - 24) * 0.03) + g.rng() * 0.8 : 0;
+      b.past = g.rng() < 0.5 ? 1 : -1;
       b.high = g.rng() < 0.12 + b.skill * 0.25 && far < 45 ? 1 : 0; // (goes for the head)
     }
     const k = Math.min(1, DT / b.lag);
@@ -80,16 +97,17 @@ export function playMatch(bots, p) {
     const dx = b.tr.x - s.x, dz = b.tr.z - s.z;
     d = Math.hypot(dx, dz) || 1;
     const sp = Math.hypot(s.vx, s.vz);
-    const shake = (0.0045 + (1 - b.skill) * 0.011) * (1 + Math.min(1, sp / 4) * 1.3) * (s.crouch ? 0.65 : 1) * (t - p.lastDamageT < 0.6 ? 2.2 : 1);
+    const shake = (0.0045 + (1 - b.skill) * 0.011) * (1 + Math.min(1, sp / 4) * 1.3) * (s.crouch ? 0.65 : 1) * (t - p.lastDamageT < 0.6 ? 2.2 : 1) * (t < (b.shookT || 0) ? 4 : 1);
     const w = t * 2.1 + b.phase;
     yaw = Math.atan2(-dx, -dz) + b.offX + shake * (Math.sin(w * 1.3) + 0.7 * Math.sin(w * 2.9 + 1));
     const aimY = b.tr.y + (f.crouch === 2 ? (b.high ? 0.36 : 0.24) : f.crouch ? (b.high ? 1.1 : 0.75) : b.high ? 1.58 : 1.12);
     pitch = Math.atan2(aimY - eye, d) + b.offY + shake * 0.8 * (Math.sin(w * 1.7 + 2) + 0.6 * Math.sin(w * 3.3));
+    if (!foe.bot && (t < b.pastT || b.wild)) yaw += (b.past * (0.95 + 0.35 * Math.sin(w * 2.3))) / Math.max(8, d);
     if (gun && !gun.melee) pitch -= shotClimb(s, gun, !!(s.lastBtn & BTN.ALT)) * b.pull;
     fast = 1;
     // (it does not wait to be dead on: about on them will do, the nearer the wilder)
     on = Math.abs(wrapAngle(yaw - s.yaw)) < 0.035 + 0.55 / d + (1 - b.skill) * 0.03 && Math.abs(pitch - s.pitch) < 0.09 + 0.4 / d;
-  } else if (b.last && t - b.last.t < 2.6) {
+  } else if (!bolts && b.last && t - b.last.t < 2.6) {
     // (they went behind something: it keeps the sights on where)
     const dx = b.last.x - s.x, dz = b.last.z - s.z;
     d = Math.hypot(dx, dz) || 1;
@@ -103,10 +121,11 @@ export function playMatch(bots, p) {
       b.look = g.rng() < 0.45 ? (g.rng() - 0.5) * (want ? 1.7 : 1.5) : (g.rng() - 0.5) * 0.25;
       b.lookY = (g.rng() - 0.5) * 0.14;
     }
+    if (bolts) b.look = b.lookY = 0;
     const base = want ? Math.atan2(-want.x, -want.z) : b.face ?? s.yaw;
     if (want || b.face !== null) yaw = base + b.look * (b.run && want ? 0.45 : 1);
     pitch = b.lookY || 0;
-    fast = 0.4;
+    fast = bolts ? 1 : 0.4;
   }
   // (quick to begin with, easing onto it)
   const max = b.turn * fast * DT;
@@ -118,33 +137,39 @@ export function playMatch(bots, p) {
   let btn = 0;
   let mx = want ? want.x : 0;
   let mz = want ? want.z : 0;
-  if (sees && !seated && style.strafe > 0.1) {
+  if (sees && !seated && !b.hide && !away && style.strafe > 0.1) {
     // side to side, never for as long twice; in or out as it likes it
     if (t > (b.strT || 0)) {
       b.strT = t + 0.22 + g.rng() * 0.75;
       b.str = g.rng() < style.strafe ? (b.str > 0 ? (g.rng() < 0.75 ? -1 : 1) : g.rng() < 0.75 ? 1 : -1) : 0;
       b.push = g.rng() < 0.35 ? style.close + (d < 5 ? -0.6 : d > 30 ? 0.35 : 0) : 0;
       b.duck = g.rng() < style.duck * (d > 11 ? 1 : 0.35);
-      if (g.rng() < style.hop && s.onGround) b.hopT = t + g.rng() * 0.2;
+      if (g.rng() < style.hop * (0.6 + b.skill) && s.onGround) b.hopT = t + g.rng() * 0.2;
+      // (flat on its face in the middle of it: harder to hit, and steadier)
+      if (d > 13 && b.wits > 0.45 && t > (b.flatN || 0) && g.rng() < style.duck * 0.22) (b.flatT = t + 1.1 + g.rng() * 1.6), (b.flatN = t + 9);
     }
     const ux = (foe.state.x - s.x) / d, uz = (foe.state.z - s.z) / d;
     mx = -uz * b.str + ux * b.push;
     mz = ux * b.str + uz * b.push;
     // (not into a wall)
-    if ((mx || mz) && !g.nav.segClear(s.x, s.z, s.x + mx * 1.1, s.z + mz * 1.1)) b.str = -b.str, (mx = mz = 0);
+    if (t < (b.flatT || 0)) mx = mz = 0;
   } else if (want && b.lane && !b.foe) {
     // (its own line, not everybody's)
     const o = (b.lane / 9) * (0.6 + 0.4 * Math.sin(t * 0.6 + b.phase));
     const nx = mx - mz * o, nz = mz + mx * o;
-    if (g.nav.segClear(s.x, s.z, s.x + nx * 2.5, s.z + nz * 2.5)) {
+    if (g.nav.segClear(s.x, s.z, s.x + nx * 2.5, s.z + nz * 2.5) && Math.hypot(b.tx - s.x, b.tz - s.z) > 4) {
       mx = nx;
       mz = nz;
     }
   }
-  if (t < b.sideT) {
-    const ox = mx;
-    mx = mx * 0.2 - mz * b.side;
-    mz = mz * 0.2 + ox * b.side;
+  if (!seated) {
+    // (past what its shoulders would catch on; and if it is wedged for all that, out into the open first)
+    const out = unstick(g, p, !!want && !sees && !s.rope);
+    if (out) (mx = out.x), (mz = out.z);
+    else {
+      const by = feel(g, p, mx, mz);
+      if (by) (mx = by.x), (mz = by.z);
+    }
   }
   const ml = Math.hypot(mx, mz);
   if (ml > 0.2 && !seated) {
@@ -157,7 +182,7 @@ export function playMatch(bots, p) {
     // (it runs, gets its breath back at a walk, and runs again)
     if (s.stamina < 12) b.puff = true;
     else if (s.stamina > 45 + 40 * (1 - style.run)) b.puff = false;
-    if (b.run && !sees && f > 0.6 && !b.puff) btn |= BTN.SPRINT;
+    if ((bolts || (b.run && !sees)) && f > 0.6 && !b.puff && !b.shore) btn |= BTN.SPRINT;
     const moved = Math.hypot(s.x - b.lx, s.z - b.lz);
     if (moved > 0.5) {
       b.still = t;
@@ -165,14 +190,12 @@ export function playMatch(bots, p) {
       b.lz = s.z;
     } else if (t - b.still > STUCK) {
       b.still = t;
-      b.side = g.rng() < 0.5 ? 1 : -1;
-      b.sideT = t + 0.4 + g.rng() * 0.6;
       b.wpT = 0;
-      btn |= BTN.JUMP;
+      if (g.rng() < 0.5) btn |= BTN.JUMP;
     }
     if (g.tick % 6 === 0 && s.onGround && [g.world.structGrid, g.world.staticGrid].some((grid) => grid.query(s.x + (mx / ml) * 0.65, s.z + (mz / ml) * 0.65, 0.15, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y0 < s.y + 0.6 && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4))) btn |= BTN.JUMP | BTN.FWD;
     // (caught at a run by somebody near: into a slide. And now and then on the way, because it can)
-    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 24 && g.rng() < 0.12 * (1 + style.close)) || (!foe && g.rng() < 0.0009 * (1 + style.close * 2)))) {
+    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 24 && g.rng() < 0.2 * (1 + style.close)) || (b.hide && !b.slid && Math.hypot(b.tx - s.x, b.tz - s.z) < 3.5) || (!foe && g.rng() < (0.0015 + b.skill * 0.004) * (1 + style.close)))) {
       b.slid = true;
       b.duckT = t + 0.7;
     }
@@ -183,12 +206,21 @@ export function playMatch(bots, p) {
     b.lz = s.z;
   }
   if (!seated) {
-    if (t < (b.duckT || 0) || (sees && b.duck) || (!foe && b.low && ml < 0.2)) btn |= BTN.CROUCH;
+    if (t < (b.shookT || 0) && !sees && s.onGround && !b.shore) btn |= BTN.CROUCH; // (a shell has just come down by it)
+    if (t < (b.flatT || 0) && s.onGround && s.slideT <= 0 && sees) btn |= BTN.PRONE;
+    else if (t < (b.duckT || 0) || (sees && b.duck) || (!foe && b.low && ml < 0.2)) btn |= BTN.CROUCH;
     if (b.hopT && t > b.hopT) {
       b.hopT = 0;
       btn |= BTN.JUMP;
       btn &= ~BTN.CROUCH;
     }
+  }
+
+  if (s.rope) {
+    // (up a ladder, or down it)
+    btn = b.ropeUp ? BTN.FWD : BTN.BACK;
+    b.still = t;
+    b.wk = null;
   }
 
   // ---- its trigger
@@ -217,15 +249,22 @@ export function playMatch(bots, p) {
     if (foe) b.kept = false;
     if (t < b.fireT && s.reloadT <= 0) btn |= BTN.ATTACK;
     // reloads when it is quiet, as everybody does: sooner than it has to
-    if (s.mags[s.slot] === 0 || (!foe && s.mags[s.slot] < gun.mag * (0.45 + b.skill * 0.3) && t - (b.last?.t ?? -9) > 1.1)) btn |= BTN.RELOAD;
+    if (s.mags[s.slot] === 0 || ((b.hide?.in || !foe) && s.mags[s.slot] < gun.mag * (0.45 + b.skill * 0.3) && t - (b.last?.t ?? -9) > 1.1)) btn |= BTN.RELOAD;
+  }
+
+  // ---- a rocket, for some of them: at the corner they have gone behind, or beside whoever is out there
+  const tube = g.match.barrage;
+  if (tube && !seated && !b.hide && !away && (b.role === 'support' || b.role === 'assault') && p.id % 3 === 0 && g.tick % 10 === p.id % 10) {
+    const at = spotted && b.sees ? spotted.state : b.last && !b.last.heard && t - b.last.t < 5 ? b.last : null;
+    if (at) tube.rocket(p, at, !!spotted && !spotted.bot);
   }
 
   // ---- a grenade, over what they went behind or onto the flag they hold
-  if (!seated && !foe && b.nades > 0 && t > (b.nadeT || 0)) {
+  if (!seated && !foe && !spotted && !b.hide && !away && b.nades > 0 && t > (b.nadeT || 0)) {
     b.nadeT = t + 0.5;
     const at = b.last && t - b.last.t > 0.7 && t - b.last.t < 4 ? b.last : b.lob;
     const far = at ? Math.hypot(at.x - s.x, at.z - s.z) : 0;
-    if (far > 9 && far < 24 && g.rng() < 0.22) {
+    if (far > 9 && far < 24 && g.rng() < 0.08 + b.wits * 0.3) {
       b.nades--;
       b.nadeT = t + 7;
       const [y0, p0] = [s.yaw, s.pitch];

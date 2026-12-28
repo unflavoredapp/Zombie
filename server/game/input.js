@@ -74,7 +74,8 @@ export const methods = {
         const events = [];
         // The client predicts with the same simulation, so its state only needs sending when the two can differ:
         // something other than a command touched ours since the last one, or its fingerprint says it got elsewhere
-        if (!samePlayerState(p.state, p.shadow)) p.selfSync = true;
+        const told = !p.bot || !this.match; // (nobody predicts a bot)
+        if (told && !samePlayerState(p.state, p.shadow)) p.selfSync = true;
         // an item asked for is in the hands from the client's first command after asking on (useItem)
         if (p.useItem && !p.state.using && ((cmd.seq - p.useItem.from) & 0xffff) < 0x8000) p.state.using = 1;
         if (cmd.buttons & BTN.JUMP & ~p.state.lastBtn) p.firePresses++;
@@ -86,7 +87,7 @@ export const methods = {
           p.selfSync = true;
           if (off.ztype === ZTYPE.LEAPER) this.ach.threwOff(p);
         }
-        copyPlayerState(p.shadow, p.state);
+        if (told) copyPlayerState(p.shadow, p.state);
         if (cmd.hash === NO_HASH || (cmd.hash >= 0 && cmd.hash !== hashPlayerState(p.state))) p.selfSync = true;
         for (const ev of events) this.handleSimEvent(p, ev);
         if (this.gun.ent) this.gun.command(p, cmd); // the gunner's commands are the mounted gun's trigger
@@ -188,7 +189,7 @@ export const methods = {
     if (act === ACT.SKIP) return this.skipCrossing(p);
     if (this.phase === PHASE.CROSSING) return; // (nobody acts while the cutscene plays)
     if (this.match) {
-      if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8(), perk: r.u8(), card: r.u8(), round: r.u8() });
+      if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8(), perk: r.u8(), card: r.u8(), round: r.u8(), pic: r.u8(), border: r.u8() });
       if (act === ACT.SPAWN_AT) {
         const k = r.u8();
         if (this.match.watches(p, k)) return;

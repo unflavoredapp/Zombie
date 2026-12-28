@@ -18,7 +18,32 @@ import { ROLE, GUARD, DRAG } from '../../../shared/roles.js';
 import { HEAL_ITEMS } from './inventory.js';
 import { updateMeters } from '../hudmeters.js';
 
+const HOME_S = 9; // s of the final board before the main menu comes back
+
 export const methods = {
+  // A match is played out: once the replays are through and the board has been up a while, back to the main menu
+  homeward(m, dt) {
+    if (!m?.over) {
+      // (the next one has begun with them still here)
+      if (this.wasOver && m) this.goHome();
+      this.wasOver = false;
+      this.homeT = 0;
+      this.boardT = 0;
+      return;
+    }
+    this.wasOver = true;
+    if (this.endReplay.on) return void (this.homeT = 0);
+    // (the replays take a moment to come: server/deathmatch.js HOLD)
+    this.boardT = (this.boardT || 0) + dt;
+    if (!this.endReplay.last && this.boardT < 4) return;
+    this.homeT = (this.homeT || HOME_S) - dt;
+    if (this.homeT <= 0) this.goHome();
+  },
+  goHome() {
+    this.homeT = 0;
+    this.wasOver = false;
+    this.onMatchDone?.();
+  },
   // the deathmatch's score, clock and class cards (ui/match.js)
   updateMatch(dt) {
     const m = this.match;
@@ -33,7 +58,8 @@ export const methods = {
     this.deadFor = this.self.alive ? 0 : (this.deadFor || 0) + dt;
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
-    this.matchHud.update(m, { me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, kitOpen: !!this.kitOpen, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
+    this.homeward(m, dt);
+    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, kitOpen: !!this.kitOpen, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on });
     this.admins.draw();
     this.flags?.update(dt, this.time, this.conn.front, this.camera.position);
     this.lifts?.update(dt, this.camera.position);
@@ -81,7 +107,7 @@ export const methods = {
   sendKit(change) {
     const k = (this.kitNow = change ? setKit(change) : kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round);
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border);
   },
   // the keys of the death card: 1-8 a gun, 9 the next sidearm, C the next camo, V the next perk - of those that are open
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at

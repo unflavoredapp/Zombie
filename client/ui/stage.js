@@ -196,6 +196,7 @@ class CharacterStage {
       sv.setWeapon(kit.gun);
       sv.setStyle(kit.fit, kit.skin, 0, 0);
     }
+    sv.setRank?.(kit.level || 0);
     this.time += dt;
     // what they do while they wait: at ease, looking about; the gun up and round the horizon; at ease; a look at the magazine
     const u = this.time % 19, up = (a, b) => Math.max(0, Math.min(1, (u - a) / 0.55, (b - u) / 0.7)), sm = (x) => x * x * (3 - 2 * x);

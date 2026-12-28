@@ -1,6 +1,7 @@
 // A survivor (a player's avatar): the model of a roster survivor or a custom one, alive and turned (getSurvivorRig),
 // and the instance that poses it - walking, crouching, seated, swimming, holding and using what it holds, carrying a
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
+import { wearRank, rankSeen } from '../rankpatch.js';
 import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
 import { fitWorld, dressPack, tinted } from '../fittings.js';
@@ -246,6 +247,7 @@ class SurvivorInstance {
       if (this.soldier && !this.zombie && camera.isPerspectiveCamera) {
         const d = _S.setFromMatrixPosition(camera.matrixWorld).distanceTo(_T.setFromMatrixPosition(this.mesh.matrixWorld));
         this.mesh.geometry = soldierLod(this.soldier, d); // (from the next frame on)
+        rankSeen(this, d);
         this.near = d < 20; // (whose fingers are worth working out)
       }
     };
@@ -305,10 +307,18 @@ class SurvivorInstance {
       if (!this.zombie) this.mesh.geometry = this.soldier.geometry;
       this.mesh.material = color ? tinted(this.soldier.material, SIDE_TINT[side] ?? color, 1.25) : this.soldier.material;
       this.plainMat = this.soldier.material;
+      if (this.rank) wearRank(this, this.rank);
       return;
     }
     this.plainMat ||= this.mesh.material;
     this.mesh.material = color ? tinted(this.plainMat, color, 1.15) : this.plainMat;
+  }
+
+  // the badge of their rank on either sleeve (rankpatch.js)
+  setRank(level) {
+    if (level === this.rank) return;
+    this.rank = level;
+    wearRank(this, level);
   }
 
   // how their gear looks (S2C.STYLE): what is on the gun in their hands, and which pack is on their back, in what dye
@@ -1309,6 +1319,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
     setTeam: (color) => sv.setTeam(color),
+    setRank: (level) => sv.setRank(level),
     setStyle: (fit, skin, pack, dye) => sv.setStyle(fit, skin, pack, dye),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)
     headWorld: (out) => sv.bones[HEAD].getWorldPosition(out),

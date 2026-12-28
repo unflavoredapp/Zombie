@@ -15,6 +15,7 @@ import { socketUrl } from './api.js';
 const RETRY_MS = [250, 1000];
 
 const cardByte = (b) => ({ card: b & 15, round: b >> 4 });
+const picByte = (b) => ({ pic: b & 15, border: b >> 4 });
 
 export class Connection {
   constructor(handlers) {
@@ -172,7 +173,7 @@ export class Connection {
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
               const t = r.u8();
-              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 31, hot: !!(t & 64), medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), assists: r.u8(), revives: r.u8(), takes: r.u8(), ...cardByte(r.u8()) });
+              m.teams.set(id, { team: t & 1, klass: (t >> 1) & 31, hot: !!(t & 64), medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), assists: r.u8(), revives: r.u8(), takes: r.u8(), ...cardByte(r.u8()), ...picByte(r.u8()) });
             }
             this.match = m;
             break;

@@ -15,7 +15,9 @@ const FALL = 0.85; // s we see ourselves go down first
 const LEAD = 2.9; // s of what led up to it...
 const TAIL = 0.45; // ...and on past it
 const KEPT = (HOLD_MAX + LEAD) * SERVER_TICK_RATE; // (as long as it may be asked for again)
+const LINGER = 2; // s it stands on its last picture, for whoever wants it again ([R])
 const SHORT = 1.35; // s of lead where one is back on one's feet in three (the small maps)
+const _v = new THREE.Vector3();
 const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 const _me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
@@ -71,10 +73,21 @@ export class KillCam {
   // [R]: from the beginning, and nobody puts us back on our feet meanwhile
   replay() {
     if (!this.more || (this.wait && !this.on)) return;
-    this.stop();
-    this.hold = true;
-    this.g.conn.action(ACT.SPAWN_AT, AT.HOLD);
+    this.stop(true);
     this.start(this.last);
+  }
+  // how far through it is (ui/match.js _tape), and where we stood in the picture
+  get tape() {
+    if (!this.on) return null;
+    const from = this.from ?? this.at;
+    let you = null;
+    if (this.body) {
+      _v.copy(this.body.object.position);
+      _v.y += this.at >= this.fell ? 0.9 : 2.05;
+      _v.project(this.g.camera);
+      if (_v.z < 1 && Math.abs(_v.x) < 0.97 && Math.abs(_v.y) < 0.95) you = [(_v.x + 1) / 2, (1 - _v.y) / 2];
+    }
+    return { left: (this.end - this.at) / SERVER_TICK_RATE, done: Math.min(1, (this.at - from) / Math.max(1, this.end - from)), you, still: this.at >= this.end };
   }
   get tick() {
     return this.at;
@@ -91,7 +104,11 @@ export class KillCam {
     if (w && !this.on && g.time >= w.t) this.start(w);
     if (!this.on) return;
     this.at += dt * SERVER_TICK_RATE;
-    if (this.at >= this.end || !g.entities.ents.get(this.killer)) return this.stop();
+    if (!g.entities.ents.get(this.killer)) return this.stop();
+    if (this.at >= this.end) {
+      this.at = this.end;
+      if ((this.still = (this.still || 0) + dt) > LINGER) return this.stop();
+    }
     g.renderTick = this.at;
     while (this.next < this.log.length && this.log[this.next][0] <= this.at + 2) this.again(this.log[this.next++]);
   }
@@ -102,19 +119,25 @@ export class KillCam {
     this.gunItem = -1;
     const lead = (g.match.conquest ? LEAD : SHORT) * SERVER_TICK_RATE;
     this.at = Math.max(w.tick - lead, this.me.first() + 1, g.entities.ents.get(w.killer).samples.first() + 1);
+    this.from = this.at;
     this.end = w.tick + TAIL * SERVER_TICK_RATE;
     this.fell = w.tick;
     this.next = this.log.findIndex(([t]) => t > this.at);
     if (this.next < 0) this.next = this.log.length;
     this.home = { p: g.camera.position.clone(), r: g.camera.rotation.clone() };
     this.on = true;
+    this.still = 0;
+    // (nobody puts us back on our feet while it is on)
+    if (!this.hold) g.conn.action(ACT.SPAWN_AT, AT.HOLD);
+    this.hold = true;
   }
-  stop() {
+  // again: it is about to be shown once more
+  stop(again = false) {
     if (!this.on) return void (this.on = false);
     const g = this.g;
     this.on = false;
-    if (this.hold) g.conn.action(ACT.SPAWN_AT, AT.GO);
-    this.hold = false;
+    if (this.hold && !again) g.conn.action(ACT.SPAWN_AT, AT.GO);
+    if (!again) this.hold = false;
     g.camera.position.copy(this.home.p);
     g.camera.rotation.copy(this.home.r);
     g.vmItem = undefined; // (the hands are given back what they held)

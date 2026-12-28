@@ -340,6 +340,7 @@ const aniso = Math.min(constrainedDevice() ? 4 : 8, renderer.renderer.capabiliti
 setMaxAnisotropy(aniso);
 setCharAnisotropy(aniso);
 game = new Game({ renderer, ui, audio, settings });
+game.onMatchDone = () => callbacks.onLeave(); // (a match is played out: the main menu)
 applySettings(settings);
 ui.showSplash();
 // Download the recordings now, while the splash is up, and keep the bytes for the session.

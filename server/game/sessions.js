@@ -563,6 +563,7 @@ export const methods = {
 
   // Nobody is left but the bots: they go too, and the game waits for its next player (server/bots.js musters them again)
   dismissBots() {
+    this.bots.bank();
     for (const p of [...this.players.values()]) this.dismissBot(p);
   },
   dismissBot(p) {

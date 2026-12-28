@@ -369,6 +369,11 @@ export class Nav {
     for (let i = 0; i < q.length; i++) if (this.decks.has(q[i]) && this._deckSide(q[i], x0, z0, x1, z1, len)) return false;
     return true;
   }
+  // ...and with room for a pair of shoulders all along it
+  bodyClear(x0, z0, x1, z1, r = 0.3) {
+    const l = Math.hypot(x1 - x0, z1 - z0) || 1, ox = (-(z1 - z0) / l) * r, oz = ((x1 - x0) / l) * r;
+    return this.segClear(x0, z0, x1, z1) && this.segClear(x0 + ox, z0 + oz, x1 + ox, z1 + oz) && this.segClear(x0 - ox, z0 - oz, x1 - ox, z1 - oz);
+  }
   // does the walk (x0,z0)->(x1,z1) cross an edge of deck c where the ground outside it is a step or more
   // below (the lake, the shallows beside a pier)? The end of a deck that meets the ground is fine.
   _deckSide(c, x0, z0, x1, z1, len) {

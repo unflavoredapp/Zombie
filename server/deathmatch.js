@@ -11,7 +11,8 @@ import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/conquest.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, botRank } from '../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp } from '../shared/pvp.js';
+import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { PvpRecord } from './pvprecord.js';
 import { roundOf, biteOf } from '../shared/rounds.js';
@@ -27,6 +28,7 @@ const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PIN
 const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
 const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
 
+const AT_ONCE = 2; // bots that shoot straight at the same person
 const BURN_STEP = 0.5; // s between two bites of a red tip's fire
 
 const HOLD = 1.3; // s after the last kill before its replay goes out: the end of it is in it
@@ -93,7 +95,7 @@ export class Deathmatch {
   casts(p, role) {
     const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
     p.bot.role = role;
-    p.wish = { round: pick([0, 0, 0, 1, 2]), gun: role === 'sniper' ? 5 : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
+    p.wish = { round: pick([0, 0, 0, 1, 2]), gun: role === 'sniper' ? (pvpInfo(p.pvp).level >= GUNS[5].level ? 5 : 10) : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
   }
   enemies(p, q) {
     return p !== q && p.team !== undefined && q.team !== undefined && (this.ffa || p.team !== q.team);
@@ -118,7 +120,7 @@ export class Deathmatch {
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
     p.tdm.hurtBy?.clear();
-    if (p.bot) p.bot.nades = 2;
+    if (p.bot) Object.assign(p.bot, { nades: 2, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
     p.tdm.fellT = undefined;
     p.shock = null;
     p.lit = null;
@@ -135,7 +137,7 @@ export class Deathmatch {
   // what is in their hands: what they asked for, as far as their level goes
   equip(p) {
     const s = p.state;
-    const kit = (p.kit = allowed(p.wish, p.bot ? 6 : pvpInfo(p.pvp).level, doneOf(p)));
+    const kit = (p.kit = allowed(p.wish, pvpInfo(p.pvp).level, doneOf(p)));
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
@@ -265,7 +267,15 @@ export class Deathmatch {
   // XP for something done in the match: a person's record gets it; everybody's, a bot's too, counts towards who the MVP is
   reward(p, n, why) {
     if (p.tdm) p.tdm.pts = (p.tdm.pts || 0) + n;
-    if (!p.bot) this.g.creditPvp(p, n, why);
+    this.earn(p, n, why);
+  }
+  // onto their record: a bot's is kept as well (botranks.js)
+  earn(p, n, why) {
+    if (!p.bot) return this.g.creditPvp(p, n, why);
+    const at = () => pvpInfo(p.pvp).level * 10 + dashesOf(p.pvp), was = at();
+    p.pvp += n;
+    p.bot.earned = (p.bot.earned || 0) + n;
+    if (at() !== was) this.dirty = true;
   }
   // who has done most: the most XP earned in it, and of two the same whoever died less
   mvp() {
@@ -283,11 +293,14 @@ export class Deathmatch {
   end(t) {
     this.won = t;
     this.record.end(t, this.lastKill);
+    const by = [...this.g.players.values()].filter((p) => p.tdm?.pts > 0).sort((a, b) => b.tdm.pts - a.tdm.pts);
     for (const p of this.g.players.values()) {
       // (whoever only just came in has not played it)
-      if (p.bot || !(p.kills + p.tdm?.deaths > 2)) continue;
-      this.g.creditPvp(p, PVP_XP.MATCH, WHY.MATCH);
-      if ((this.ffa ? p.id : p.team) === t) this.g.creditPvp(p, PVP_XP.WIN, WHY.WIN);
+      if (!(p.kills + p.tdm?.deaths > 2)) continue;
+      this.earn(p, PVP_XP.MATCH, WHY.MATCH);
+      if ((this.ffa ? p.id : p.team) === t) this.earn(p, PVP_XP.WIN, WHY.WIN);
+      const played = playedXp({ place: by.indexOf(p), kills: p.kills, deaths: p.tdm.deaths, assists: p.tdm.assists, revives: p.tdm.revives, takes: p.tdm.takes });
+      if (played) this.earn(p, played, WHY.PLAYED);
     }
     this.over = TDM.BREAK;
     this.showT = HOLD;
@@ -305,7 +318,8 @@ export class Deathmatch {
         this.replay.record();
         if ((this.showT -= dt) <= 0) {
           const best = this.mvp();
-          if (best && !best.bot) g.creditPvp(best, PVP_XP.MVP, WHY.MVP);
+          if (best) this.earn(best, PVP_XP.MVP, WHY.MVP);
+          g.bots.bank();
           const s = this.replay.send(best);
           if (s > 0) this.over = s + LOOK_AT_IT;
         }
@@ -384,7 +398,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 12);
+    const w = new Writer(20 + list.length * 13);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -395,12 +409,14 @@ export class Deathmatch {
     for (const p of list) {
       w.u16(p.id);
       w.u8(p.team | (p.klass << 1) | (p.tdm.hot ? 64 : 0) | (isMedic(p) ? 128 : 0));
-      const at = p.bot ? botRank(p.id) : { level: pvpInfo(p.pvp).level, dashes: dashesOf(p.pvp) };
+      const at = { level: pvpInfo(p.pvp).level, dashes: dashesOf(p.pvp) };
       w.u8(at.level);
       w.u8(at.dashes);
       w.u16(Math.min(65535, p.tdm.deaths));
       for (const n of [p.tdm.assists, p.tdm.revives, p.tdm.takes]) w.u8(Math.min(255, n || 0));
-      w.u8((p.bot ? (p.id * 7) % CARDS.length : allowed(p.wish, at.level).card) | ((p.round | 0) << 4));
+      const has = allowed(p.bot ? { card: p.id % CARDS.length, pic: (p.id * 5) % PICS.length, border: Math.floor(at.level / 4) } : p.wish, p.bot ? Math.max(9, at.level) : at.level);
+      w.u8(has.card | ((p.round | 0) << 4));
+      w.u8(has.pic | ((p.bot ? allowed({ border: has.border }, at.level).border : has.border) << 4));
     }
     if (to) {
       to.session.conn.send(w.bytes());
@@ -413,7 +429,8 @@ export class Deathmatch {
   // ---------------------------------------------------------------- the bots (server/bots.js play moves their hands and feet)
   // Looks round and makes up its mind: the nearest enemy in sight, else where one was last, else a spot to go and look from
   think(p, bots) {
-    this.hunt(p, bots);
+    const foe = this.hunt(p, bots);
+    if (hides(this.g, p, foe)) return;
     if (!this.tend(p)) this.roam(p);
   }
   hunt(p, bots) {
@@ -423,7 +440,7 @@ export class Deathmatch {
     const eye = s.y + eyeHeight(s);
     let foe = null;
     const style = STYLES[b.role] || STYLES.assault;
-    let fd = style.sight;
+    let fd = 0, fv = Infinity;
     const dark = !!g.world.towers && p.under;
     if (g.world.towers) {
       // (its own on down there, clamped to the gun; some go without, and are harder to see)
@@ -435,7 +452,10 @@ export class Deathmatch {
       const dx = q.state.x - s.x;
       const dz = q.state.z - s.z;
       const d = Math.hypot(dx, dz);
-      if (d >= fd) continue;
+      if (d >= style.sight) continue;
+      // (the nearest, by and large: rather whoever it is at already, has just hurt it, or is nearly done for)
+      const v = d * (b.foe === q.id ? 0.7 : 1) * (p.lastSrc?.kind === KILLER.PLAYER && p.lastSrc.id === q.id && g.time - p.lastDamageT < 1.5 ? 0.6 : 1) * (q.hp < 40 ? 0.85 : 1);
+      if (v * (this.crowded(p, q, d) ? 2.4 : 1) >= fv) continue;
       // (down in the dark one is seen by the light that is on them, or that they carry themselves)
       if (dark && q.under && !q.flashlight && d > (p.flashlight && (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / (d || 1) > 0.9 ? 30 : 9) && g.time - (q.tdm.shotT ?? -9) > 0.6) continue;
       // (it has no eyes in its back: past a few strides it sees what is ahead of it, or who is shooting)
@@ -446,12 +466,15 @@ export class Deathmatch {
       // (far off, or low and still, they are not always noticed: a look at a time)
       if (!known && !loud && d > 14 && g.rng() < (d / style.sight) * (q.state.crouch ? 1.15 : 0.8) * (Math.hypot(q.state.vx, q.state.vz) > 3 ? 0.7 : 1)) continue;
       if (!bots.clear(s.x, eye, s.z, q.state.x, q.state.y + (q.state.crouch === 2 ? 0.35 : q.state.crouch ? 0.8 : 1.3), q.state.z)) continue;
+      if (this.barrage?.hides(s.x, eye, s.z, q.state.x, q.state.y + 1.2, q.state.z)) continue;
       foe = q;
       fd = d;
+      fv = v * (this.crowded(p, q, d) ? 2.4 : 1);
     }
     // (a moment to see them before the first shot)
-    if (foe && b.foe !== foe.id) b.seenT = g.time + (b.react ?? 0.4) * (0.7 + g.rng() * 0.8) + fd * 0.0022;
+    if (foe && b.foe !== foe.id) b.seenT = g.time + (b.foe || (b.last && g.time - b.last.t < 0.8) ? 0.45 : 1) * (b.react ?? 0.4) * (0.7 + g.rng() * 0.8) + fd * 0.0022;
     b.foe = foe ? foe.id : 0;
+    b.wild = !!foe && this.crowded(p, foe, fd);
     b.sees = !!foe && g.time > (b.seenT || 0);
     b.pack = 0;
     b.face = b.swing = null;
@@ -465,7 +488,15 @@ export class Deathmatch {
     } else if (g.time - p.lastDamageT < 0.4 && p.lastSrc?.kind === KILLER.PLAYER && !(b.last && g.time - b.last.t < 1)) {
       // hit by somebody it has not seen: round to where it came from
       b.last = { x: p.lastSrc.x ?? s.x, y: s.y, z: p.lastSrc.z ?? s.z, t: g.time };
-    }
+    } else if (!this.over) listens(g, this, p);
+    return foe;
+  }
+  // A person is shot at in earnest by a few at a time, from any distance: the others there find somebody else, or fire past them
+  crowded(p, q, d) {
+    if (q.bot || d < 16) return false;
+    let n = 0;
+    for (const o of this.g.players.values()) if (o.bot && o !== p && o.alive && o.bot.foe === q.id && !o.bot.wild) n++;
+    return n >= AT_ONCE;
   }
   roam(p) {
     const g = this.g;
@@ -474,28 +505,52 @@ export class Deathmatch {
     if (b.foe) return;
     // (some hold a spot a while before they move on, down behind it)
     b.low = b.role === 'camper' || b.role === 'support';
-    if (b.holdT > g.time && !(b.last && g.time - b.last.t < 5)) return void (b.go = false);
-    if (b.last && g.time - b.last.t < 5 && b.role !== 'camper') {
+    if (b.last && g.time - b.last.t >= 5) b.last = null; // (long gone from there)
+    if (b.holdT > g.time && !b.last) return void (b.go = false);
+    if (b.via) {
+      // (the long way round to somebody it knows of: out of the side)
+      if (g.time > b.viaT || Math.hypot(b.via.x - s.x, b.via.z - s.z) < 2.4) b.via = null;
+      else {
+        b.go = true;
+        b.tx = b.via.x;
+        b.tz = b.via.z;
+        b.ty = s.y;
+        return;
+      }
+    }
+    if (b.last && b.role !== 'camper') {
       b.go = true;
       b.tx = b.last.x;
       b.tz = b.last.z;
-      if (Math.hypot(b.tx - s.x, b.tz - s.z) < 2) b.last = null;
+      const d = Math.hypot(b.tx - s.x, b.tz - s.z);
+      if (d < 2) b.last = null;
+      else if (d > 9 && !b.last.seenBy && g.rng() < ({ flanker: 0.8, rusher: 0.3, assault: 0.3, support: 0.15 }[b.role] || 0) * (b.wits ?? 0.5)) {
+        const ux = (b.tx - s.x) / d, uz = (b.tz - s.z) / d;
+        let bv = 0.45;
+        for (const q of g.world.arena.posts) {
+          const l = Math.hypot(q.x - b.tx, q.z - b.tz), off = Math.abs((q.x - b.tx) * uz - (q.z - b.tz) * ux) / (l || 1);
+          if (l > 4 && l < 16 && Math.hypot(q.x - s.x, q.z - s.z) < d * 1.3 && off * (0.7 + g.rng() * 0.3) > bv) [bv, b.via] = [off, q];
+        }
+        b.viaT = g.time + 6;
+      }
+      if (b.last) b.last.seenBy = true;
     } else if (!b.post || Math.hypot(b.post.x - s.x, b.post.z - s.z) < 2.2 || g.time > b.postT) {
       // the next spot: rather toward the other end than back to its own, and not the one it came from
       const { posts, hx } = g.world.arena;
       const out = p.team ? -1 : 1;
       let bv = -Infinity;
       let next = posts[0];
+      const taken = new Set([...g.players.values()].filter((q) => q !== p && q.bot && q.alive && (this.ffa || q.team === p.team)).map((q) => q.bot.post));
       for (const q of posts) {
         const d = Math.hypot(q.x - s.x, q.z - s.z);
-        const v = g.rng() * 14 + ((q.x * out) / hx) * 6 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
+        const v = (taken.has(q) ? -9 : 0) + g.rng() * 14 + ((q.x * out) / hx) * 6 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
         if (v > bv) [bv, next] = [v, q];
       }
       if (b.post && b.low) b.holdT = g.time + 3 + g.rng() * (b.role === 'camper' ? 14 : 5);
       b.post = next;
       b.postT = (b.holdT > g.time ? b.holdT : g.time) + 12;
     }
-    if (!b.last) {
+    if (!b.last && b.post) {
       b.go = true;
       b.tx = b.post.x;
       b.tz = b.post.z;

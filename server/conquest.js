@@ -1,6 +1,7 @@
 // Conquest (map 6: shared/front.js, shared/conquest.js): the match rules of deathmatch.js with five flags to take, tickets to run
 // out of, and the cars and helicopters of each side. What the bots make of it: server/conquestbots.js.
 import { WORTH } from './replay.js';
+import { Barrage } from './barrage.js';
 import { PVP_XP, WHY } from '../shared/pvp.js';
 import { SOUND, KILLER, ITEM } from '../shared/defs.js';
 import { PHASE } from '../shared/constants.js';
@@ -36,6 +37,7 @@ export class Conquest extends Deathmatch {
     this.bleedT = [0, 0];
     this.frontKey = '';
     this.lifts = new Lifts(game);
+    this.barrage = new Barrage(this); // (shells on whatever is being fought over)
     this.spotting = game.startAct === WORLD.VALLEY ? new Spotting(this) : null; // (the big map's: glasses, marks)
   }
   nextSeed() {
@@ -47,6 +49,7 @@ export class Conquest extends Deathmatch {
     const g = this.g;
     const F = g.world.front;
     this.spotting?.clear();
+    this.barrage.clear();
     this.score = [CQ.TICKETS, CQ.TICKETS];
     this.bleedT = [0, 0];
     this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, owner: NOBODY, take: 0, on: [0, 0], held: false }));
@@ -251,6 +254,7 @@ export class Conquest extends Deathmatch {
         }
       }
     }
+    this.barrage.update();
     this.vehicles(dt);
     this.lifts.update(dt);
     this.bounds(dt);

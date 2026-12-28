@@ -75,6 +75,7 @@ export class MatchReplay {
       const view = createSurvivor(a.id * 31 + 7, g.lookOf(a.id) ?? undefined);
       view.object.visible = false;
       if (!g.match?.ffa) view.setTeam?.(TEAMS[g.sideOf(a.id)]?.tint || 0);
+      view.setRank?.(g.match?.teams.get(a.id)?.level || 0);
       g.scene.add(view.object);
       return { id: a.id, a, s, every, view, item: -1, speed: 0, x: a.at[0]?.[0] || 0, z: a.at[0]?.[2] || 0 };
     });
@@ -217,6 +218,13 @@ export class MatchReplay {
       const low = card ? 0 : how;
       q.view.update(dt, { speed: q.speed, sprint: q.speed > 5.5, crouch: !!(low & (HOW.CROUCH | HOW.PRONE)), prone: !!(low & HOW.PRONE), pitch: card ? 0 : _p.pitch, onGround: true, reloading: !card && !!(how & HOW.RELOAD), dead: !card && !!(how & HOW.DEAD), time });
     }
+  }
+  // how far through it is (ui/match.js _tape)
+  get tape() {
+    if (!this.on || !this.clip) return null;
+    if (this.stage === 'card') return { left: Math.max(0, CARD_S - this.t), done: Math.min(1, this.t / CARD_S), you: null };
+    const n = Math.max(1, this.clip.ticks - 1);
+    return { left: (n - this.at) / SERVER_TICK_RATE, done: Math.min(1, this.at / n), you: null };
   }
   // what the screen says about it (ui/match.js)
   get show() {

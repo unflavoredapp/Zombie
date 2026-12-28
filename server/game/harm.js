@@ -85,7 +85,7 @@ export const methods = {
     if (!p.zombie && src && (src.kind === KILLER.ZOMBIE || src.kind === KILLER.WORLD)) amount *= this.diff.hurt;
     if (!p.zombie && !this.match) amount *= playerMods(p).hurt;
     if (p.bot && !this.match) amount *= BOT_HURT;
-    if (this.match && src?.kind === KILLER.PLAYER && this.players.get(src.id)?.bot && !(p.bot && this.match.rides)) amount *= TDM.BOT_HIT; // (nobody ducks for them)
+    if (this.match && src?.kind === KILLER.PLAYER && this.players.get(src.id)?.bot && !(p.bot && this.match.rides)) amount *= TDM.BOT_HIT * (!p.bot && !src.fire && Math.hypot((src.x ?? p.state.x) - p.state.x, (src.z ?? p.state.z) - p.state.z) > 40 ? 0.7 : 1); // (nobody ducks for them; and from far off a person is let get away)
     // in a vehicle (vehicles.js): a car takes what the dead meant for who is in it, while it still has its glass
     if (!p.zombie && src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && !((amount = this.vehicles.shield(p, amount)) > 0)) return;
     if (p.downed) {

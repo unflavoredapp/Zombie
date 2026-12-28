@@ -131,9 +131,14 @@ export class TowerNav {
       return out;
     };
     // on a flight: on up it or down it, whichever way is the shorter
-    const k0 = Math.floor((y - T.y0 + 0.2) / T.storey), f = T.flights[k0];
-    if (f && Math.abs(lx - f.x) < 0.95 && lz > Math.min(f.z0, f.z1) + 0.3 && lz < Math.max(f.z0, f.z1) - 0.3 && y - T.y0 - k0 * T.storey > 0.15) {
-      const [a, b] = this.stairs[k0], up = d[b] < d[a];
+    const k0 = Math.floor((y - T.y0 + 0.2) / T.storey), h0 = y - T.y0 - k0 * T.storey;
+    for (const n of [k0, k0 - 1]) {
+      const f = T.flights[n];
+      if (!f || Math.abs(lx - f.x) > 0.95 || lz < Math.min(f.z0, f.z1) + 0.3 || lz > Math.max(f.z0, f.z1) - 0.3) continue;
+      // (its first tread, or its last, is as high as the floor it leads from: one is on it all the same, once off the landing)
+      const end = n === k0 ? f.z0 : f.z1, off = Math.abs(lz - end);
+      if (!(n === k0 && h0 > 0.15) && !(h0 < 0.2 && off > 0.5 && off < 1.3)) continue;
+      const [a, b] = this.stairs[n], up = d[b] < d[a];
       return to(f.x, (up ? f.z1 : f.z0) + Math.sign(up ? f.z1 - f.z0 : f.z0 - f.z1) * 0.2, Math.min(d[a], d[b]));
     }
     const k = this.floorOf(y);

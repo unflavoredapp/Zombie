@@ -265,9 +265,7 @@ export const methods = {
     // the kill cam: nothing but where we were
     if (this.killcam.on) {
       wm.length = cm.length = 0;
-      const at = this.killcam.body?.object.position;
-      if (at && this.project(at.x, at.y + 2.1, at.z, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: '', name: 'You', sub: '', bar: -1, cls: 'near', color: '#ffc65a', scale: 1.1 });
-      return;
+      return; // (the tape has a tag of its own for where we were: ui/match.js _tape)
     }
     // the car when it matters (finale, or carrying supplies back)
     if ((g.finale || h.objective?.anyCarried || g.suppliesDone) && dCar > 10 && this.project(car.x, car.y + 2.2, car.z, sc)) {
