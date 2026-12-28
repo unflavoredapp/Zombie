@@ -129,7 +129,7 @@ for (const a of ACHIEVEMENTS) ACH_BY_N[a.n] = a;
 export const KILL_FEATS = Object.fromEntries(WEAPON_LIST.filter((w) => w.feat).map((w) => [w.id, w.feat]));
 // ...and the count it goes on
 const COUNT = {
-  kauto: [ITEM.AK47, ITEM.M4A1],
+  kauto: [ITEM.AK47, ITEM.M4A1, ITEM.SAK21, ITEM.HONEY_BADGER],
   ksmg: [ITEM.MP5],
   kshot: [ITEM.SHOTGUN, ITEM.DB_SHOTGUN, ITEM.AA12],
   ksnipe: [ITEM.HUNTING_RIFLE, ITEM.CROSSBOW],

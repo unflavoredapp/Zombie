@@ -16,6 +16,10 @@ export const CALIBER = {
   [ITEM.AT_RIFLE]: { power: 6, pen: 1 }, // 14.5 mm
   [ITEM.SHOTGUN]: { power: 0.9, pen: 0.1 }, // a pellet of buckshot, one of nine
   [ITEM.DB_SHOTGUN]: { power: 0.9, pen: 0.1 },
+  [ITEM.G34]: { power: 1.05, pen: 0.32 },
+  [ITEM.HONEY_BADGER]: { power: 1.75, pen: 0.6 },
+  [ITEM.SAK21]: { power: 2, pen: 0.62 },
+  [ITEM.H6]: { power: 2.4, pen: 0.8 },
   [ITEM.AA12]: { power: 0.9, pen: 0.1 },
   [ITEM.CROSSBOW]: { power: 1.3, pen: 0.6 },
 };
@@ -45,8 +49,8 @@ export function roundsToKill(def, weapon, hp = 100, vest = null, head = false) {
 // LEG metres, the same ones on the server that judges it and on the clients that draw it: the first is as good as a straight line, so a
 // fight across a room is what it is everywhere else.
 const LEG = 60;
-const MUZZLE = { [ITEM.HUNTING_RIFLE]: 820, [ITEM.AT_RIFLE]: 1000, [ITEM.M4A1]: 880, [ITEM.AK47]: 715, [ITEM.CROSSBOW]: 110, [ITEM.MP5]: 400, [ITEM.PISTOL]: 360, [ITEM.REVOLVER]: 430, [ITEM.DEAGLE]: 460 };
-const REACH = { [ITEM.HUNTING_RIFLE]: 620, [ITEM.AT_RIFLE]: 700, [ITEM.M4A1]: 380, [ITEM.AK47]: 360 };
+const MUZZLE = { [ITEM.G34]: 375, [ITEM.HONEY_BADGER]: 640, [ITEM.SAK21]: 730, [ITEM.H6]: 860, [ITEM.HUNTING_RIFLE]: 820, [ITEM.AT_RIFLE]: 1000, [ITEM.M4A1]: 880, [ITEM.AK47]: 715, [ITEM.CROSSBOW]: 110, [ITEM.MP5]: 400, [ITEM.PISTOL]: 360, [ITEM.REVOLVER]: 430, [ITEM.DEAGLE]: 460 };
+const REACH = { [ITEM.HONEY_BADGER]: 260, [ITEM.SAK21]: 370, [ITEM.H6]: 560, [ITEM.HUNTING_RIFLE]: 620, [ITEM.AT_RIFLE]: 700, [ITEM.M4A1]: 380, [ITEM.AK47]: 360 };
 const DRIFT = 0.2; // how much of the wind it takes on
 export const reachOf = (world, weapon, def) => (world.wind && def.range > 100 && !(def.range > 300) ? REACH[weapon] || def.range : def.range);
 // where a round is d m out: into out

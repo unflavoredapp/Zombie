@@ -26,6 +26,10 @@
 //   kick       optional: first-person [unused, camera shake] (client/game/game/shots.js; default 0.06). The burst is `flash` in the model's vm
 
 import aa12 from './aa12.js';
+import g34 from './g34.js';
+import honeyBadger from './honey-badger.js';
+import sak21 from './sak21.js';
+import h6 from './h6.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -50,6 +54,10 @@ import spikedBat from './spiked-bat.js';
 // (in item id order, whatever order the lines are in)
 export const WEAPON_LIST = [
   aa12,
+  g34,
+  honeyBadger,
+  sak21,
+  h6,
   ak47,
   atRifle,
   bat,

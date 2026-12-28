@@ -13,8 +13,8 @@ export const actOf = (mode) => (mode === MODE.CONQUEST ? WORLD.FRONT : mode === 
 export const MODES = [
   { id: 'tdm', name: 'Team deathmatch', short: '6v6', goal: `First team to ${75} kills` },
   { id: 'ffa', name: 'Free-for-all', short: 'FFA', goal: `First to ${25} kills` },
-  { id: 'conquest', name: 'Conquest', short: '24v24', goal: 'Take the flags and hold more of them than they do' }, // (on a map of its own: shared/front.js)
-  { id: 'valley', name: 'Kestrel Valley', short: '24v24', goal: 'Take the flags and hold more of them than they do' },
+  { id: 'conquest', name: 'Capture Areas', short: '24v24', goal: 'Take the flags and hold more of them than they do' }, // (on a map of its own: shared/front.js)
+  { id: 'valley', name: 'Conquest', short: '24v24', goal: 'Take the flags and hold more of them than they do' },
 ];
 export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 // which map a world's seed is of: they take turns, a match on each (server/deathmatch.js nextSeed)

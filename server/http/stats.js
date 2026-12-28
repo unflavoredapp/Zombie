@@ -1,7 +1,8 @@
 // The HTTP API of the leaderboard and the stats page (index.js; stats.js / dbstats.js, publicstats.js).
 import { BOARD_STATS } from '../../shared/protocol.js';
 import { HttpError } from '../http.js';
-import { signedIn } from '../auth.js';
+import { COOKIE, signedIn } from '../auth.js';
+import { idKey } from '../stats.js';
 import { PublicStats, RANGES } from '../publicstats.js';
 
 // route: index.js's (method, path, fn, opts). db, auth, cluster: null without them
@@ -40,6 +41,16 @@ export function statsRoutes(route, { db, auth, stats, lobby, cluster, log }) {
   const publicStats = db ? new PublicStats({ db, live: liveNow, log }) : null;
   const statsRange = (ctx) => (ctx.query.get('range') in RANGES ? ctx.query.get('range') : '30d');
   route('get', '/api/stats', async (ctx) => ({ body: publicStats ? await publicStats.publicView(statsRange(ctx)) : { enabled: false, live: await liveNow() } }));
+  // One's own PvP record (the lobby's Profile page): the account's, signed in, else the browser's by its id - posted, never in a URL
+  route('post', '/api/pvp/me', async (ctx, b) => {
+    if (!publicStats) return { body: { enabled: false } };
+    const user = auth ? await auth.userForToken(ctx.cookies[COOKIE]) : null;
+    const guestId = typeof b?.guestId === 'string' ? b.guestId : '';
+    const who = user ? { userId: user.id } : { guestKey: idKey(guestId) };
+    if (!who.userId && !who.guestKey) throw new HttpError(400, 'Nobody to look up: sign in, or play a match first.');
+    const p = await stats.progressOf(user ? { userId: user.id } : { guestId });
+    return { body: { enabled: true, ...(await publicStats.profile(who, p?.pvp || 0)) } };
+  }, { body: true });
   // ...and what only an admin sees: who comes back, how long they stay, the server's health, each deploy's matches
   route('get', '/api/stats/admin', async (ctx) => {
     const me = await signedIn(auth, ctx);

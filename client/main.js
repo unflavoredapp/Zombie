@@ -1,4 +1,5 @@
 // Client bootstrap: wires the UI, audio engine, renderer and game together and runs the frame loop.
+import { loadSoldiers } from './render/models/soldiers.js';
 import { WORLD } from '../shared/acts.js';
 import './render/globals.js'; // must run before any material is created (global fog + shared uniforms)
 import { GameRenderer } from './render/renderer.js';
@@ -264,6 +265,7 @@ const callbacks = {
       // has no click of the player's to ask with: there the click on the game takes them.
       if (!quiet) game.holdForJoin();
       if (!(await canJoinHere(code, name))) return;
+      await loadSoldiers(); // (whoever is in the match is drawn as one)
       await game.join(name, code, { back });
       reloadedInto(tabStore(), game.room?.code || code);
       ui.hideSplash();

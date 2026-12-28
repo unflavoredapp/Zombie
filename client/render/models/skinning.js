@@ -574,6 +574,9 @@ function makeMat(map, fog) {
   return m;
 }
 
+/** A character's material on a picture of its own (soldiers.js). */
+export const makeCharMaterial = (map) => makeMat(map, true);
+
 let _charMat = null, _propMat = null, _vmArmMat = null, _vmWeaponMat = null;
 /** Shared material for all skinned characters (char atlas). */
 export function getCharacterMaterial() {

@@ -23,7 +23,7 @@ const LAND_SPRING = 16; // rad/s of the camera's landing dip: lowest ~60 ms afte
 // "Aim sensitivity" setting multiplies it (1.22 there is the exact match).
 const AIM_SENS = 0.82;
 // the field of view down the sights, of the hip one: the scoped rifles' closer, any other gun's this
-const ADS_ZOOM = { [ITEM.HUNTING_RIFLE]: 0.45, [ITEM.AT_RIFLE]: 0.6 };
+const ADS_ZOOM = { [ITEM.HUNTING_RIFLE]: 0.45, [ITEM.H6]: 0.45, [ITEM.AT_RIFLE]: 0.6 };
 const ADS_ZOOM_ANY = 0.78;
 const _beamD = new THREE.Vector3();
 const _beamAt = new THREE.Vector3();

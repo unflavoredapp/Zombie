@@ -36,6 +36,10 @@
 // viewmodel and an icon.
 import { HAND_POSES } from './hands.js';
 import aa12 from './aa12.js';
+import g34 from './g34.js';
+import honeyBadger from './honey-badger.js';
+import sak21 from './sak21.js';
+import h6 from './h6.js';
 import ak47 from './ak47.js';
 import atRifle from './at-rifle.js';
 import bat from './bat.js';
@@ -65,6 +69,10 @@ import walkie from './walkie.js';
 
 const HELD_ITEMS = [
   aa12,
+  g34,
+  honeyBadger,
+  sak21,
+  h6,
   ak47,
   atRifle,
   bat,
