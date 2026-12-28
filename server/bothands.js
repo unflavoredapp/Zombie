@@ -145,7 +145,8 @@ export function playMatch(bots, p) {
   let btn = 0;
   let mx = want ? want.x : 0;
   let mz = want ? want.z : 0;
-  if (sees && !seated && !b.hide && !away && style.strafe > 0.1) {
+  if (b.nest?.in && !away && !b.go) mx = mz = 0; // (behind something, over which it shoots: botsense.js nests)
+  else if (sees && !seated && !b.hide && !b.nest && !away && style.strafe > 0.1) {
     // side to side, never for as long twice; in or out as it likes it
     if (t > (b.strT || 0)) {
       b.strT = t + 0.22 + g.rng() * 0.75;
@@ -194,7 +195,7 @@ export function playMatch(bots, p) {
     // (it runs, gets its breath back at a walk, and runs again)
     if (s.stamina < 12) b.puff = true;
     else if (s.stamina > 45 + 40 * (1 - style.run)) b.puff = false;
-    if ((bolts || (b.run && !sees)) && f > 0.6 && !b.puff && !b.shore) btn |= BTN.SPRINT;
+    if ((bolts || (b.run && (!sees || b.nest))) && f > 0.6 && !b.puff && !b.shore) btn |= BTN.SPRINT;
     const moved = Math.hypot(s.x - b.lx, s.z - b.lz);
     if (moved > 0.5) {
       b.still = t;
@@ -232,7 +233,8 @@ export function playMatch(bots, p) {
     else if (!b.lieT) (b.lieT = t + 1.5 + g.rng() * 3), (b.lie = (b.role === 'sniper' || b.role === 'support' || b.role === 'camper' || p.id % 4 === 0) && view(g, s));
     if (waits && b.lie && t > b.lieT && s.onGround) btn |= BTN.PRONE;
     if (t < (b.shookT || 0) && !sees && s.onGround && !b.shore) btn |= BTN.CROUCH; // (a shell has just come down by it)
-    if (t < (b.flatT || 0) && s.onGround && s.slideT <= 0 && sees) btn |= BTN.PRONE;
+    if (b.nest?.in && !away) btn |= b.nest.flat ? BTN.PRONE : t < b.nest.downT || s.reloadT > 0.2 ? BTN.CROUCH : 0;
+    else if (t < (b.flatT || 0) && s.onGround && s.slideT <= 0 && sees) btn |= BTN.PRONE;
     else if (t < (b.duckT || 0) || (sees && b.duck) || (!foe && b.low && ml < 0.2)) btn |= BTN.CROUCH;
     if (b.hopT && t > b.hopT) {
       b.hopT = 0;

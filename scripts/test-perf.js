@@ -65,11 +65,12 @@ for (const [name, act, eyes] of [['terminal', WORLD.FRONT, 40]]) {
   sun.castShadow = true;
   scene.add(sun);
   const sw = new StaticWorld(scene, world);
-  const multi = sw.multi.filter((m) => !m.shadowOnly);
+  const depth = sw.multi.filter((m) => m.name === 'static-depth'); // (drawn before anything is painted: positions only)
+  const multi = sw.multi.filter((m) => !m.shadowOnly && !depth.includes(m));
   const casters = sw.multi.filter((m) => m.shadowOnly);
   // every vertex in exactly one run
   let whole = true, verts = 0;
-  for (const m of sw.multi) {
+  for (const m of [...multi, ...casters]) {
     const runs = m.runs.slice().sort((a, b) => a.first - b.first);
     let at = runs.length ? runs[0].first : 0;
     for (const r of runs) {
@@ -90,6 +91,9 @@ for (const [name, act, eyes] of [['terminal', WORLD.FRONT, 40]]) {
   const wantCast = multi.reduce((a, m) => a + m.runs.filter((r) => r.side < 3).reduce((b, r) => b + r.count, 0), 0);
   const ownCast = multi.every((m) => m.castRuns.every((r) => r.side === 3) && m.castShadow === m.castRuns.length > 0);
   check(`${name}: the shadow casters hold every run that casts and nothing else, and a mesh casts for itself only what its texture cuts holes in`, castVerts === wantCast && ownCast && casters.every((c) => c.castShadow), `${castVerts} vs ${wantCast}`);
+  const solid = multi.filter((m) => !m.material.transparent && !(m.material.alphaTest > 0) && m.material.side === THREE.FrontSide && !m.material.polygonOffset && m.material.depthWrite !== false);
+  const vertsOf = (l) => l.reduce((n, m) => n + m.whole.reduce((k, r) => k + r.count, 0), 0);
+  check(`${name}: the depth that is drawn first is of all that is solid, and of nothing one sees through`, depth.length > 0 && vertsOf(depth) === vertsOf(solid) && depth.every((m) => m.renderOrder < 0 && !m.material.colorWrite), `${vertsOf(depth)} vs ${vertsOf(solid)}`);
   check(`${name}: a caster is in no view, and in every shadow map's`, casters.every((c) => c.intersectsFrustum(frustumOf(cameraAt(0, 50, 0, 0, -0.5))) === false));
   // from many eyes: what is picked is what a mesh a run would have drawn
   let missed = 0, extra = 0, drawn = 0, wantN = 0;

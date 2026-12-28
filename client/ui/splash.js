@@ -10,6 +10,7 @@ import valleyPic from './art/card-valley.jpg';
 import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
+import commandPic from './art/card-command.jpg';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
 import { partIn } from '../../shared/attach.js';
@@ -44,6 +45,7 @@ const TILES = [
   { id: 'conquest', name: 'Capture Areas', sub: '24 v 24 · the airport', pic: frontPic },
   { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · Lantern Steps', pic: bombPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '6 v 6 · first team to 75', pic: yardPic },
+  { id: 'command', name: 'Commander', sub: 'Conquest from above · you give the orders', pic: commandPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
 ];
 

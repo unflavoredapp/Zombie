@@ -40,7 +40,7 @@ export const conquestBots = {
   // m on foot from (x, z) to flag k, by the stairs that make the shortest of it where one is above ground and the other under it.
   // Leaves the mouth to go by in this.by
   trek(k, x, z, under) {
-    const f = this.flags[k] || this.g.world.front.flags[k];
+    const f = this.flags[k] || this.g.world.front.flags[k] || this.goals?.[k]; // (goals: Commander's, on open ground)
     const mn = this.g.mineNav;
     this.by = -1;
     if (!under && !f.under) return this.routes.dist(k, x, z);
@@ -167,7 +167,9 @@ export const conquestBots = {
     const hot = this.front();
     let best = 0;
     let bv = Infinity;
+    const told = this.squads ? this.told_(p) : -1; // (Commander: a flag they have been sent to)
     this.flags.forEach((f, k) => {
+      if (told >= 0 && k !== told) return;
       const d = Math.min(900, this.trek(k, s.x, s.z, p.under));
       const ours = f.owner === p.team;
       const lost = ours && f.on[1 - p.team] > 0;
@@ -401,7 +403,7 @@ export const conquestBots = {
       m = null;
       let bd = 45;
       for (const q of g.players.values()) {
-        if (q === p || !q.alive || q.team !== p.team || q.state.drive || q.state.pass || (q.bot && !['assault', 'rusher'].includes(q.bot.role))) continue;
+        if (q === p || !q.alive || q.team !== p.team || q.state.drive || q.state.pass || (this.squads && q.bot?.squad !== b.squad) || (q.bot && !['assault', 'rusher'].includes(q.bot.role))) continue;
         const d = Math.hypot(q.state.x - s.x, q.state.z - s.z) - (q.bot ? 0 : 15);
         if (d < bd) [bd, m] = [d, q];
       }
@@ -471,7 +473,7 @@ export const conquestBots = {
     const T = this.towerAt(s.x, s.z);
     if (!T || s.y < T.T.y0 - 1.5) return undefined;
     // (a flag comes before the last step on the way to it)
-    const f = b.along === null || b.along === undefined ? null : this.flags[b.along];
+    const f = b.along === null || b.along === undefined ? null : this.flags[b.along] || this.goals?.[b.along];
     const [x, y, z] = f ? [f.x, f.y, f.z] : [b.tx, b.ty ?? s.y, b.tz];
     const there = T.has(x, z) && !(f && f.under) && y > T.T.y0 - 1.5;
     if (!there && s.y < T.T.y0 + 0.4) return undefined; // (on its ground floor the ground's own map has it)
@@ -498,7 +500,7 @@ export const conquestBots = {
       if (w) return w;
     }
     if (b.along === null || b.along === undefined) return undefined;
-    const f = this.flags[b.along];
+    const f = this.flags[b.along] || this.goals?.[b.along];
     if (!this.sameFloor(p, f) && b.by >= 0) {
       // the stairs: to the spot at this end of them, and straight through the mouth
       const m = g.mineNav.portals[b.by];

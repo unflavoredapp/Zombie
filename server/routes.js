@@ -74,7 +74,7 @@ export class Routes {
     const seeds = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) seeds.push(j * w + i);
     // (a ripple across the whole field can take a while: it is let run on a little each tick, work. What is not reached yet goes the old way)
-    for (const d of this.foot) this.todo.push(this.relax(d, seeds, false));
+    for (const d of this.foot) if (d) this.todo.push(this.relax(d, seeds, false));
     for (const d of this.car) this.todo.push(this.relax(d, seeds, true));
   }
   // some of what is left to do, for about ms: whether all of it is done
@@ -150,6 +150,37 @@ export class Routes {
       }
     }
     return d;
+  }
+  // The way to a goal of the moment (commandmatch.js), found from it outwards a little at a time - whoever is near has it at once - into
+  // d, which is there to be used from the start: a generator, run by whoever asked
+  * spread(goal, d) {
+    const { w } = this;
+    d.fill(FAR);
+    const from = this.at(goal.x, goal.z);
+    if (from < 0) return;
+    const ring = Array.from({ length: 16 }, () => []);
+    d[from] = 0;
+    ring[0].push(from);
+    let left = 1, did = 0;
+    for (let cur = 0; left > 0 && cur < FAR - 20; cur++) {
+      const b = ring[cur & 15];
+      if (!b.length) continue;
+      ring[cur & 15] = [];
+      left -= b.length;
+      for (const p of b) {
+        if (d[p] !== cur) continue;
+        if (++did % 400 === 0) yield cur;
+        const i = p % w, j = (p / w) | 0;
+        if (i < 1 || j < 1 || i >= w - 1 || j >= this.h - 1) continue;
+        for (const [a, c, cost] of CELLS) {
+          const q = p + c * w + a, nd = cur + cost;
+          if (nd >= d[q] || !this.step(p, i, j, a, c, false)) continue;
+          d[q] = nd;
+          ring[nd & 15].push(q);
+          left++;
+        }
+      }
+    }
   }
   // m from (x, z) to goal k (Infinity: there is no way)
   dist(k, x, z, car = false) {

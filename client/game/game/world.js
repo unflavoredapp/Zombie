@@ -188,6 +188,7 @@ export const methods = {
     this.endReplay.end();
     this.killcam.reset();
     this.bombs.reset();
+    this.cmd.reset();
     this.lifts = this.world.front ? new LiftsView(this.scene, this.world) : null;
     this.jet = this.world.front?.jet ? createAirliner(this.world.front.jet) : null; // (the airport's)
     if (this.jet) this.scene.add(this.jet);

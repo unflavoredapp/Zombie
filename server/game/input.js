@@ -197,6 +197,7 @@ export const methods = {
         return this.match.spawnAt?.(p, k, k === AT.MATE ? r.u16() : 0);
       }
       if (act === ACT.SHOCK) return void this.match.shock(p, r.u16());
+      if (act === ACT.COMMAND) return void this.match.command?.(p, r.u8(), r.u8(), r.i16() / 32, r.i16() / 32);
       if (act === ACT.BOMB) return void this.match.hands?.(p, !!r.u8());
       if (act === ACT.VEHICLE && !this.match.rides) return;
       if (act !== ACT.VEHICLE && !this.match.may(act)) return;

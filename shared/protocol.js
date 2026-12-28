@@ -52,7 +52,8 @@
 //   76: what is on each gun: the sidearm's camo and rounds and what is on each gun (shared/attach.js, two bytes), the light's colour and its camo, the last six bytes of ACT.CLASS; s.parts after s.fit in the self state; both guns' and the light's camo at the end of each row of S2C.STYLE; the sidearm's rounds, a byte after the picture's in S2C.MATCH
 //   77: Search and Destroy (map 8, shared/bomb.js): S2C.BOMB, ACT.BOMB
 //   78: PLAYER field 9: PSTAT.AIM (down the sights) and SLIDE, for whoever looks out of their eyes
-export const PROTOCOL_VERSION = 78;
+//   79: Commander (shared/command.js): S2C.COMMAND, ACT.COMMAND
+export const PROTOCOL_VERSION = 79;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -111,6 +112,7 @@ export const S2C = uniqueIds('S2C', {
   MATCH: 18, // the deathmatch (server/deathmatch.js): u8 mode, u16 score, u16 score, u8 over, u16 won (65535: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
   BREACHES: 20, // a match's walls holed and cover blown away so far, in order (shared/breach.js): u16 count, then of each u16 what (PROP bit: a prop) and, of a wall, i16 along it (cm), i16 height (cm), u8 half the hole (1/20 m)
   FRONT: 19, // Conquest's flags (server/conquest.js): u8 count, then of each u8 owner (2: nobody) | both sides on it 4 | the first on it 8 | the second 16, u8 how far it is taken + 100 (-100 the first team's, 100 the second's)
+  COMMAND: 23, // to who commands a side (server/commandmatch.js told): u8 side, u8 s till the shells are ready, u8 squads, each u8 DO | auto 128, u8 flag (255: open ground), i16 x, i16 z (1/32 m), u8 in a fight, u8 men, each u16 id; u8 seen, each u16 id
   BOMB: 22, // Search and Destroy's round and its bomb (server/bombmatch.js shout): u8 phase, u8 round, u8 the side that attacks, u8 BOMB, u8 site (255: none), u16 who has it (0: not known to you), i16 x, y, z, u8 its yaw (of a turn), u16 ticks left on the clock, u16 whose hands are on it, u8 DOING, u8 how far (255: done), u8 who won the last round (255: nobody), u8 by what (BY)
   REPLAY: 21, // a match is over: its last kill and the MVP's best play (shared/replaywire.js)
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
@@ -175,6 +177,7 @@ export const ACT = uniqueIds('ACT', {
   CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card, u8 rounds, u8 picture, u8 border, u8 sidearm's camo, u8 sidearm's rounds, u8 what is on the gun, u8 on the sidearm (attach.js), u8 the light's colour, u8 its camo: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
   SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest. AT.MATE: then u16 whose side
   SHOCK: 43, // u16 who: the medic's paddles on somebody of their side who has fallen (server/medic.js)
+  COMMAND: 47, // u8 DO, u8 squads (a bit each), i16 x, i16 z (1/32 m): an order (server/commandmatch.js)
   BOMB: 46, // u8 1: hands on it (arming it, or cutting it), 0: let go of (server/bombmatch.js)
   SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)
   LIFT: 45, // u8 stop: where the lift one stands in is to go (server/lifts.js)

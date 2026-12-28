@@ -45,7 +45,7 @@ export const methods = {
   // Whose eyes we look out of while we are not on our feet (Search and Destroy has its own: bomb.js), or, an admin, whom we have asked to see
   watchOn() {
     const cam = this.killcam, asked = this.match && this.inventory.spectate;
-    if (!cam.watch || !this.match) return;
+    if (!cam.watch || !this.match || this.match.command) return;
     if (asked) {
       if (this.entities.ents.get(asked)?.samples) cam.watch(asked);
     } else if (!this.bombs.live) {
@@ -115,7 +115,8 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
+    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData() : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, front: this.world?.front ? this.conn.front : null, area: this.world?.front?.area, spots: this.world?.front?.flags, here: this.renderPos, spawnAt: this.spawnAt ?? AT.AUTO, mate: this.spawnMate ? this.name(this.spawnMate) : '', medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: (!!this.killcam.live && !!m?.bomb) || !!m?.command });
+    this.cmd.draw(dt);
     this.bombs.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
@@ -140,15 +141,15 @@ export const methods = {
       this.fresh = false;
       this.input.requestLock(); // (on their click, or the browser says no; the screen gives it back if it is still up)
     };
-    if (!m || m.over || !m.conquest || !m.teams.has(this.myId)) {
-      this.fresh = m?.conquest ? true : undefined; // (a match about to begin: they pick where)
+    if (!m || m.over || !m.conquest || m.command || !m.teams.has(this.myId)) {
+      this.fresh = m?.conquest && !m.command ? true : undefined; // (a match about to begin: they pick where)
       this.staged = false;
     } else if (this.fresh !== false && !this.staged && this.self.alive) {
       this.staged = this.fresh = true;
       this.conn.action(ACT.SPAWN_AT, AT.HOLD);
     }
     const cam = this.killcam;
-    const up = !!m?.conquest && !m.over && this.state === 'playing' && (this.self.alive ? !!this.fresh : !cam.on && !cam.wait && this.deadFor > 0.9);
+    const up = !!m?.conquest && !m.command && !m.over && this.state === 'playing' && (this.self.alive ? !!this.fresh : !cam.on && !cam.wait && this.deadFor > 0.9);
     if (up === !!this.deployUp) return;
     this.deployUp = up;
     if (up) this.shutScreens('map', 'board', 'bestiary', 'roster', 'inventory');

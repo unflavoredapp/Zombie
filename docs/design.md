@@ -5,6 +5,8 @@ Read this before you add or grow a feature. Building a feature is cheap; decidin
 This branch is the shooter alone: Team Deathmatch and Free-for-all, six a side in the yards, and **Conquest**, twenty-four a side over an
 airport terminal, a jumbo jet and the tunnels under them. **Search and Destroy** is the slow-burning one: eight a side in the alleys of an old
 town, one life a round, a bomb to arm or to cut, first to five. The co-op zombie campaign is on the other branches.
+**Commander** is Conquest from above, being tried out: four squads of six, sent by hand, who find their own cover and fetch their own wounded - and
+any soldier's own eyes for the asking, from which the orders go on.
 
 ## Who it's for
 

@@ -52,7 +52,7 @@ export class Conquest extends Deathmatch {
     this.barrage.clear();
     this.score = [CQ.TICKETS, CQ.TICKETS];
     this.bleedT = [0, 0];
-    this.flags = F.flags.map((f) => ({ x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, up: !!f.up, owner: NOBODY, take: 0, on: [0, 0], held: false }));
+    this.flags = F.flags.map((f) => ({ name: f.name, x: f.x, y: f.y, z: f.z, under: f.under, tower: f.tower ?? -1, up: !!f.up, owner: NOBODY, take: 0, on: [0, 0], held: false }));
     if (this.towersOf !== g.world) {
       this.towersOf = g.world;
       this.towers = (g.world.towers || []).map((T) => new TowerNav(g.world, T));
@@ -124,7 +124,8 @@ export class Conquest extends Deathmatch {
       if (by) return by;
       ask = AT.AUTO;
     }
-    if (p.bot) {
+    if (p.bot && this.squads) ask = this.comeTo(p, mine); // (Commander: near to where their squad is sent)
+    else if (p.bot) {
       // (most of them where it is nearest to the battle, conquestbots.js front; the rest anywhere, for the vehicles and the other flags)
       const h = flags[this.front()];
       const far = (k) => Math.hypot(flags[k].x - h.x, flags[k].z - h.z);
@@ -334,6 +335,7 @@ export class Conquest extends Deathmatch {
     const g = this.g;
     if (!this.routes || h.y - h.hh > g.world.arena.level + 0.6) return;
     this.routes.open(h.x, h.z, h.hw + 3);
+    if (this.squads) return; // (Commander: they are where they were sent)
     const k = this.flags.findIndex((f) => !f.under && Math.hypot(f.x - h.x, f.z - h.z) < 32);
     if (k < 0 || h.hw < 0.55) return;
     let n = 0;

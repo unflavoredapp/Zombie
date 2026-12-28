@@ -2,6 +2,7 @@
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
 import { KillCam } from './killcam.js';
 import { BombGame, readBomb } from './bomb.js';
+import { Commander } from './commander.js';
 import { MatchReplay } from './matchreplay.js';
 import * as THREE from 'three';
 import { Lasers } from './lasers.js';
@@ -176,6 +177,7 @@ export class Game {
     this.debugCam = null;
     this.killcam = new KillCam(this);
     this.bombs = new BombGame(this); // (Search and Destroy)
+    this.cmd = new Commander(this);
     this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)
     this.nkVx = this.nkVz = 0; // (nunchucks: the eye's velocity last frame, and what their sounds remember)
@@ -207,6 +209,7 @@ export class Game {
       breaches: () => this.breaches?.sync(),
       replay: (r) => this.endReplay.begin(r), // (a match is over: its last kill, and the MVP)
       bomb: (r) => this.bombs.tell(readBomb(r)),
+      command: (r) => this.cmd.tell(r),
       front: (now, was) => this.onFront(now, was), // (Conquest's flags)
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),
@@ -347,7 +350,10 @@ export class Game {
     else this.localFlash = !!self.flashlight;
 
     // entities
-    this.entities.update(dt, this.renderTick, time, cine || this.killcam.on || this.inventory.spectate ? cam.position : rp);
+    this.cmd.update(dt);
+    if (this.cmd.above) this.cmd.see(this.camera, dt);
+    this.cmd.swoop(this.camera, dt);
+    this.entities.update(dt, this.renderTick, time, cine || this.killcam.on || this.cmd.above || this.inventory.spectate ? cam.position : rp);
     this.killcam.bodies(dt, time);
     this.lasers.end();
     if (this.inventory.spectate && !this.killcam.on) this.placeSpectateCamera(true); // (on the body as it was drawn this frame)

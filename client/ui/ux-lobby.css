@@ -381,3 +381,7 @@
 .stn-ui .layer-menu .splash .lby-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stn-ui .layer-menu .splash .lby-page.play { grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); }
 .stn-ui .layer-menu .splash .lby-tile-t b { font-size: 1.55em; }
+/* ...and six: four tall, two along the foot */
+.stn-ui .layer-menu .splash .lby-tile:nth-child(n + 5) { grid-column: span 2; }
+.stn-ui .layer-menu .splash .lby-tile:nth-child(n + 5) .lby-tile-t { top: 0; align-content: center; padding: 0 1.1em; background: linear-gradient(90deg, transparent 20%, rgba(6, 9, 14, 0.85)); }
+.stn-ui .layer-menu .splash .lby-tile:nth-child(n + 5) .lby-tile-t b { font-size: 1.4em; }

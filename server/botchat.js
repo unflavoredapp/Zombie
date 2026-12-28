@@ -3,7 +3,7 @@
 // no longer so. What would help the other side (where somebody is, what the bomb is doing) goes to their own side only. Each writes in a
 // manner of its own, few write much, and nobody writes with an enemy in front of them.
 import { S2C, Writer } from '../shared/protocol.js';
-import { WEAPONS } from '../shared/defs.js';
+import { ITEM_DEFS } from '../shared/defs.js';
 import { BOMB, PH } from '../shared/bomb.js';
 
 const GAP = 3.4, OWN_GAP = 16; // s between two lines of any of them, and of one
@@ -76,8 +76,8 @@ export class BotChat {
     return '';
   }
   gun(p) {
-    const w = WEAPONS[p.state.weapons[p.state.slot]];
-    return (w?.name || 'gun').toLowerCase();
+    const n = ITEM_DEFS[p.state.weapons[p.state.slot]]?.name || 'gun';
+    return /[A-Z]{2}|\d/.test(n) ? n : n.toLowerCase();
   }
   /** p has something to say. what: of LINES; v: what goes in it; odds: how likely it bothers; still: is it still so, when it is typed? */
   say(p, what, v = {}, odds = 0.3, still = null) {

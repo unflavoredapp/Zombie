@@ -1,0 +1,39 @@
+/* Commander (commandhud.js) */
+.stn-ui .cmd { position: absolute; inset: 0; z-index: 6; font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; color: #fff; pointer-events: none; }
+.stn-ui .cmd[hidden], .stn-ui .cmd [hidden] { display: none; }
+.stn-ui .cmd-cv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: auto; }
+.stn-ui .cmd-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-end; gap: calc(22 * var(--u)); padding: calc(16 * var(--u)); }
+.stn-ui .cmd-cards { display: flex; gap: calc(8 * var(--u)); }
+.stn-ui .cmd-card { pointer-events: auto; width: calc(196 * var(--u)); display: grid; gap: calc(6 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)); text-align: left; background: rgba(10, 13, 18, 0.84); border: 0; border-bottom: calc(4 * var(--u)) solid color-mix(in srgb, var(--sq) 45%, transparent); color: #fff; cursor: pointer; }
+.stn-ui .cmd-card:hover { background: rgba(28, 34, 43, 0.92); }
+.stn-ui .cmd-card.on { background: color-mix(in srgb, var(--sq) 24%, rgba(10, 13, 18, 0.92)); border-bottom-color: var(--sq); }
+.stn-ui .cmd-card:focus-visible, .stn-ui .cmd-act:focus-visible { outline: 2px solid #fff; }
+.stn-ui .cmd-card-t { display: flex; align-items: center; gap: calc(9 * var(--u)); }
+.stn-ui .cmd-card-t b { font-size: calc(22 * var(--u)); font-weight: 600; color: var(--sq); }
+.stn-ui .cmd .kbd { font-style: normal; font-size: calc(14 * var(--u)); }
+.stn-ui .cmd-pips { display: flex; gap: calc(5 * var(--u)); }
+.stn-ui .cmd-pips i { width: calc(24 * var(--u)); height: calc(7 * var(--u)); background: rgba(255, 255, 255, 0.16); }
+.stn-ui .cmd-pips i.on { background: var(--sq); }
+.stn-ui .cmd-say { font-size: calc(15 * var(--u)); color: #cfd8e2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stn-ui .cmd-card.hot .cmd-say { color: #ff9a6a; }
+.stn-ui .cmd-acts { display: grid; grid-template-columns: repeat(3, auto); gap: calc(6 * var(--u)); }
+.stn-ui .cmd-act { pointer-events: auto; display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); font-size: calc(16 * var(--u)); background: rgba(10, 13, 18, 0.84); border: 0; color: #fff; cursor: pointer; white-space: nowrap; }
+.stn-ui .cmd-act:hover:not(:disabled) { background: rgba(40, 48, 60, 0.95); }
+.stn-ui .cmd-act:disabled { color: #8d97a3; cursor: default; }
+.stn-ui .cmd-act.on { background: #c4481c; }
+.stn-ui .cmd-help { position: absolute; left: 50%; bottom: calc(136 * var(--u)); transform: translateX(-50%); font-size: calc(14 * var(--u)); color: #d5dde6; background: rgba(10, 13, 18, 0.6); padding: calc(5 * var(--u)) calc(14 * var(--u)); white-space: nowrap; }
+.stn-ui .cmd-help b { color: #fff; font-weight: 600; }
+body.commanding:not(.commanding-above) :is(.cmd-help, .cmd-acts) { display: none !important; }
+.stn-ui .cmd-eyes { position: absolute; left: 50%; bottom: calc(136 * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(16 * var(--u)); padding: calc(8 * var(--u)) calc(16 * var(--u)); background: rgba(10, 13, 18, 0.8); font-size: calc(16 * var(--u)); white-space: nowrap; }
+.stn-ui .cmd-eyes b { font-size: calc(21 * var(--u)); font-weight: 600; }
+.stn-ui .cmd-back { pointer-events: auto; display: flex; gap: calc(8 * var(--u)); align-items: center; padding: calc(6 * var(--u)) calc(12 * var(--u)); background: #ffb02e; color: #14171b; border: 0; font-size: calc(16 * var(--u)); cursor: pointer; }
+/* nothing of the first person is up: neither our own hands and health, nor the names over heads while the marks are */
+body.commanding .stn-ui :is(.vitals, .weap, .inf-stack, .xh, .crosshair, .match-dead, .snd-eyes, .mmap, .dep) { visibility: hidden !important; }
+body.commanding-above .stn-ui :is(.wmk, .marks) { display: none !important; }
+/* the battle map: in the corner, or over the middle of everything (M) */
+.stn-ui .cmd-map { position: absolute; left: calc(16 * var(--u)); top: calc(16 * var(--u)); width: calc(300 * var(--u)); aspect-ratio: 1; background: #10161b; outline: 1px solid rgba(255, 255, 255, 0.28); overflow: hidden; }
+.stn-ui .cmd-map.big { left: 50%; top: calc(96 * var(--u)); width: min(calc(100vh - 270 * var(--u)), 90vw); transform: translateX(-50%); }
+.stn-ui .cmd-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stn-ui .cmd-dots { pointer-events: auto; cursor: pointer; }
+.stn-ui .cmd-help { transition: opacity 0.6s; }
+.stn-ui .cmd-help.gone { opacity: 0; }

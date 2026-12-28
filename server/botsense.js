@@ -144,6 +144,79 @@ export function hides(g, p, foe) {
   return hides(g, p, foe);
 }
 
+// Somewhere near to fight from: with something solid in front of it that covers a body crouched, and that is seen over standing up - whatever
+// that is, for it is the shapes that are asked - or else a corner, a trunk or a wreck's end, and a step to the side of it (sx, sz) that is not
+// covered. foe at (fx, fy, fz): { x, y, z, sx, sz }, or null
+export function parapet(g, p, fx, fy, fz) {
+  const s = p.state, w = g.world;
+  let best = null, bv = Infinity;
+  const a0 = g.rng() * 6.283;
+  for (const r of [0, 1.6, 3.2, 5.2, 7.6, 10.5, 14]) {
+    if (bv < r) break;
+    for (let k = 0; k < (r ? 12 : 1); k++) {
+      const a = a0 + r + k * 0.5236, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+      if (r && (g.nav.isBlocked(x, z) || !g.nav.segClear(s.x, s.z, x, z))) continue;
+      const y = groundAt(w, x, z, s.y + 0.6, 0.2);
+      if (Math.abs(y - s.y) > 1.2 || y < WATER_LEVEL - 0.2) continue;
+      const dx = fx - x, dz = fz - z, d = Math.hypot(dx, dz) || 1, low = fy - (y + 0.75), l = Math.hypot(dx, low, dz);
+      raycastWorld(w, x, y + 0.75, z, dx / l, low / l, dz / l, Math.min(1.9, l), _ray);
+      if (_ray.t < 0) continue;
+      const up = fy - (y + 1.55), m = Math.hypot(dx, up, dz);
+      raycastWorld(w, x, y + 1.55, z, dx / m, up / m, dz / m, m - 0.4, _ray);
+      let sx = x, sz = z, worse = 0;
+      if (_ray.t >= 0) {
+        const way = g.rng() < 0.5 ? 1 : -1;
+        for (const side of [way, -way]) {
+          const qx = x + (dz / d) * side, qz = z - (dx / d) * side, ex = fx - qx, ez = fz - qz, n = Math.hypot(ex, up, ez);
+          if (g.nav.isBlocked(qx, qz) || !g.nav.segClear(x, z, qx, qz)) continue;
+          raycastWorld(w, qx, y + 1.55, qz, ex / n, up / n, ez / n, n - 0.4, _ray);
+          if (_ray.t < 0) {
+            [sx, sz, worse] = [qx, qz, 1.2];
+            break;
+          }
+        }
+        if (!worse) continue;
+      }
+      const v = r + worse + Math.max(0, 14 - d) * 0.5 + g.rng() * 0.8;
+      if (v < bv) [bv, best] = [v, { x, y, z, sx, sz }];
+    }
+  }
+  return best;
+}
+// A soldier under orders (commandmatch.js) in a fight: behind the nearest thing that will do, up to fire and down again; flat on the ground where
+// there is nothing. True while that is what it is doing
+export function nests(g, p, foe) {
+  const b = p.bot, s = p.state, t = g.time;
+  if (b.nest) {
+    const n = b.nest, seen = b.last ? t - b.last.t : 99;
+    // (they have come round it, or it has been hit there: somewhere else)
+    const round = foe && Math.cos(Math.atan2(foe.state.x - n.x, foe.state.z - n.z) - n.a) < 0.55;
+    if (t > n.till || seen > 5 || round || p.under !== n.under || (n.in && p.hp < n.hp - 45)) {
+      b.nest = null;
+      b.nestT = t + (round ? 0.3 : 1.2);
+      return false;
+    }
+    if (!n.in && Math.hypot(n.x - s.x, n.z - s.z) < 0.55) (n.in = true), (n.hp = p.hp), (n.downT = t + 0.3), (n.upT = t + 1.6 + g.rng() * 1.6);
+    if (n.in && t > n.upT) (n.downT = t + 0.6 + g.rng() * 1.1), (n.upT = n.downT + 1.4 + g.rng() * 2.2);
+    // (round the end of it and back: for those a step to the side of it)
+    const out = n.in && t > n.downT && s.reloadT <= 0.2, x = out ? n.sx : n.x, z = out ? n.sz : n.z;
+    b.go = !n.in || Math.hypot(x - s.x, z - s.z) > 0.3;
+    b.run = !n.in;
+    b.along = b.wp = null;
+    [b.tx, b.ty, b.tz, b.tu] = [x, n.y, z, !!p.under];
+    if (n.in) b.face = n.a + Math.PI;
+    return true;
+  }
+  if (!foe || !b.sees || t < (b.nestT || 0) || s.pass || s.drive || s.rope) return false;
+  const f = foe.state, d = Math.hypot(f.x - s.x, f.z - s.z);
+  b.nestT = t + 1.5;
+  if (d < 11) return false;
+  const at = parapet(g, p, f.x, f.y + 1.3, f.z), flat = !at && d > 30 && !p.under && g.rng() < 0.3;
+  if (!at && !flat) return false;
+  b.nest = { ...(at || { x: s.x, y: s.y, z: s.z, sx: s.x, sz: s.z }), a: Math.atan2(f.x - s.x, f.z - s.z), flat, in: flat, hp: p.hp, under: p.under, till: t + (flat ? 4 : 9) + g.rng() * 5, downT: 0, upT: t + 2 };
+  return nests(g, p, foe);
+}
+
 // a live grenade by its feet, seen or heard coming: the way off from it, or null
 export function duckOut(g, p) {
   const b = p.bot, s = p.state;

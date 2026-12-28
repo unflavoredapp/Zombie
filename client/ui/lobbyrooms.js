@@ -13,7 +13,7 @@ import bombPic from './art/map-oldtown.jpg';
 import { TOWN } from '../../shared/oldtown.js';
 
 const MAP_PICS = [yardPic, brickPic]; // (as MAPS)
-const mapName = (g) => (g.mode === MODE.VALLEY ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
+const mapName = (g) => (g.mode === MODE.VALLEY || g.mode === MODE.COMMAND ? 'Kestrel Valley' : g.mode === MODE.CONQUEST ? FRONT_NAME : g.mode === MODE.BOMB ? TOWN.name : MAPS[mapOf(g.seed)]);
 const TURN_MS = 6000;
 
 const ROWS = 12; // at least this many lines, so that the list keeps its shape
@@ -22,7 +22,8 @@ const KINDS = [
   ['tdm', 'Team', (g) => !g.mode],
   ['ffa', 'Free-for-all', (g) => g.mode === MODE.FFA],
   ['snd', 'Search and Destroy', (g) => g.mode === MODE.BOMB],
-  ['conquest', 'Conquest', (g) => flagMode(g.mode)],
+  ['command', 'Commander', (g) => g.mode === MODE.COMMAND],
+  ['conquest', 'Conquest', (g) => flagMode(g.mode) && g.mode !== MODE.COMMAND],
 ];
 
 export class RoomList {

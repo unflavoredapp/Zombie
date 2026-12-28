@@ -5,17 +5,18 @@ import { ITEM } from './defs/itemdefs.js';
 
 export const TDM = { SIDE: 6, KILLS: 75, BOT_HIT: 0.75 /* what a bot's shot does, of what a person's does */, TIME: 480, RESPAWN: 3, GUARD: 1.6, BREAK: 10, REGEN_AFTER: 4, REGEN: 30,
   FFA_SIDE: 8 /* how many a free-for-all is made up to with bots */, FFA_MAX: 10, FFA_KILLS: 25 };
-export const MODE = { TDM: 0, FFA: 1, CONQUEST: 2, VALLEY: 3, BOMB: 4 };
+export const MODE = { TDM: 0, FFA: 1, CONQUEST: 2, VALLEY: 3, BOMB: 4, COMMAND: 5 };
 // ...played with flags, bases and vehicles: the terminal's, and the big valley's (still being tried out: shared/valley.js)
-export const flagMode = (mode) => mode === MODE.CONQUEST || mode === MODE.VALLEY;
+export const flagMode = (mode) => mode === MODE.CONQUEST || mode === MODE.VALLEY || mode === MODE.COMMAND;
 // ...and the map each is on (acts.js WORLD)
-export const actOf = (mode) => (mode === MODE.CONQUEST ? WORLD.FRONT : mode === MODE.VALLEY ? WORLD.VALLEY : mode === MODE.BOMB ? WORLD.BOMB : WORLD.ARENA);
+export const actOf = (mode) => (mode === MODE.CONQUEST ? WORLD.FRONT : mode === MODE.VALLEY || mode === MODE.COMMAND ? WORLD.VALLEY : mode === MODE.BOMB ? WORLD.BOMB : WORLD.ARENA);
 export const MODES = [
   { id: 'tdm', name: 'Team deathmatch', short: '6v6', goal: `First team to ${75} kills` },
   { id: 'ffa', name: 'Free-for-all', short: 'FFA', goal: `First to ${25} kills` },
   { id: 'conquest', name: 'Capture Areas', short: '24v24', goal: 'Take the flags and hold more of them than they do' }, // (on a map of its own: shared/front.js)
   { id: 'valley', name: 'Conquest', short: '24v24', goal: 'Take the flags and hold more of them than they do' },
   { id: 'snd', name: 'Search and Destroy', short: '8v8', goal: 'One life a round. Arm the bomb at A or B, or stop them' }, // (shared/bomb.js)
+  { id: 'command', name: 'Commander', short: '24v24', goal: 'Conquest from above: your four squads go where you send them' }, // (shared/command.js)
 ];
 export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 // which map a world's seed is of: they take turns, a match on each (server/deathmatch.js nextSeed)
