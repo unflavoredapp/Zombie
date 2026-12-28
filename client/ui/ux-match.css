@@ -88,7 +88,7 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .match-kc .kc-t { position: absolute; left: calc(64 * var(--u)); top: calc(44 * var(--u)); font-size: calc(40 * var(--u)); line-height: 1; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
 .stn-ui .match-kc .kc-bar { position: absolute; left: calc(64 * var(--u)); right: calc(64 * var(--u)); top: calc(94 * var(--u)); height: calc(6 * var(--u)); background: rgba(238, 241, 242, 0.24); }
 .stn-ui .match-kc .kc-bar i { position: absolute; inset: 0; background: #eef1f2; transform-origin: 0 50%; }
-.stn-ui .match-kc .kc-frame { position: absolute; left: calc(98 * var(--u)); right: calc(98 * var(--u)); top: calc(130 * var(--u)); bottom: calc(214 * var(--u)); }
+.stn-ui .match-kc .kc-frame { position: absolute; left: calc(98 * var(--u)); right: calc(98 * var(--u)); top: calc(130 * var(--u)); bottom: calc(186 * var(--u)); }
 .stn-ui .match-kc .kc-frame > i { position: absolute; width: 17%; height: 30%; border: 0 solid rgba(238, 241, 242, 0.85); }
 .stn-ui .match-kc .kc-frame .a { left: 0; top: 0; border-width: 2px 0 0 2px; }
 .stn-ui .match-kc .kc-frame .b { right: 0; top: 0; border-width: 2px 2px 0 0; }
@@ -149,7 +149,7 @@ body.in-front .stn-ui .match-pops { top: 62%; }
 .stn-ui .wmk.k-mate.foe .wmk-ico { width: calc(44 * var(--u)); height: calc(50 * var(--u)); margin: 0 auto calc(3 * var(--u)); }
 .stn-ui .wmk.k-mate.foe .wmk-ico:empty { display: none; }
 .stn-ui .wmk.k-mate.foe .wmk-ico svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000); }
-.stn-ui .match-dead.cam { bottom: calc(40 * var(--u)); }
+.stn-ui .match-dead.cam { bottom: calc(10 * var(--u)); }
 .stn-ui .match-dead:not(.kit) .match-kit { display: none; }
 .stn-ui .match-dead.cam .match-dead-t { font-size: calc(17 * var(--u)); margin: 0; }
 body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed, .match-bar, .match-flags, .match-taking, .dmgdir, .crosshair, .xh, .vitals, .weapon, .slots, .ammo, .v-panel) { visibility: hidden; }
@@ -181,7 +181,7 @@ body.in-killcam .stn-ui :is(.weap, .hud-info, .zpanel, .hotbar, .mmap, .hud-feed
 .stn-ui .arm-grid.round .arm-card:disabled > span { display: block; }
 
 /* the end of a match: the last kill and the MVP (game/matchreplay.js) */
-.stn-ui .match-mvp { position: absolute; z-index: 3; left: 50%; bottom: calc(118 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
+.stn-ui .match-mvp { position: absolute; z-index: 3; left: 50%; bottom: calc(10 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
 .stn-ui .match-mvp[hidden] { display: none; }
 .stn-ui .match-mvp .match-kc-card { margin: 0; }
 .stn-ui .match-mvp-t { font-size: calc(58 * var(--u)); font-weight: 800; font-style: italic; line-height: 1; color: #ffcb2e; text-transform: uppercase; -webkit-text-stroke: calc(1.5 * var(--u)) #16120a; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.7); margin-bottom: calc(8 * var(--u)); animation: match-mvp 0.45s both; }

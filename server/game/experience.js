@@ -3,7 +3,6 @@
 // loaded as they join (loadProgress; a game in a room's worker hears it from the network thread: onProgress) and
 // what this run earns goes to the client as it changes (sendProgress).
 import { EVT } from '../../shared/defs.js';
-import { POWERS } from './commands.js';
 import { pvpInfo, dashesOf } from '../../shared/pvp.js';
 import { PHASE, PLAYER_MAX_HP, STAMINA_MAX } from '../../shared/constants.js';
 import { S2C, CHATF, PROGF, Writer, writeBoard } from '../../shared/protocol.js';
@@ -110,7 +109,7 @@ export const methods = {
   // the XP of a match (shared/pvp.js), on the level that is its own
   // why: shared/pvp.js WHY
   creditPvp(p, n, why = 0) {
-    if (!p || p.bot || n <= 0 || POWERS.some((k) => p[k])) return; // (an admin with a power on earns nothing by it)
+    if (!p || p.bot || n <= 0) return; // (an admin with a power on earns as anybody does: the owner's word. It is on no ranking: pvprecord.js)
     this.paidPvp(p, n, why);
     this.records.bump(p.rec, 'pvp', n);
   },
