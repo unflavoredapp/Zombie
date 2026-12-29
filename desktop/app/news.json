@@ -1,9 +1,9 @@
 [
-  ["28.12.2026", "Guns", "You see every hit", "A white cross for a hit, blue when a vest took it, gold for the head, red when they are down. Louder hits, whoever is struck lights up, and their health bar shows what you took."],
-  ["28.12.2026", "Guns", "Aiming", "Guns fire as fast as they say, the AK kills with one round to the head, legs hurt less, and scoped rifles need their scope. A burst you hold down stays on its mark."],
-  ["28.12.2026", "Movement", "Movement", "22 new movements on every soldier. Jump through windows, no more stopping dead under a door, and the gun takes a moment to come up after a run."],
-  ["28.12.2026", "Map", "Meridian Hall", "A motor show by night, for Search and Destroy only. Crouch through the air vents to come out behind them."],
-  ["28.12.2026", "Map", "The new map view", "A plan from straight above, with every wall, car, vent and place name on it. [M] shows all of it."],
-  ["28.12.2026", "Match", "Spectate", "Type spectate in the chat and you look through the eyes of somebody on your team. Click for the next, spectate off to play."],
-  ["28.12.2026", "Map", "Harrow Cross", "The first map of our own: a worn old town with a clock tower, a works hall, a bombed-out square and real cars in the streets. All three modes play here, 8 v 8. The old maps are gone."]
+  ["28.12.2026", "Guns", "Aiming reworked", "Clear sights with thin frames, a proper red dot, and the holo and scope have their reticles back. More zoom, faster to the eye, darker edges, and recoil that wanders the same way each time so you can learn it."],
+  ["28.12.2026", "Match", "Kills and XP", "One display under your crosshair: who, with what, every XP counted up, and how far to the next level."],
+  ["28.12.2026", "Match", "The kill cam", "The whole fight out of their eyes: their sights, every hit on you, your health going down, and the last shot slowed down."],
+  ["28.12.2026", "Match", "Hot zone", "Team Deathmatch: a ring that moves every minute. Kills from inside it count double."],
+  ["28.12.2026", "Match", "Two rounds down", "Search and Destroy: a side two rounds behind sees where everybody is once, 12 seconds in."],
+  ["28.12.2026", "Lobby", "New pictures and cards", "All 12 profile pictures and 10 calling cards are made new. The shop and the inventory are part of the lobby now."],
+  ["28.12.2026", "Map", "Meridian Hall", "A motor show by night, for Search and Destroy only. Crouch through the air vents to come out behind them."]
 ]

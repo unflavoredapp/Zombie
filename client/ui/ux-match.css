@@ -228,79 +228,7 @@ body.in-match .stn-ui:has(.match.tally) :is(.weap, .hotbar, .mmap, .hud-feed, .c
 body.in-front .stn-ui .match-half { max-height: 80vh; }
 
 /* ---- the calling cards' movement (ui/callcards.js). Transforms and opacity only, but for the lines that draw themselves */
-.cc { display: block; }
-.cc g, .cc path, .cc circle, .cc rect { transform-box: view-box; }
-.cc .cc-sheen { animation: cc-sheen 5.5s ease-in-out infinite; }
-@keyframes cc-sheen { 0%, 55% { transform: translateX(0) skewX(-20deg); } 85%, 100% { transform: translateX(520px) skewX(-20deg); } }
-.cc .cc-weld { stroke-dasharray: 100 100; animation: cc-draw 4s linear infinite; }
-@keyframes cc-draw { 0% { stroke-dashoffset: 100; opacity: 1; } 82% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-.cc .cc-torch { animation: cc-torch 4s linear infinite; }
-@keyframes cc-torch { 0% { transform: translate(30px, 40px); opacity: 1; } 24.6% { transform: translate(120px, 34px); } 49.2% { transform: translate(210px, 41px); } 82% { transform: translate(330px, 33px); opacity: 1; } 84%, 100% { transform: translate(330px, 33px); opacity: 0; } }
-.cc .cc-spark { animation: cc-spark 0.8s ease-out infinite; }
-@keyframes cc-spark { 0% { transform: rotate(var(--a)) translateX(0); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(34px); opacity: 0; } }
-.cc .cc-flash { animation: cc-flash 0.17s steps(2, jump-none) infinite, cc-hush 3.4s linear infinite; }
-@keyframes cc-flash { 0% { opacity: 1; } 100% { opacity: 0.25; } }
-@keyframes cc-hush { 0%, 74% { visibility: visible; } 75%, 100% { visibility: hidden; } }
-.cc .cc-round { animation: cc-round 0.85s linear infinite; }
-@keyframes cc-round { 0% { transform: translateX(0); opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(-250px); opacity: 0; } }
-.cc .cc-kick { animation: cc-kick 0.17s linear infinite; }
-@keyframes cc-kick { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(2.5px); } }
-.cc .cc-brass { transform-box: fill-box; animation: cc-brass 0.84s linear infinite; }
-@keyframes cc-brass { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 40% { transform: translate(14px, -20px) rotate(260deg); } 100% { transform: translate(38px, 46px) rotate(700deg); opacity: 1; } }
-.cc .cc-dash { animation: cc-dash 0.7s linear infinite; }
-@keyframes cc-dash { 0% { transform: translateX(40px); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: translateX(-70px); opacity: 0; } }
-.cc .cc-run { animation: cc-bob 0.42s ease-in-out infinite alternate; }
-@keyframes cc-bob { from { transform: translateY(1.5px) rotate(-2deg); } to { transform: translateY(-2.5px) rotate(3deg); } }
-.cc .cc-aim { animation: cc-aim 4.2s ease-in-out infinite; }
-@keyframes cc-aim { 0% { transform: translate(110px, 52px) scale(1.5); } 28% { transform: translate(214px, 20px) scale(1.25); } 48%, 88% { transform: translate(268px, 26px) scale(0.92); } 56% { transform: translate(268px, 26px) scale(1.02); } 100% { transform: translate(110px, 52px) scale(1.5); } }
-.cc .cc-sun { animation: cc-breathe 4s ease-in-out infinite; }
-.cc .cc-drift { animation: cc-drift 20s linear infinite; }
-@keyframes cc-drift { from { transform: translateX(-170px); } to { transform: translateX(370px); } }
-.cc .cc-hover { animation: cc-hover 3.6s ease-in-out infinite; }
-@keyframes cc-hover { 0%, 100% { transform: translate(0, 0) rotate(-1deg); } 50% { transform: translate(-16px, 5px) rotate(1.5deg); } }
-.cc .cc-rotor { transform-box: fill-box; transform-origin: 50% 50%; animation: cc-rotor 0.16s linear infinite alternate; }
-@keyframes cc-rotor { from { transform: scaleX(1); } to { transform: scaleX(0.12); } }
-.cc .cc-blink { animation: cc-blink 1s steps(2, jump-none) infinite; }
-@keyframes cc-blink { from { opacity: 1; } to { opacity: 0.1; } }
-.cc .cc-ember { animation: cc-ember 4s linear infinite; }
-@keyframes cc-ember { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(-26px, -78px); opacity: 0; } }
-.cc .cc-tape { animation: cc-tape 1.6s linear infinite; }
-.cc .cc-tape.back { animation-direction: reverse; }
-@keyframes cc-tape { from { transform: translateX(0); } to { transform: translateX(24px); } }
-.cc .cc-pulse { animation: cc-breathe 1s ease-in-out infinite; }
-.cc .cc-pulse.beat { animation: cc-breathe 1.1s ease-out infinite; }
 @keyframes cc-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-.cc .cc-n3 { animation: cc-blink 1s steps(2, jump-none) infinite; }
-.cc .cc-bolt { opacity: 0; animation: cc-bolt 4.6s linear infinite; }
-@keyframes cc-bolt { 0%, 60% { opacity: 0; } 61% { opacity: 1; } 63% { opacity: 0.1; } 65% { opacity: 0.9; } 72%, 100% { opacity: 0; } }
-.cc .cc-win { animation: cc-win 7s steps(1) infinite; }
-@keyframes cc-win { 0% { opacity: 1; } 46% { opacity: 0.1; } 80% { opacity: 1; } }
-.cc .cc-rain { animation: cc-rain 0.55s linear infinite; }
-@keyframes cc-rain { from { transform: translate(18px, -70px); } to { transform: translate(-1.6px, 2px); } }
-.cc .cc-wave { animation: cc-wave 1.5s ease-in-out infinite; }
-@keyframes cc-wave { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(5px); } }
-.cc .cc-ride { animation: cc-ride 2.8s ease-in-out infinite; }
-@keyframes cc-ride { 0%, 100% { transform: translate(-14px, 1px); } 50% { transform: translate(20px, -2px); } }
-.cc .cc-spin { transform-box: fill-box; transform-origin: 50% 50%; animation: cc-spin 0.3s linear infinite; }
-@keyframes cc-spin { to { transform: rotate(360deg); } }
-.cc .cc-ecg { stroke-dasharray: 34 66; animation: cc-ecg 2.2s linear infinite; }
-@keyframes cc-ecg { from { stroke-dashoffset: 134; } to { stroke-dashoffset: 34; } }
-.cc .cc-beat { transform-origin: 0 0; transform-box: fill-box; transform-origin: 50% 50%; animation: cc-beat 1.1s ease-out infinite; }
-@keyframes cc-beat { 0%, 40%, 100% { transform: scale(1); } 10% { transform: scale(1.14); } 20% { transform: scale(1.02); } 28% { transform: scale(1.09); } }
-.cc .cc-rays { transform-origin: 180px 38px; animation: cc-spin 26s linear infinite; }
-.cc .cc-flame { animation: cc-flame 0.9s ease-in-out infinite alternate; }
-@keyframes cc-flame { from { transform: scale(1, 0.78) skewX(4deg); } to { transform: scale(0.94, 1.14) skewX(-5deg); } }
-.cc .cc-jaw { animation: cc-jaw 1.6s ease-in-out infinite; }
-@keyframes cc-jaw { 0%, 60%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(5px); } 80% { transform: translateY(1px); } }
-.cc .cc-laugh { transform-box: fill-box; transform-origin: 50% 60%; animation: cc-laugh 1.6s ease-in-out infinite; }
-@keyframes cc-laugh { 0%, 60%, 100% { transform: rotate(0); } 70%, 90% { transform: rotate(-3deg) translateY(-1.5px); } 80% { transform: rotate(2deg); } }
-.cc .cc-eye { animation: cc-breathe 0.9s ease-in-out infinite; }
-.cc .cc-scythe { transform-origin: 196px 74px; animation: cc-scythe 4.4s ease-in-out infinite; }
-@keyframes cc-scythe { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(-9deg); } }
-.cc .cc-glint { stroke-dasharray: 16 100; animation: cc-glint 4.4s ease-in-out infinite; }
-@keyframes cc-glint { 0%, 45% { stroke-dashoffset: 18; } 70%, 100% { stroke-dashoffset: -100; } }
-.cc .cc-lamp { animation: cc-lamp 2.6s ease-in-out infinite; }
-@keyframes cc-lamp { 0%, 100% { transform: rotate(9deg); } 50% { transform: rotate(-9deg); } }
 @media (prefers-reduced-motion: reduce) {
   .cc *, .pf * { animation: none !important; }
 }
@@ -321,3 +249,10 @@ body.in-front .stn-ui .match-half { max-height: 80vh; }
 .stn-ui .match-hot.fresh { animation: hot-new 0.5s 6 alternate; }
 @keyframes hot-new { from { box-shadow: 0 0 0 0 rgba(255, 122, 30, 0); } to { box-shadow: 0 0 0 calc(3 * var(--u)) rgba(255, 122, 30, 0.75); } }
 .stn-ui .wmk.k-flag.hot .wmk-ico { border-color: #ff8a2a; background: rgba(150, 58, 6, 0.85); font-size: calc(14 * var(--u)); }
+/* a calling card's picture, and the light that goes across it (callcards.js); a profile picture (avatars.js) */
+.cc { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
+.cc img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cc::after { content: ''; position: absolute; top: -10%; bottom: -10%; left: 0; width: 14%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent); transform: translateX(-160%) skewX(-20deg); animation: cc-sheen 5.5s ease-in-out infinite; }
+@keyframes cc-sheen { 0%, 55% { transform: translateX(-160%) skewX(-20deg); } 85%, 100% { transform: translateX(860%) skewX(-20deg); } }
+.pf-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .cc::after { animation: none; } }

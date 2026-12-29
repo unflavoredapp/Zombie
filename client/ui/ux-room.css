@@ -97,3 +97,7 @@
 .stn-ui .layer-menu .splash.wr .ch-form { display: flex; border-top: 1px solid #1d3440; } .stn-ui .layer-menu .splash.wr .ch-form input { flex: 1; min-width: 0; padding: 0.35em 0.7em; border: 0; outline: 0; background: #0a151c; color: #fff; font: inherit; } .stn-ui .layer-menu .splash.wr .ch-send { padding: 0 1.2em; border: 0; border-left: 1px solid #1d3440; background: #1c3441; color: #fff; font: 600 1em/1 var(--lb-f); cursor: pointer; } .stn-ui .layer-menu .splash.wr .ch-send:hover { background: #2b4d5f; }
 .stn-ui .layer-menu .splash.wr .ch-list div { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); } .stn-ui .layer-menu .splash.wr .ch-list span { color: #8fa3b0; } .stn-ui .layer-menu .splash.wr .ch-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stn-ui .layer-menu .splash.wr .lby-go .sp-joinbtn { min-height: 0; padding: 0 1em; font-size: 1.75em; } .stn-ui .layer-menu .splash.wr .lby-go .sp-join { min-height: 0; } .stn-ui .layer-menu .splash.wr .lby-go .lby-kit { min-height: 0; padding: 0 1em; }
+
+/* a plain grey behind it, and the shop and the inventory where the other pages are (armory.js) */
+.stn-ui .layer-menu .splash.wr { background: #45484c; }
+.stn-ui .layer-menu .splash.wr:is([data-page='shop'], [data-page='inv']) :is(.sp-main, .lby-hero) { display: none; }

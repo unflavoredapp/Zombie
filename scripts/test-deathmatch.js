@@ -102,7 +102,7 @@ for (const k of ['gun5', 'side2', 'camo6']) ann.own.add(k); // (bought: shared/p
 g.match.pick(ann, { gun: 5, side: 2, camo: 6 });
 ann.tdm.guard = 0;
 g.damagePlayer(ann, 500, { kind: KILLER.PLAYER, id: foe.id, weapon: ITEM.AK47, x: 0, z: 0 });
-run(TDM.RESPAWN + 0.2);
+for (let i = 0; i < 90 && (i < 5 || !ann.alive); i++) run(0.1);
 check('who has bought them carries the rifle, the big pistol and gold', ann.state.weapons[0] === ITEM.HUNTING_RIFLE && ann.state.weapons[1] === ITEM.DEAGLE && ann.paint[0] === CAMOS[6].item, pvpInfo(ann.pvp).level);
 check('nobody brings the campaign\'s perks', [...g.players.values()].every((p) => !p.state.perks));
 ann.pvp = 0;

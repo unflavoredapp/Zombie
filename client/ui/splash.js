@@ -5,7 +5,6 @@ import { CAMO_OF } from '../../shared/deathmatch.js';
 import { getStage } from './stage.js';
 import { CAN } from '../render/models/fittings.js';
 import yardPic from './art/card-tdm.jpg';
-import backPic from './art/lobby-back.jpg';
 import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
 import mapPic from './art/map-harrow.jpg';
@@ -63,14 +62,7 @@ export class Splash {
     // the walk around the valley behind it (game/menutour.js) fades to black through this at every cut
     this.cut = el('div', 'sp-cut', root);
     this.cutK = 0;
-    const back = el('img', 'lby-back', root);
-    back.src = backPic;
-    back.alt = '';
-    el('div', 'sp-shade', root); // (the menu's side of the screen, darkened)
-    el('div', 'ov-vignette', root);
-    el('div', 'sp-fog', root);
-    el('div', 'grain', root);
-    el('div', 'scratches', root);
+    // (behind it all a plain grey: ux-room.css)
 
     // The lobby, in one page laid out in the flow (ux-lobby.css): a bar across the top
     // (the name, the tabs, Friends and Settings), and under it two pages - Play and Rooms - with a quiet "More" row for the rest. Nothing is pinned to a corner, so nothing can land on anything else
@@ -236,7 +228,7 @@ export class Splash {
     // what they go into a match with, and the way to change it
     const kitCard = (this.kitCard = button('lby-kit', foot));
     kitCard.title = 'Your guns, and what is on them';
-    kitCard.addEventListener('click', () => this.armory.show('inv'));
+    kitCard.addEventListener('click', () => this.setPage('inv'));
     this.kitGun = el('i', 'lby-gun', kitCard);
     el('span', 'lby-h', kitCard, 'Inventory');
     this.kitName = el('b', '', kitCard, '');
@@ -246,7 +238,7 @@ export class Splash {
     // the other ways in
     const alt = el('div', 'sp-alt', colPlay);
     this.quickAlt = tile(alt, 'bolt', 'Quick join', () => this.playPvp());
-    this.armBtn = tile(alt, 'star', 'Inventory', () => this.armory.show('inv'));
+    this.armBtn = tile(alt, 'star', 'Inventory', () => this.setPage('inv'));
     this.armBtn.title = 'Your PvP rank, and the guns and camos it has opened';
     this.armBadge = el('i', 'sp-rank');
     this.armBtn.prepend(this.armBadge);
@@ -298,7 +290,6 @@ export class Splash {
         el('i', '', b).style.backgroundImage = `url(${pic})`;
         svgEl('em', '', b, id === 'shop' ? itemIcon(GUNS[8].gun) : id === 'inv' ? itemIcon(GUNS[0].gun) : glyph({ profile: 'person', ranking: 'trophy', achievements: 'star' }[id]));
         el('b', '', b, text);
-        if (id === 'shop' || id === 'inv') return b.addEventListener('click', () => this.armory.show(id)), [id, b];
         return go(id, b);
       }),
     ]);
@@ -308,7 +299,7 @@ export class Splash {
     el('span', 'wr-note', footBar, 'Bots fill every empty place');
     footBar.append(this.friendsBtn);
     page.append(this.err);
-    this.armory = new Armory(root); // the shop and the inventory, over all of it
+    this.armory = new Armory(page, undefined, (id) => this.setPage(id)); // the shop and the inventory: two pages of it like the others, in one frame
     foot.append(kitCard, form);
 
     onAccountChange(() => {
@@ -471,6 +462,8 @@ export class Splash {
   setPage(id) {
     if (this.pages[id]) this.pageWas = id;
     if (id === 'profile') this.profile.show();
+    if (id !== 'shop' && id !== 'inv') this.armory?.hide();
+    else if (!this.armory.visible || this.armory.tab !== id) this.armory.show(id);
     this.pageOn = id;
     dropTip();
     this.root.dataset.page = id;

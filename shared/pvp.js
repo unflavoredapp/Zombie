@@ -131,32 +131,32 @@ export const PERKS = [
   { name: 'Rifleman', blurb: 'No kit: half again the ammo', level: 1, ammo: 1.5 },
   { name: 'Medic', blurb: 'A defibrillator: [E] over a fallen teammate', level: 1, medic: true },
 ];
-// the strip under one's name, on the kill cam of whoever one has put down (drawn in client/ui/callcards.js, in this order)
+// the strip under one's name, on the kill cam of whoever one has put down (client/ui/callcards.js, in this order)
 export const CARDS = [
   { name: 'Plain Steel', level: 1 },
   { name: 'Tracer', level: 1 },
   { name: 'Red Line', level: 2, price: 500 },
-  { name: 'Short Final', level: 3, price: 800 },
+  { name: 'Last Patrol', level: 3, price: 800 },
   { name: 'Keep Clear', level: 5, price: 1200 },
   { name: 'Night Shift', level: 7, price: 1600 },
   { name: 'Checkered', level: 10, price: 2200 },
-  { name: 'Still Beating', level: 13, price: 3000 },
+  { name: 'Last Rites', level: 13, price: 3000 },
   { name: 'Flashpoint', level: 18, price: 4500 },
   { name: 'High Command', level: 25, price: 8000 },
 ];
-// the picture beside it, and the border round that (drawn in client/ui/avatars.js, in this order). No more than 16 of either: they share a byte
+// the picture beside it, and the border round that (client/ui/avatars.js, in this order). No more than 16 of either: they share a byte
 export const PICS = [
   { name: 'Rifleman', level: 1 },
-  { name: 'Gas Mask', level: 1 },
+  { name: 'Ranger', level: 1 },
   { name: 'Pilot', level: 1 },
   { name: 'Skull', level: 1 },
-  { name: 'Wolf', level: 2, price: 500 },
+  { name: 'Fox', level: 2, price: 500 },
   { name: 'Shade', level: 3, price: 800 },
-  { name: 'Drone', level: 5, price: 1200 },
-  { name: 'Oni', level: 7, price: 1600 },
-  { name: 'Raven', level: 9, price: 2200 },
-  { name: 'Diver', level: 12, price: 3000 },
-  { name: 'Tiger', level: 16, price: 4500 },
+  { name: 'Android', level: 5, price: 1200 },
+  { name: 'Bone Raider', level: 7, price: 1600 },
+  { name: 'Knight', level: 9, price: 2200 },
+  { name: 'Barbarian', level: 12, price: 3000 },
+  { name: 'Witch Doctor', level: 16, price: 4500 },
   { name: 'Kingpin', level: 25, price: 8000 },
 ];
 export const BORDERS = [

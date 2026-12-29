@@ -39,7 +39,8 @@ const clamp = (v) => Math.max(3, Math.min(100, Math.round(v * 100)));
 
 export class Armory {
   // xp: our PvP XP as it stands
-  constructor(parent, xp = pvpXp) {
+  // page: the lobby's own way from one page to another (splash.js setPage), which its two tabs go by too
+  constructor(parent, xp = pvpXp, page = null) {
     this.xp = xp;
     this.tab = 'shop';
     this.kind = { shop: 0, inv: 0 }; // which of SHOPS
@@ -52,7 +53,7 @@ export class Armory {
     this.jobs = [];
     const root = (this.root = el('div', 'arm', parent));
     root.hidden = true;
-    root.setAttribute('role', 'dialog');
+    root.setAttribute('role', 'region');
     root.setAttribute('aria-label', 'Shop and inventory');
     const box = el('div', 'arm-box', root);
     const top = el('header', 'arm-top', box);
@@ -60,14 +61,11 @@ export class Armory {
       const b = button(`arm-tab t-${id}`, top);
       svgEl('i', '', b, ico);
       el('span', '', b, text);
-      b.addEventListener('click', () => this.go(id));
+      b.addEventListener('click', () => (page ? page(id) : this.go(id)));
       return [id, b];
     });
     this.count = el('span', 'arm-have', top, '');
     this.purse = el('span', 'arm-purse', top, '');
-    const x = button('arm-x', top, 'Close');
-    svgEl('i', '', x, glyph('xmark'));
-    x.addEventListener('click', () => this.hide());
     const bar = el('nav', 'arm-kinds', box);
     this.kinds = SHOPS.map(([name], k) => {
       const b = button('arm-kind', bar, name);
@@ -163,7 +161,7 @@ export class Armory {
       e.stopPropagation();
       if (e.code !== 'Escape') return;
       e.preventDefault();
-      if (this.ask.hidden) this.hide();
+      if (this.ask.hidden) page ? page('rooms') : this.hide();
       else this.ask.hidden = true;
     }, true);
   }

@@ -1,10 +1,10 @@
 /* The shop and the inventory (armory.js): one dark frame with a lit edge, its two tabs cut to a point along the top */
-.stn-ui .arm { --cy: #35d6ea; --ln: #2b4552; --y: #ffc531; --f: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; position: fixed; inset: 0; z-index: 60; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; box-sizing: border-box; padding: 1.6em 2em; background: rgba(2, 6, 9, 0.9); color: #e8f1f5; font: 400 max(11.5px, calc(17 * var(--u))) / 1.25 var(--f); text-align: left; pointer-events: auto; user-select: none; }
+.stn-ui .arm { --cy: #35d6ea; --ln: #2b4552; --y: #ffc531; --f: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; grid-area: 4 / 3 / 5 / 5; position: relative; min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); color: #e8f1f5; font: 400 max(11px, calc(15.6 * var(--u))) / 1.25 var(--f); text-align: left; pointer-events: auto; user-select: none; }
 .stn-ui .arm[hidden], .stn-ui .arm [hidden] { display: none !important; }
 .stn-ui .arm button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .stn-ui .arm :is(b, i, em, small) { font-style: normal; font-weight: inherit; }
 .stn-ui .arm svg, .stn-ui .arm img { display: block; }
-.stn-ui .arm-box { position: relative; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 0.82fr) minmax(0, 1fr); gap: 0 0.9em; box-sizing: border-box; width: min(100%, 76em); height: min(100%, 50em); padding: 0 0.8em 0.8em; background: linear-gradient(180deg, #14212a, #080e13 12%, #05090c); border: 1px solid #0a2a33; box-shadow: inset 0 0 0 2px rgba(53, 214, 234, 0.42), 0 0 2.2em rgba(53, 214, 234, 0.14); }
+.stn-ui .arm-box { position: relative; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 0.82fr) minmax(0, 1fr); gap: 0 0.9em; box-sizing: border-box; width: 100%; height: 100%; padding: 0 0.8em 0.8em; background: linear-gradient(180deg, #14212a, #080e13 12%, #05090c); border: 1px solid #0a2a33; box-shadow: inset 0 0 0 2px rgba(53, 214, 234, 0.42), 0 0 2.2em rgba(53, 214, 234, 0.14); }
 
 /* the two tabs, what we have, and the way out */
 .stn-ui .arm-top { grid-column: 1 / -1; display: flex; align-items: center; height: 3.1em; margin: 0 -0.8em 0.55em; padding: 0 0.7em 0 2px; border-bottom: 2px solid var(--cy); background: linear-gradient(180deg, #1c2d37, #0d171d); }
@@ -15,8 +15,6 @@
 .stn-ui .arm .arm-tab.on { background: linear-gradient(180deg, #7eeaf6, #1aa5bd 55%, #0d7487); color: #fff; text-shadow: 0 1px 2px rgba(0, 40, 50, 0.7); }
 .stn-ui .arm-have { margin-left: auto; color: #b8c8d1; } .stn-ui .arm-purse { margin-left: 1.6em; color: var(--cy); font-weight: 500; font-variant-numeric: tabular-nums; }
 .stn-ui .arm[data-tab='shop'] :is(.arm-have, .arm-purse) { visibility: hidden; }
-.stn-ui .arm .arm-x { display: flex; align-items: center; gap: 0.5em; height: 1.9em; margin-left: 1.6em; padding: 0 0.5em 0 0.8em; border: 1px solid #3a7c8c; background: #0c2630; color: #cdeef4; font-weight: 600; text-transform: uppercase; } .stn-ui .arm-x i { width: 1em; height: 1em; } .stn-ui .arm-x svg { width: 100%; height: 100%; }
-.stn-ui .arm .arm-x:is(:hover, :focus-visible) { background: #1b7f93; color: #fff; outline: 0; }
 
 /* what kind of thing, and which of them */
 .stn-ui .arm-kinds { display: flex; gap: 0.35em; margin-bottom: 0.5em; }
