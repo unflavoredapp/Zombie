@@ -19,7 +19,8 @@ import { botsOf } from './botcount.js';
 import { countItem, addItem } from './inventory.js';
 
 // what they go by, as anybody would call themselves; who is good and who is not goes by it too (bothands.js gift)
-export const NAMES = ['vantagee', 'Kr0na', 'notDaryl', 'sleepyfox', 'Ozzy_77', 'mothballs', 'qwertz', 'HalfPint', 'D3lta_J', 'jaxonn', 'bricktop', 'LilMenace', 'tobi.exe', 'Wraithh', 'coldbrew', 'ch1mera', 'PapaSmoke', 'NovaKane', 'stuntman3r', 'Zer0Chill', 'riverrat', 'Mandem44', 'xo_lena', 'FragDaddy', 'okayRyan', 'grimjaw', 'Tuckk', 'luvbyte', 'SaltMiner', 'vexed', 'JuanTap', 'brokenAC', 'hushh', 'Rooster91', 'cheeseburgr', 'Nyxie', 'dusty_dan', 'TTVmarlo', 'b00mstick', 'offbrand', 'Skarlet', 'iPeek', 'GasStationJoe', 'Kovacs', 'yungmoss', 'ratking', 'Tango_D', 'peachpit', 'Lurkz', 'big_steve', 'Ashfall', 'm1ller', 'drywall', 'ToastR', 'evie_k', 'Hexx', 'uncle_rico', 'JinxTheCat', 'sober.ish', 'Ghostwood', 'nadeplz', 'Raffa', 'TwoTap', 'mild_sauce'];
+export const NAMES = ['vantagee', 'Kr0na', 'notDaryl', 'sleepyfox', 'Ozzy_77', 'mothballs', 'qwertz', 'HalfPint', 'D3lta_J', 'jaxonn', 'bricktop', 'LilMenace', 'tobi.exe', 'Wraithh', 'coldbrew', 'ch1mera', 'PapaSmoke', 'NovaKane', 'stuntman3r', 'Zer0Chill', 'riverrat', 'Mandem44', 'xo_lena', 'FragDaddy', 'okayRyan', 'grimjaw', 'Tuckk', 'luvbyte', 'SaltMiner', 'vexed', 'JuanTap', 'brokenAC', 'hushh', 'Rooster91', 'cheeseburgr', 'Nyxie', 'dusty_dan', 'TTVmarlo', 'b00mstick', 'offbrand', 'Skarlet', 'iPeek', 'GasStationJoe', 'Kovacs', 'yungmoss', 'ratking', 'Tango_D', 'peachpit', 'Lurkz', 'big_steve', 'Ashfall', 'm1ller', 'drywall', 'ToastR', 'evie_k', 'Hexx', 'uncle_rico', 'JinxTheCat', 'sober.ish', 'Ghostwood', 'nadeplz', 'Raffa', 'TwoTap', 'mild_sauce',
+  'k1mbo', 'SirLagsAlot', 'papercut', 'Vexxa', 'Dutch_oven', 'm0nday', 'kiwi.exe', 'Bandit77', 'flicknife', 'Tommy_G', 'lowbattery', 'Krakenn', 'soupcan', 'El_Pablo', 'wetsocks', 'r3tro', 'AuntCarol', 'Fizzgig', 'NoScopeNed', 'pocketlint', 'Sable', 'Jimothy', 'xXduskXx', 'tacoTues', 'Bigfoot_irl', 'zaneyy', 'Murkk', 'burntoast', 'Halcyon', 'dirt_nap', 'Wizkid04', 'snacks', 'Ravenholm', '2late2care', 'Mr_Pickles', 'hollowpt', 'crispyduck', 'Yeti', 'Slugger', 'neonrain', 'ferret', 'OldManJenks', 'spork', 'Vandal_', 'Tw1tchy', 'gravyboat', 'Jonesy', 'Mako', 'bubbleguts', 'Sn1ffles', 'Reckless', 'cornbread', 'Drizz', 'HotMic', 'Paz', 'lawnchair', 'Echo_7', 'stubtoe', 'Marlowe', 'KevinFrmHR', 'Vodkaa', 'ghosted', 'Bishop', 'sleepdeprvd', 'Tater', 'Omen', 'chinstrap', 'Zephyrr', 'plankton', 'Doc_Holiday', 'muffinman', 'Quill', 'Sarge_', 'blinkk', 'Torque', 'WrongLobby', 'Nova_9', 'crouton', 'hexcode', 'Dingo', 'latenight', 'Maverik', 'Pebbles', 'trashpanda', 'Juno', 'slowmo', 'Boomer', 'Cricket_', 'justdave', 'Onyxx', 'wafflez', 'Sawbuck', 'Zigzag', 'Rookie_mistake', 'tinfoil', 'Casper'];
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const THINK = 5; // ticks between two looks round (each bot on its own beat)
 const SIGHT = 34; // how far off one of the dead is shot at...
@@ -99,7 +100,7 @@ export class Bots {
   // the deathmatch (deathmatch.js): each team made up to its six, and every one of them playing to win
   fight() {
     const g = this.g;
-    if (g.phase !== PHASE.DAY || !g.humanSeats() || this.none) return;
+    if (g.phase !== PHASE.DAY || !(g.humanSeats() || g.standing) || this.none) return;
     if (g.tick % SERVER_TICK_RATE === 0) {
       const want = g.match.want();
       for (const t of [0, 1]) {
@@ -140,7 +141,8 @@ export class Bots {
     const g = this.g;
     const taken = new Set([...g.players.values()].map((p) => p.name));
     // (in a match others every time, and the sides made up so that they are about as good as each other)
-    const free = NAMES.filter((s) => !taken.has(s));
+    // (the matches that are always on have each their own people, and the others who is left: nobody plays in two at once)
+    const { crew } = g, free = NAMES.filter((s, i) => !taken.has(s) && (!crew || (crew[0] < 0 ? i % crew[1] >= crew[1] - 2 : i % crew[1] === crew[0])));
     let name = free[0] || `Bot ${g.nextId}`;
     if (team !== undefined && free.length) {
       const own = [...g.players.values()].filter((p) => p.bot && p.team === team).map((p) => gift(p.bot.who)), sum = own.reduce((a, b) => a + b, 0);

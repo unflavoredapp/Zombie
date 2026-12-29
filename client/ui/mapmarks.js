@@ -9,6 +9,7 @@
 //   sup    orange dashed ring (a supply is rumoured to be in that place)     schem  blue dashed ring (a schematic)
 //   ping   a pin: green go / red danger / gold loot                          bench  green square, a wrench
 //   way    purple ring, a flag (yours)    teamway teal flag (a teammate's)     veh    blue square (the mainland)
+import { plainName } from '../../shared/gm.js';
 import { el } from './dom.js';
 
 export const GRID = 80; // m: a grid square of the survey (mapcanvas.js draws its lines)
@@ -37,7 +38,7 @@ export function setBadge(b, kind, icon) {
 }
 
 // a teammate's initial for their badge (user text: only ever set as text)
-export const initial = (name) => (String(name || '?').trim()[0] || '?').toUpperCase();
+export const initial = (name) => (plainName(name || '?').trim()[0] || '?').toUpperCase();
 
 // "115 m", "1.2 km"
 export const fmtDist = (d) => (d >= 995 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m');

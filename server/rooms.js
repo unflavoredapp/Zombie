@@ -108,6 +108,7 @@ export class Lobby {
     this.rooms = new Map(); // code -> Room
     this.creates = new Allowance(CREATE_BURST, CREATE_EVERY); // per address: games made
     this.misses = new Allowance(MISS_BURST, MISS_EVERY); // per address: codes asked for that were not there
+    this.standing = []; // the matches that are always on (keepStanding)
     this.toFlush = new Set();
     this.flushQueued = false;
     this.flushAll = () => {
@@ -116,6 +117,24 @@ export class Lobby {
       this.toFlush.clear();
     };
     setInterval(() => this.reap(), Math.min(5000, idleMs / 2)).unref();
+  }
+
+  // The matches that are always on, whether anybody comes or not: bots play them, and a person takes a bot's place. list: [{ name, mode, map }].
+  // One is made every few seconds, and one that has gone (it crashed, an admin closed it) is made again
+  keepStanding(list) {
+    this.standing = list;
+    if (!list.length) return;
+    const one = () => {
+      if (this.stopping) return clearInterval(iv);
+      const on = new Set([...this.rooms.values()].filter((r) => !r.closed).map((r) => r.standing));
+      const k = list.findIndex((_, i) => !on.has(i));
+      if (k < 0) return;
+      const { name, mode, map = -1 } = list[k];
+      this.create({ name, mode, firstMap: map, startAct: actOf(mode), quick: true, standing: k });
+    };
+    const iv = setInterval(one, 3000);
+    iv.unref();
+    one();
   }
 
   queueFlush(room) {
@@ -184,7 +203,7 @@ export class Lobby {
   }
 
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
-  create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, quick = false, maker = '', code = null } = {}) {
+  create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, quick = false, maker = '', code = null, standing = -1 } = {}) {
     if (!this.canCreate) return BUSY;
     const most = startAct === WORLD.BOMB ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
     const seats = this.seatsFor(Math.min(+maxPlayers || (this.maxPlayers === MAX_PLAYERS ? most : this.maxPlayers), most)); // (MAX_PLAYERS in the environment makes every quick game that small)
@@ -201,6 +220,8 @@ export class Lobby {
       bots: quick ? 0 : botsOf(bots), // (...and has none)
       quick,
       maker,
+      standing,
+      crews: this.standing.length ? this.standing.length + 2 : 0,
     });
     this.addRoom(room);
     this.log(`game ${room.code} made: ${room.inviteOnly ? 'invite only' : 'public'}, ${seats} seats, ${room.difficulty}${room.startAct === 2 ? ', on the mainland' : isMatchAct(room.startAct) ? `, ${MODES[room.mode].name.toLowerCase()}` : room.startAct === 4 ? ', in the cave' : room.startAct === 3 ? ', at the airport' : ''}${room.bots ? `, ${room.bots} bots` : ''}${room.quick ? ' (quick join)' : ''} (${this.rooms.size}/${this.maxGames} games)`);
@@ -263,7 +284,7 @@ export class Lobby {
     for (const room of [...this.rooms.values()]) {
       // (a game brought over whose players are all still on their way is kept as long as their places are: HANDOFF_RESERVE)
       const idle = room.restored && room.st.held > 0 ? Math.max(this.idleMs, HELD_MS) : this.idleMs;
-      if (room.open || !room.emptySince || now - room.emptySince < idle) continue;
+      if (room.standing >= 0 || room.open || !room.emptySince || now - room.emptySince < idle) continue;
       this.log(`game ${room.code} closed: empty for ${Math.round((now - room.emptySince) / 1000)} s`);
       room.shut();
     }

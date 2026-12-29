@@ -130,6 +130,15 @@
 .stn-ui .layer-menu .splash .lby-page[hidden] { display: none; }
 .stn-ui .layer-menu .splash .lby-page.play { grid-template: 'play hero me' minmax(0, 1fr) 'strip strip strip' auto / minmax(16em, 21em) minmax(0, 1fr) minmax(15em, 20em); }
 .stn-ui .layer-menu .splash .lby-page.rooms { grid-template: 'rooms side' minmax(0, 1fr) / minmax(0, 1fr) minmax(16em, 24em); }
+/* who is in the room looked at */
+.stn-ui .layer-menu .splash .lby-who { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1px; background: var(--lb-p); border: 1px solid var(--lb-l); font: 400 0.86em/1 var(--lb-f); color: #cdd0d5; }
+.stn-ui .layer-menu .splash .lby-who[hidden] { display: none; }
+.stn-ui .layer-menu .splash .lby-wc { min-width: 0; }
+.stn-ui .layer-menu .splash .lby-wc h4 { box-sizing: border-box; height: 2em; margin: 0; padding: 0.5em 0.7em; overflow: hidden; background: #40454b; color: #fff; font: 600 1em/1 var(--lb-f); white-space: nowrap; }
+.stn-ui .layer-menu .splash .lby-wc.s0 h4 { box-shadow: inset 0 2px 0 #3fd49a; } .stn-ui .layer-menu .splash .lby-wc.s1 h4 { box-shadow: inset 0 2px 0 #ffc42e; }
+.stn-ui .layer-menu .splash .lby-w { display: grid; grid-template-columns: 1.7em minmax(0, 1fr) auto; align-items: center; gap: 0.35em; height: 1.75em; padding: 0 0.7em; }
+.stn-ui .layer-menu .splash .lby-w:nth-child(odd) { background: rgba(255, 255, 255, 0.03); }
+.stn-ui .layer-menu .splash .lby-w i { color: #8d939a; font-style: normal; } .stn-ui .layer-menu .splash .lby-w span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e6e8ea; } .stn-ui .layer-menu .splash .lby-w b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .stn-ui .layer-menu .splash .lby-side { grid-area: side; }
 /* what to play: tall pictures, the one picked framed */
 .stn-ui .layer-menu .splash .lby-tiles { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 0.6em; }

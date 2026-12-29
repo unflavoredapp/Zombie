@@ -14,6 +14,8 @@
 // This file makes the services and wires them together; what each endpoint does is elsewhere: the WebSockets in
 // sockets.js, the lobby's routes and /status in http/lobby.js, the JSON API by resource in http/*.js (over http.js
 // api), the client's files in http/static.js, the admin panel's API in adminpanel.js.
+import { MODE } from '../shared/deathmatch.js';
+import { setUp } from './setup.js';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +91,7 @@ if (db) {
     try {
       const { applied } = await migrate(db, { log });
       if (applied.length) log(`database: applied ${applied.join(', ')}`);
+      if (process.env.SETUP_FILE) await setUp(db, process.env.SETUP_FILE, log);
     } catch (err) {
       console.error('[server] database migrations failed:', err.message);
       // (an SQL error carries its SQLSTATE: the migration is wrong, not the network)
@@ -309,6 +312,16 @@ new AdminPanel({
 statusRoute(app, { lobby, db, cluster, net: networkLoad, netMetrics });
 // the page and the client's files: every GET the routes above do not answer
 clientRoutes(app, { files, builds, lobby, stopping: isStopping, log });
+
+// the matches that are always on (STANDING_GAMES: how many of these, in this order; none unless it is set)
+const STANDING = [
+  { name: 'Meridian Hall nonstop', mode: MODE.BOMB, map: 1 },
+  { name: 'Harrow Cross TDM', mode: MODE.TDM },
+  { name: 'No rules FFA', mode: MODE.FFA },
+  { name: 'Bomb squad', mode: MODE.BOMB, map: 0 },
+  { name: 'Lunch break TDM', mode: MODE.TDM },
+];
+lobby.keepStanding(STANDING.slice(0, Math.max(0, +process.env.STANDING_GAMES || 0)));
 
 app.listen(PORT, (token) => {
   if (!token) {

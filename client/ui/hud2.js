@@ -14,7 +14,7 @@
 //   Menus:          one primary action per screen (inventory, cards, auction, loadouts), the rest quieter
 // A teammate in danger is as loud as you are: a downed one gets a solid red plate, a pulsing compass chip that keeps
 // its place over every other marker (Compass, RANK below), a red toast and an alarm (game/matedown.js).
-import { el, svgEl, clamp } from './dom.js';
+import { setName, el, svgEl, clamp } from './dom.js';
 import { glyph } from './icons.js';
 import { bindLabel } from '../game/binds.js';
 
@@ -354,7 +354,7 @@ export class Markers {
       const cls = 'wmk k-' + it.kind + (it.cls ? ' ' + it.cls : '') + healthTier(bar); // the bar's colour follows its length
       if (k.cls !== cls) m.e.className = k.cls = cls;
       if (k.icon !== it.icon) m.ico.innerHTML = k.icon = it.icon || '';
-      if (k.name !== it.name) m.name.textContent = k.name = it.name || '';
+      if (k.name !== it.name) setName(m.name, (k.name = it.name || ''));
       if (k.color !== it.color) m.name.style.color = k.color = it.color || '';
       if (k.sub !== it.sub) m.sub.textContent = k.sub = it.sub || '';
       if (k.bar !== bar) {

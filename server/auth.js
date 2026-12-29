@@ -72,7 +72,7 @@ export function noAccounts() {
 export const signedIn = (auth, ctx) => (auth ? auth.need(ctx) : noAccounts());
 
 // what a client is told of its own account
-export const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, createdAt: u.created_at });
+export const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, createdAt: u.created_at, admin: u.is_admin === true });
 
 export class Auth {
   // db: server/db. stats: the DbStats a guest's record moves onto their account from (optional). cards/loadouts:

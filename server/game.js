@@ -132,6 +132,8 @@ export class Game {
     this.keepMonitor = opts.keepMonitor || null;
     this.botXp = opts.botXp || null; // what the bots have earned before this game, and where what they earn in it goes (botranks.js)
     this.keepBots = opts.keepBots || null;
+    this.standing = !!opts.standing; // a match that goes on with nobody in it (rooms.js keepStanding)
+    this.crew = opts.crew || null; // which of the bots are in this one: [its number, of how many] (bots.js recruit)
     this.bots = new Bots(this, opts.bots, opts.noBots);
     this.startAct = opts.startAct === WORLD.BOMB ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
     this.act = WORLD.ISLAND;

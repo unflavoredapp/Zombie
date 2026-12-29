@@ -1,0 +1,2 @@
+// The game's own mark: a round, head on, in a ring of sights
+export const EMBLEM = '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="42" stroke-width="5"/><circle cx="60" cy="60" r="27" stroke-width="2" opacity=".6"/><path d="M60 4V34M60 86V116M4 60H34M86 60H116" stroke-width="5"/></g><path d="M60 41c7 7 10 14 10 22v14H50V63c0-8 3-15 10-22z" fill="#ffb02e"/><path d="M50 80h20v5H50z" fill="#ffb02e" opacity=".7"/></svg>';

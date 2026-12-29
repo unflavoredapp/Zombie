@@ -1,9 +1,19 @@
 // Small DOM helpers shared by the UI modules. User-provided text is only ever set via textContent.
+import { GM } from '../../shared/gm.js';
+
+// text put into e. One that begins with the tag of whoever runs the game (shared/gm.js) has it in red, and the rest as anybody's
+export function setName(e, text) {
+  if (typeof text !== 'string' || !text.startsWith(GM)) return void (e.textContent = text);
+  e.textContent = '';
+  const tag = document.createElement('gm-tag');
+  tag.textContent = GM.trim();
+  e.append(tag, ` ${text.slice(GM.length)}`);
+}
 
 export function el(tag, cls, parent, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
+  if (text != null) setName(e, text);
   if (parent) parent.appendChild(e);
   return e;
 }

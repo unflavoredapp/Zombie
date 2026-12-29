@@ -488,8 +488,10 @@ export class Deathmatch {
   }
   // how many bots each team is short of its six
   want() {
-    if (this.ffa) return [Math.max(0, TDM.FFA_SIDE - this.side(0, true)), 0];
-    return [0, 1].map((t) => Math.max(0, this.rules.SIDE - this.side(t, true)));
+    // (one that is always on, with nobody in it yet: a place left on either side, as in any room one looks at)
+    const gap = this.g.standing && !this.g.humanSeats() ? 1 : 0;
+    if (this.ffa) return [Math.max(0, TDM.FFA_SIDE - gap - this.side(0, true)), 0];
+    return [0, 1].map((t) => Math.max(0, this.rules.SIDE - gap - this.side(t, true)));
   }
 
   // watching the kill cam again (ACT.SPAWN_AT with AT.HOLD), and done with it. True: that is what it was

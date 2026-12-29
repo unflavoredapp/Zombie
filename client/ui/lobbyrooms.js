@@ -1,123 +1,162 @@
-// The room list in the middle of the lobby (splash.js): every public game on the server, a row each, by kind. A click on a row goes in,
-// and the map it is on is shown beside the list (MapPreview) while the pointer or the focus is on it.
+// The room list of the lobby (splash.js): every public game on the server, a row each, twelve to a page. A click on a row opens the room (waitroom.js); while the pointer or
+// the focus is on it a card under it says what is played there and by whom.
 import { PHASE } from '../../shared/constants.js';
-import { MODES, MODE, MAPS, mapOf, mapsOf } from '../../shared/deathmatch.js';
+import { GM } from '../../shared/gm.js';
+import { MODES, MODE, TEAMS, MAPS, mapOf, mapsOf } from '../../shared/deathmatch.js';
 import { el, svgEl, button } from './dom.js';
-import { glyph } from './icons.js';
 import { seatsText } from './games.js';
 import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
 
 const PICS = [townPic, hallPic];
-const mapName = (g) => (g.stand && mapsOf(g.mode | 0).length > 1 ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
-const mapPic = (g) => PICS[mapOf(g.seed, g.mode | 0)];
-
-const ROWS = 8; // at least this many lines, so that the list keeps its shape
+const ROWS = 12;
+const many = (g) => g.stand && mapsOf(g.mode | 0).length > 1;
+const mapName = (g) => (many(g) ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
 const STANDING = [[MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
-const STATE = { open: ['go', '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>'], wait: ['hold', '<svg viewBox="0 0 10 10"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>'], full: ['no', '<svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2.2"/></svg>'] };
-const KINDS = [
-  ['', 'All rooms', () => true],
-  ['tdm', 'Team Deathmatch', (g) => !g.mode],
-  ['ffa', 'Free-for-all', (g) => g.mode === MODE.FFA],
-  ['snd', 'Search and Destroy', (g) => g.mode === MODE.BOMB],
-];
+const PLAY = '<svg viewBox="0 0 14 14"><path d="M3 1.500l9 5.5-9 5.500z" fill="currentColor"/></svg>', WAIT = '<svg viewBox="0 0 14 14"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg>', FULL = '<svg viewBox="0 0 14 14"><path d="M2.5 2.500l9 9M11.5 2.500l-9 9" stroke="currentColor" stroke-width="3"/></svg>';
+const LOCK = '<svg viewBox="0 0 14 16"><path d="M4 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 7h10v8H2z" fill="currentColor"/></svg>';
+const SHIELD = '<svg viewBox="0 0 16 14"><path d="M1 1h14v7l-7 5-7-5z" fill="currentColor"/><path d="M4 4h8M4 6.500h8" stroke="#3a2c0a" stroke-width="1.2"/></svg>';
+const kindOf = (g) => (g.stand ? 'wait' : g.full ? 'full' : g.phase === PHASE.DAY ? 'play' : 'wait');
+const STATE = { play: [PLAY, 'Playing'], wait: [WAIT, 'Wait'], full: [FULL, 'Full'] };
+const KIND = { snd: MODE.BOMB, tdm: MODE.TDM, ffa: MODE.FFA };
 
 export class RoomList {
-  // splash: whose join a row uses; create: opens the Create panel
-  constructor(parent, splash, create, onLook = () => {}) {
-    this.onLook = onLook; // (the game under the pointer, or null)
+  // splash: whose join a row uses
+  constructor(parent, splash) {
     this.splash = splash;
     this.games = [];
     this.kind = '';
-    const root = (this.root = el('section', 'lby-rooms', parent));
+    this.open = false; // (only those with a place in them)
+    this.page = 0;
+    const root = (this.root = el('section', 'rl', parent));
     root.setAttribute('aria-label', 'Rooms');
-    const head = el('div', 'lby-tabs', root);
-    this.tabs = KINDS.map(([id, text]) => {
-      const b = button('lby-tab', head, text);
-      b.addEventListener('click', () => {
-        this.kind = id;
-        this.render();
-      });
-      return [id, b];
-    });
-    const th = el('div', 'lby-tr lby-th', root);
-    for (const t of ['No.', '', 'Room name', 'Mode', 'Map', 'Players', 'State']) el('span', '', th, t);
-    this.body = el('div', 'lby-body', root);
-    const foot = el('div', 'lby-foot', root);
-    this.note = el('span', 'lby-note', foot, '');
-    const make = button('lby-create', foot);
-    svgEl('i', '', make, glyph('plus'));
-    el('span', '', make, 'Create room');
-    make.addEventListener('click', create);
+    const head = el('div', 'rl-head', root);
+    const tick = (text, on, fn) => {
+      const b = button('rl-tick', head);
+      el('i', '', b);
+      el('span', '', b, text);
+      b.setAttribute('role', 'checkbox');
+      b.addEventListener('click', fn);
+      return b;
+    };
+    this.ticks = [tick('Show All', true, () => this.only(false)), tick('Open places', false, () => this.only(!this.open))];
+    this.serv = el('span', 'rl-serv', head, '');
+    const th = el('div', 'rl-tr rl-th', root);
+    for (const t of ['', 'No.', '', 'RoomName', 'Mode', 'Map', 'Player', '', 'Score', 'Level']) el('span', '', th, t);
+    this.body = el('div', 'rl-body', root);
+    this.foot = el('div', 'rl-pages', root);
+    this.card = el('div', 'rl-card', root);
+    this.card.hidden = true;
+    this.body.addEventListener('pointerleave', () => this.look(null));
     this.key = null;
+    this.only(false);
+  }
+  only(open) {
+    this.open = open;
+    this.page = 0;
+    this.ticks[0].classList.toggle('on', !open);
+    this.ticks[1].classList.toggle('on', open);
     this.render();
   }
-
+  // the rooms of one mode ('' : all of them)
+  show(kind) {
+    this.kind = kind;
+    this.page = 0;
+    this.render();
+  }
   set(list, offline = false) {
     this.games = Array.isArray(list) ? list : [];
     this.offline = offline;
     this.render();
   }
-
   render() {
-    const pick = KINDS.find(([id]) => id === this.kind)[2];
+    const pick = (g) => (!this.kind || (g.mode | 0) === KIND[this.kind]) && !(this.open && g.full);
     const stand = this.offline ? [] : STANDING.filter(([m]) => !this.games.some((g) => (g.mode | 0) === m && !g.full)).map(([m, id, name, max]) => ({ code: '', stand: id, name, mode: m, players: 0, max, phase: -1, seed: 0 }));
-    const list = [...this.games.filter(pick).sort((a, b) => b.players - a.players), ...stand.filter(pick)];
-    const key = JSON.stringify([this.kind, this.offline, list.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.day, g.seed, g.mode])]);
+    const list = [...this.games.filter(pick).sort((a, b) => a.ageS < b.ageS ? 1 : -1), ...stand.filter(pick)];
+    const pages = Math.max(1, Math.ceil(list.length / ROWS));
+    this.page = Math.min(this.page, pages - 1);
+    const now = list.slice(this.page * ROWS, (this.page + 1) * ROWS);
+    if (this.on) this.look(now.find((g) => g.code && g.code === this.on.code) || null, this.onRow);
+    const key = JSON.stringify([this.offline, pages, this.page, now.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.seed, g.mode, g.score, level(g)])]);
     if (key === this.key) return;
     this.key = key;
-    for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.kind);
-    const had = document.activeElement?.dataset?.code;
+    this.serv.textContent = this.offline ? '[The server is not answering]' : '[oneshotGG Server]';
+    const had = document.activeElement?.dataset?.room;
     this.body.textContent = '';
-    list.forEach((g, i) => {
-            const r = button('lby-tr pvp', this.body);
-      r.dataset.code = g.code;
-      r.disabled = g.full;
-      r.title = g.full ? 'Every seat is taken' : `Join ${g.name}`;
-      el('span', '', r, String(i + 1).padStart(3, '0'));
-      const [cls, ico] = STATE[g.full ? 'full' : g.stand ? 'wait' : 'open'];
-      svgEl('i', `lby-st ${cls}`, r, ico);
-      el('span', 'lby-name', r, g.name);
-      el('span', 'lby-mode', r, MODES[g.mode | 0].name);
+    now.forEach((g, i) => {
+      const kind = kindOf(g), r = button(`rl-tr ${kind}`, this.body);
+      r.dataset.room = g.code || g.stand;
+      r.disabled = kind === 'full';
+      el('em', `rl-24${g.standing ? ' on' : ''}`, r, '24H');
+      el('span', '', r, String(this.page * ROWS + i).padStart(3, '0'));
+      svgEl('i', 'rl-st', r, STATE[kind][0]);
+      el('span', 'rl-name', r, g.name);
+      el('span', '', r, MODES[g.mode | 0].name);
       el('span', '', r, mapName(g));
-      el('span', '', r, g.stand ? `0/${g.max}` : seatsText(g));
-      el('span', 'lby-state', r, g.full ? 'Full' : g.stand ? 'Ready' : g.phase === PHASE.DAY ? 'Playing' : 'Waiting');
-      r.classList.toggle('on', !g.stand && !g.full);
-      r.addEventListener('click', () => (g.stand ? this.splash.playPvp(g.stand) : this.splash.join(g.code)));
-      for (const e of ['pointerenter', 'focus']) r.addEventListener(e, () => this.onLook(g));
-      for (const e of ['pointerleave', 'blur']) r.addEventListener(e, () => this.onLook(null));
-      if (g.code === had) r.focus({ preventScroll: true });
+      el('span', '', r, `${g.players}/${g.max}`);
+      svgEl('i', `rl-lock${g.inviteOnly ? ' on' : ''}`, r, LOCK);
+      el('span', 'rl-opt', r, g.score ? `${g.score[0]} : ${g.score[1]}` : '');
+      const lv = el('span', 'rl-lv', r);
+      if (level(g)) svgEl('i', '', lv, SHIELD), lv.append(level(g));
+      r.addEventListener('click', () => (g.stand ? this.splash.playPvp(g.stand) : this.splash.waitRoom.open(g)));
+      for (const e of ['pointerenter', 'focus']) r.addEventListener(e, () => this.look(g, r));
+      r.addEventListener('blur', () => this.look(null));
+      if ((g.code || g.stand) === had) r.focus({ preventScroll: true });
+      if (this.on && g.code === this.on.code) this.onRow = r;
     });
-    for (let i = list.length; i < ROWS; i++) el('div', 'lby-tr empty', this.body);
-    this.note.textContent = this.offline ? 'The server is not answering' : this.games.length ? `${this.games.length} room${this.games.length === 1 ? '' : 's'} open` : 'Click a room to go in. Bots fill it until people come.';
+    for (let i = now.length; i < ROWS; i++) el('div', 'rl-tr rl-none', this.body);
+    this.foot.textContent = '';
+    const go = (t, p) => {
+      const b = button(p === this.page && t !== '‹' && t !== '›' ? 'on' : '', this.foot, t);
+      b.disabled = p < 0 || p >= pages;
+      b.addEventListener('click', () => ((this.page = p), this.render()));
+    };
+    go('‹', this.page - 1);
+    for (let p = 0; p < Math.max(10, pages); p++) go(String(p + 1), p);
+    go('›', this.page + 1);
+  }
+  // the card of the room under the pointer
+  look(g, row = null) {
+    this.on = g;
+    this.onRow = row;
+    const c = this.card;
+    c.hidden = !g;
+    if (!g) return void (this.seen = null);
+    const who = g.who || [], key = JSON.stringify([g.code || g.stand, g.players, g.score, g.phase, who]);
+    if (key !== this.seen) {
+      this.seen = key;
+      c.textContent = '';
+      const kind = kindOf(g), m = MODES[g.mode | 0], h = el('header', '', c);
+      el('b', '', h, g.name);
+      el('span', kind, h, STATE[kind][1]);
+      const pic = el('div', 'rl-pic', c);
+      pic.style.backgroundImage = `url(${PICS[mapOf(g.seed, g.mode | 0)]})`;
+      el('b', '', pic, mapName(g));
+      const t = el('div', 'rl-what', c);
+      for (const l of [mapName(g), `Players : ${seatsText(g)}`, `Mode : ${m.name}`, m.goal]) el('p', '', t, l);
+      if (g.score) el('p', 'hot', t, `${TEAMS[0].name} ${g.score[0]} : ${g.score[1]} ${TEAMS[1].name}`);
+      if (who.length) {
+        const ffa = (g.mode | 0) === MODE.FFA, half = Math.ceil(who.length / 2), box = el('div', 'rl-who', c);
+        for (const k of [0, 1]) {
+          const col = el('div', ffa ? '' : `s${k}`, box);
+          for (const p of ffa ? who.slice(k * half, (k + 1) * half) : who.filter((q) => q.t === k)) {
+            const r = el('div', '', col);
+            el('i', '', r, String(p.l).padStart(2, '0'));
+            el('span', '', r, (p.g ? GM : '') + p.n);
+            el('b', '', r, `${p.k}/${p.d}`);
+          }
+        }
+      }
+    }
+    // (under its row, or over it when there is no room for it there)
+    if (!row?.isConnected) return;
+    const R = this.root.getBoundingClientRect(), q = row.getBoundingClientRect(), h = c.offsetHeight, y = q.bottom - R.top + 6;
+    c.style.top = `${q.bottom + 6 + h < window.innerHeight - 8 ? y : Math.max(-R.top + 8, q.top - R.top - 6 - h)}px`;
   }
 }
-
-// The card beside the list: a map's picture, and what is played on it. No room looked at: the map there is
-export class MapPreview {
-  constructor(parent) {
-    this.root = el('div', 'lby-map', parent);
-    this.img = el('img', 'lby-map-img', this.root);
-    this.img.alt = '';
-    const t = el('div', 'lby-map-t', this.root);
-    this.kicker = el('span', '', t, '');
-    this.name = el('b', '', t, '');
-    this.sub = el('span', '', t, '');
-    this.look(null);
-  }
-  look(g) {
-    this.game = g;
-    if (!g) return this.idle();
-    this.put(mapPic(g), g.name, mapName(g), `${MODES[g.mode | 0].name} · ${seatsText(g)} players`);
-  }
-  idle() {
-    this.put(hallPic, 'New map', MAPS[1], 'A motor show by night. Search and Destroy');
-  }
-  put(pic, kicker, name, sub) {
-    if (this.img.getAttribute('src') !== pic) this.img.src = pic;
-    this.kicker.textContent = kicker;
-    this.name.textContent = name;
-    this.sub.textContent = sub;
-  }
+// how good they are in there, by and large
+function level(g) {
+  const w = g.who || [];
+  return w.length ? Math.round(w.reduce((n, p) => n + p.l, 0) / w.length) : 0;
 }

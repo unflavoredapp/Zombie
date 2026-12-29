@@ -2,7 +2,7 @@
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
 import { flagImg } from './flags.js';
 import { Deploy } from './deploy.js';
-import { el, svgEl } from './dom.js';
+import { setName, el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
@@ -153,7 +153,8 @@ export class MatchHud {
     [mine, 1 - mine].forEach((team, k) => {
       const S = this.sides[k];
       S.s.style.setProperty('--team', TEAMS[team].color);
-      S.name.textContent = m.ffa ? (k ? (rival?.name || '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
+      const label = m.ffa ? (k ? (rival?.name || '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
+      setName(S.name, label);
       // (each under its own sign; in a free-for-all nobody has one)
       if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : flagImg(team));
       S.n.textContent = String(score[team]).padStart(3, '0');

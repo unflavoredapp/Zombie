@@ -2,7 +2,8 @@
 // making an account; then who you are, what the server has on record for you over every game, your last games,
 // and signing out. The account itself is client/net/account.js. It is a panel (panel.js) and closes
 // the same ways: the cross, Esc, or a click outside the card.
-import { el, svgEl, button } from './dom.js';
+import { GM } from '../../shared/gm.js';
+import { setName, el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
 import { Panel } from './panel.js';
 import { num, ago, duration } from './format.js';
@@ -322,7 +323,7 @@ export class AccountPanel extends Panel {
   renderIn() {
     const user = accountState().user;
     if (!user) return;
-    this.uName.textContent = user.username;
+    setName(this.uName, (user.admin ? GM : '') + user.username);
     const since = day(user.createdAt);
     this.uMeta.textContent = [user.email, since && `member since ${since}`].filter(Boolean).join(' · ');
     this.guestNote.hidden = !this._guestHere();

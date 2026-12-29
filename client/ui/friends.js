@@ -8,7 +8,8 @@
 //
 // In a game, a message from a friend or a friend request is said in the chat as a line of its own, and nothing else:
 // the pointer and the keys stay with the game.
-import { el, svgEl, button, iconButton } from './dom.js';
+import { GM } from '../../shared/gm.js';
+import { setName, el, svgEl, button, iconButton } from './dom.js';
 import { glyph } from './icons.js';
 import { gameText, seatsText } from './games.js';
 import { Panel } from './panel.js';
@@ -371,7 +372,7 @@ export class FriendsPanel extends Panel {
     this.root.classList.toggle('conv', !!user && !!this.convId);
     this.foot.hidden = !user;
     if (!user) return this.renderOut(a);
-    this.mineName.textContent = user.username;
+    setName(this.mineName, (user.admin ? GM : '') + user.username);
     if (this.convId) return this.renderConv(user);
     this.renderLists(user);
   }

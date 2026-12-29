@@ -98,7 +98,7 @@ try {
   {
     const { body } = await S.get('/api/games');
     const g = body.list.find((x) => x.code === q1.room.code);
-    check('the quick game is listed with its players, named after the first in', g && g.players === 2 && g.max === 16 && g.name === "Ann's match" && g.difficulty === 'nightfall', JSON.stringify(body.list));
+    check('the quick game is listed with its players, named after the first in', g && g.players === g.who.length && ['Ann', 'Ben'].every((n) => g.who.some((p) => p.n === n)) && g.max === 16 && g.name === "Ann's match" && g.difficulty === 'nightfall', JSON.stringify(body.list));
   }
 
   // ---- an invite-only game

@@ -8,8 +8,8 @@ export class Channel {
   constructor(parent, who) {
     this.who = who;
     this.since = 0;
-    const root = el('div', 'ch', parent), chat = el('section', 'ch-chat', root), here = el('section', 'ch-here', root);
-    el('h3', '', chat, 'Channel');
+    this.front = parent;
+    const chat = parent.chatView;
     this.log = el('div', 'ch-log', chat);
     this.log.setAttribute('role', 'log');
     const form = el('form', 'ch-form', chat);
@@ -28,13 +28,12 @@ export class Channel {
       this.input.value = '';
       this.ask(say).catch((err) => (this.input.value ||= say, this.line('', err.message)));
     });
-    this.hereT = el('h3', '', here, 'In the lobby');
-    this.list = el('div', 'ch-list', here);
   }
   line(name, text) {
     const p = el('p', name ? '' : 'sys', this.log);
     if (name) el('b', '', p, `${name} » `);
     p.append(text);
+    this.front.bars[0].say.textContent = name ? `${name}: ${text}` : text;
     while (this.log.childElementCount > 80) this.log.firstChild.remove();
     this.log.scrollTop = this.log.scrollHeight;
   }
@@ -45,13 +44,7 @@ export class Channel {
     const key = JSON.stringify(a.here);
     if (key === this.key) return;
     this.key = key;
-    this.hereT.textContent = `In the lobby · ${a.here.length}`;
-    this.list.textContent = '';
-    for (const p of a.here) {
-      const r = el('div', '', this.list);
-      el('span', '', r, `Lv.${p.level}`);
-      el('b', '', r, p.name);
-    }
+    this.front.people(this.front.lobbyView, a.here.map((p) => ({ l: p.level, n: p.name })), 'Nobody else is here');
   }
   run(on) {
     clearInterval(this.iv);

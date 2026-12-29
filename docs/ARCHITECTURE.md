@@ -789,6 +789,10 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 - **Glass and bullets.** A window's pane has no collider but is one of `shared/breach.js`'s walls: a round, a body or a grenade through it takes it out, and marks who did it for the
   other side (`server/breach.js` `heard`). Bullets wear a wall till a piece falls out (`chipped`); a round that goes through leaves a hole one sees through (`client/game/breaches.js` `punch`:
   a mask over that bit of wall). Every wall inside a map comes down; those within 0.9 m of its border never do.
+- **Matches that are always on.** `Lobby.keepStanding` (`server/rooms.js`) keeps the rooms of `STANDING` (`server/index.js`, as many as `STANDING_GAMES` says; `desktop/run.mjs` picks by the PC)
+  going with bots alone; each has its own share of `NAMES`. The status of a room carries everybody in it (`who`), which the lobby shows.
+- **Whoever runs the game** has `[GM]` before their name (`shared/gm.js`; an account with `is_admin`), red on the page (`client/ui/dom.js` `setName`). `server/setup.js` names an account and makes it one, once, from a file.
+- **The lobby** is `client/ui/front.js` (the frame), `lobbyrooms.js` (the list) and `ux-front.css`; its pictures are made by `scripts/bake-front.mjs` and `.py`.
 - **The plan** (`client/ui/plan2d.js`): the map from above, drawn from the world's parts and colliders; the deploy screen, the corner map and [M] show it.
 - **The movements** (`client/render/models/characters/moves.js`): twenty-two small ones laid over a soldier's walk. `client/sandbox/moves-test.html` acts them out.
 - **Pictures from models** (`scripts/bake-art.mjs`): the flags and the panel's soldier, made again from the models when those change.

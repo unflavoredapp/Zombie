@@ -3,7 +3,7 @@
 // they have in force, and a friend request to send them - or theirs to accept or turn down. A guest has no record
 // beyond this game and cannot be asked: they are told apart and said to be one. It is a panel
 // (panel.js) and closes the same ways: the cross, Esc, or a click outside the card.
-import { el, svgEl, button } from './dom.js';
+import { setName, el, svgEl, button } from './dom.js';
 import { glyph } from './icons.js';
 import { Panel } from './panel.js';
 import { STAT_TILES, statTile } from './account.js';
@@ -155,7 +155,7 @@ export class ProfilePanel extends Panel {
     if (!p) return;
     this.sub.textContent = p.self ? 'you' : p.account ? 'signed in' : 'guest';
     this.lv.textContent = String(p.level || this.rec?.level || 1); // (this game's is the newer: it has this run's XP)
-    this.nameEl.textContent = p.name;
+    setName(this.nameEl, p.name);
     this.tags.textContent = '';
     const tag = (text, cls = '', icon = '') => {
       const t = el('span', 'pf-tag ' + cls, this.tags);

@@ -39,7 +39,7 @@ export class Room {
   // the save (Lobby.prepare). from: that save as it was claimed ({ meta, body }), kept until the game is up. pin: the
   // build whose code runs this game instead of this server's ({ id, dir, client, since }: builds.js), because this
   // server's could not read its save
-  constructor(lobby, { code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
+  constructor(lobby, { standing = -1, crews = 0, code, name, host, inviteOnly, maxPlayers, quick, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, maker = '', restore = null, first = '', created = Date.now(), continues = null, prepared = null, from = null, pin = null }) {
     this.lobby = lobby;
     this.code = code;
     this.name = name; // as its maker called it ('' for one a quick join made)
@@ -53,6 +53,7 @@ export class Room {
     // the mainland is only for whoever has beaten map 1: making one (http/lobby.js POST /api/games) and joining (sockets.js map1Gate)
     this.startAct = startAct === WORLD.BOMB ? startAct : WORLD.ARENA;
     this.mode = this.startAct === WORLD.BOMB ? MODE.BOMB : mode === MODE.FFA ? MODE.FFA : MODE.TDM; // (which kind of match: shared/deathmatch.js MODE)
+    this.standing = standing; // which of the matches that are always on (Lobby.keepStanding), -1: none of them
     this.bots = bots; // how many survivors the server plays in it (server/bots.js), besides its seats
     this.maxPlayers = maxPlayers;
     this.created = created;
@@ -95,7 +96,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, firstMap, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all(), monitors: lobby.monitors?.all() };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, firstMap, standing: standing >= 0, crew: crews ? [standing, crews] : null, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all(), monitors: lobby.monitors?.all() };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;
@@ -142,7 +143,7 @@ export class Room {
   // what the lobby shows of it (its code included: list() only hands out public games', find() only to whoever has it)
   info() {
     const s = this.st;
-    return { code: this.code, name: this.title, players: Math.max(s.players, 0), seats: this.open, max: this.maxPlayers, full: this.noRoom, phase: s.phase, day: s.day, seed: s.seed, inviteOnly: this.inviteOnly, difficulty: this.difficulty, map: this.startAct, mode: this.mode, ready: this.ready, ageS: Math.round((Date.now() - this.created) / 1000) };
+    return { code: this.code, name: this.title, players: s.who ? s.who.length : Math.max(s.players, 0), standing: this.standing >= 0, who: s.who || null, score: s.score || null, seats: this.open, max: this.maxPlayers, full: this.noRoom, phase: s.phase, day: s.day, seed: s.seed, inviteOnly: this.inviteOnly, difficulty: this.difficulty, map: this.startAct, mode: this.mode, ready: this.ready, ageS: Math.round((Date.now() - this.created) / 1000) };
   }
 
   // ---------------------------------------------------------------- sockets

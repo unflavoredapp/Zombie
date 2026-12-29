@@ -290,3 +290,6 @@ body.in-front .stn-ui .match-half { max-height: 80vh; }
 .stn-ui .match-dead.cam .match-kc-at { position: static; grid-area: 2 / 3; height: 100%; flex-direction: column; justify-content: center; gap: calc(2 * var(--u)); }
 .stn-ui .match-dead.cam .match-kc-at i { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
 .stn-ui .match-dead.cam .kc-keys { position: absolute; left: 0; right: 0; bottom: 34vh; }
+
+/* whoever runs the game: the tag in red, the name as anybody's (dom.js setName) */
+gm-tag { color: #ff2a2a !important; font-weight: 700; }

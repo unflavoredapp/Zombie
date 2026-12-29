@@ -2,6 +2,7 @@
 // (handleJoin, createPlayer) or puts a held one back in their own body (resume). A dropped player is held for a
 // while (onClose, hold), safe until they are back and playing (safe, arrived); one who leaves takes their starting
 // kit with them (parkKit) and drops the rest (removePlayer).
+import { shownName } from '../../shared/gm.js';
 import { SERVER_TICK_RATE, HISTORY_TICKS, PHASE, PLAYER_MAX_HP, FLASHLIGHT_MAX, SLOT_PISTOL, SLOT_MELEE, SLOT_BUILD } from '../../shared/constants.js';
 import { ITEM, AMMO, NOTIFY } from '../../shared/defs.js';
 import { C2S, S2C, ENT, REJECT_REASON, LEFT_CODE, CHATF, WELCOMEF, PROTOCOL_VERSION, Writer, Reader, usePos } from '../../shared/protocol.js';
@@ -95,7 +96,8 @@ export const methods = {
     p.arriving = ARRIVE_MAX > 0 ? { until: this.time + (moved ? ARRIVE_MAX : Math.min(ARRIVE_MAX, left)), n: 0, tick: -1 } : null;
     p.session = session;
     session.player = p;
-    p.admin = !!session.conn.user?.isAdmin || this.devAdmin;
+    p.gm = !!session.conn.user?.isAdmin; // (the tag before their name: shared/gm.js)
+    p.admin = p.gm || this.devAdmin;
     this.armAdminPowers(p);
     // a new client: it knows nothing yet - everything is sent again as to a newcomer, and its commands count from 0
     p.cmdQueue.length = 0;
@@ -263,6 +265,12 @@ export const methods = {
     session.conn.send(w.bytes());
   },
 
+  // a match that is always on (rooms.js keepStanding): begun with nobody there but bots
+  openDoors() {
+    if (!this.standing || !this.match || this.phase !== PHASE.WAITING) return;
+    this.startGame();
+  },
+
   handleJoin(session, r) {
     if (session.player) return;
     const version = r.u8();
@@ -335,7 +343,8 @@ export const methods = {
     // no entity id left for them: turned away like from a full server, to try again once ids have come back
     if (!p) return reject(REJECT_REASON.FULL);
     session.player = p;
-    p.admin = !!account?.isAdmin || this.devAdmin;
+    p.gm = !!account?.isAdmin;
+    p.admin = p.gm || this.devAdmin;
     this.armAdminPowers(p);
     p.character = characterFor(choice, p.id);
     p.look = look;
@@ -377,7 +386,7 @@ export const methods = {
     this.tellStyles(p);
     this.match?.tell(p);
     p.greeted =this.allow(this.greets, 2 * this.maxPlayers, GREET_EVERY);
-    if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${p.name} joined the ${this.match ? 'match' : 'survivors'}.`);
+    if (p.greeted) this.systemChat(p.zombie ? `${p.name} is back among the dead.` : `${shownName(p)} joined the ${this.match ? 'match' : 'survivors'}.`);
     this.playersDirty = true;
     this.globalDirty = true;
     this.log(`join ${p.name} (${this.humanSeats()}/${this.maxPlayers})`);
@@ -595,10 +604,10 @@ export const methods = {
     this.removeEntity(p);
     this.notify(NOTIFY.PLAYER_LEFT, 0);
     // (whoever arrived unannounced leaves unannounced; an announced one always gets their line, and it counts)
-    if (p.greeted && this.allow(this.greets, Infinity, GREET_EVERY)) this.systemChat(`${p.name} left.`);
+    if (p.greeted && this.allow(this.greets, Infinity, GREET_EVERY)) this.systemChat(`${shownName(p)} left.`);
     this.playersDirty = true;
     this.log(`leave ${p.name} (${this.humanSeats()}/${this.maxPlayers})`);
-    if (!this.humanSeats()) {
+    if (!this.humanSeats() && !this.standing) {
       this.dismissBots();
       this.resetToWaiting();
     } else this.checkAllDead();

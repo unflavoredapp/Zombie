@@ -2,6 +2,7 @@
 // only what changed: writeGlobalFor), its own state (writeSelf), the entities in range (server/snapshot.js) and the
 // tick's events; the player list and the inventory when they change; who is signed in and custom survivors' looks
 // as players come (tellFriendCodes, tellLooks). Message layouts are shared/protocol.js's.
+import { shownName } from '../../shared/gm.js';
 import { PHASE, CMDS_PER_PACKET, NIGHT_WAVES, INVENTORY_MAX, PIN_FACE, PRONE } from '../../shared/constants.js';
 import { STRUCT, SCHEMATICS, AMMO_ITEMS, EVT } from '../../shared/defs.js';
 import { S2C, SNAP, SELF, PLF, Writer, qpos } from '../../shared/protocol.js';
@@ -350,7 +351,7 @@ export const methods = {
     w.u8(this.players.size);
     for (const p of this.players.values()) {
       w.u16(p.id);
-      w.str(p.name);
+      w.str(shownName(p));
       w.u8(!p.alive ? 2 : p.zombie ? 1 : p.downed ? 3 : 0);
       p.onAir = this.onAir(p);
       if (p.onAir) this.ach.onAir(p);

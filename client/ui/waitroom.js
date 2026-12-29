@@ -1,0 +1,89 @@
+// The room before the match (splash.js page 'room'): the two sides facing each other, who is on them as it stands now, the map between them, and READY,
+// which goes in. A room picked in the list opens here; the big button of the lobby goes straight in.
+import { GM } from '../../shared/gm.js';
+import { MODES, MODE, TEAMS, MAPS, mapOf } from '../../shared/deathmatch.js';
+import { PHASE } from '../../shared/constants.js';
+import { el, button } from './dom.js';
+import { flagImg } from './flags.js';
+import { rankIcon } from './ranks.js';
+import townPic from './art/map-harrow.jpg';
+import hallPic from './art/map-meridian.jpg';
+
+const PICS = [townPic, hallPic];
+
+export class WaitRoom {
+  constructor(parent, splash) {
+    this.s = splash;
+    this.root = el('div', 'lby-page wt', parent);
+    const side = (k) => {
+      const c = el('section', `wt-side s${k}`, this.root), h = el('header', '', c);
+      el('i', 'wt-flag', h);
+      const name = el('b', '', h, ''), score = el('span', '', h, '');
+      return { c, h, name, score, rows: el('div', 'wt-rows', c) };
+    };
+    const a = side(0), m = el('section', 'wt-mid', this.root), b = side(1);
+    this.sides = [a, b];
+    this.ready = button('wt-ready', m, 'READY');
+    this.ready.addEventListener('click', () => this.game && splash.join(this.game.code));
+    this.mode = el('div', 'wt-mode', m, '');
+    this.map = el('div', 'wt-map', m, '');
+    this.pic = el('div', 'wt-pic', m);
+    const two = el('div', 'wt-two', m);
+    button('', two, 'Room list').addEventListener('click', () => splash.setPage('rooms'));
+    button('', two, 'Inventory').addEventListener('click', () => splash.setPage('inv'));
+    this.rows = el('div', 'wt-kv', m);
+    this.game = null;
+  }
+  open(g) {
+    this.game = g;
+    this.key = '';
+    this.draw();
+    this.s.setPage('room');
+    this.ready.focus();
+  }
+  // the list has come again: this room as it stands now; gone: back to the list
+  set(list) {
+    if (!this.game || this.s.pageOn !== 'room') return;
+    const g = list.find((q) => q.code === this.game.code);
+    if (!g) return void ((this.game = null), this.s.setPage('rooms'));
+    this.game = g;
+    this.draw();
+  }
+  busy(on, text) {
+    this.ready.disabled = on || !!this.game?.full;
+    this.ready.textContent = on ? text || 'LOADING' : this.game?.full ? 'FULL' : 'READY';
+  }
+  draw() {
+    const g = this.game, who = g.who || [], key = JSON.stringify([g.code, g.full, g.score, g.phase, who]);
+    this.busy(this.s.joining);
+    if (key === this.key) return;
+    this.key = key;
+    const ffa = (g.mode | 0) === MODE.FFA, m = MODES[g.mode | 0], map = mapOf(g.seed, g.mode | 0), half = Math.ceil(g.max / 2);
+    this.mode.textContent = m.name;
+    this.map.textContent = MAPS[map];
+    this.pic.style.backgroundImage = `url(${PICS[map]})`;
+    this.rows.textContent = '';
+    for (const [k, v] of [['Room', g.name], ['Goal', m.goal], ['Players', `${g.players} / ${g.max}`], ['State', g.phase === PHASE.DAY ? 'Playing' : 'Waiting']]) {
+      const r = el('div', '', this.rows);
+      el('span', '', r, k);
+      el('b', '', r, v);
+    }
+    this.sides.forEach((S, k) => {
+      S.h.classList.toggle('ffa', ffa);
+      S.h.firstChild.innerHTML = ffa ? '' : flagImg(k);
+      S.name.textContent = ffa ? 'Everybody for themselves' : TEAMS[k].name;
+      S.score.textContent = g.score ? String(g.score[k]) : '';
+      S.rows.textContent = '';
+      const list = ffa ? who.slice(k * half, (k + 1) * half) : who.filter((p) => p.t === k);
+      for (let i = 0; i < half; i++) {
+        const p = list[i], r = el('div', p ? 'wt-p' : 'wt-p none', S.rows);
+        if (!p) continue;
+        el('i', '', r).innerHTML = rankIcon(p.l, 0);
+        el('span', 'lv', r, `Lv.${String(p.l).padStart(2, '0')}`);
+        el('b', '', r, (p.g ? GM : '') + p.n);
+        el('em', '', r, `${p.k} / ${p.d}`);
+        el('u', '', r, 'READY');
+      }
+    });
+  }
+}

@@ -1,4 +1,5 @@
 // Client bootstrap: wires the UI, audio engine, renderer and game together and runs the frame loop.
+import './net/again.js'; // (first: before anything reads what is kept)
 import { loadSoldiers } from './render/models/soldiers.js';
 import { WORLD } from '../shared/acts.js';
 import './render/globals.js'; // must run before any material is created (global fog + shared uniforms)

@@ -45,6 +45,7 @@
 // workerData.prepare { seed, act }: a game the last server is about to hand over (a deploy: Lobby.prepare). Its valley is
 // built now, while that server is still playing it, and the worker says so - { t: 'prepared', shape, ms } - then
 // waits for { t: 'start', opts, restore } (the save, once it is in the store), which it goes on from as above.
+import { pvpInfo } from '../shared/pvp.js';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Game, prepareWorld } from './game.js';
 import { FramePacker, eachFrame } from './wire.js';
@@ -141,7 +142,8 @@ try {
     prepared,
     rollWhenEmpty: false,
     stats: new RemoteRecords(),
-    analytics: opts.analytics ? (rec) => post({ t: 'an', rec }) : undefined,
+    // (one that is always on: only the matches somebody was in are written down)
+    analytics: opts.analytics ? (rec) => (!opts.standing || rec.k === 'pvp') && post({ t: 'an', rec }) : undefined,
     achieve: opts.achievements ? (m) => post({ t: 'ach', ...m }) : undefined,
     bestiary: opts.bestiary ? (m) => post({ t: 'seen', ...m }) : undefined,
     keepBots: (add) => post({ t: 'bots', add }),
@@ -343,6 +345,11 @@ function tickError(err) {
   lastErr = String(err?.message || err).slice(0, 160);
   console.error(tag, 'tick error', err);
 }
+// everybody in a match, for the lobby's list: name, side, kills, deaths, level, and whether they run the game
+function whoIsIn() {
+  if (!game.match) return null;
+  return [...game.players.values()].filter((p) => p.team !== undefined).map((p) => ({ n: p.name, t: p.team, k: p.kills | 0, d: p.tdm?.deaths | 0, l: pvpInfo(p.pvp).level, ...(p.gm && { g: 1 }) })).sort((a, b) => b.k - a.k);
+}
 function status() {
   lastPlayers = game.humanSeats();
   let lead = '';
@@ -352,7 +359,7 @@ function status() {
     lead ||= p.name; // (the one who has been in longest: the map keeps join order)
     if (p.away) held++;
   }
-  post({ t: 'status', players: game.humanSeats(), held, lead, phase: game.phase, day: game.day, seed: game.seed >>> 0, shape: game.worldShape, tick: game.tickStats.status(performance.now()), load, heapMb: Math.round(process.memoryUsage().heapUsed / 1e5) / 10, act: game.act, zombies: game.zombies.length, errs, lastErr });
+  post({ t: 'status', players: game.humanSeats(), held, lead, phase: game.phase, day: game.day, seed: game.seed >>> 0, shape: game.worldShape, who: whoIsIn(), score: game.match && !game.match.ffa ? game.match.score.slice() : null, tick: game.tickStats.status(performance.now()), load, heapMb: Math.round(process.memoryUsage().heapUsed / 1e5) / 10, act: game.act, zombies: game.zombies.length, errs, lastErr });
 }
 setInterval(() => {
   const now = performance.now();
@@ -436,6 +443,7 @@ function loop() {
   timer = setTimeout(loop, wait > 2 ? wait - 1 : 0);
 }
 
+game.openDoors();
 post({ t: 'ready', seed: game.seed >>> 0 });
 for (const m of early.splice(0)) onMessage(m); // (a prepared worker: whatever came with its save)
 status();
