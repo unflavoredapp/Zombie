@@ -160,23 +160,4 @@
 .stn-ui.splash-on.arcade .dockable :is(.set-card, .lb-frame) { background: #0c141d; border: 1px solid #2c4458; }
 .stn-ui.splash-on.arcade .dockable :is(.set-head, .map-head) { background: #060b11; }
 /* the shop and the inventory */
-.stn-ui .layer-menu .splash.wr .arm { --cy: #22a7e0; --ln: #2c4458; }
-.stn-ui .layer-menu .splash.wr .arm-box { padding: 0.8em; border: 1px solid #2c4458; background: #0c141d; box-shadow: none; }
-.stn-ui .layer-menu .splash.wr .arm-top { height: 2.9em; margin: -0.8em -0.8em 0.7em; padding: 0 1em 0 0; border-bottom: 1px solid #2c4458; background: #060b11; }
-.stn-ui .layer-menu .splash.wr .arm .arm-tab, .stn-ui .layer-menu .splash.wr .arm .arm-tab:first-child { margin: 0; padding: 0 1.5em; background: none; clip-path: none; font-size: 1.15em; color: #8fa6b8; text-shadow: none; text-transform: none; }
-.stn-ui .layer-menu .splash.wr .arm .arm-tab.on { background: #0c141d; box-shadow: inset 0 3px 0 #22a7e0; color: #fff; }
-.stn-ui .layer-menu .splash.wr .arm :is(.arm-kind, .arm-sub) { border-color: #2c4458; background: #182635; color: #c3d3df; }
-.stn-ui .layer-menu .splash.wr .arm :is(.arm-kind.on, .arm-sub.on) { border-color: #22a7e0; background: #22a7e0; color: #060b11; } .stn-ui .layer-menu .splash.wr .arm-sub.on i { color: #060b11; }
-.stn-ui .layer-menu .splash.wr :is(.arm-one, .arm-cash :is(dt, dd)) { border: 1px solid #2c4458; background: #0a121a; }
-.stn-ui .layer-menu .splash.wr :is(.arm-mid .arm-pic, .arm .arm-face) { border-color: #2c4458; background: radial-gradient(75% 85% at 50% 50%, #2a4760, #0e1822); }
-.stn-ui .layer-menu .splash.wr .arm-card { border-color: #2c4458; background: #0a121a; } .stn-ui .layer-menu .splash.wr .arm-card.on { border-color: #22a7e0; box-shadow: inset 0 0 0 1px #22a7e0; }
-.stn-ui .layer-menu .splash.wr .arm-card footer { border-top-color: #2c4458; background: #0a121a; }
-.stn-ui .layer-menu .splash.wr .arm-card.mine footer { background: linear-gradient(90deg, #0a121a 0 34%, #2c4458 34%); }
-.stn-ui .layer-menu .splash.wr .arm .arm-buy:not(:disabled):not(.plain) { border-color: #22a7e0; background: #22a7e0; color: #060b11; }
-.stn-ui .layer-menu .splash.wr :is(.arm-text, .arm-ammo) { border-color: #2c4458; background: #060b11; }
-.stn-ui .layer-menu .splash.wr .arm-list > header { border-color: #2c4458; background: #060b11; } .stn-ui .layer-menu .splash.wr .arm-list > header b { background: #182635; }
-.stn-ui .layer-menu .splash.wr .arm .arm-new { border: 1px solid #2c4458; background: radial-gradient(60% 90% at 70% 60%, #2a4760, #0c141d); } .stn-ui .layer-menu .splash.wr .arm-new img { filter: none; }
-.stn-ui .layer-menu .splash.wr .arm-man { background: radial-gradient(60% 42% at 50% 42%, #2b4a66, #0e1822 75%); }
-.stn-ui .layer-menu .splash.wr .arm .arm-place { border-color: #2c4458; background: #0f1a25; }
-.stn-ui .layer-menu .splash.wr .arm-ask > div { padding: 0.7em 1em; border: 1px solid #22a7e0; background: #182635; text-align: left; } .stn-ui .layer-menu .splash.wr .arm-ask p { flex: 1; margin: 0; }
 .stn-ui.splash-on.arcade .dockable.gc-panel :is(.set-label, .set-hint, .gc-hint, .set-sub, small) { font-size: 0.95em; }

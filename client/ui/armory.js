@@ -1,159 +1,140 @@
-// The shop and the inventory: one framed screen with a tab for each. In the shop everything that is sold (shared/pvp.js SHOP), for the Dinar a
-// match pays, to whoever has the level for it; in the inventory what is ours, yourself with it, and what is in each place. Over the lobby
-// (splash.js) alone: in a match the deploy screen's own rows pick from what is owned (deploy.js). What is worn is this browser's (net/pvpkit.js); what is owned is the server's.
+// The shop and the inventory: two pages of the lobby (splash.js) with one frame. Down the left yourself, holding what is looked at; beside it what that
+// gun does, and how much better or worse than the one you have (gunstats.js); on the right the cards. In the shop they are everything that is sold
+// (shared/pvp.js SHOP), for the Dinar a match pays, to whoever has the level for it. In the inventory they are what is ours, and under the guns
+// what goes on the one in hand. A press on a card puts it on, another takes it off. What is worn is this browser's (net/pvpkit.js); what is owned
+// is the server's. In a match the deploy screen's own rows pick from what is owned (deploy.js).
 import { el, svgEl, button } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { roundIcon } from './roundicon.js';
 import { picArt, borderArt } from './avatars.js';
 import { cardArt } from './callcards.js';
+import { rankIcon } from './ranks.js';
 import { num } from './format.js';
 import { CLASSES } from './classes.js';
 import { pvpXp } from './unlocks.js';
 import { getStage } from './stage.js';
 import { lobbyRef } from './picker.js';
+import { ROWS, gunNumbers } from './gunstats.js';
 import { CAN } from '../render/models/fittings.js';
-import { WEAPONS, FIT, ITEM, LENSES } from '../../shared/defs.js';
+import { FIT, ITEM, LENSES } from '../../shared/defs.js';
 import { ITEM_DEFS } from '../../shared/defs/itemdefs.js';
 import { CAMO_OF } from '../../shared/deathmatch.js';
 import { roundSays } from '../../shared/rounds.js';
-import { PARTS, PART_SLOTS, goesOn, packParts, magOf } from '../../shared/attach.js';
-import { GUNS, SIDEARMS, CAMOS, ROUNDS, LIGHTS, SLOTS, EXTRAS, LISTS, SHOP, extraIn, noSale, isOpen, ownParts, partNeeds, partOpen, pvpInfo } from '../../shared/pvp.js';
+import { PARTS, PART_SLOTS, goesOn, packParts } from '../../shared/attach.js';
+import { GUNS, SIDEARMS, CAMOS, ROUNDS, LIGHTS, SLOTS, EXTRAS, LISTS, SHOP, extraIn, noSale, isOpen, ownParts, partNeeds, partOpen, pvpInfo, rankName } from '../../shared/pvp.js';
 import { kitAt, setKit, setExtra, setOf, setGun, onKit, challenges, owned } from '../net/pvpkit.js';
 import { onProgress, lastProgress, fetchProgress, buyItem } from '../net/progress.js';
 import { onAchievements, refreshAchievements } from '../net/achievements.js';
 import { accountState } from '../net/account.js';
 import './ux-armory.css';
 
-const KIND = { extra: 'Extra items', part: 'Attachments', round: 'Bullets', camo: 'Camo', light: 'Light', pic: 'Avatar', border: 'Border', card: 'Calling card' };
-const SHOPS = [['Weapon', ['gun', 'side']], ['Item', ['extra', 'part', 'round', 'camo', 'light']], ['Character', ['pic', 'border', 'card']]];
-const OF = { extra: ['slot', 'extra'], part: PART_SLOTS }; // (the kinds of SHOP under one name)
-const TAG = { gun: '1 Slot', side: '2 Slot', slot: 'Extra slot', extra: 'Extra item', optic: 'Optic', muzzle: 'Muzzle', grip: 'Grip', mag: 'Magazine' };
 const EX = 5; // the first of the places that are bought
-const PLACES = [['optic', 'Optic'], ['muzzle', 'Muzzle'], ['grip', 'Grip'], ['mag', 'Magazine'], ['round', 'Bullets'], ['camo', 'Camo'], ['light', 'Light'], ['lcamo', 'Light camo']];
-const SHIELD = '<svg viewBox="0 0 20 22"><path d="M2 2.500L10 .8l8 1.700V12c0 4.300-3.400 7.400-8 9.200C5.400 19.400 2 16.300 2 12z" fill="currentColor" stroke="#0a0f13"/><path d="M5 8.200h10M5 11.200h10" stroke="#0a0f13" stroke-width="1.300"/></svg>';
-const GUN = '<svg viewBox="0 0 34 24"><path d="M1 7h23l2-2h3v2h4v3h-9l-2 3h-6l-2 6h-5l2-6H6l-3 3H1z" fill="currentColor"/></svg>';
-const MAN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3.600" fill="currentColor"/><path d="M4 23V13.500C4 11 5.500 10 8 10h8c2.500 0 4 1 4 3.500V23h-3v-8h-1v8H8v-8H7v8z" fill="currentColor"/></svg>';
+const SIDE = CLASSES.length; // (after the classes: the sidearms)
+// the pages of each: a name, and the kinds of LISTS each of its tabs holds
+const PLACES = [['optic', 'Optic'], ['muzzle', 'Muzzle'], ['grip', 'Grip'], ['mag', 'Magazine'], ['round', 'Bullets'], ['camo', 'Camo'], ['light', 'Light']];
+const LOOKS = [['pic', 'Avatar'], ['border', 'Border'], ['card', 'Calling card']];
+const PAGES = {
+  shop: [['Weapons'], ['Attachments', PLACES], ['Gear', [['extra', 'Gear'], ['slot', 'Extra slots']]], ['Character', LOOKS]],
+  inv: [['Weapons'], ['Gear'], ['Character']],
+};
+const WORD = { gun: 'Slot 1', side: 'Slot 2', slot: 'Extra slot', extra: 'Slots 6-8', round: 'Bullets', camo: 'Camo', light: 'Light', pic: 'Avatar', border: 'Border', card: 'Calling card', optic: 'Optic', muzzle: 'Muzzle', grip: 'Grip', mag: 'Magazine' };
+const NEW = new Set(['gun8', 'gun9', 'side3', 'extra8', 'extra9']); // (the last to come into the shop)
+const SORTS = [['all', 'Everything'], ['can', 'I can buy now'], ['level', 'By level'], ['price', 'By price'], ['new', 'Not mine yet']];
+const BAG = '<svg viewBox="0 0 24 24"><path d="M8 7V5.500a4 4 0 0 1 8 0V7" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M3 7h18v14H3z" fill="currentColor"/><path d="M8 11h8" stroke="#0a121a" stroke-width="2"/></svg>';
+const COIN = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="currentColor"/><path d="M8 6h4.500a6 6 0 0 1 0 12H8zM10.500 8.500v7h2a3.500 3.500 0 0 0 0-7z" fill="#0a121a"/></svg>';
+const PISTOL = '<svg viewBox="0 0 24 24"><path d="M2 6h19v5h-9l-1 3H8l-2 6H2l2-7-2-2z"/></svg>';
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-const dot = (k) => `<span class="arm-dot" style="--c:${hex(LENSES[LIGHTS[k].lens] || 0xfff6dc)}"></span>`;
-const clamp = (v) => Math.max(3, Math.min(100, Math.round(v * 100)));
+const dot = (k) => `<span class="ar-dot" style="--c:${hex(LENSES[LIGHTS[k].lens] || 0xfff6dc)}"></span>`;
+const THROWN = [ITEM.CLAYMORE, ITEM.BETTY, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.MOLOTOV];
+const medic = CLASSES.find((c) => c.perk);
 
 export class Armory {
   // xp: our PvP XP as it stands
-  // page: the lobby's own way from one page to another (splash.js setPage), which its two tabs go by too
+  // page: the lobby's own way from one page to another (splash.js setPage)
   constructor(parent, xp = pvpXp, page = null) {
     this.xp = xp;
     this.tab = 'shop';
-    this.kind = { shop: 0, inv: 0 }; // which of SHOPS
-    this.klass = -1; // -1: all of them
-    this.sub = { shop: ['', 'extra', 'pic'], inv: ['', 'optic', 'pic'] };
+    this.at = { shop: 0, inv: 0 }; // which of PAGES
+    this.sub = { shop: [0, 0, 0, 0], inv: [0, 0, 0] }; // ...and which tab of it
+    this.klass = -1; // -1: every gun; SIDE: the sidearms
     this.sort = 'all';
-    this.slotOnly = 0; // the inventory's: the guns of one place alone
-    this.slot = 0; // ...and the place that is picked
-    this.sel = 'gun8';
+    this.part = ''; // what the lower half of the inventory shows ('' : all of it)
+    this.slot = 0; // the place that is picked, of the eight
+    this.sel = 'gun8'; // the shop's: the one that is looked at
     this.jobs = [];
-    const root = (this.root = el('div', 'arm', parent));
+    const root = (this.root = el('div', 'ar', parent));
     root.hidden = true;
     root.setAttribute('role', 'region');
     root.setAttribute('aria-label', 'Shop and inventory');
-    const box = el('div', 'arm-box', root);
-    const top = el('header', 'arm-top', box);
-    this.tabs = [['shop', 'Shop', GUN], ['inv', 'Inventory', MAN]].map(([id, text, ico]) => {
-      const b = button(`arm-tab t-${id}`, top);
+
+    const top = el('header', 'ar-top', root);
+    this.tabs = [['shop', 'Shop', COIN], ['inv', 'Inventory', BAG]].map(([id, text, ico]) => {
+      const b = button('ar-tab', top);
       svgEl('i', '', b, ico);
       el('span', '', b, text);
       b.addEventListener('click', () => (page ? page(id) : this.go(id)));
       return [id, b];
     });
-    this.count = el('span', 'arm-have', top, '');
-    this.purse = el('span', 'arm-purse', top, '');
-    const bar = el('nav', 'arm-kinds', box);
-    this.kinds = SHOPS.map(([name], k) => {
-      const b = button('arm-kind', bar, name);
-      b.addEventListener('click', () => ((this.kind[this.tab] = k), this.fill()));
-      return b;
-    });
-    this.subs = el('nav', 'arm-subs', box);
-    this.body = el('div', 'arm-body', box);
+    this.have = el('span', 'ar-have', top, '');
+    this.purse = el('b', 'ar-purse', top, '');
+    this.purse.title = '10 XP in a match pays 1 Dinar';
+    const shut = button('ar-shut', top);
+    shut.innerHTML = glyph('xmark');
+    shut.title = 'Back (Esc)';
+    shut.setAttribute('aria-label', 'Back');
+    shut.addEventListener('click', () => (page ? page('back') : this.hide()));
 
-    // ---- the shop's left side: the one that is looked at, what is new, and what we have to spend
-    const L = (this.look = el('div', 'arm-look', this.body));
-    const d = el('section', 'arm-one', L);
-    const dh = el('header', '', d);
-    this.dName = el('b', '', dh, '');
-    this.dSlot = el('span', 'arm-slot', dh, '');
-    const dm = el('div', 'arm-mid', d);
-    this.dPic = el('div', 'arm-pic', dm);
-    this.dStats = el('div', 'arm-stats', dm);
-    this.bars = ['Damage', 'Speed', 'Accuracy', 'Recoil'].map((n) => {
-      const r = el('div', '', this.dStats);
-      el('span', '', r, n);
-      return [el('i', '', el('em', '', r)), el('b', '', r, '')];
-    });
-    this.dAmmo = el('p', 'arm-ammo', d, '');
-    this.dText = el('p', 'arm-text', d, '');
-    this.dWho = el('div', 'arm-who', d);
-    this.who = CLASSES.map((c) => {
-      const w = el('div', '', this.dWho);
-      el('span', '', w, c.name);
-      const b = el('p', '', w);
-      svgEl('i', '', b, c.ico);
-      return el('b', '', b, '');
-    });
-    const ad = (this.ad = button('arm-new', L));
-    el('b', '', ad, 'New weapon');
-    this.adPics = [8, 9].map(() => el('img', '', ad));
-    ad.addEventListener('click', () => ((this.kind.shop = 0), (this.klass = -1), (this.sel = 'gun8'), this.fill()));
-    const purse = el('dl', 'arm-cash', L);
-    el('dt', '', purse, 'You have');
-    this.cash = el('dd', '', purse, '');
-    el('p', '', purse, '10 XP in a match pays 1 Dinar');
+    this.pages = el('nav', 'ar-pages', root);
+    const row = el('div', 'ar-row', root);
+    this.subs = el('nav', 'ar-subs', row);
+    this.pick = this.choose(row, 'Show', (v) => (this.sort = v));
 
-    // ---- the inventory's: ourselves, and what is where
-    const M = (this.me = el('div', 'arm-me', this.body));
-    this.view = el('div', 'arm-man', M);
-    const slots = el('div', 'arm-slots', M);
-    this.slots = Array.from({ length: 8 }, (_, k) => {
-      const b = button('arm-place', slots);
+    const body = el('div', 'ar-body', root);
+    // ---- yourself, and what it is you hold
+    const man = el('section', 'ar-man', body);
+    this.view = el('div', 'ar-view', man);
+    this.about = el('div', 'ar-about', man);
+    // ---- what it does
+    const S = (this.stats = el('section', 'ar-stats', body));
+    const sh = el('header', '', S);
+    this.statOf = el('b', '', sh, '');
+    this.statTo = el('span', '', sh, '');
+    this.cells = ROWS.map(([name]) => {
+      const r = el('div', '', S);
+      el('span', '', r, name);
+      return [el('b', '', r, ''), el('em', '', r, '')];
+    });
+    // ---- (on the character's page: your card as the others see it)
+    this.card = el('section', 'ar-id', body);
+    // ---- the eight places
+    const L = el('nav', 'ar-load', body);
+    this.places = Array.from({ length: 8 }, (_, k) => {
+      const b = button('ar-place', L);
       el('span', '', b, String(k + 1));
       const ico = el('i', '', b), name = el('b', '', b, '');
-      b.addEventListener('click', () => {
-        this.slot = k;
-        if (k >= EX) {
-          // (one that is not ours yet is in the shop; ours, what may go into it)
-          this.slotOnly = 0;
-          if (!this.open(SLOTS[k - EX])) return this.buyIt(1, 'extra', `slot${k - EX}`);
-          this.kind.inv = 1;
-        } else if (!this.kind.inv) this.slotOnly = k + 1 === this.slotOnly ? 0 : k + 1;
-        this.fill();
-      });
+      b.addEventListener('click', () => this.toPlace(k));
       return { b, ico, name };
     });
-
-    // ---- what there is
-    const R = el('div', 'arm-list', this.body);
-    const rh = el('header', '', R);
-    this.listName = el('b', '', rh, 'All');
-    this.listN = el('span', '', rh, '');
-    const lab = el('label', '', rh, 'Sort by ▸');
-    this.pick = el('select', '', lab);
-    this.pick.addEventListener('change', () => {
-      if (this.tab === 'shop') this.sort = this.pick.value;
-      else this.slotOnly = +this.pick.value;
-      this.fill();
-    });
-    this.grid = el('div', 'arm-grid', R);
+    // ---- the cards
+    const R = (this.list = el('section', 'ar-list', body));
+    this.grid = el('div', 'ar-grid', R);
+    const ph = (this.low = el('header', 'ar-low', R));
+    this.lowT = el('b', '', ph, '');
+    this.lowPick = this.choose(ph, 'Show', (v) => (this.part = v));
+    this.parts = el('div', 'ar-grid small', R);
 
     // ---- are you sure
-    this.ask = el('div', 'arm-ask', root);
+    this.ask = el('div', 'ar-ask', root);
     this.ask.hidden = true;
     const a = el('div', '', this.ask);
     this.askT = el('b', '', a, '');
+    this.askPic = el('div', 'ar-pic', a);
     this.askP = el('p', '', a, '');
     const ab = el('div', '', a);
-    this.yes = button('arm-buy', ab, 'Buy');
-    this.yes.addEventListener('click', () => this.pay());
-    this.no = button('arm-buy plain', ab, 'Cancel');
+    this.no = button('ar-buy plain', ab, 'Cancel');
     this.no.addEventListener('click', () => (this.ask.hidden = true));
+    this.yes = button('ar-buy', ab, 'Buy');
+    this.yes.addEventListener('click', () => this.pay());
 
     for (const on of [onProgress, onAchievements, onKit]) on(() => !this.root.hidden && this.fill(true));
     // (the game's keys, and the lobby's, are not for it)
@@ -166,15 +147,31 @@ export class Armory {
       else this.ask.hidden = true;
     }, true);
   }
+  // a small list to pick from, with a word before it
+  choose(parent, word, set) {
+    const lab = el('label', 'ar-choose', parent);
+    el('span', '', lab, word);
+    const s = el('select', '', lab);
+    s.addEventListener('change', () => (set(s.value), this.fill()));
+    return s;
+  }
+  options(s, opts, now) {
+    const key = JSON.stringify(opts);
+    if (s.key !== key) {
+      s.key = key;
+      s.textContent = '';
+      for (const [v, text] of opts) el('option', '', s, text).value = v;
+    }
+    s.value = String(now);
+  }
 
   get visible() {
     return !this.root.hidden;
   }
   show(tab = 'inv') {
+    if (this.root.hidden) this.slot = 0, this.klass = -1;
     this.root.hidden = false;
     this.ask.hidden = true;
-    this.klass = -1;
-    this.slotOnly = 0;
     this.go(tab);
     fetchProgress().catch(() => {}); // (what has been earned since)
     if (accountState().user) refreshAchievements();
@@ -187,6 +184,7 @@ export class Armory {
     this.onHide?.();
   }
   go(tab) {
+    if (tab !== this.tab) this.klass = -1;
     this.tab = tab;
     this.fill();
   }
@@ -197,10 +195,17 @@ export class Armory {
   get dinar() {
     return lastProgress()?.pvp?.dinar || 0;
   }
-  // the gun in the place that is picked: which list, which of it
+  // the gun in the place that is picked: which list, which of it, and what is on it
   get target() {
-    const now = kitAt(this.xp()), of = this.slot === 1 ? 'side' : 'gun', k = now[of];
-    return { of, k, o: LISTS[of][k] };
+    const of = this.slot === 1 ? 'side' : 'gun', k = kitAt(this.xp())[of];
+    return { of, k, o: LISTS[of][k], at: setOf(of, k, this.level) };
+  }
+  // the shop, at what goes on a gun
+  get trying() {
+    return this.tab === 'shop' && this.at.shop === 1;
+  }
+  open(o, gun = 0) {
+    return isOpen(o, this.level, challenges(), gun);
   }
 
   // ---------------------------------------------------------------- pictures
@@ -229,156 +234,215 @@ export class Armory {
     }
     this.working = false;
   }
-  // a gun as it is set up (at: setOf), or as it comes; camo: another on it
-  gunShot(into, o, at = null, camo = null) {
-    const p = at || ownParts(o), c = CAMOS[camo ?? at?.camo ?? 0];
-    this.photo(into, itemIcon(o.gun), (m) => m.gunPic(o.gun, this.fit(p), c.item || (o.plain || !at ? 0 : CAMO_OF[0]), at?.round || 0));
-  }
   fit(p) {
     return (p.optic ? FIT.DOT : 0) | (p.muzzle === 1 ? CAN : 0) | (packParts(p) << 8);
   }
+  // the paint on a gun set up like that (one with no camo on: its own finish, or its side's)
+  skin(o, camo) {
+    return CAMOS[camo || 0].item || (o.plain ? 0 : CAMO_OF[0]);
+  }
+  gunShot(into, o, at) {
+    this.photo(into, itemIcon(o.gun), (m) => m.gunPic(o.gun, this.fit(at), at.asIs ? 0 : this.skin(o, at.camo), at.round || 0));
+  }
+  // how a gun comes out of the shop
+  fresh(o) {
+    return { ...ownParts(o), camo: 0, round: 0, asIs: true };
+  }
   art(into, kind, k) {
-    const o = LISTS[kind][k];
-    if (kind === 'gun' || kind === 'side') return this.gunShot(into, o);
-    if (kind === 'camo') {
-      const t = this.target;
-      return this.gunShot(into, t.o, setOf(t.of, t.k, this.level), k);
-    }
-    const mine = kitAt(this.xp());
+    into.className = `ar-pic is-${kind}`;
+    if (kind === 'gun' || kind === 'side') return this.gunShot(into, LISTS[kind][k], this.fresh(LISTS[kind][k]));
+    if (kind === 'camo') return this.gunShot(into, this.target.o, { ...this.target.at, camo: k });
     if (PARTS[kind]) return this.photo(into, '', (m) => m.partPic(kind, k));
-    into.className = `${into.className.split(' ')[0]} is-${kind}`;
-    if (kind === 'slot') return void (into.innerHTML = `<span class="arm-num">${k + EX + 1}</span>`);
-    if (kind === 'extra' && [ITEM.CLAYMORE, ITEM.BETTY, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.MOLOTOV].includes(LISTS.extra[k].item)) return this.photo(into, itemIcon(LISTS.extra[k].item), (m) => m.thingPic(LISTS.extra[k].item));
-    if (kind === 'extra') return void (into.innerHTML = LISTS.extra[k].item ? itemIcon(LISTS.extra[k].item) : '');
-    into.innerHTML = kind === 'round' ? roundIcon(k) : kind === 'light' ? dot(k) : kind === 'pic' ? picArt(k) : kind === 'border' ? picArt(mine.pic) + borderArt(k) : cardArt(k);
+    const item = kind === 'extra' && EXTRAS[k].item;
+    if (THROWN.includes(item)) return this.photo(into, itemIcon(item), (m) => m.thingPic(item));
+    into.innerHTML = kind === 'slot' ? `<span class="ar-num">${k + EX + 1}</span>` : item ? itemIcon(item) : kind === 'round' ? roundIcon(k) : kind === 'light' ? dot(k) : kind === 'pic' ? picArt(k) : kind === 'border' ? picArt(kitAt(this.xp()).pic) + borderArt(k) : cardArt(k);
   }
 
   // ---------------------------------------------------------------- the screen, as it stands
-  // soft: something came in: the list keeps its place
+  // soft: something came in: the lists keep their places
   fill(soft = false) {
-    const shop = this.tab === 'shop', K = this.kind[this.tab], at = soft ? this.grid.scrollTop : 0;
+    const shop = this.tab === 'shop', P = PAGES[this.tab], n = this.at[this.tab], keep = soft ? [this.grid.scrollTop, this.parts.scrollTop] : [0, 0];
     this.root.dataset.tab = this.tab;
-    for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
-    this.kinds.forEach((b, k) => {
-      b.textContent = SHOPS[k][0] + (shop ? '' : 's');
-      b.classList.toggle('on', k === K);
-    });
-    this.look.hidden = !shop;
-    this.me.hidden = shop;
+    this.root.dataset.page = P[n][0].toLowerCase();
     this.jobs = [];
-    this.cash.textContent = `${num(this.dinar)} Dinar`;
-    this.purse.textContent = `Dinar: ${num(this.dinar)}`;
-    const own = owned(), all = Object.values(LISTS).reduce((n, l) => n + l.length, 0);
-    this.count.textContent = `Inventory ${Object.values(LISTS).reduce((n, l) => n + l.filter((o) => this.open(o)).length, 0)} / ${all}`;
-    // the row of what kind of it
-    this.subs.textContent = '';
-    const sub = (text, on, fn, ico) => {
-      const b = button(`arm-sub${on ? ' on' : ''}`, this.subs);
-      if (ico) svgEl('i', '', b, ico);
-      el('span', '', b, text);
-      b.addEventListener('click', () => (fn(), this.fill()));
+    for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
+    const mine = Object.values(LISTS).reduce((t, l) => t + l.filter((o) => this.open(o)).length, 0);
+    this.have.textContent = `${mine} of ${Object.values(LISTS).reduce((t, l) => t + l.length, 0)} items`;
+    this.purse.textContent = `${num(this.dinar)} Dinar`;
+    const nav = (into, list) => {
+      into.textContent = '';
+      for (const [text, on, fn, ico] of list) {
+        const b = button(on ? 'on' : '', into);
+        if (ico) svgEl('i', '', b, ico);
+        el('span', '', b, text);
+        b.addEventListener('click', () => (fn(), this.fill()));
+      }
     };
-    if (!K) {
-      sub('All', this.klass < 0, () => (this.klass = -1));
-      CLASSES.forEach((c, k) => sub(c.name, this.klass === k, () => (this.klass = k), c.ico));
-    } else if (!shop && K === 1 && this.slot >= EX) sub(`Slot ${this.slot + 1}`, true, () => {});
-    else if (shop || K === 2) for (const id of SHOPS[K][1]) sub(KIND[id], this.sub[this.tab][K] === id, () => (this.sub[this.tab][K] = id));
-    else {
-      const o = this.target.o, there = PLACES.filter(([id]) => !PARTS[id] || PARTS[id].some((p, k) => k && partNeeds(o, id, k) !== null));
-      if (!there.some(([id]) => id === this.sub.inv[1])) this.sub.inv[1] = there[0][0];
-      for (const [id, text] of there) sub(text, this.sub.inv[1] === id, () => (this.sub.inv[1] = id));
-    }
-    this.grid.textContent = '';
-    if (shop) this.fillShop(K, own);
-    else this.fillInv(K);
-    this.grid.scrollTop = at;
+    nav(this.pages, P.map(([text], k) => [text, k === n, () => (this.at[this.tab] = k)]));
+    nav(this.subs, !n
+      ? [['All', shop ? this.klass < 0 : this.klass < 0 && this.slot !== 1, () => this.toClass(-1)], ...CLASSES.map((c, k) => [c.name, this.klass === k, () => this.toClass(k), c.ico]), ['Sidearms', shop ? this.klass === SIDE : this.slot === 1, () => this.toClass(SIDE), PISTOL]]
+      : (P[n][1] || []).map(([, text], k) => [text, this.sub[this.tab][n] === k, () => (this.sub[this.tab][n] = k)]));
+    this.subs.parentNode.hidden = !shop && n > 0;
+    this.pick.parentNode.hidden = !shop;
+    this.options(this.pick, SORTS, this.sort);
+    this.grid.textContent = this.parts.textContent = '';
+    this.low.hidden = this.parts.hidden = shop || n === 1;
+    this.stats.hidden = P[n][0] === 'Character';
+    this.card.hidden = !this.stats.hidden;
+    this.fillPlaces();
+    if (shop) this.fillShop(n);
+    else [this.fillGuns, this.fillGear, this.fillSelf][n].call(this);
+    if (!this.card.hidden) this.fillCard();
+    [this.grid.scrollTop, this.parts.scrollTop] = keep;
   }
-  open(o, gun = 0) {
-    return isOpen(o, this.level, challenges(), gun);
+  toClass(k) {
+    this.klass = k;
+    if (k === SIDE) this.slot = 1;
+    else if (this.tab === 'inv') this.slot = 0;
   }
-  picker(opts, now) {
-    this.pick.textContent = '';
-    for (const [v, text] of opts) el('option', '', this.pick, text).value = v;
-    this.pick.value = String(now);
-    this.pick.parentNode.hidden = opts.length < 2;
+  // one of the eight places pressed: what may go into it
+  toPlace(k) {
+    if (k >= EX && !this.open(SLOTS[k - EX])) return this.toShop(2, 1, `slot${k - EX}`);
+    this.slot = k;
+    // (over the shop's attachments: which gun they are shown on)
+    if (this.trying && k < 2) return this.fill();
+    this.klass = k === 1 ? SIDE : -1;
+    this.at.inv = k < 2 ? 0 : 1;
+    if (this.tab === 'inv') this.fill();
+    else this.tabs[1][1].click();
+  }
+  toShop(page, sub = 0, key = '') {
+    this.at.shop = page;
+    this.sub.shop[page] = sub;
+    this.sel = key;
+    this.sort = 'all';
+    if (this.tab === 'shop') this.fill();
+    else this.tabs[0][1].click();
+  }
+  fillPlaces() {
+    const now = kitAt(this.xp());
+    const has = [['gun', now.gun], ['side', now.side], { name: 'Knife', item: ITEM.KNIFE }, { name: 'Grenade', item: ITEM.GRENADE }, now.perk === medic.perk ? { name: 'Defibrillator', item: ITEM.DEFIB } : null, ...SLOTS.map((o, i) => (this.open(o) ? EXTRAS[extraIn(now.extra, i)] : { name: `${num(o.price)} Dinar`, buy: true }))];
+    this.places.forEach((s, k) => {
+      const h = has[k], gun = Array.isArray(h);
+      s.b.className = `ar-place${k === this.slot && (this.tab === 'inv' || (this.trying && k < 2)) ? ' on' : ''}${h ? '' : ' none'}${h?.buy ? ' buy' : ''}`;
+      s.b.disabled = !gun && k < EX;
+      s.name.textContent = gun ? LISTS[h[0]][h[1]].name : h?.name || (k === 4 ? 'Medic only' : '');
+      s.ico.textContent = '';
+      if (gun) this.gunShot(s.ico, LISTS[h[0]][h[1]], setOf(...h, this.level));
+      else if (h?.buy) s.ico.innerHTML = glyph('lock');
+      else if (h?.item) s.ico.innerHTML = itemIcon(h.item);
+      else if (h) s.ico.textContent = '+';
+    });
+  }
+
+  // ---- what is in the two columns beside the cards
+  // it: { o, at } the gun that is looked at; to: { o, at } the one it is held against, or null; word: what that one is called
+  numbers(it, to = null, word = '') {
+    const a = gunNumbers(it.o, it.at), b = to && gunNumbers(to.o, to.at);
+    this.statOf.textContent = it.o.name;
+    this.statTo.textContent = word;
+    ROWS.forEach(([, says, less], k) => {
+      const [v, d] = this.cells[k], by = b ? a[k] - b[k] : 0, seen = says(Math.abs(by));
+      v.textContent = says(a[k]);
+      const same = !b || !parseFloat(seen);
+      d.textContent = same ? '' : `${by > 0 ? '+' : '−'}${seen}`;
+      d.className = same ? '' : (by > 0) === !less ? 'up' : 'down';
+    });
+  }
+  // who can use it: the classes that carry this gun
+  tell(name, text, pic = null, guns = null) {
+    const a = this.about;
+    a.textContent = '';
+    if (pic) this.art(el('div', 'ar-pic', a), ...pic);
+    el('b', '', a, name);
+    el('p', '', a, text);
+    if (!guns) return;
+    const w = el('div', 'ar-who', a);
+    for (const c of CLASSES) if (c.guns.includes(guns.k)) svgEl('i', '', w, c.ico), el('span', '', w, c.name);
+  }
+  // your card, as whoever you put down sees it. with: something else on it
+  fillCard(with_ = {}) {
+    const now = { ...kitAt(this.xp()), ...with_ }, c = this.card, at = pvpInfo(this.xp());
+    c.textContent = '';
+    el('header', '', c, 'Your card');
+    el('div', 'ar-face', c).innerHTML = picArt(now.pic) + borderArt(now.border);
+    el('div', 'ar-strip', c).innerHTML = cardArt(now.card);
+    el('i', 'ar-rank', c).innerHTML = rankIcon(at.level);
+    el('b', '', c, rankName(at.level));
+    el('span', '', c, `Level ${at.level}`);
+    el('p', '', c, 'What a player sees when you put them down');
   }
 
   // ---- the shop
-  fillShop(K, own) {
-    const kinds = K ? OF[this.sub.shop[K]] || [this.sub.shop[K]] : SHOPS[0][1], all = [...SHOP.values()].filter((i) => kinds.includes(i.kind));
-    const list = all.filter((i) => K || this.klass < 0 || i.kind === 'side' || CLASSES[this.klass].guns.includes(i.k));
-    const has = (i) => (own ? own.has(i.key) : false);
+  fillShop(n) {
+    const kinds = n ? [PAGES.shop[n][1][this.sub.shop[n]][0]] : this.klass === SIDE ? ['side'] : this.klass < 0 ? ['gun', 'side'] : ['gun'];
+    const me = { level: this.level, dinar: this.dinar, own: owned() || new Set() }, has = (i) => me.own.has(i.key);
+    let list = [...SHOP.values()].filter((i) => kinds.includes(i.kind) && (n || this.klass < 0 || i.kind === 'side' || CLASSES[this.klass].guns.includes(i.k)));
+    if (this.sort === 'can') list = list.filter((i) => !noSale(i.key, me));
+    else if (this.sort === 'new') list = list.filter((i) => !has(i));
     if (this.sort === 'price') list.sort((a, b) => a.o.price - b.o.price);
-    else if (this.sort === 'level') list.sort((a, b) => a.o.level - b.o.level);
-    else if (this.sort === 'new') list.sort((a, b) => has(a) - has(b));
-    this.picker([['all', 'All'], ['level', 'Level'], ['price', 'Price'], ['new', 'Not mine yet']], this.sort);
-    this.listName.textContent = K ? KIND[this.sub.shop[K]] : 'All';
-    this.listN.textContent = `${list.length} / ${SHOP.size}`;
+    else if (this.sort !== 'all') list.sort((a, b) => a.o.level - b.o.level);
     if (!list.some((i) => i.key === this.sel)) this.sel = list[0]?.key;
-    const me = { level: this.level, dinar: this.dinar, own: own || new Set() };
+    if (!list.length) el('p', 'ar-empty', this.grid, this.sort === 'can' ? `Nothing here for ${num(me.dinar)} Dinar at level ${me.level} yet. Every 10 XP you earn in a match is 1 Dinar.` : 'You have all of it.');
     for (const i of list) {
       const { o, key, kind, k } = i, why = noSale(key, me);
-      const c = el('article', `arm-card${key === this.sel ? ' on' : ''}${why === 'level' ? ' high' : ''}`, this.grid);
-      const face = button('arm-face', c);
+      const c = el('article', `ar-card sell${key === this.sel ? ' on' : ''}${why === 'level' ? ' high' : why ? '' : ' can'}`, this.grid);
+      const face = button('ar-in', c);
       face.setAttribute('aria-label', o.name);
-      el('span', 'arm-slot', face, TAG[kind] || '');
+      const tags = el('div', 'ar-tags', face);
+      el('span', '', tags, WORD[kind]);
+      if (NEW.has(key) && why !== 'owned') el('em', '', tags, 'New');
       el('b', '', face, o.name);
-      this.art(el('div', 'arm-pic', face), kind, k);
+      this.art(el('div', '', face), kind, k);
       face.addEventListener('click', () => ((this.sel = key), this.fill(true)));
       const f = el('footer', '', c);
-      // (above our level, the button itself says which it takes)
-      svgEl('i', '', f, SHIELD);
-      el('span', '', f, why === 'level' ? '' : `Lv ${o.level}`);
+      svgEl('i', '', f, rankIcon(o.level)).title = rankName(o.level);
+      el('span', '', f, `Lv ${o.level}`);
       const pay = el('em', why === 'dinar' ? 'short' : '', f, why === 'owned' ? '' : num(o.price));
       if (why !== 'owned') el('small', '', pay, ' Dinar');
-      const b = button('arm-buy', f, why === 'owned' ? 'Owned' : why === 'level' ? `Level ${o.level}` : why === 'dinar' ? `Need ${num(o.price - me.dinar)}` : 'Buy');
+      const b = button('ar-buy', f, why === 'owned' ? 'Owned' : why === 'level' ? 'Locked' : 'Buy');
       b.disabled = !!why;
       b.title = why === 'level' ? `Sold from level ${o.level}: you are at level ${me.level}` : why === 'dinar' ? `You need ${num(o.price - me.dinar)} more Dinar` : '';
       b.addEventListener('click', () => this.sure(i));
     }
-    this.one(SHOP.get(this.sel));
+    this.lookAt(SHOP.get(this.sel), me);
   }
-  // the one that is looked at
-  one(i) {
-    if (!i) return;
-    const { o, kind, k } = i, gun = kind === 'gun' || kind === 'side', w = gun && WEAPONS[o.gun];
-    this.dName.textContent = o.name;
-    this.dSlot.textContent = TAG[kind] || KIND[kind];
-    this.dPic.className = 'arm-pic';
-    this.art(this.dPic, kind, k);
-    this.dStats.hidden = this.dWho.hidden = this.dAmmo.hidden = !gun;
-    this.dPic.parentNode.classList.toggle('alone', !gun);
-    const fits = () => [...GUNS, ...SIDEARMS].filter((g) => goesOn(g.gun, kind, k)).map((g) => g.name).join(', ');
-    const says = { slot: () => 'One more place in your loadout. Put any extra item you own into it, and you have it every life.', extra: () => `${o.blurb}, every life. Goes into slot 6, 7 or 8.`, round: () => roundSays(k, this.target.o.gun) + '. Goes into any gun you own.', camo: () => 'A camo for every gun and sidearm you own, and for the light on them.', light: () => 'The color of the light on your gun.', pic: () => 'The picture whoever you put down sees beside your name.', border: () => 'Goes round your avatar.', card: () => 'The strip under your name, on the screen of whoever you put down.' };
-    this.dText.textContent = `${gun ? `${ITEM_DEFS[o.gun]?.desc || ''} ${o.blurb ? `${o.blurb}.` : ''}` : PARTS[kind] ? `${o.note}\nFits: ${fits()}.` : says[kind]()}\nMinimum level: ${o.level}`;
-    if (!gun) return;
-    const dmg = w.damage * w.pellets, rpm = 60 / (w.pellets > 1 && !w.auto ? Math.max(w.rate, 0.2) : w.rate);
-    [Math.sqrt(dmg / 200), Math.sqrt(rpm / 850), 1 - Math.sqrt((w.spread * (ownParts(o).optic ? 0.6 : 1)) / 0.11), Math.sqrt(w.recoil / 0.12)].forEach((v, n) => {
-      this.bars[n][0].style.width = `${clamp(v)}%`;
-      this.bars[n][1].textContent = String(clamp(v));
-    });
-    this.dAmmo.textContent = `Ammo ${magOf(w, packParts(ownParts(o)))}   |   Magazines 5`;
-    this.who.forEach((b, n) => {
-      const yes = kind === 'side' || CLASSES[n].guns.includes(k);
-      b.textContent = yes ? 'O' : '✕';
-      b.className = yes ? 'yes' : '';
-    });
-    if (!this.adPics[0].src) this.jobs.push(async () => {
-      const m = await import('./gunstage.js');
-      [8, 9].forEach((n, q) => (this.adPics[q].src = m.gunPic(GUNS[n].gun, this.fit(ownParts(GUNS[n])), 0)));
-    }), this.work();
-  }
-  // the shop, at this
-  buyIt(K, sub, key) {
-    this.kind.shop = K;
-    this.sub.shop[K] = sub;
-    this.sel = key;
-    this.go('shop');
+  // the one that is looked at: in your hands, or on what is in them
+  lookAt(i, me) {
+    const t = this.target;
+    this.held = t;
+    if (!i) return this.numbers(t), this.tell(t.o.name, '');
+    const { o, kind, k } = i, why = noSale(i.key, me);
+    const more = why === 'owned' ? 'You own this.' : why === 'level' ? `Sold from level ${o.level}. You are level ${me.level}.` : why === 'dinar' ? `You need ${num(o.price - me.dinar)} more Dinar.` : 'You can buy this now.';
+    if (kind === 'gun' || kind === 'side') {
+      const now = kitAt(this.xp())[kind], to = { o: LISTS[kind][now], at: setOf(kind, now, this.level) };
+      this.held = { o, at: this.fresh(o) };
+      this.numbers(this.held, to, `against your ${to.o.name}`);
+      return this.tell(o.name, `${ITEM_DEFS[o.gun]?.desc || ''}${o.blurb ? ` ${o.blurb}.` : ''}\n${more}`, null, kind === 'gun' ? { k } : null);
+    }
+    if (PARTS[kind] || kind === 'round' || kind === 'camo') {
+      // (on the gun in hand; one it does not go on is shown on the first of ours that takes it, else the first there is)
+      let on = t;
+      if (PARTS[kind] && !goesOn(t.o.gun, kind, k)) {
+        const all = [...GUNS.map((g, q) => ['gun', q, g]), ...SIDEARMS.map((g, q) => ['side', q, g])].filter(([, , g]) => goesOn(g.gun, kind, k)), [of, q, g] = all.find(([, , g]) => this.open(g)) || all[0];
+        on = { of, k: q, o: g, at: setOf(of, q, this.level) };
+      }
+      this.held = { o: on.o, at: { ...on.at, [kind]: k } };
+      this.numbers(this.held, kind === 'camo' ? null : on, kind === 'camo' ? '' : `with ${kind === 'round' ? `${o.name} rounds` : o.name}`);
+      const n = PARTS[kind] ? [...GUNS, ...SIDEARMS].filter((g) => goesOn(g.gun, kind, k)).length : 0;
+      const fits = n ? `Fits ${n} guns${on === t ? '' : `, but not your ${t.o.name}`}.` : kind === 'camo' ? 'For every gun you own, and the light on it.' : 'Goes into every gun you own.';
+      return this.tell(o.name, `${PARTS[kind] ? o.note : kind === 'round' ? `${roundSays(k, on.o.gun)}.` : ''} ${fits}\n${more}`.trim(), kind === 'camo' ? null : [kind, k]);
+    }
+    this.numbers(t);
+    const says = { slot: 'One more place for gear. You have what you put there every life.', extra: `${o.blurb}. Every life, in slot 6, 7 or 8.`, light: 'The color of the light on your gun.', pic: 'Your picture beside your name.', border: 'Goes round your avatar.', card: 'The strip under your name.' };
+    this.tell(o.name, `${says[kind]}\n${more}`, [kind, k]);
+    if (['pic', 'border', 'card'].includes(kind)) setTimeout(() => !this.card.hidden && this.fillCard({ [kind]: k }));
   }
   sure(i) {
     this.buying = i;
     this.askT.textContent = `Buy ${i.o.name}?`;
-    this.askP.textContent = `${num(i.o.price)} Dinar. You have ${num(this.dinar)}.`;
+    this.art(this.askPic, i.kind, i.k);
+    this.askP.textContent = `${num(i.o.price)} Dinar. You will have ${num(this.dinar - i.o.price)} left.`;
     this.askP.className = '';
     this.yes.disabled = false;
     this.ask.hidden = false;
@@ -397,112 +461,111 @@ export class Armory {
   }
 
   // ---- the inventory
-  // o: { name, slot, note, on, art(into), use() }
-  card(o) {
-    const c = el('article', `arm-card mine${o.on ? ' on' : ''}`, this.grid);
-    const face = el('div', 'arm-face', c);
+  // o: { name, note, tag, on, fixed (in use, and nothing takes it off), art(into), use(), off(), like: { o, at } the gun as it would be with it, held: against what }
+  own(grid, o) {
+    const b = button(`ar-card mine${o.on ? ' on' : ''}`, grid);
+    const face = el('div', 'ar-in', b);
     el('b', '', face, o.name);
-    o.art(el('div', 'arm-pic', face));
-    el('small', 'arm-note', face, o.note || '');
-    const f = el('footer', '', c);
-    el('span', 'arm-slot', f, o.slot || '');
-    const b = button('arm-use', f, o.on ? 'In use' : 'Use');
-    b.disabled = o.on;
-    b.addEventListener('click', o.use);
+    o.art(el('div', 'ar-pic', face));
+    if (o.tag) el('small', '', face, o.tag);
+    const f = el('footer', '', b);
+    el('span', '', f, o.on ? (o.off ? 'In use · take off' : 'In use') : 'Use');
+    b.disabled = o.on && !o.off;
+    b.title = o.note || '';
+    b.addEventListener('click', () => (o.on ? o.off() : o.use()));
+    // (what it would change, while the pointer is on it)
+    const t = this.target, hint = () => o.like && this.numbers(o.like, t, o.word || `with ${o.name}`), back = () => o.like && this.rest();
+    b.addEventListener('pointerenter', hint);
+    b.addEventListener('focus', hint);
+    b.addEventListener('pointerleave', back);
+    b.addEventListener('blur', back);
   }
-  fillInv(K) {
-    const xp = this.xp(), now = kitAt(xp), level = this.level, t = this.target, medic = CLASSES.find((c) => c.perk);
-    // what is in each place
-    const has = [{ name: GUNS[now.gun].name, gun: ['gun', now.gun] }, { name: SIDEARMS[now.side].name, gun: ['side', now.side] }, { name: 'Knife', item: ITEM.KNIFE }, { name: 'Grenade', item: ITEM.GRENADE }, now.perk === medic.perk ? { name: 'Defibrillator', item: ITEM.DEFIB } : null, ...SLOTS.map((o, i) => (!this.open(o) ? { name: `${num(o.price)} Dinar`, buy: true } : { name: EXTRAS[extraIn(now.extra, i)].name, item: EXTRAS[extraIn(now.extra, i)].item, free: true }))];
-    this.slots.forEach((s, k) => {
-      const h = has[k];
-      s.b.classList.toggle('on', k === this.slot);
-      s.b.classList.toggle('none', !h);
-      s.b.classList.toggle('buy', !!h?.buy);
-      s.b.disabled = !h?.gun && !h?.buy && !h?.free;
-      s.name.textContent = h?.name || '';
-      s.ico.textContent = '';
-      if (h?.gun) this.gunShot(s.ico, LISTS[h.gun[0]][h.gun[1]], setOf(...h.gun, level));
-      else if (h?.buy) s.ico.innerHTML = glyph('lock');
-      else if (h?.item) s.ico.innerHTML = itemIcon(h.item);
-    });
-    this.listN.textContent = '';
-    this.listName.textContent = K === 1 ? (this.slot >= EX ? `Slot ${this.slot + 1}` : `On the ${t.o.name}`) : K ? KIND[this.sub.inv[K]] : this.klass < 0 ? 'All' : CLASSES[this.klass].name;
-    this.picker(K ? [] : [['0', 'All'], ['1', '1 Slot'], ['2', '2 Slot'], ['6', 'Explosives & gear']], this.slotOnly);
-    if (!K) {
-      const c = this.klass < 0 ? null : CLASSES[this.klass];
-      const list = (kind, n) => (this.slotOnly && this.slotOnly !== n) || LISTS[kind].forEach((o, k) => {
-        if (!this.open(o) || (c && kind === 'gun' && !c.guns.includes(k))) return;
-        this.card({ name: o.name, slot: `${n} Slot`, note: o.blurb, on: now[kind] === k && (!c || kind === 'side' || c.perk === now.perk), art: (into) => this.gunShot(into, o, setOf(kind, k, level)), use: () => {
-          this.slot = n - 1;
-          // (whoever takes up what a medic has not got is no medic any more)
-          setKit(kind === 'side' ? { side: k } : { gun: k, perk: c ? c.perk : now.perk === medic.perk && !medic.guns.includes(k) ? 0 : now.perk });
-        } });
-      });
-      list('gun', 1);
-      list('side', 2);
-      // (what is owned for the places past the five: into the first of ours that is empty, else the last)
-      const mine = SLOTS.map((o, i) => (this.open(o) ? i : -1)).filter((i) => i >= 0);
-      if (!c && mine.length && (!this.slotOnly || this.slotOnly === 6)) EXTRAS.forEach((o, k) => {
-        if (!k || !this.open(o)) return;
-        const in_ = mine.find((i) => extraIn(now.extra, i) === k);
-        this.card({ name: o.name, slot: in_ === undefined ? 'Gear' : `${EX + in_ + 1} Slot`, note: o.blurb, on: in_ !== undefined, art: (into) => this.art(into, 'extra', k), use: () => {
-          const i = mine.find((q) => !extraIn(now.extra, q)) ?? mine[mine.length - 1];
-          this.slot = EX + i;
-          setExtra(i, k);
-        } });
-      });
-      return;
-    }
-    if (K === 2) {
-      const kind = this.sub.inv[2];
-      LISTS[kind].forEach((o, k) => this.open(o) && this.card({ name: o.name, on: now[kind] === k, art: (into) => this.art(into, kind, k), use: () => setKit({ [kind]: k }) }));
-      return;
-    }
-    if (this.slot >= EX) {
-      const i = this.slot - EX;
-      EXTRAS.forEach((o, k) => this.open(o) && this.card({ name: o.name, slot: `${this.slot + 1} Slot`, note: o.blurb, on: extraIn(now.extra, i) === k, art: (into) => this.art(into, 'extra', k), use: () => setExtra(i, k) }));
-      return this.more(1, 'extra');
-    }
-    // what goes on the gun in the place that is picked
-    const place = this.sub.inv[1], at = setOf(t.of, t.k, level), tag = `${t.of === 'gun' ? 1 : 2} Slot`;
-    if (PARTS[place]) PARTS[place].forEach((p, k) => {
-      const by = partNeeds(t.o, place, k);
-      if (by === null || !partOpen(t.o, place, k, level, challenges())) return;
-      this.card({ name: p.name, slot: tag, note: p.note, on: at[place] === k, art: (into) => (k ? this.photo(into, '', (m) => m.partPic(place, k)) : this.gunShot(into, t.o, { ...at, [place]: 0 })), use: () => setGun(t.of, t.k, { [place]: k }) });
-    });
-    else if (place === 'round') ROUNDS.forEach((o, k) => this.open(o) && this.card({ name: o.name, slot: tag, note: roundSays(k, t.o.gun), on: at.round === k, art: (into) => this.art(into, 'round', k), use: () => setGun(t.of, t.k, { round: k }) }));
-    else if (place === 'light') LIGHTS.forEach((o, k) => this.open(o) && this.card({ name: o.name, on: now.light === k, art: (into) => this.art(into, 'light', k), use: () => setKit({ light: k }) }));
-    else {
-      const lamp = place === 'lcamo';
-      CAMOS.forEach((o, k) => {
-        if ((lamp && o.mastery) || !this.open(o, lamp ? 0 : t.o.gun)) return;
-        const name = k ? o.name : lamp ? 'Black' : t.o.plain ? 'Factory finish' : o.name;
-        this.card({ name, slot: lamp ? '' : tag, on: (lamp ? now.lcamo : at.camo) === k, art: (into) => this.gunShot(into, t.o, at, lamp && !k ? at.camo : k), use: () => (lamp ? setKit({ lcamo: k }) : setGun(t.of, t.k, { camo: k })) });
-      });
-    }    this.more(1, PARTS[place] ? 'part' : place === 'lcamo' ? 'camo' : place);
+  // the numbers with nothing pointed at: the gun in hand, and what is on it has done to it
+  rest() {
+    const t = this.target, plain = { o: t.o, at: { ...this.fresh(t.o), optic: 0, muzzle: 0 } };
+    this.numbers(t, plain, 'with what is on it');
   }
   // the way to the rest of them
-  more(K, sub) {
-    const b = button('arm-more', this.grid, `${KIND[sub]} in the shop`);
-    b.addEventListener('click', () => this.buyIt(K, sub, ''));
+  more(grid, text, page, sub) {
+    const b = button('ar-more', grid);
+    svgEl('i', '', b, COIN);
+    el('span', '', b, text);
+    b.addEventListener('click', () => this.toShop(page, sub));
+  }
+  fillGuns() {
+    const now = kitAt(this.xp()), t = (this.held = this.target), of = t.of, c = of === 'gun' && this.klass >= 0 && this.klass < SIDE ? CLASSES[this.klass] : null;
+    LISTS[of].forEach((o, k) => {
+      if (!this.open(o) || (c && !c.guns.includes(k))) return;
+      const at = setOf(of, k, this.level), on = now[of] === k && (!c || c.perk === now.perk);
+      // (whoever takes up what a medic has not got is no medic any more)
+      this.own(this.grid, { name: o.name, tag: o.blurb, on, art: (into) => this.gunShot(into, o, at), like: { o, at }, word: `against your ${t.o.name}`, use: () => setKit(of === 'side' ? { side: k } : { gun: k, perk: c ? c.perk : now.perk === medic.perk && !medic.guns.includes(k) ? 0 : now.perk }) });
+    });
+    this.more(this.grid, of === 'side' ? 'More sidearms' : 'More guns', 0);
+    this.rest();
+    this.tell(t.o.name, `${ITEM_DEFS[t.o.gun]?.desc || ''}${t.o.blurb ? ` ${t.o.blurb}.` : ''}`, null, of === 'gun' ? { k: t.k } : null);
+    // ---- what goes on it
+    const { o: g, at, k: gk } = t, put = (change) => setGun(of, gk, change), like = (change) => ({ o: g, at: { ...at, ...change } });
+    const there = PLACES.filter(([id]) => !PARTS[id] || PARTS[id].some((p, k) => k && partNeeds(g, id, k) !== null));
+    if (this.part && !there.some(([id]) => id === this.part)) this.part = '';
+    this.lowT.textContent = `On your ${g.name}`;
+    this.options(this.lowPick, [['', 'Everything'], ...there], this.part);
+    for (const [id, word] of there) {
+      if (this.part && this.part !== id) continue;
+      if (PARTS[id]) PARTS[id].forEach((p, k) => k && partNeeds(g, id, k) !== null && partOpen(g, id, k, this.level, challenges()) && this.own(this.parts, { name: p.name, tag: word, note: p.note, on: at[id] === k, art: (into) => this.art(into, id, k), like: like({ [id]: k }), use: () => put({ [id]: k }), off: () => put({ [id]: 0 }) }));
+      else if (id === 'round') ROUNDS.forEach((o, k) => k && this.open(o) && this.own(this.parts, { name: o.name, tag: word, note: roundSays(k, g.gun), on: at.round === k, art: (into) => this.art(into, 'round', k), like: like({ round: k }), use: () => put({ round: k }), off: () => put({ round: 0 }) }));
+      else if (id === 'camo') CAMOS.forEach((o, k) => k && this.open(o, g.gun) && this.own(this.parts, { name: o.name, tag: word, on: at.camo === k, art: (into) => this.gunShot(into, g, { ...at, camo: k }), use: () => put({ camo: k }), off: () => put({ camo: 0 }) }));
+      else LIGHTS.forEach((o, k) => this.open(o) && this.own(this.parts, { name: `${o.name} light`, tag: word, on: now.light === k, art: (into) => this.art(into, 'light', k), use: () => setKit({ light: k }) }));
+    }
+    const at_ = PLACES.findIndex(([id]) => id === this.part);
+    this.more(this.parts, 'More in the shop', 1, Math.max(0, at_));
+  }
+  fillGear() {
+    const now = kitAt(this.xp()), t = (this.held = this.target), mine = SLOTS.map((o, i) => (this.open(o) ? i : -1)).filter((i) => i >= 0);
+    EXTRAS.forEach((o, k) => {
+      if (!k || !this.open(o)) return;
+      const in_ = mine.find((i) => extraIn(now.extra, i) === k);
+      this.own(this.grid, { name: o.name, tag: in_ === undefined ? o.blurb.split(': [')[0] : `In slot ${EX + in_ + 1}`, note: o.blurb, on: in_ !== undefined, art: (into) => this.art(into, 'extra', k), use: () => {
+        // (into the place that is picked, else the first empty one of ours, else the last)
+        const i = this.slot >= EX ? this.slot - EX : mine.find((q) => !extraIn(now.extra, q)) ?? mine[mine.length - 1];
+        this.slot = EX + i;
+        setExtra(i, k);
+      }, off: () => setExtra(in_, 0) });
+    });
+    if (!this.grid.childElementCount) el('p', 'ar-empty', this.grid, 'No gear yet. What you buy goes into slots 6, 7 and 8, and you have it every life.');
+    this.more(this.grid, 'More gear', 2);
+    if (mine.length < SLOTS.length) this.more(this.grid, 'More slots', 2, 1);
+    this.rest();
+    const h = this.slot >= EX ? EXTRAS[extraIn(now.extra, this.slot - EX)] : null;
+    this.tell(h ? `Slot ${this.slot + 1}: ${h.name}` : 'Gear', h ? h.blurb || 'Pick what goes in here.' : 'What you carry besides your guns, every life. It goes into slots 6, 7 and 8.');
+  }
+  fillSelf() {
+    const now = kitAt(this.xp());
+    this.held = this.target;
+    const row = (grid, kind) => LISTS[kind].forEach((o, k) => this.open(o) && this.own(grid, { name: o.name, tag: kind === 'pic' ? '' : WORD[kind], on: now[kind] === k, art: (into) => ((into.className = `ar-pic is-${kind}`), this.art(into, kind, k)), use: () => setKit({ [kind]: k }) }));
+    row(this.grid, 'pic');
+    this.more(this.grid, 'More avatars', 3, 0);
+    this.lowT.textContent = 'Border and calling card';
+    this.options(this.lowPick, [['', 'Everything'], ['border', 'Border'], ['card', 'Calling card']], ['border', 'card'].includes(this.part) ? this.part : '');
+    for (const kind of ['border', 'card']) if (!['border', 'card'].includes(this.part) || this.part === kind) row(this.parts, kind);
+    this.more(this.parts, 'More in the shop', 3, this.part === 'card' ? 2 : 1);
+    this.tell(accountState().user?.username || 'You', `${rankName(this.level)}, level ${this.level}`);
   }
 
-  // ---- ourselves, with the gun of the place that is picked
+  // ---- yourself, with what is looked at in your hands
   async stand() {
     const st = await getStage(), mine = (this.turn = (this.turn || 0) + 1);
     let last = performance.now();
     const frame = (t) => {
       if (this.root.hidden || mine !== this.turn) return;
       requestAnimationFrame(frame);
-      if (this.tab !== 'inv' || t - last < 40) return;
+      if (t - last < 40 || !this.held) return;
       const dt = Math.min(0.1, (t - last) / 1000), ref = lobbyRef();
       last = t;
       if (st.canvas.parentNode !== this.view) this.view.append(st.canvas);
       const w = this.view.clientWidth, h = this.view.clientHeight;
       if (w < 10 || h < 10 || ref === null) return;
-      const { of, k, o } = this.target, at = setOf(of, k, this.level);
-      st.stand(ref, w, h, dt, { gun: o.gun, fit: this.fit(at), skin: CAMOS[at.camo].item || (o.plain ? 0 : CAMO_OF[0]), level: this.level, tall: true });
+      const { o, at } = this.held;
+      st.stand(ref, w, h, dt, { gun: o.gun, fit: this.fit(at), skin: at.asIs ? 0 : this.skin(o, at.camo), level: this.level, tall: true });
     };
     requestAnimationFrame(frame);
   }
