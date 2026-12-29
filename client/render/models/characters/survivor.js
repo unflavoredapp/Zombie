@@ -1099,6 +1099,13 @@ class SurvivorInstance {
       if (!this.soldier) wx += rl * -0.5;
       _grip.z += kick * 0.06;
       wx += kick * 0.3;
+    } else if (hold === HOLD_MELEE && this.item === ITEM.FISTS) {
+      // both fists up before the chin, and a straight blow with the one or the other
+      const u = this.pulseMelee / 0.42, out = this.meleeSide || u >= 1 ? 0 : smooth(clamp(u / 0.32, 0, 1)) * (1 - smooth(clamp((u - 0.42) / 0.58, 0, 1)));
+      _grip.set(lerp(0.13, 0.03, out), cy + lerp(-0.1, -0.03, out), lerp(-0.3, -0.62, out));
+      wx = lerp(1.45, 0.5, out);
+      wy = 0.25;
+      wz = lerp(0, -1.2, out);
     } else if (hold === HOLD_MELEE) {
       // ready stance: weapon raised over the right shoulder, pointing up/back
       _grip.set(0.2, cy - 0.2, -0.2);
@@ -1232,8 +1239,9 @@ class SurvivorInstance {
       b[HAND_L].quaternion.copy(_rlQ);
     } else if (hold === HOLD_MELEE) {
       // guard: left fist up near the chest
-      b[UARM_L].rotation.set(0.5 - b[SPINE].rotation.x - b[CHEST].rotation.x, 0, -0.25);
-      b[FARM_L].rotation.set(1.6, 0, 0);
+      const box = this.item === ITEM.FISTS, u = this.pulseMelee / 0.42, out = !box || !this.meleeSide || u >= 1 ? 0 : smooth(clamp(u / 0.32, 0, 1)) * (1 - smooth(clamp((u - 0.42) / 0.58, 0, 1)));
+      b[UARM_L].rotation.set((box ? 0.75 : 0.5) + out * 0.75 - b[SPINE].rotation.x - b[CHEST].rotation.x, 0, box ? -0.05 : -0.25);
+      b[FARM_L].rotation.set((box ? 1.75 : 1.6) - out * 1.55, 0, 0);
     }
   }
 

@@ -254,6 +254,7 @@ export const methods = {
       if (d < 25 && this.project(e.rx, e.ry + 0.45, e.rz, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: itemIcon(e.ptype === PROJ.CLAYMORE ? ITEM.CLAYMORE : ITEM.BETTY), name: '', sub: '', cls: 'charge', scale: Math.max(0.55, 0.9 - d / 60) });
     }
     if (this.match) this.tags.marks((m) => wm.push(m), this.killcam.live ? this.camera.position : rp, sc);
+    if (this.match && this.self.alive) this.dogtags.marks((m) => wm.push(m), rp, sc);
     const hot = this.hotzone.now;
     if (hot && this.self.alive) {
       const d = dist(hot.x, hot.z), y = this.world.arena.level + 3.2;
@@ -337,6 +338,7 @@ export const methods = {
       car: this.world.car,
       arena: !!this.world.arena,
       hot: this.hotzone.now,
+      dogtags: this.dogtags.dots(),
       tagged: this.match ? this.tags.dots() : null,
       sites: this.world.arena?.bomb?.sites,
       bomb: this.bombs.live && this.bombs.on.is !== 0 && (this.bombs.attacking || this.bombs.on.is === 2) ? this.bombs.on : null,

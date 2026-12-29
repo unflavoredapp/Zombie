@@ -3,6 +3,7 @@
 import { KillCam } from './killcam.js';
 import { HotGame } from './hotzone.js';
 import { TagGame } from './tagged.js';
+import { DogTags } from './dogtags.js';
 import { BotVoices } from './botvoice.js';
 import { BombGame } from './bomb.js';
 import { readBomb } from './bombwire.js';
@@ -182,6 +183,7 @@ export class Game {
     this.botVoices = new BotVoices(this);
     this.tags = new TagGame(this); // (the ankle monitors)
     this.hotzone = new HotGame(this); // (Team deathmatch)
+    this.dogtags = new DogTags(this); // (Kill Confirmed)
     this.bombs = new BombGame(this); // (Search and Destroy)
     this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)

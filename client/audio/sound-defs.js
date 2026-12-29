@@ -361,6 +361,8 @@ export const LOCAL = {
   kill_ding: { bank: 'bike_bell', vol: 0.34, bus: 'ui', jit: 0, send: 0.04 }, // (a second kill in a row, and each after it: a match)
   headshot: { bank: 'headshot_w', vol: 0.36, bus: 'ui', jit: 0.05, send: 0, rec: R_HEAD_CONFIRM },
   hurt: { bank: 'hurt', vol: 0.65, jit: 0.05, send: 0.05, rec: R_P_HURT },
+  tag_take: { bank: 'tag_take', vol: 0.5, bus: 'ui', jit: 0.02, send: 0 },
+  tag_deny: { bank: 'tag_deny', vol: 0.5, bus: 'ui', jit: 0.02, send: 0 },
   vial_out: { bank: 'vial_out', vol: 0.4, jit: 0.04, send: 0.04 },
   vial_in: { bank: 'vial_in', vol: 0.45, jit: 0.04, send: 0.04 },
   injector: { bank: 'injector', vol: 0.55, jit: 0.02, send: 0.04 },
@@ -472,11 +474,11 @@ export const LOOP_CAP_TOTAL = 28;
 
 export const STEP_BANKS = {
   dirt: 'step_dirt', grass: 'step_grass', wood: 'step_wood', water: 'step_water', metal: 'step_metal',
-  forest: 'step_grass', leaves: 'step_grass', moss: 'step_grass', gravel: 'step_dirt', road: 'step_dirt', path: 'step_dirt', mud: 'step_dirt',
+  snow: 'step_grass', forest: 'step_grass', leaves: 'step_grass', moss: 'step_grass', gravel: 'step_dirt', road: 'step_dirt', path: 'step_dirt', mud: 'step_dirt',
 };
 // surface -> recorded footsteps; STEP_TONE: [gain (matched to the procedural steps), lowpass Hz]
 export const STEP_REC = {
-  dirt: 'fs_dirt', path: 'fs_dirt', road: 'fs_gravel', gravel: 'fs_gravel', grass: 'fs_grass', forest: 'fs_forest', moss: 'fs_forest',
+  snow: 'fs_leaves', dirt: 'fs_dirt', path: 'fs_dirt', road: 'fs_gravel', gravel: 'fs_gravel', grass: 'fs_grass', forest: 'fs_forest', moss: 'fs_forest',
   leaves: 'fs_leaves', mud: 'fs_mud', wood: 'fs_wood', water: 'fs_water',
 };
 export const STEP_TONE = {

@@ -43,7 +43,7 @@ else {
 function open() {
   mkdirSync(DATA, { recursive: true });
   session.defaultSession.setPermissionRequestHandler((wc, what, done, d) => done(!!origin && (d.requestingUrl || wc.getURL()).startsWith(`${origin}/`) && ['pointerLock', 'fullscreen', 'media', 'clipboard-sanitized-write', 'keyboardLock'].includes(what)));
-  launcher = new BrowserWindow({ width: 800, height: 580, frame: false, resizable: false, maximizable: false, show: false, backgroundColor: '#0b1016', title: 'oneshotGG', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true } });
+  launcher = new BrowserWindow({ width: 960, height: 640, frame: false, resizable: false, maximizable: false, show: false, backgroundColor: '#060b11', title: 'oneshotGG', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true } });
   launcher.loadFile(join(__dirname, 'launcher.html'));
   launcher.once('ready-to-show', () => (launcher.show(), prepare()));
   launcher.on('closed', () => {

@@ -134,6 +134,7 @@ export const methods = {
   surfaceAt(x, y, z) {
     const w = this.world;
     if (w.arena?.indoors) return w.arena.lowAt(x, z) ? 'metal' : 'road';
+    if (w.arena?.dry) return w.arena.dry.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) ? (y > w.arena.level + 2 ? 'metal' : 'road') : 'snow';
     if (w.arena && !w.front) return 'dirt';
     if (w.mine && w.mine.under(x, y + 0.3, z)) return 'dirt'; // (the floor of a drift)
     const th = w.heightAt(x, z);
@@ -210,9 +211,13 @@ export const methods = {
       Environment.cycleFor(g.phase, g.timeLeft, g.day, g.phaseLen);
     if (!g.finale) this.global.timeLeft = Math.max(0, g.timeLeft - dt);
     else if (!g.escapeStalled) this.global.escapeT = Math.max(0, g.escapeT - dt); // a stalled warm-up stands still
-    this.env.gold = this.world.arena ? 0.8 : 0;
+    const snowy = !!this.world.arena?.snow;
+    this.env.gold = this.world.arena && !snowy ? 0.8 : 0;
+    this.env.cold = snowy ? 0.92 : 0;
     this.env.hall = !!this.world.arena?.indoors;
-    this.env.bright = this.env.hall ? 1 : this.world.front || this.world.arena ? 1.6 : 1;
+    this.env.bright = this.env.hall ? 1 : snowy ? 1.05 : this.world.front || this.world.arena ? 1.6 : 1;
+    if (snowy && !this.weather.force?.snow) this.weather.force = { fog: 0.62, wind: 0.42, rain: 0.8, snow: 1, bolts: 0, cloud: 0.55, noBolts: true, arena: true }; // (snow falling, not much of it)
+    else if (!snowy && this.weather.force?.snow) this.weather.force = null;
     if (this.world.arena) this.weather.force ||= this.world.front ? { fog: 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : { fog: 0.1, wind: 0.3, rain: 0, bolts: 0, cloud: 0.12, noBolts: true, arena: true }; // (the town has one weather)
     else if (this.weather.force?.arena) this.weather.force = null;
     const weather = this.weather.update(dt, g, time, cam.position);
@@ -349,7 +354,7 @@ export const methods = {
       danger: this.danger,
       lowHealth: self.alive && !self.zombie ? (s.downed ? 1 : Math.max(0, 1 - hpFrac / 0.35)) : 0,
       nearFire,
-      rain: weather.rain,
+      rain: weather.snow ? 0 : weather.rain,
       wind: weather.wind,
       underCover: weather.cover,
       dead: !self.alive,

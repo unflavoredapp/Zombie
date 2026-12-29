@@ -12,6 +12,7 @@ import deagle from './deagle.js';
 import betty from './betty.js';
 import claymore from './claymore.js';
 import decoy from './decoy.js';
+import fists from './fists.js';
 import flamethrower from './flamethrower.js';
 import flare from './flare.js';
 import flareGun from './flare-gun.js';
@@ -49,6 +50,7 @@ for (const { id, icon } of [
   betty,
   claymore,
   decoy,
+  fists,
   flamethrower,
   flare,
   flareGun,

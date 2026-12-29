@@ -53,7 +53,7 @@ export const TEXTURE_WORLD_SIZE = {
   ground_grass: 4, ground_dirt: 4, ground_forest: 4, ground_road: 4, ground_asphalt: 4, ground_mud: 4, ground_sand: 4,
   aircraft: 4,
   // the city's (citykit.js)
-  plaster: 4, lino: 2.4, ceiling: 4.8, roofing: 4, roadpaint: 6,
+  snow: 4, ice: 4, slate: 4, plaster: 4, lino: 2.4, ceiling: 4.8, roofing: 4, roadpaint: 6,
 };
 
 function registerTex(t) {

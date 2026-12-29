@@ -130,6 +130,7 @@ export const methods = {
     if (this.match && this.prediction?.state) (this.hud || {}).places = this.places(this.prediction.state);
     this.hotzone.update(dt);
     this.tags.update(dt);
+    this.dogtags.update();
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);

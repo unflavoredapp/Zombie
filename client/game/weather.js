@@ -218,6 +218,7 @@ export class Weather {
     const k = Math.min(1, dt * 0.35);
     s.fog += (tg.fog - s.fog) * k;
     s.windBase += (tg.wind - s.windBase) * k;
+    s.snow = !!this.force?.snow;
     s.rain += (tg.rain - s.rain) * Math.min(1, dt * 0.5);
     s.bolts = tg.bolts;
     s.cloud += (tg.cloud - s.cloud) * k;

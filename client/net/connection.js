@@ -169,7 +169,7 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB || mode === MODE.DEMO, lives: mode === MODE.BOMB, demo: mode === MODE.DEMO, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB || mode === MODE.DEMO, lives: mode === MODE.BOMB, demo: mode === MODE.DEMO, tags: mode === MODE.TAGS, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
@@ -182,6 +182,13 @@ export class Connection {
           case S2C.BOT_VOICE:
             this.h.botVoice?.(r.u16(), r.u8(), r.u16());
             break;
+          case S2C.TAGS: { // Kill Confirmed's dog tags
+            const by = r.u16(), good = !!r.u8(), list = [];
+            for (let n = r.u8(); n > 0; n--) list.push({ id: r.u8(), team: r.u8(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()) });
+            this.dogtags = list;
+            if (by) (this.dogTook ||= []).push({ by, good });
+            break;
+          }
           case S2C.TAGGED: // where everybody who wears an ankle monitor is
             this.tagged = Array.from({ length: r.u8() }, () => ({ id: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()) }));
             this.taggedT = performance.now();

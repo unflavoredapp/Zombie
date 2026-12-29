@@ -171,7 +171,7 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
   check('every bot is dealt its own: camo, gun, sidearm, what it swings', bots.length > 5 && bots.every((b) => b.kit.gun === b.wish.gun && b.kit.camo === b.wish.camo && b.kit.parts === b.wish.parts) && kinds((b) => b.kit.camo) === Math.min(bots.length, CAMOS.length - 1) && kinds((b) => b.kit.gun) >= 6 && kinds((b) => b.kit.side) === SIDEARMS.length && kinds((b) => b.kit.melee) === MELEES.length, `${bots.length} ${kinds((b) => b.kit.camo)} ${kinds((b) => b.kit.gun)}`);
   g.match.pick(bob, { gun: 1, melee: 2 });
   g.match.spawn(bob);
-  const knife = bob.state.weapons[2] === ITEM.KNIFE;
+  const knife = bob.state.weapons[2] === ITEM.FISTS;
   bob.own.add('melee2');
   g.match.spawn(bob);
   check('a machete in the third place, once it is theirs', knife && bob.state.weapons[2] === ITEM.MACHETE);

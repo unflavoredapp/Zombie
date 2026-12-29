@@ -182,6 +182,14 @@ const SWINGS = {
 };
 
 // claws: wrist frames (camera space): [t, px,py,pz, rx,ry,rz, ease] for the swinging (right) hand; mirrored for left
+// the fists: where the right one is held, where a straight blow and a hook land (camera space; the left is the mirror), and which way each hand lies there
+const FIST = {
+  at: [0.105, -0.125, -0.29], jab: [0.03, -0.07, -0.55], hook: [-0.02, -0.065, -0.46],
+  qR: handQ(1, [-0.2, 0.42, -0.88], [-0.9, -0.42, 0]), qL: handQ(-1, [0.2, 0.42, -0.88], [0.9, -0.42, 0]),
+  jabR: handQ(1, [-0.22, 0.22, -0.95], [-0.2, -1, 0]), jabL: handQ(-1, [0.22, 0.22, -0.95], [0.2, -1, 0]),
+  hookR: handQ(1, [-0.86, 0.12, -0.5], [-0.35, -0.9, 0.3]), hookL: handQ(-1, [0.86, 0.12, -0.5], [0.35, -0.9, 0.3]),
+  shL: new THREE.Vector3(-0.2, -0.29, 0.1), poleR: new THREE.Vector3(0.55, -0.85, 0.15), poleL: new THREE.Vector3(-0.55, -0.85, 0.15),
+};
 const CLAW_IDLE = [0.18, -0.15, -0.38, -0.55, -0.35, 0.85];
 const CLAW_SWING = { dur: 0.5, keys: [[0.3, 0.3, 0.02, -0.22, 0.0, -0.9, 1.3, 0], [0.55, -0.16, -0.24, -0.44, -1.2, 0.5, -0.2, 1]] };
 
@@ -856,6 +864,11 @@ export class ViewModel {
       return;
     }
     if (!this.cur) return;
+    if (this.cur.cfg.fists) {
+      this.punchSide = heavy ? 1 : -(this.punchSide || -1);
+      this.act = { type: 'punch', t: 0, dur: heavy ? 0.62 : 0.4, side: this.punchSide, heavy: !!heavy };
+      return;
+    }
     if (this.cur.cfg.nunchaku) return void this.nkSwing(heavy ? 9 : 0); // (the game names the move: nkSwing)
     const cfg = this.cur.cfg;
     const sw = (heavy && cfg.heavySwing) || cfg.swing || 'shove';
@@ -1175,6 +1188,7 @@ export class ViewModel {
       this.cat.object.visible = !using;
       if (!using) return this._animCat(dt, s, t);
     }
+    if (this.holding && this.cur?.cfg.fists) this.armL.shoulder.position.copy(SHOULDER_L);
     if (this.holding && !this.claws && this.act?.type !== 'use') return this._animHold(dt);
     if (this.claws) {
       this._updateClaws(dt, t);
@@ -1193,6 +1207,7 @@ export class ViewModel {
     const cfg = cur.cfg;
     const meta = cur.meta;
     if (cfg.nunchaku) return this._updateNunchaku(dt, s, cur, wantSprint);
+    if (cfg.fists) return this._updateFists(cur, t);
 
     // ---- base weapon pose (hip / ads / sprint)
     const P6 = _pose6;
@@ -2489,6 +2504,43 @@ export class ViewModel {
     this._solveArm(this.armR, _v1, _q1, SHOULDER_R, CAT_POLE_R);
   }
 
+  // Fists (weapons/fists.js): both up in front of the chest, thumbs in, breathing; carried low and swinging by turns at a run. A blow is thrown straight
+  // out from the shoulder and turns over as it lands, the other hand drawn back to the chin; the heavy one comes round from the side
+  _updateFists(cur, t) {
+    const act = this.act;
+    this.armL.shoulder.position.copy(act?.type === 'use' ? SHOULDER_L : FIST.shL);
+    if (act?.type === 'use') return void this._animUse(act.t / act.dur, t);
+    this.kit.visible = cur.root.visible = false;
+    const blow = act?.type === 'punch' ? act : null, u = blow ? blow.t / blow.dur : 0, dr = 1 - ease(this.drawT, 2);
+    const back = blow ? win(u, 0, 0.13, 0.15, 0.3) : 0, out = blow ? smoothstep(0.13, 0.32, u) * (1 - smoothstep(blow.heavy ? 0.5 : 0.42, 1, u)) : 0;
+    for (let side = 1; side >= -1; side -= 2) {
+      const arm = side > 0 ? this.armR : this.armL, mine = blow && blow.side === side, step = Math.sin(this.bobPhase * 0.5 + (side > 0 ? 0 : PI));
+      const G = FIST;
+      const p = _v1.set(G.at[0], G.at[1] + Math.sin(t * 1.7 + side) * 0.004, G.at[2] + Math.sin(t * 1.25 + side * 1.4) * 0.004);
+      p.y += this.moveT * step * (0.008 + 0.05 * this.sprintT) - this.sprintT * 0.05 - this.proneT * 0.02;
+      p.z += this.moveT * step * (0.006 + 0.09 * this.sprintT);
+      const q = _q1.copy(side > 0 ? G.qR : G.qL);
+      if (mine) {
+        p.x += back * 0.03, p.y -= back * 0.02, p.z += back * 0.09;
+        const to = blow.heavy ? G.hook : G.jab;
+        // (the hook goes out wide and comes in across)
+        p.lerp(_v2.set(to[0], to[1], to[2]), out);
+        if (blow.heavy) p.x += Math.sin(PI * smoothstep(0.1, 0.36, u)) * 0.13;
+        q.slerp(blow.heavy ? (side > 0 ? G.hookR : G.hookL) : side > 0 ? G.jabR : G.jabL, out);
+      } else if (blow) p.x -= out * 0.03, p.y += out * 0.03, p.z += out * 0.07;
+      p.x *= side;
+      p.y -= dr * 0.32;
+      arm.setVisible(true);
+      arm.setPose('fist');
+      this._solveArm(arm, p, q, side > 0 ? SHOULDER_R : FIST.shL, side > 0 ? FIST.poleR : FIST.poleL);
+    }
+    // (the shoulders go with it)
+    if (blow) {
+      const k = blow.side * (out - back * 0.5) * (blow.heavy ? 1.5 : 1);
+      this.sway.rotateY(k * 0.07), this.sway.rotateZ(k * 0.035);
+      this.sway.position.z -= out * 0.02;
+    }
+  }
   _updateClaws(dt, t) {
     const act = this.act && this.act.type === 'claw' ? this.act : null;
     const P6 = _pose6, idle = _pose6b;

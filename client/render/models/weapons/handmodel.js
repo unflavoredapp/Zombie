@@ -108,6 +108,14 @@ export function handBones(digits) {
   return { M, backs };
 }
 
+// The file's hand is a slim one: a man's in a glove is thicker. m out along the normal, by how much of the back of it a spot is on (back -1..1): nothing on
+// the palm side, where the grips it was fitted to are, all of it on the back, the heel and the edge of the hand
+const FAT = { digit: 0.0026, thumb: 0.003, palm: 0.0046 };
+const fatOf = (back, digit, thumb) => {
+  const k = Math.min(1, Math.max(0, (back + 0.5) / 0.85));
+  return k * k * (3 - 2 * k) * (thumb ? FAT.thumb : digit ? FAT.digit : FAT.palm);
+};
+
 /**
  * The hand's geometry in a pose. digits: [thumb, index, middle, ring, little], each { J: its joints from the knuckle (the
  * thumb: from the heel of the hand) to its end, back: the back of each segment }, in the hand's own frame (hands.js).
@@ -120,6 +128,7 @@ export function poseHand(digits, side) {
   const n = P.length / 3;
   const pos = new Float32Array(n * 3);
   const nor = new Float32Array(n * 3);
+  const fat = new Float32Array(n);
   const info = new Float32Array(n * 3); // along the digit; how much it faces the digit's back; whether it is the thumb
   const p = new THREE.Vector3();
   const q = new THREE.Vector3();
@@ -141,7 +150,6 @@ export function poseHand(digits, side) {
       if (w > bw) [bw, best] = [w, jn];
     }
     m.normalize();
-    pos.set([o.x * side, o.y, o.z], i * 3);
     nor.set([m.x * side, m.y, m.z], i * 3);
     // (its place along its digit, by the file's own shape)
     const tip = best === 4 || (best >= 5 && (best - 5) % 5 === 4);
@@ -151,6 +159,8 @@ export function poseHand(digits, side) {
       along[i] = B.k + (B.k === 2 ? t * 0.5 : Math.min(1, t));
       info[i * 3 + 1] = nn.dot(B.b);
     } else info[i * 3 + 1] = nn.x;
+    o.addScaledVector(m, (fat[i] = fatOf(info[i * 3 + 1], !!B, best > 0 && best < 5)));
+    pos.set([o.x * side, o.y, o.z], i * 3);
     info[i * 3] = along[i];
     info[i * 3 + 2] = best > 0 && best < 5 ? 1 : 0;
   }
@@ -162,6 +172,7 @@ export function poseHand(digits, side) {
   const ix = Array.from(index);
   if (side < 0) for (let k = 0; k < ix.length; k += 3) [ix[k + 1], ix[k + 2]] = [ix[k + 2], ix[k + 1]];
   g.setIndex(ix);
+  g.userData.fat = fat;
   return g;
 }
 
@@ -179,7 +190,7 @@ export class LiveHand {
   set(digits) {
     const { P, N, joints, W } = hand;
     const { M } = handBones(digits);
-    const p = this.geometry.attributes.position.array, q = this.geometry.attributes.normal.array, s = this.side;
+    const p = this.geometry.attributes.position.array, q = this.geometry.attributes.normal.array, s = this.side, fat = this.geometry.userData.fat;
     for (let i = 0, n = P.length / 3; i < n; i++) {
       const a = i * 3, x = P[a], y = P[a + 1], z = P[a + 2], nx = N[a], ny = N[a + 1], nz = N[a + 2];
       let ox = 0, oy = 0, oz = 0, mx = 0, my = 0, mz = 0;
@@ -194,8 +205,8 @@ export class LiveHand {
         my += w * (e[1] * nx + e[5] * ny + e[9] * nz);
         mz += w * (e[2] * nx + e[6] * ny + e[10] * nz);
       }
-      const l = Math.hypot(mx, my, mz) || 1;
-      p[a] = ox * s, p[a + 1] = oy, p[a + 2] = oz;
+      const l = Math.hypot(mx, my, mz) || 1, f = fat[i] / l;
+      p[a] = (ox + mx * f) * s, p[a + 1] = oy + my * f, p[a + 2] = oz + mz * f;
       q[a] = (mx / l) * s, q[a + 1] = my / l, q[a + 2] = mz / l;
     }
     this.geometry.attributes.position.needsUpdate = this.geometry.attributes.normal.needsUpdate = true;

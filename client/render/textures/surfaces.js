@@ -165,6 +165,49 @@ GEN.logwall = () => {
   return { canvas: c, height, relief: 0.05 };
 };
 
+// lying snow: soft swells and hollows, blue in the hollows, a grain that glints
+GEN.snow = () => {
+  const W = 512, r = rngf(911), img = newImg(W, W);
+  const a = fbm(W, W, 3, 3, 5, 911, 0.5), b = fbm(W, W, 10, 26, 3, 912), g = fbm(W, W, 90, 90, 2, 913);
+  eachPx(img, (x, y, i, d) => {
+    const p = i >> 2, sp = r();
+    const v = clamp(0.8 + (a[p] - 0.5) * 0.3 + (b[p] - 0.5) * 0.16 + (g[p] - 0.5) * 0.12 + (sp > 0.994 ? 0.16 : sp < 0.01 ? -0.06 : 0), 0.4, 1);
+    d[i] = lerp(120, 226, v), d[i + 1] = lerp(142, 234, v), d[i + 2] = lerp(178, 246, v), d[i + 3] = 255;
+  });
+  return { canvas: imgToCanvas(img) };
+};
+// old ice: deep blue with paler clouds in it, long white cracks and strings of air
+GEN.ice = () => {
+  const W = 512, r = rngf(921), img = newImg(W, W);
+  const a = fbm(W, W, 4, 3, 5, 921, 0.55), b = fbm(W, W, 14, 5, 3, 922), wo = worley(W, W, 5, 4, 923);
+  eachPx(img, (x, y, i, d) => {
+    const p = i >> 2, edge = 1 - sstep(0.0, 0.05, wo.f2[p] - wo.f1[p]);
+    const v = clamp(0.42 + (a[p] - 0.5) * 0.85 + (b[p] - 0.5) * 0.3 + edge * 0.05, 0, 1);
+    d[i] = lerp(74, 206, v), d[i + 1] = lerp(118, 226, v), d[i + 2] = lerp(148, 236, v), d[i + 3] = 255;
+  });
+  const c = imgToCanvas(img), ctx = ctx2d(c);
+  drawCracks(ctx, W, W, r, 13, { len: [90, 300], width: [0.7, 1.9], col: 'rgba(236,248,255,0.55)', light: 'rgba(20,70,100,0.3)', branch: 0.6, wander: 0.35, step: 9 });
+  for (let k = 0; k < 150; k++) {
+    ctx.fillStyle = `rgba(235,248,255,${0.12 + r() * 0.3})`;
+    ctx.beginPath(), ctx.arc(r() * W, r() * W, 0.6 + r() * 2, 0, 7), ctx.fill();
+  }
+  return { canvas: c };
+};
+
+// rock up where nothing grows: grey-blue, in beds, frost in the seams
+GEN.slate = () => {
+  const W = 512, r = rngf(931), img = newImg(W, W);
+  const a = fbm(W, W, 5, 5, 5, 931, 0.55), bed = fbm(W, W, 2, 22, 4, 932), g = fbm(W, W, 60, 60, 2, 933), wo = worley(W, W, 5, 8, 934);
+  eachPx(img, (x, y, i, d) => {
+    const p = i >> 2, seam = 1 - sstep(0.0, 0.035, wo.f2[p] - wo.f1[p]), f = sstep(0.62, 0.74, bed[p] + (g[p] - 0.5) * 0.3) * 0.26;
+    const v = clamp(0.44 + (a[p] - 0.5) * 0.55 + (bed[p] - 0.5) * 0.5 + (g[p] - 0.5) * 0.25 + (r() - 0.5) * 0.07 - seam * 0.2, 0.05, 1);
+    d[i] = lerp(lerp(44, 142, v), 208, f), d[i + 1] = lerp(lerp(50, 150, v), 218, f), d[i + 2] = lerp(lerp(60, 164, v), 232, f), d[i + 3] = 255;
+  });
+  const c = imgToCanvas(img);
+  drawCracks(ctx2d(c), W, W, r, 9, { len: [60, 220], width: [0.8, 2], col: 'rgba(16,20,26,0.5)', light: 'rgba(200,214,228,0.2)', branch: 0.6, wander: 0.4, step: 8 });
+  return { canvas: c };
+};
+
 GEN.concrete = () => {
   const W = 512;
   const r = rngf(61);

@@ -154,6 +154,8 @@ const SMOKED = { fog: C(0x141210), fogD: 0.43, hemi: 0.55, dirI: 0.35, mist: 0 }
 const UNDER = { hemi: 0.1, hemiSky: C(0x566078), hemiGround: C(0x15141a), fog: C(0x020203), fogD: 0.03, exposure: 1.5 };
 // a dry town's evening, dust in the air and the sun in the dust (this.gold: how much of it)
 const GOLD = { zenith: C(0x8a7a5c), horizon: C(0xe0ae68), glow: C(0xffc874), hemiSky: C(0xd2bd98), hemiGround: C(0x4a3c28), dir: C(0xffd6a0), fog: C(0xb8965f) };
+// high in the mountains (Frostpeak, shared/frostpeak.js): a white sky, light from all over, the haze pale and cold (this.cold: how much of it)
+const COLD = { zenith: C(0x7e93aa), horizon: C(0xcfdae4), glow: C(0xe8eef4), hemiSky: C(0xc6d6e8), hemiGround: C(0x8796a6), dir: C(0xfff4e2), fog: C(0xb9c8d6) };
 // Meridian Hall (shared/meridian.js): all lamps, from nearly straight above; black night at the windows
 const HALL = { zenith: C(0x04060a), horizon: C(0x070a10), glow: C(0x0a0d14), hemiSky: C(0xf2eee2), hemiGround: C(0x8a8274), dir: C(0xfff2da), fog: C(0x5c5a54), hemi: 0.8, dirI: 1.05, fogD: 0.0035, mist: 0, scatter: 0, rays: 0, exposure: 1 };
 const LAMPS = new THREE.Vector3(0.3, 1, 0.22).normalize();
@@ -236,6 +238,7 @@ export class Environment {
     this.night = 0;
     this.cycle = 0.46;
     this.gold = 0; // 0..1 (GOLD)
+    this.cold = 0; // 0..1 (COLD)
     this.hall = false; // indoors, by lamplight (HALL)
     this.bright = 1; // x the exposure: a battlefield is lit to be seen across (Game.updateSurroundings)
     this.sunHeight = 0;
@@ -311,6 +314,7 @@ export class Environment {
     for (const key of COLOR_KEYS) c[key].copy(A[key]).lerp(B[key], t);
     for (const key of NUM_KEYS) c[key] = A[key] + (B[key] - A[key]) * t;
     if (this.gold) for (const key of COLOR_KEYS) c[key].lerp(GOLD[key], this.gold);
+    if (this.cold) for (const key of COLOR_KEYS) c[key].lerp(COLD[key], this.cold);
     if (overrides.fogMul) c.fogD *= overrides.fogMul;
     this.night = 1 - Math.max(0, Math.min(1, (sunH + 0.12) / 0.3));
     const u = this.uniforms;

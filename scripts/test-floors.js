@@ -12,8 +12,8 @@ const ok = (what, yes, more = '') => {
   console.log(`${yes ? 'ok  ' : 'FAIL'}  ${what}${yes ? '' : ' ' + JSON.stringify(more)}`);
   if (!yes) bad++;
 };
-for (const seed of [77, 76]) {
-  const g = new Game({ seed, startAct: WORLD.BOMB, mode: MODE.BOMB, bots: 0, maxPlayers: 16, log: () => {} });
+for (const [seed, startAct, mode] of [[77, WORLD.BOMB, MODE.BOMB], [76, WORLD.BOMB, MODE.BOMB], [77, WORLD.TAGS, MODE.TAGS]]) {
+  const g = new Game({ seed, startAct, mode, bots: 0, maxPlayers: 16, log: () => {} });
   const s = g.onOpen({ send() {}, close() {}, end() {} }), w = new Writer(96);
   w.u8(C2S.JOIN);
   w.u8(PROTOCOL_VERSION);
@@ -47,7 +47,7 @@ for (const seed of [77, 76]) {
   }
   // bullets wear a wall through: a piece as big as a head falls out of it, and no more of it
   {
-    const B = breachOf(world), q = B.walls.find((v) => !v.glass && !v.gone && v.part.sy > 2.4 && Math.max(v.part.sx, v.part.sz) > 2.5), left = B.walls.length;
+    const B = breachOf(world), q = B.walls.find((v) => !v.glass && !v.gone && v.part.mat !== 'concrete_pale' && v.part.sy > 2.4 && Math.max(v.part.sx, v.part.sz) > 2.5), left = B.walls.length;
     let n = 0;
     while (!q.gone && n < 60) n++, g.breaches.shot(q.col, 36, null, q.part.x, q.part.y, q.part.z);
     ok(`${name}: a burst knocks a piece out of a wall`, q.gone && n > 5 && n < 20, n);

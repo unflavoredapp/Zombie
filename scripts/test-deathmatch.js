@@ -203,7 +203,7 @@ console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
   check('...and whoever is first to the count wins it, and is paid', f.match.over > 0 && f.match.won === cy.id && cy.pvp === had + PVP_XP.KILL + PVP_XP.MATCH + PVP_XP.WIN + playedXp({ place: [...f.players.values()].filter((p) => p.tdm.pts > cy.tdm.pts).length, kills: TDM.FFA_KILLS, deaths: cy.tdm.deaths, assists: cy.tdm.assists }), cy.pvp - had);
   go(2);
   go(f.match.over + 2);
-  check('...then the next one starts, with nobody ahead', !f.match.over && cy.kills === 0 && mapOf(f.seed) === 0);
+  check('...then the next one starts, with nobody ahead', !f.match.over && cy.kills === 0 && mapOf(f.seed) === 3 && f.world.arena.name === MAPS[3]);
 }
 {
   // hurt by one, finished by another: an assist for the first, unless it was too long ago

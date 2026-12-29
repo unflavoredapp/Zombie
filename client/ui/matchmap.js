@@ -241,6 +241,15 @@ export class MatchMap {
       eg.stroke();
       eg.fill();
     }
+    // dog tags lying about: gold to take, blue to keep (game/dogtags.js)
+    for (const m of d.dogtags || []) {
+      const p = on(m.x, m.z);
+      if (Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - 6 * u) continue;
+      eg.fillStyle = m.ours ? '#5cb4ff' : '#ffc542';
+      eg.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      eg.lineWidth = 1.5 * u;
+      eg.beginPath(), eg.roundRect(p[0] - 3 * u, p[1] - 4.5 * u, 6 * u, 9 * u, 2 * u), eg.fill(), eg.stroke();
+    }
     // whoever wears an ankle monitor: a red dot with a ring going out from it, held at the edge when they are past it
     for (const m of d.tagged || []) {
       const p = on(m.x, m.z), t = (performance.now() % 1200) / 1200;

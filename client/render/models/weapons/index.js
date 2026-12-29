@@ -45,6 +45,7 @@ import deagle from './deagle.js';
 import betty from './betty.js';
 import claymore from './claymore.js';
 import decoy from './decoy.js';
+import fists from './fists.js';
 import flamethrower from './flamethrower.js';
 import flareGun from './flare-gun.js';
 import flare from './flare.js';
@@ -80,6 +81,7 @@ const HELD_ITEMS = [
   betty,
   claymore,
   decoy,
+  fists,
   flamethrower,
   flareGun,
   flare,

@@ -9,6 +9,29 @@ $('x').onclick = L.quit;
 $('folder').onclick = L.log;
 $('launch').onclick = () => (($('launch').textContent = 'Launching'), ($('launch').disabled = true), L.launch());
 $('check').onclick = () => (bad ? L.again() : L.check(), again());
+// what there is to play: the picture of the place, large, and a tile for each (the newest first)
+const MAPS = [
+  ['frostpeak', 'Kill Confirmed', 'Frostpeak Station', '8 v 8. Whoever goes down drops their tags. Pick them up to score, or grab your own to deny them. First team to 40.', 1],
+  ['kestrel', 'Demolition', 'Kestrel Depot', '8 v 8. Two missiles to blow up, or to keep standing. Everybody comes back.'],
+  ['harrow', 'Search & Destroy', 'Harrow Cross', '8 v 8. One life a round. Arm the bomb, or cut the wires.'],
+  ['meridian', 'Search & Destroy', 'Meridian Hall', '8 v 8. Close corners, lifts, and ducts behind the walls.'],
+];
+function show(k) {
+  const [pic, mode, map, text, fresh] = MAPS[k];
+  $('art').className = pic;
+  $('new').hidden = !fresh;
+  $('aMode').textContent = mode, $('aMap').textContent = map, $('aText').textContent = text;
+  [...$('maps').children].forEach((b, i) => b.classList.toggle('on', i === k));
+}
+MAPS.forEach(([pic, mode, map, , fresh], k) => {
+  const b = document.createElement('button');
+  b.className = pic;
+  b.append(Object.assign(document.createElement('b'), { textContent: mode }), Object.assign(document.createElement('span'), { textContent: map }));
+  if (fresh) b.append(Object.assign(document.createElement('i'), { textContent: 'New' }));
+  b.onclick = () => show(k);
+  $('maps').append(b);
+});
+show(0);
 let bad = false;
 function again() {
   bad = false;

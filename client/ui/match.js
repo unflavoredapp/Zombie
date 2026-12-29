@@ -7,6 +7,7 @@ import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
 import { DEM } from '../../shared/demolition.js';
+import { TAGS } from '../../shared/dogtags.js';
 import { num } from './format.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opensAt, dinarFor } from '../../shared/pvp.js';
 import { challenges } from '../net/pvpkit.js';
@@ -111,7 +112,7 @@ export class MatchHud {
     let rival = null;
     if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
-    const goal = m.demo ? DEM.WIN : m.bomb ? SND.WIN : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
+    const goal = m.tags ? TAGS.GOAL : m.demo ? DEM.WIN : m.bomb ? SND.WIN : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
     const has = allowed(kit, level, challenges());
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
@@ -153,8 +154,8 @@ export class MatchHud {
     });
     this.root.classList.toggle('alone', !!m.ffa);
     this.time.textContent = '';
-    el('b', '', this.time, m.demo ? 'Demolition' : m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
-    el('em', '', this.time, `${goal} ${m.bomb ? 'wins' : 'kills'}`);
+    el('b', '', this.time, m.tags ? 'Kill Confirmed' : m.demo ? 'Demolition' : m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
+    el('em', '', this.time, `${goal} ${m.bomb ? 'wins' : m.tags ? 'tags' : 'kills'}`);
     el('span', '', this.time, t.padStart(5, '0'));
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over || !!deploy || eyes;
@@ -220,6 +221,14 @@ export class MatchHud {
     this.got = (this.got || 0) + n;
     this.pops.gain(n, why);
   }
+  // tags picked up (game/dogtags.js): the other side's, or one of our own
+  took(good) {
+    const e = (this.tookE ||= el('div', 'match-took', this.root));
+    e.textContent = good ? 'Kill confirmed' : 'Kill denied';
+    e.className = 'match-took';
+    void e.offsetWidth;
+    e.className = `match-took on${good ? '' : ' no'}`;
+  }
   // a new level: its badge, its name and what it opens, under the score
   rankUp(level) {
     this.up?.remove();
@@ -236,7 +245,7 @@ export class MatchHud {
   _board(m, me, mine, players, on, talking) {
     if (this.board.hidden === !!on) this.board.hidden = !on;
     this.root.classList.toggle('tally', !!on && m.over);
-    this.board.className = `match-board${m.ffa ? ' ffa' : ''}${m.over ? ' final' : ''}`;
+    this.board.className = `match-board${m.ffa ? ' ffa' : ''}${m.over ? ' final' : ''}${m.tags ? ' flags' : ''}`;
     if (!on || !players) return void (this.bkey = '');
     const list = [];
     for (const [id, t] of m.teams) {
@@ -253,6 +262,7 @@ export class MatchHud {
       H.h.style.setProperty('--team', TEAMS[team].color);
       H.h.hidden = m.ffa && k === 1;
       if (H.flag) H.flag.innerHTML = m.ffa ? '' : signArt(team);
+      H.flags.textContent = m.tags ? 'Tags' : 'Flags';
       H.name.textContent = m.ffa ? 'Free-for-all' : `${TEAMS[team].name} · ${m.score[team]}`;
       H.rows.textContent = '';
       for (const p of list) if (p.team === team) {
@@ -270,6 +280,7 @@ export class MatchHud {
         svgEl('i', `match-mic${p.talk ? ' on' : ''}`, n, glyph('mic')).title = p.talk ? 'Talking' : 'Voice';
         el('span', '', row, String(p.ping));
         for (const v of [p.kills, p.assists, p.deaths]) el('span', '', row, String(v | 0));
+        el('span', 'flg', row, String(p.takes | 0));
       }
     });
   }

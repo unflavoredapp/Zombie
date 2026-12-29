@@ -253,6 +253,8 @@ export function* terrainSteps(world) {
     // through the ground, which is not drawn there (the portal's own stone stands over the gap)
     // (how far from the eye the terrain is drawn: past it, on a world with mountains, the far mountains are - below)
     uCut: { value: 1e9 },
+    // (1: snow over all of it but the faces: Frostpeak)
+    uSnowy: { value: world.arena?.snow ? 1 : 0 },
     // (the quarry's pit, if the world has one: x, z, radius)
     uPit: { value: new THREE.Vector3(...((world.marks || []).find((m) => m.kind === 'pit') ? ((m) => [m.x, m.z, m.r])(world.marks.find((m) => m.kind === 'pit')) : [0, 0, 0])) },
     uHole: { value: Array.from({ length: HOLES }, (_, k) => (world.mine?.portals[k] ? new THREE.Vector4(world.mine.portals[k].x, world.mine.portals[k].z, world.mine.portals[k].dx, world.mine.portals[k].dz) : new THREE.Vector4(1e6, 1e6, 1, 0))) },
@@ -270,6 +272,7 @@ export function* terrainSteps(world) {
         '#include <common>',
         `#include <common>
         uniform sampler2D tGrass;
+        uniform float uSnowy;
         uniform sampler2D tForest;
         uniform sampler2D tRoad;
         uniform sampler2D tAsph;
@@ -431,6 +434,10 @@ export function* terrainSteps(world) {
           rk = max(rk, hi);
           float snow = smoothstep(176.0, 214.0, vWPos.y + (n2 - 0.5) * 40.0) * smoothstep(0.55, 0.8, vNw.y + (n1 - 0.5) * 0.25);
           ground = mix(ground, vec3(0.78, 0.8, 0.83) * (0.9 + 0.1 * cR.w), snow);
+        }
+        if (uSnowy > 0.5) {
+          float lies = smoothstep(0.62, 0.8, vNw.y + (n1 - 0.5) * 0.22);
+          ground = mix(rk > 0.02 ? ground * vec3(0.9, 1.0, 1.15) : vec3(0.2, 0.23, 0.28) * (0.7 + 0.6 * n2), vec3(0.72, 0.78, 0.86) * (0.92 + 0.12 * n2), lies);
         }
         // a face that stands up is layered rock: bands of it a metre or so deep, wandering, and dark streaks run down it
         // from the ledges (the mainland's faces only: their heights)

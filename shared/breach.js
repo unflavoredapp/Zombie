@@ -44,7 +44,7 @@ export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def, push = 1) {
 
 // ---------------------------------------------------------------- blasts
 export const POWER = { GRENADE: 1, ROCKET: 2 };
-const NEED = { planks: 1, clapboard: 1, barn: 1, wood: 1, plaster: 1, plaster_a: 1, plaster_b: 1, rubble: 1, tin: 1, tin_rust: 1, brick: 1, aircraft: 1, duct: 1, hall_white: 1, hall_block: 1, hall_panel: 1, hall_dark: 1, town_sand: 1, town_clay: 1, town_pale: 1, town_ochre: 1, town_brick: 1, concrete: 2, concrete_pale: 2, metal: 2 };
+const NEED = { planks: 1, clapboard: 1, barn: 1, wood: 1, plaster: 1, plaster_a: 1, plaster_b: 1, rubble: 1, tin: 1, tin_rust: 1, frost_wall: 1, lab_white: 1, brick: 1, aircraft: 1, duct: 1, hall_white: 1, hall_block: 1, hall_panel: 1, hall_dark: 1, town_sand: 1, town_clay: 1, town_pale: 1, town_ochre: 1, town_brick: 1, concrete: 2, concrete_pale: 2, metal: 2 };
 export const HOLE_H = 2.35; // m: how tall a hole at the foot of a wall is
 export const REACH = { [POWER.GRENADE]: 2.3, [POWER.ROCKET]: 2.8 };
 export const HALF = { [POWER.GRENADE]: 1.05, [POWER.ROCKET]: 1.45 };

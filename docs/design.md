@@ -2,7 +2,7 @@
 
 Read this before you add or grow a feature. Building a feature is cheap; deciding which ones belong is the hard part.
 
-This branch is the shooter alone: Team Deathmatch and Free-for-all, eight a side. **Search and Destroy** is the slow-burning one: eight a side, one life a round, a bomb to arm or to cut, first to five. **Demolition** is the loud one: eight a side, two missiles to blow up, and whoever goes down is back in under three seconds, so the fight at a target never stops. The first explosion buys the attackers more time, sides swap every round, first to two. The co-op zombie campaign is on the other branches.
+This branch is the shooter alone: Team Deathmatch and Free-for-all, eight a side. **Search and Destroy** is the slow-burning one: eight a side, one life a round, a bomb to arm or to cut, first to five. **Kill Confirmed** keeps people moving: a kill scores only once somebody has picked up the tags, so nobody wins from the back of the map. **Demolition** is the loud one: eight a side, two missiles to blow up, and whoever goes down is back in under three seconds, so the fight at a target never stops. The first explosion buys the attackers more time, sides swap every round, first to two. The co-op zombie campaign is on the other branches.
 
 ## Who it's for
 

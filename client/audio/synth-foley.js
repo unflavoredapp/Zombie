@@ -78,6 +78,14 @@ export function vialSnd(sr, rng, out) {
   }
   return finish(x, sr);
 }
+// dog tags snatched up: two thin plates and their chain, and (good) a short note on top of it
+export function tagSnd(sr, rng, good) {
+  const x = alloc(sr, 0.75);
+  for (const [t, f, a] of [[0, 3900, 0.8], [0.05, 4700, 0.6], [0.09, 3300, 0.5], [0.15, 5200, 0.3]]) addNorm(x, modal(sr, rng, [{ f, d: 0.05, a: 1 }, { f: f * 1.62, d: 0.035, a: 0.6 }, { f: f * 2.4, d: 0.02, a: 0.35 }]), sr, t, a);
+  for (let k = 0; k < 7; k++) addNorm(x, metalClick(sr, rng, 5200 + k * 260, 0.006), sr, 0.02 + k * 0.022, 0.16);
+  for (const [k, f] of (good ? [659, 988] : [587, 440]).entries()) addNorm(x, modal(sr, rng, [{ f, d: 0.14, a: 1 }, { f: f * 2, d: 0.07, a: 0.3 }]), sr, 0.06 + k * 0.09, 0.45);
+  return finish(x, sr);
+}
 export function healChime(sr, rng) {
   const out = alloc(sr, 1.3);
   const freqs = [293.66, 440, 587.33, 739.99];

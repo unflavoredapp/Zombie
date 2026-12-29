@@ -316,6 +316,14 @@ const DEFS = {
   town_road: () => surface('town_road', { color: new THREE.Color(2.75, 2.25, 1.6) }, 'concrete'),
   town_track: () => surface('town_track', { color: new THREE.Color(2.2, 1.75, 1.2) }, 'concrete'),
   town_earth: () => surface('town_earth', { color: new THREE.Color(2.05, 1.6, 1.05) }, 'concrete'),
+  // Frostpeak Station's (shared/frostpeak.js): snow, what has been driven over, ice, the rock under it, painted steel
+  snow: () => lambert({ map: tileTex('snow'), color: new THREE.Color(1.02, 1.06, 1.12) }),
+  snow_track: () => lambert({ map: tileTex('snow'), color: new THREE.Color(0.62, 0.67, 0.74) }),
+  ice: () => lambert({ map: tileTex('ice'), color: new THREE.Color(0.94, 1.02, 1.08), emissive: 0x040c12 }),
+  frost_rock: () => lambert({ map: tileTex('slate'), color: new THREE.Color(1.1, 1.12, 1.16) }),
+  frost_wall: () => lambert({ map: tileTex('tin'), color: new THREE.Color(0.62, 0.86, 1.12) }),
+  lab_white: () => lambert({ map: tileTex('plaster'), color: new THREE.Color(1.55, 1.66, 1.74) }),
+  radome: () => lambert({ color: 0xc3ccd4 }),
   // Meridian Hall's (shared/meridian.js)
   hall_tile: () => hallTex('hall_tile'),
   hall_panel: () => hallTex('hall_panel'),

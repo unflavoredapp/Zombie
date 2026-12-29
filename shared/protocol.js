@@ -60,7 +60,8 @@
 //   88: what is in the third place (shared/pvp.js MELEES), the last byte of ACT.CLASS
 //   89: what lay about and flew, in the replays at a match's end (S2C.REPLAY)
 //   90: Demolition (map 9, mode 3): its two targets, at the end of S2C.BOMB
-export const PROTOCOL_VERSION = 91;
+//   92: Kill Confirmed (map 10, mode 4): S2C.TAGS
+export const PROTOCOL_VERSION = 92;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -118,6 +119,8 @@ export const S2C = uniqueIds('S2C', {
   STYLE: 17, // u8 count, then per player u16 id, u8 lens, dye, pack worn, paint on the primary, on the pistol (items, 0: none), u8 s.fit | silencers on those two << 4
   BOT_VOICE: 25, // u16 who, u8 voice, u16 clip: a bot on its microphone (server/botvoice.js; shared/botvoice.js LINES)
   TAGGED: 24, // u8 count, then per player u16 id, i16 x, y, z (qpos): where everybody who wears an ankle monitor is (server/tagged.js)
+  TAGS: 27, // Kill Confirmed's dog tags (server/killconfirmed.js), whenever one falls, is taken or goes: u16 who took one just now (0: nobody), u8 1: it was
+  //           an enemy's (confirmed), 0: their own side's (denied), u8 count, then of each u8 id, u8 side it fell from, i16 x, y, z (qpos)
   MATCH: 18, // the deathmatch (server/deathmatch.js): u8 mode, u16 score, u16 score, u8 over, u16 won (65535: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
   BREACHES: 20, // a match's walls holed and cover blown away so far, in order (shared/breach.js): u16 count, then of each u16 what (PROP bit: a prop) and, of a wall, i16 along it (cm), i16 height (cm), u8 half the hole (1/20 m)
   FRONT: 19, // Conquest's flags (server/conquest.js): u8 count, then of each u8 owner (2: nobody) | both sides on it 4 | the first on it 8 | the second 16, u8 how far it is taken + 100 (-100 the first team's, 100 the second's)

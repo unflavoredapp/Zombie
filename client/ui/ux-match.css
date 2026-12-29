@@ -228,3 +228,7 @@ body.in-front .stn-ui .match-half { max-height: 80vh; }
 
 /* whoever runs the game: the tag in red, the name as anybody's (dom.js setName) */
 gm-tag { color: #ff2a2a !important; font-weight: 700; }
+/* Kill Confirmed (game/dogtags.js): what is said as tags are picked up, their marks over the world */
+.stn-ui .match-took { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); color: #ffd05a; font: 700 calc(19 * var(--u)) / 1 var(--wide, inherit); text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); opacity: 0; pointer-events: none; white-space: nowrap; } .stn-ui .match-took.no { color: #7cc4ff; } .stn-ui .match-took.on { animation: match-took 1.3s ease-out; }
+@keyframes match-took { 0% { opacity: 0; transform: translate(-50%, 0.5em) scale(0.92); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
+.stn-ui .wmk.dogtag .wmk-ico { color: #ffc542; opacity: 0.85; } .stn-ui .wmk.dogtag.ours .wmk-ico { color: #6cbcff; }

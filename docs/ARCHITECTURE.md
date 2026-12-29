@@ -786,6 +786,7 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 - **Quiet rooms** (`server/rooms.js hush`): a match only bots are in runs at a fifth of the rate while somebody plays another one.
 - **Demolition** (`shared/demolition.js`, `server/demolition.js`, `client/game/bombwire.js`, `client/render/models/missile.js`): Search and Destroy's bomb twice over, with respawns. `Demolition` extends `BombMatch`; each target has its own charge, sent at the end of `S2C.BOMB`. `scripts/test-demolition.js` holds the rules.
 - **Kestrel Depot** (`shared/kestrel.js`): Demolition's map, a desert missile depot of 92 m by 72 with a two-storey hall between the two yards.
+- Kill Confirmed: `shared/dogtags.js` (its numbers), `server/killconfirmed.js` (the rules and what the bots make of them), `client/game/dogtags.js` (the tags as seen), `shared/frostpeak.js` (its map, on which the deathmatches are played by turns too).
 - **Meridian Hall** (`shared/meridian.js`): the second map of Search and Destroy, by turns with the town (`shared/deathmatch.js` `mapOf`). All indoors: lit by `Environment.hall`, its ceilings cast no shadow, and its air ducts (`world.arena.lowAt`) keep whoever is in them crouched.
 - **Upstairs.** Both maps have a second storey at one height (`world.arena.up`: its floor, flights, lifts, spots to hold). The bots find their way there by
   `server/floornav.js` (half-metre cells, with the flights and lifts as portals; `nav.js` keeps the ground); `server/lifts.js` and `client/game/lifts.js` are the lifts.

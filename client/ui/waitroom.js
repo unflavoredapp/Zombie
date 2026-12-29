@@ -9,8 +9,9 @@ import { rankIcon } from './ranks.js';
 import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
 import depotPic from './art/map-kestrel.jpg';
+import peakPic from './art/map-frostpeak.jpg';
 
-const PICS = [townPic, hallPic, depotPic];
+const PICS = [townPic, hallPic, depotPic, peakPic];
 
 export class WaitRoom {
   constructor(parent, splash) {

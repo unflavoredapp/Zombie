@@ -211,7 +211,7 @@ export class Deathmatch {
     for (const w of [c.gun, side, ...kit.arms.filter(Boolean).map((q) => q.o.gun)]) s.ammo[WEAPONS[w].ammo] += Math.round(Math.max(15, WEAPONS[w].mag * 5) * more);
     const on = [unpackParts(kit.parts), unpackParts(kit.parts2)];
     s.fit = (on[0].optic ? FIT.DOT : 0) | (on[1].optic ? FIT.DOT << 2 : 0);
-    s.slot = SLOT_PRIMARY;
+    s.slot = p.bot ? SLOT_PRIMARY : SLOT_MELEE; // (a person comes in with their fists up, and draws from there)
     p.silenced = (on[0].muzzle === 1 ? 1 : 0) | (on[1].muzzle === 1 ? 2 : 0);
     p.lens = LIGHTS[kit.light].lens;
     p.lampPaint = CAMOS[kit.lcamo].item;
@@ -453,6 +453,9 @@ export class Deathmatch {
     return best;
   }
   fell() {} // (somebody is dead, whoever did it: Conquest counts those)
+  seek() {
+    return false;
+  } // (a bot with something to fetch: killconfirmed.js)
   get hot() {
     return this.mode === MODE.TDM && !this.over ? hotZone(this.g.world, this.g.seed, this.g.timeLeft) : null;
   }
@@ -717,6 +720,7 @@ export class Deathmatch {
     b.low = b.role === 'camper' || b.role === 'support';
     if (b.last && g.time - b.last.t >= 5) b.last = null; // (long gone from there)
     if (b.holdT > g.time && !b.last) return void (b.go = false);
+    if (this.seek(p)) return;
     if (b.via) {
       // (the long way round to somebody it knows of: out of the side)
       if (g.time > b.viaT || Math.hypot(b.via.x - s.x, b.via.z - s.z) < 2.4) b.via = null;

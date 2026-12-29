@@ -39,6 +39,8 @@ uniform float uWidth;
 uniform float uPx; // meters per pixel at 1 m
 uniform vec3 uFwd;
 uniform float uBeam;
+uniform float uSnow; // 1: flakes, not drops
+uniform float uT;
 varying float vA;
 varying float vB;
 varying vec2 vQ;
@@ -47,6 +49,8 @@ ${ROOF_GLSL}
 void main() {
   float sp = 0.8 + 0.4 * aDrop.w;
   vec3 p = aDrop.xyz * uBox + uOff * sp;
+  // (a flake sways as it comes down)
+  p.xz += uSnow * vec2(sin(uT * (0.7 + aDrop.w) + aDrop.x * 40.0), cos(uT * (0.6 + aDrop.w) + aDrop.z * 40.0)) * 0.35;
   vec3 hb = uBox * vec3(0.5, 0.42, 0.5);
   vec3 rel = mod(p - uCam + hb, uBox) - hb;
   vec3 wp = uCam + rel;
@@ -74,6 +78,7 @@ const RAIN_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uBeamColor;
 uniform float uOpacity;
+uniform float uSnow;
 varying float vA;
 varying float vB;
 varying vec2 vQ;
@@ -81,6 +86,8 @@ varying vec2 vQ;
 void main() {
   float x = vQ.x * 2.0;
   float a = vA * uOpacity * smoothstep(0.0, 0.2, vQ.y) * smoothstep(1.0, 0.35, vQ.y) * (1.0 - x * x);
+  float y = vQ.y * 2.0 - 1.0;
+  a = mix(a, vA * uOpacity * smoothstep(1.0, 0.25, length(vec2(x, y))), uSnow);
   a *= 1.0 + vB * 2.2;
   if (a < 0.004) discard;
   gl_FragColor = vec4(uColor + uBeamColor * vB, min(a, 1.0));
@@ -288,6 +295,8 @@ export class WeatherFX {
           uColor: { value: new THREE.Color() },
           uBeamColor: { value: new THREE.Color(0.55, 0.52, 0.46) },
           uOpacity: { value: 0.3 },
+          uSnow: { value: 0 },
+          uT: { value: 0 },
         },
       ]),
       transparent: true,
@@ -461,15 +470,19 @@ export class WeatherFX {
     this.rain.visible = rainOn;
     if (rainOn) {
       const u = this.rainMat.uniforms;
-      const fall = 10.5;
-      const wx = w.windX * w.wind * 7;
-      const wz = w.windZ * w.wind * 7;
+      const snow = w.snow ? 1 : 0;
+      u.uSnow.value = snow;
+      u.uT.value = time;
+      const fall = snow ? 1.5 : 10.5;
+      const wx = w.windX * w.wind * (snow ? 4 : 7);
+      const wz = w.windZ * w.wind * (snow ? 4 : 7);
       this.rainOff.x += wx * dt;
       this.rainOff.y -= fall * dt;
       this.rainOff.z += wz * dt;
       const speed = Math.hypot(wx, fall, wz);
       u.uDir.value.set(wx / speed, -fall / speed, wz / speed);
-      u.uLen.value = speed * 0.052;
+      u.uLen.value = snow ? 0.03 : speed * 0.052;
+      u.uWidth.value = snow ? 0.03 : 0.011;
       u.uCam.value.copy(cam);
       u.uPx.value = fovK / viewH;
       u.uFwd.value.copy(this._fwd);
@@ -479,14 +492,15 @@ export class WeatherFX {
       u.uColor.value.r += 0.5 * flashTint;
       u.uColor.value.g += 0.54 * flashTint;
       u.uColor.value.b += 0.66 * flashTint;
-      u.uOpacity.value = 0.3 + 0.14 * w.rain;
+      u.uOpacity.value = snow ? 0.85 : 0.3 + 0.14 * w.rain;
+      if (snow) u.uColor.value.setRGB(0.95, 0.98, 1.05).multiplyScalar(0.9);
       this.rainGeo.instanceCount = Math.ceil(this.maxDrops * Math.min(1, w.rain));
     } else {
       this.rainOff.set(0, 0, 0); // restart the clock while dry (keeps the float offsets small)
     }
 
     // ---- splashes
-    const spl = rainOn && this.world && this.weather;
+    const spl = rainOn && !w.snow && this.world && this.weather;
     this.splashes.visible = !!spl;
     if (spl) {
       const u = this.splashMat.uniforms;

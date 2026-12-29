@@ -1,7 +1,7 @@
 // What is on the screen of a match about oneself: one panel, bottom left - the class and how one stands, the weapon in hand with its rounds, health
 // and armour - and down the right what one carries, which is only there while it is being changed: it slides in, what is picked steps out of
 // the row, and it goes again. In place of the campaign's vitals and slots (hud/vitals.js, hud/weapons.js), off the same data (Hud.update).
-import { WEAPONS, ITEM } from '../../shared/defs.js';
+import { WEAPONS, ITEM, ITEM_DEFS } from '../../shared/defs.js';
 import { el, svgEl, clamp } from './dom.js';
 import { itemIcon } from './icons.js';
 import { classOf } from './classes.js';
@@ -23,6 +23,7 @@ export class Duty {
     this.man = svgEl('i', 'du-man', who, MAN[0]);
     this.cls = el('b', '', who, '');
     const at = el('div', 'du-at', p);
+    this.gun = el('div', 'du-gun', at); // (the name of what is in the hands, over its rounds)
     this.ammo = el('div', 'du-ammo', at);
     this.mag = el('b', '', this.ammo, '');
     this.res = el('span', '', this.ammo, '');
@@ -78,6 +79,8 @@ export class Duty {
     if (c.pose !== pose) this.man.innerHTML = MAN[(c.pose = pose)];
     const gun = w && !w.melee && slot < 3 && h.mag != null, three = (n) => String(Math.max(0, n)).padStart(3, '0');
     const inj = shots.find((o) => o.on);
+    const gn = ITEM_DEFS[inj ? inj.item : id]?.name || '';
+    if (c.gn !== gn) this.gun.textContent = c.gn = gn;
     const mag = inj ? three(inj.n) : gun ? three(h.mag | 0) : slot === 3 ? three(h.throwCount | 0) : '- - -', res = gun && !inj ? `/ ${h.reserve == null || h.reserve < 0 ? '∞' : String(h.reserve | 0).padStart(2, '0')}` : '';
     if (c.mag !== mag) this.mag.textContent = c.mag = mag;
     if (c.res !== res) this.res.textContent = c.res = res;

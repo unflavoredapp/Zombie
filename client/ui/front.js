@@ -29,7 +29,7 @@ const ICO = {
 };
 const ico = (k) => `<svg viewBox="0 0 24 24">${ICO[k]}</svg>`;
 // the channels: which rooms the list shows
-export const CHANNELS = [['', 'ALL MODES', 'Channel'], ['snd', 'S&D', 'Search and Destroy'], ['tdm', 'TDM', 'Team Deathmatch'], ['ffa', 'FFA', 'Free-for-all'], ['dem', 'DEM', 'Demolition']];
+export const CHANNELS = [['', 'ALL MODES', 'Channel'], ['snd', 'S&D', 'Search and Destroy'], ['tdm', 'TDM', 'Team Deathmatch'], ['ffa', 'FFA', 'Free-for-all'], ['dem', 'DEM', 'Demolition'], ['kc', 'KC', 'Kill Confirmed']];
 
 export class Front {
   constructor(splash, page) {

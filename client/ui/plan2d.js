@@ -8,9 +8,10 @@ const N = 1792; // px a side
 // what a floor is painted in
 const FLOOR = {
   town_earth: '#6e604a', town_road: '#8d8069', town_track: '#84775f', planks: '#7c6040', concrete: '#6d7276', step: '#99907f',
+  snow: '#c9d3da', snow_track: '#9fadb8', ice: '#8fc3d6',
   hall_tile: '#b5a988', hall_grey: '#80878d', hall_lino: '#747c80', hall_green: '#5d8549', hall_lawn: '#5d8549', hall_parquet: '#94663a', hall_block: '#8f969b', hall_teal: '#3f8f8c', hall_white: '#c0c2be', hall_dark: '#3a4046',
 };
-const OUT = ['#5b5444', '#46515a'], SHADOW = 'rgba(0, 0, 0, 0.42)';
+const OUT = ['#5b5444', '#46515a', '#8c9aa6'], SHADOW = 'rgba(0, 0, 0, 0.42)';
 const WALL = '#eef2f4', HOUSE = '#2a3138', HOUSE_TOP = '#343d46', RIM = '#cfd8dd';
 const COVER = { wood: '#c49a5c', metal: '#93a3ae', stone: '#c3bfb2', soft: '#b7a987', green: '#6f9d55' };
 const CAR = { white: '#e6e3da', sand: '#c8ab74', blue: '#4f7fb0', red: '#cc4b3c', green: '#6a9166', grey: '#8d9396', black: '#33383c' };
@@ -39,11 +40,11 @@ export function planOf(world) {
     if (c.type === 1) g.beginPath(), g.arc(X(c.x) + o, Z(c.z) + o, Math.max(2, (c.r + grow) * k), 0, 7);
     else quad(c.x, c.z, Math.max(0.1, c.hx + grow), Math.max(0.1, c.hz + grow), c.c, c.s, o);
   };
-  const out = OUT[A.indoors ? 1 : 0]; // (what lies round it: the same colour on to wherever the map is looked at from)
+  const out = OUT[A.snow ? 2 : A.indoors ? 1 : 0]; // (what lies round it: the same colour on to wherever the map is looked at from)
   g.fillStyle = out;
   g.fillRect(0, 0, N, N);
   g.save();
-  const inIt = () => (g.beginPath(), g.rect(X(-A.hx - 0.4), Z(-A.hz - 0.4), (A.hx + 0.4) * 2 * k, (A.hz + 0.4) * 2 * k), g.clip());
+  const inIt = () => A.outline ? (g.beginPath(), A.outline.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))), g.closePath(), g.clip()) : (g.beginPath(), g.rect(X(-A.hx - 0.4), Z(-A.hz - 0.4), (A.hx + 0.4) * 2 * k, (A.hz + 0.4) * 2 * k), g.clip());
   g.save();
   inIt();
   // ---- the floors, from the lowest up

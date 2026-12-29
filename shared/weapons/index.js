@@ -32,6 +32,7 @@ import bat from './bat.js';
 import crossbow from './crossbow.js';
 import dbShotgun from './db-shotgun.js';
 import deagle from './deagle.js';
+import fists from './fists.js';
 import flamethrower from './flamethrower.js';
 import flareGun from './flare-gun.js';
 import g34 from './g34.js';
@@ -60,6 +61,7 @@ export const WEAPON_LIST = [
   crossbow,
   dbShotgun,
   deagle,
+  fists,
   flamethrower,
   flareGun,
   g34,
