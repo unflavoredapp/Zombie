@@ -229,7 +229,7 @@ export class Game {
     this.env = new Environment(this.scene);
     this.weather = new Weather();
     this.weather.onStrike = (s) => this.onLightning(s);
-    this.lights = new Lights(this.scene, this.camera, renderer.q);
+    this.lights = new Lights(this.scene, this.camera, renderer.q, renderer.quality);
     this.vm = null; // built with the first world (ensureViewModel), not here: the splash has to paint first
     this.vmItem = -1;
     this.entities = new Entities(this);

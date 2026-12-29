@@ -94,22 +94,20 @@ export class GameBrowser extends Panel {
 
 // ---------------------------------------------------------------- Create game
 const WHAT = {
-  snd: 'Two teams of eight, one life a round. Arm the bomb at A or B, or keep them from it. First to five rounds',
-  tdm: 'Two teams of six. The first to 75 kills has it',
-  ffa: 'Everybody against everybody. The first to 25 kills has it',
+  snd: 'One life a round. Arm the bomb at A or B, or stop them. First to five rounds',
+  tdm: 'Two teams of eight. First to 75 kills',
+  ffa: 'Everybody against everybody. First to 25 kills',
 };
 
 export class GameCreator extends Panel {
   constructor(ui, parent, splash) {
     super(ui, parent, 'gc-panel', 'New room');
     this.splash = splash;
-    this.sub.textContent = 'you get a link to send your friends';
     this.inviteOnly = false;
     this.mode = 'snd'; // (shared/deathmatch.js MODES)
 
     const nameRow = el('label', 'set-row', this.body);
-    const nl = el('span', 'set-label', nameRow, 'Name');
-    el('span', 'set-hint', nl, 'what the room list calls it');
+    el('span', 'set-label', nameRow, 'Name');
     this.name = el('input', 'gc-name', nameRow);
     this.name.type = 'text';
     this.name.maxLength = 28;
@@ -131,8 +129,8 @@ export class GameCreator extends Panel {
     });
 
     const whoRow = el('div', 'set-row', this.body);
-    const wl = el('span', 'set-label', whoRow, 'Who can join');
-    this.whoHint = el('span', 'set-hint', wl, '');
+    whoRow.hidden = !!window.oneshot; // (the desktop game's server is on this PC: its link opens nowhere else)
+    el('span', 'set-label', whoRow, 'Who can join');
     const seg = el('div', 'set-seg', whoRow);
     this.whoBtns = [
       [false, 'Anyone'],
@@ -172,10 +170,9 @@ export class GameCreator extends Panel {
 
   sync() {
     for (const [m, b] of this.modeBtns) b.classList.toggle('on', m === this.mode);
-    this.modeHint.textContent = `${WHAT[this.mode]}. Bots fill every empty place`;
+    this.modeHint.textContent = `${WHAT[this.mode]}. Bots fill the empty places`;
     if (this.splash.name) this.name.placeholder = `${this.splash.playerName()}'s match`;
     for (const [only, b] of this.whoBtns) b.classList.toggle('on', only === this.inviteOnly);
-    this.whoHint.textContent = this.inviteOnly ? 'only people you send the link to' : 'listed under Rooms for anybody';
     this.go.disabled = this.busy;
     this.goTxt.textContent = this.busy ? 'Making it…' : 'Create & join';
   }

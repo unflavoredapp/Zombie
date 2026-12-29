@@ -143,7 +143,6 @@ export class SkyFlares {
 
   clear() {
     while (this.list.length) this.end(this.list[this.list.length - 1]);
-    this.g.lights.setSky(0, 0, 0, 0, 0, 0);
     const f = this.g.env.flare;
     f.ground = f.sky = 0;
   }
@@ -264,10 +263,6 @@ export class SkyFlares {
         skyBest = v;
       }
     }
-    // (none of it gets down the mine, or into a boarded-up ward: as the sky's own light, Game.under)
-    const open = 1 - (g.under || 0);
-    if (best && open > 0.01) g.lights.setSky(best.x, best.y, best.z, best.h, GROUND_LIT * best.glow * open, LIT_REACH, FLARE_COLOR);
-    else g.lights.setSky(0, 0, 0, 0, 0, 0);
     const ef = g.env.flare;
     ef.ground = bestGround;
     ef.sky = sky;

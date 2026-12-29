@@ -256,7 +256,7 @@ export const methods = {
     this.env.update(dt, cycle, cam.position, time, weather, this._envOver);
     this.viewDist = Math.max(cine ? cine.far : 0, this.env.fogVisibility + 40); // how far anything is drawn: past it the haze has it
     this.staticWorld.update(cam.position, this.viewDist);
-    this.parked?.update(cam.position);
+    this.parked?.update(cam, !!this.renderer.q.shadows);
     this.terrain?.userData.update?.(cam.position, this.viewDist);
     this.bridge?.update(cam.position, this.viewDist);
     this.foliage.update(cam.position, this.env.fogVisibility, time, weather, cam);

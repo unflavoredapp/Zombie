@@ -22,7 +22,7 @@ import { GAME } from '../../shared/brand.js';
 import { setName, el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
 import { glyph, itemIcon } from './icons.js';
 import { RoomList } from './lobbyrooms.js';
-import { Front } from './front.js';
+import { Front, CHANNELS } from './front.js';
 import { WaitRoom } from './waitroom.js';
 import './ux-lobby.css';
 import './ux-room.css';
@@ -144,7 +144,7 @@ export class Splash {
     // what to play, ticked: any of the modes on any of the maps
     const pick = (this.modes = el('div', 'qj', colPlay));
     const banner = el('div', 'qj-top', pick);
-    el('b', '', banner, 'Quick join');
+    el('b', '', banner, 'Choose what to play');
     this.qjSub = el('span', '', banner, '');
     let kept = {};
     try {
@@ -268,7 +268,7 @@ export class Splash {
     // ...and their things under it: the level and the perks to pick (lit while one is waiting), the loadout, the
     // achievements. A guest who has played sees them too, as quiet links: what this browser has kept for them.
     const mine = (this.mine = el('div', 'sp-mine', this.profile.side));
-    this.mineL = el('span', 'sp-mine-l', mine, 'Saved in this browser');
+    this.mineL = el('span', 'sp-mine-l', mine, 'Saved on this PC');
 
     this.err = el('div', 'sp-err', colPlay, '');
     this.err.hidden = true;
@@ -278,7 +278,7 @@ export class Splash {
     const go = (id, b) => (b.addEventListener('click', () => this.setPage(id)), [id, b]);
     this.front = new Front(this, page);
     this.quickSub = this.front.quickSub;
-    this.pageTabs = Object.fromEntries([['play', 'QUICK JOIN'], ['rooms', 'ROOM LIST'], ['create', 'CREATE ROOM']].map(([id, text]) => go(id, button('wr-tab', strip, text))));
+    this.pageTabs = Object.fromEntries([['rooms', 'ROOM LIST'], ['play', 'CHOOSE MAP'], ['create', 'CREATE ROOM']].map(([id, text]) => go(id, button('wr-tab', strip, text))));
     this.footL = el('span'); // (front.js has a line of its own for it)
     this.channel = new Channel(this.front, () => ({ name: this.playerName(), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level }));
     this.front.channel(this.front.at);
@@ -309,6 +309,11 @@ export class Splash {
       }
     });
     this.setPage('rooms');
+    // Esc, wherever none of the panels took it: the open bar along the foot, or one page back
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || this.root.hidden || this.joining || e.defaultPrevented) return;
+      if (!this.front.shutAll() && this.pageOn !== 'rooms') this.back();
+    });
     this.next = ''; // a game to go on into once this is up (a friend's, picked in another game: FriendsPanel.join)
     this.boardRequest = 0;
     this.boardClose = null;
@@ -440,11 +445,21 @@ export class Splash {
     const up = Object.keys(D).filter((k) => !D[k].root.hidden);
     const other = up.find((k) => k !== this.pageOn);
     if (other) this.setPage(other);
-    else if (D[this.pageOn] && !up.length) this.setPage(this.pageWas || 'rooms');
+    else if (D[this.pageOn] && !up.length) this.back();
+  }
+
+  // one step back: to the room that was being looked at, and from there (or with none) to the list
+  back() {
+    this.setPage(this.waitRoom.game && this.pageOn !== 'room' ? 'room' : 'rooms');
+  }
+  syncBack() {
+    const room = !!this.waitRoom.game && this.pageOn !== 'room';
+    this.front.home.textContent = room ? 'BACK TO ROOM' : 'LOBBY';
+    this.front.home.classList.toggle('on', this.pageOn === 'rooms');
   }
 
   setPage(id) {
-    if (this.pages[id]) this.pageWas = id === 'room' ? 'rooms' : id;
+    if (id === 'back') return this.back();
     if (id === 'profile') this.profile.show();
     if (id !== 'shop' && id !== 'inv') this.armory?.hide();
     else if (!this.armory.visible || this.armory.tab !== id) this.armory.show(id);
@@ -454,7 +469,8 @@ export class Splash {
     for (const k in this.docks()) if (k !== id) this._open(k, false);
     this._open(id, true);
     this._place();
-    if (id !== 'room') this.waitRoom.game = null;
+    if (['rooms', 'play', 'create'].includes(id)) this.waitRoom.game = null;
+    if (this.front) this.syncBack();
     const tab = { account: 'profile' }[id] || id;
     for (const [k, l] of Object.entries(this.front?.tabs || {})) for (const b of l) b.classList.toggle('on', k === id);
     for (const k in this.pages) this.pages[k].hidden = k !== id;
@@ -559,9 +575,11 @@ export class Splash {
     this.boxes.forEach(({ b, id }) => b.classList.toggle('off', GROUNDS.some((g) => g.id === id && !g.modes.some((m) => this.want.modes.has(m)))));
     const n = this.plans().length, names = TILES.filter((t) => this.plans().some(([m]) => m === t.id)).map((t) => t.name), what = names.length === TILES.length ? 'Any mode' : names.join(' or ') || 'Nothing to play';
     this.qjSub.textContent = n ? 'You go into a match with a place in it, or a new one' : 'Pick a mode and a map it is played on';
-    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'Quick join' : full ? 'Game full' : 'Join game';
+    this.joinTxt.textContent = this.finding ? 'Finding…' : this.joining ? 'Joining…' : !this.invited ? 'PLAY' : full ? 'Game full' : 'Join game';
     this.joinSub.textContent = this.finding ? 'Looking for a match with a place in it' : this.joining ? 'Loading the world…' : this.invited ? (full ? 'Every seat is taken' : this.game ? `Into ${this.game.name}` : 'Into the game you were sent') : what;
-    this.quickSub.textContent = this.finding ? 'Finding a match…' : this.joining ? 'Loading…' : what;
+    // (the big picture goes by the channel; what is ticked is this page's own button's)
+    const ch = this.front && CHANNELS[this.front.at];
+    this.quickSub.textContent = this.finding ? 'Finding a match…' : this.joining ? 'Loading…' : ch?.[0] ? ch[2] : what;
     this.quickAlt.hidden = !this.invited; // (without an invitation, the big button is that)
   }
 
@@ -613,7 +631,7 @@ export class Splash {
     if (this.gone) {
       this.invKicker.textContent = 'Your invitation';
       this.invName.textContent = 'That game has ended';
-      this.invMeta.textContent = 'Play PvP, or find another under Browse games.';
+      this.invMeta.textContent = 'Pick another in the room list.';
     } else if (!g) {
       this.invKicker.textContent = 'You are invited to';
       this.invName.textContent = this.offline ? 'A game on this server' : 'Finding the game…';
@@ -650,7 +668,8 @@ export class Splash {
           this.gone = true;
         }
       }
-      const lobby = await listGames();
+      const asked = performance.now(), lobby = await listGames();
+      this.rooms.ping = Math.max(1, Math.round(performance.now() - asked));
       // (the server was not there when the page asked who it is signed in as: asked again now it is)
       const acct = accountState();
       if (!acct.ready || acct.offline) refreshAccount();

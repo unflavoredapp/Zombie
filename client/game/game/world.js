@@ -306,6 +306,7 @@ export const methods = {
   },
 
   setShadowQuality(q) {
+    this.lights.setLamps(this.renderer.quality);
     this.entities.setCharShadows(!!q.charShadows);
     this.terrain?.userData.setShadows(!!q.shadows);
     this.staticWorld?.setShadows(!!q.shadows);

@@ -184,14 +184,14 @@ export class AchievementsPanel extends Panel {
   render() {
     const v = this.view();
     const a = accountState();
-    this.sub.textContent = this.friend ? this.friend.name : v.account ? 'kept on your account' : 'kept in this browser';
+    this.sub.textContent = this.friend ? this.friend.name : v.account ? 'kept on your account' : 'kept on this PC';
     const waiting = v.loading || !!v.error;
     this.wait.hidden = !waiting;
     this.wait.textContent = v.error || 'Looking up the achievements…';
     this.list.hidden = this.bar.hidden = waiting;
     // a guest, where there are accounts to keep them on
     this.note.hidden = !!this.friend || v.account || !a.accounts || a.offline;
-    this.noteTxt.textContent = 'Kept in this browser only. Sign in and they move onto your account, with everything earned here.';
+    this.noteTxt.textContent = 'Kept on this PC only. Sign in and they move onto your account, with everything earned here.';
     if (waiting) return;
     this.renderHead(v);
     this.list.textContent = '';
@@ -201,6 +201,7 @@ export class AchievementsPanel extends Panel {
       this.renderGroups(v, (x) => x.group !== 'progress' && x.group !== 'guns');
     } else if (this.filter === 'next') this.renderNext(v);
     else this.renderGroups(v, this.filter === 'got' ? (x) => !!v.unlocked[x.id] : (x) => !v.unlocked[x.id]);
+    if (!this.list.childElementCount) el('div', 'gb-empty', this.list, this.filter === 'got' ? 'Nothing unlocked yet. Next up shows what is closest.' : 'Nothing here.');
     // the jumps: to the groups this view has
     for (const [g, { b }] of Object.entries(this.jumpBtns)) b.disabled = !this.list.querySelector(`[data-group="${g}"]`);
     this.jumps.hidden = this.filter === 'next';

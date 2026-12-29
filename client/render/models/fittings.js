@@ -381,8 +381,51 @@ function dressTorch(t, lamp) {
   t.userData.body = paintOf(shared().dark, paint);
 }
 
-const worldCut = new Map(); // item -> { geometry, y }: the gun in the world with its iron sights off
-/** The same on a gun in the world (weapons.js createWorldWeapon) */
+// All that hangs on a gun in the world, as one mesh in one material. A sight, a silencer and a torch are a couple of dozen small pieces: drawn one by
+// one on sixteen guns they were more draw calls than the whole map. Its colours are the corners'; what shines by itself is only lighter
+let oneMat = null;
+const sets = new Map(); // item, fit and lamp -> { gun: the gun's own geometry under it, on: the rest or null }
+const GEAR_FAR = 40; // m past which nobody sees a sight on a gun
+const _c = new THREE.Color(), _m = new THREE.Matrix4();
+function setOf(w, plain, fit, lamp) {
+  const u = w.userData, key = `${u.itemId}|${fit}|${fit & TORCH ? lamp?.lens || 0 : 0}`;
+  let s = sets.get(key);
+  if (s) return s;
+  const t = new THREE.Group(), body = new THREE.Mesh(plain), at = w.getObjectByName('muzzle');
+  body.name = 'weaponMesh';
+  t.userData = { itemId: u.itemId, leftHand: u.leftHand };
+  t.add(body);
+  if (at) t.add(at.clone(false));
+  dressWorld(t, fit, lamp);
+  t.updateMatrixWorld(true);
+  const pos = [], nor = [], col = [];
+  const walk = (o) => {
+    if (!o.visible) return;
+    if (o.isMesh && o !== body && !(o.material.transparent && o.material.opacity < 0.5)) {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      _m.copy(o.matrixWorld);
+      g.applyMatrix4(_m);
+      _c.copy(o.material.color);
+      if (o.material.isMeshBasicMaterial && _c.r > 0.2) _c.multiplyScalar(2.5);
+      const n = g.attributes.position.count;
+      for (let i = 0; i < n * 3; i++) pos.push(g.attributes.position.array[i]), nor.push(g.attributes.normal.array[i]);
+      for (let i = 0; i < n; i++) col.push(_c.r, _c.g, _c.b);
+      g.dispose();
+    }
+    o.children.forEach(walk);
+  };
+  walk(t);
+  let on = null;
+  if (pos.length) {
+    on = new THREE.BufferGeometry();
+    on.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    on.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    on.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  }
+  sets.set(key, (s = { gun: body.geometry, on }));
+  return s;
+}
+/** What is on a gun in the world (weapons.js createWorldWeapon) */
 export function fitWorld(w, fit, skin, lamp = null) {
   const mesh = w?.getObjectByName('weaponMesh');
   if (!mesh || !isFirearm(w.userData.itemId)) return;
@@ -390,6 +433,29 @@ export function fitWorld(w, fit, skin, lamp = null) {
   u.paintBase ||= mesh.material;
   u.plainGeo ||= mesh.geometry;
   mesh.material = paintOf(u.paintBase, skin);
+  const s = setOf(w, u.plainGeo, fit, lamp);
+  mesh.geometry = s.gun;
+  if (s.on && !u.gear) {
+    u.gear = new THREE.Mesh(s.on, (oneMat ||= new THREE.MeshLambertMaterial({ vertexColors: true })));
+    u.gear.name = 'gear';
+    w.add(u.gear);
+  }
+  if (u.gear) {
+    u.gear.visible = !!s.on;
+    if (s.on) u.gear.geometry = s.on;
+    u.geared = !!s.on;
+  }
+}
+/** d: how far they are, m */
+export function gearSeen(w, d) {
+  if (w?.userData.geared) w.userData.gear.visible = d < GEAR_FAR;
+}
+
+const worldCut = new Map(); // item -> { geometry, y }: the gun in the world with its iron sights off
+function dressWorld(w, fit, lamp) {
+  const mesh = w.getObjectByName('weaponMesh');
+  const u = w.userData;
+  u.plainGeo ||= mesh.geometry;
   const muzzle = w.getObjectByName('muzzle');
   const o = OPTIC[u.itemId];
   const dot = !!(fit & FIT.DOT && o);

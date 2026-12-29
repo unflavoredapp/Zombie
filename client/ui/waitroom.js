@@ -1,5 +1,5 @@
-// The room before the match (splash.js page 'room'): the two sides facing each other, who is on them as it stands now, the map between them, and READY,
-// which goes in. A room picked in the list opens here; the big button of the lobby goes straight in.
+// The room before the match (splash.js page 'room'): the two sides facing each other, who is on them as it stands now, the map between them, and JOIN MATCH,
+// which goes in. A room picked in the list opens here (with a double click it is gone straight into); the big button of the lobby goes in too.
 import { GM } from '../../shared/gm.js';
 import { MODES, MODE, TEAMS, MAPS, mapOf } from '../../shared/deathmatch.js';
 import { PHASE } from '../../shared/constants.js';
@@ -23,7 +23,7 @@ export class WaitRoom {
     };
     const a = side(0), m = el('section', 'wt-mid', this.root), b = side(1);
     this.sides = [a, b];
-    this.ready = button('wt-ready', m, 'READY');
+    this.ready = button('wt-ready', m, 'JOIN MATCH');
     this.ready.addEventListener('click', () => this.game && splash.join(this.game.code));
     this.mode = el('div', 'wt-mode', m, '');
     this.map = el('div', 'wt-map', m, '');
@@ -33,25 +33,36 @@ export class WaitRoom {
     button('', two, 'Inventory').addEventListener('click', () => splash.setPage('inv'));
     this.rows = el('div', 'wt-kv', m);
     this.game = null;
+    // (the second press of a double click on a room lands on this page, wherever it is on it)
+    this.openAt = -1e9;
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button || splash.pageOn !== 'room' || splash.root.hidden || splash.joining || !this.game || this.game.full || performance.now() - this.openAt > 320) return;
+      e.preventDefault();
+      splash.join(this.game.code);
+    }, true);
   }
   open(g) {
     this.game = g;
     this.key = '';
+    this.openAt = performance.now();
     this.draw();
     this.s.setPage('room');
     this.ready.focus();
   }
   // the list has come again: this room as it stands now; gone: back to the list
   set(list) {
-    if (!this.game || this.s.pageOn !== 'room') return;
+    if (!this.game) return;
     const g = list.find((q) => q.code === this.game.code);
-    if (!g) return void ((this.game = null), this.s.setPage('rooms'));
+    if (!g) {
+      this.game = null;
+      return this.s.pageOn === 'room' ? this.s.setPage('rooms') : this.s.syncBack();
+    }
     this.game = g;
     this.draw();
   }
   busy(on, text) {
     this.ready.disabled = on || !!this.game?.full;
-    this.ready.textContent = on ? text || 'LOADING' : this.game?.full ? 'FULL' : 'READY';
+    this.ready.textContent = on ? text || 'LOADING' : this.game?.full ? 'ROOM FULL' : 'JOIN MATCH';
   }
   draw() {
     const g = this.game, who = g.who || [], key = JSON.stringify([g.code, g.full, g.score, g.phase, who]);
@@ -68,6 +79,9 @@ export class WaitRoom {
       el('span', '', r, k);
       el('b', '', r, v);
     }
+    // (where we would come in: the side with fewer on it)
+    const on = [0, 1].map((k) => (ffa ? who.slice(k * half, (k + 1) * half) : who.filter((p) => p.t === k)).length);
+    const mine = g.full ? -1 : ffa ? (on[0] < half ? 0 : 1) : on[1] < on[0] ? 1 : 0;
     this.sides.forEach((S, k) => {
       S.h.classList.toggle('ffa', ffa);
       S.h.firstChild.innerHTML = ffa ? '' : flagImg(k);
@@ -76,13 +90,13 @@ export class WaitRoom {
       S.rows.textContent = '';
       const list = ffa ? who.slice(k * half, (k + 1) * half) : who.filter((p) => p.t === k);
       for (let i = 0; i < half; i++) {
-        const p = list[i], r = el('div', p ? 'wt-p' : 'wt-p none', S.rows);
+        const p = list[i], me = !p && k === mine && i === list.length, r = el('div', p ? 'wt-p' : me ? 'wt-p me' : 'wt-p none', S.rows);
+        if (me) el('b', '', r, 'Your place');
         if (!p) continue;
         el('i', '', r).innerHTML = rankIcon(p.l, 0);
         el('span', 'lv', r, `Lv.${String(p.l).padStart(2, '0')}`);
         el('b', '', r, (p.g ? GM : '') + p.n);
         el('em', '', r, `${p.k} / ${p.d}`);
-        el('u', '', r, 'READY');
       }
     });
   }

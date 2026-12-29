@@ -1,14 +1,18 @@
 // Game: the shader warm-up behind the splash.
 import * as THREE from 'three';
-import { ITEM, WEAPONS, STRUCT_ORDER, THROW_ITEMS, ZTYPE, PROJ } from '../../../shared/defs.js';
+import { ITEM, PROJ } from '../../../shared/defs.js';
+import { GUNS, SIDEARMS, EXTRAS } from '../../../shared/pvp.js';
 import { CHARACTER_COUNT } from '../../../shared/characters.js';
-import { createGhost, createStructure } from '../../render/models/structures.js';
 import { createSurvivor, warmSurvivor } from '../../render/models/characters.js';
-import { createCat } from '../../render/models/cat.js';
+import { soldiersReady } from '../../render/models/soldiers.js';
 import { createPickup } from '../../render/models/pickups.js';
-import { createSupplyCrate, createProjectile } from '../../render/models/misc.js';
+import { createProjectile } from '../../render/models/misc.js';
 
 const _v = new THREE.Vector3();
+// what a match puts in anybody's hands, or on the ground
+const HELD = [...GUNS, ...SIDEARMS].map((o) => o.gun).concat(ITEM.KNIFE, ITEM.DEFIB);
+const THROWN = [ITEM.GRENADE, ...EXTRAS.map((o) => o.item)].filter((it, i, all) => [ITEM.GRENADE, ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.CLAYMORE, ITEM.BETTY].includes(it) && all.indexOf(it) === i);
+const FLYING = [PROJ.MOLOTOV, PROJ.PIPEBOMB, PROJ.GRENADE, PROJ.ROCKET, PROJ.CLAYMORE, PROJ.BETTY];
 
 export const methods = {
   // three.js builds a material's shader program the first time it is drawn and waits for it on the main thread,
@@ -60,9 +64,9 @@ export const methods = {
     while (!w.sync && !R.programsReady()) yield 16;
   },
 
-  // One of every view that does not exist until the game needs it (what Entities draws, the build ghosts, the
-  // supply plane, the weapons in the hands), as a list of small build steps. Building them also bakes what they
-  // are made from - zombie rigs, pickup and weapon meshes - which used to happen in the frame the first one
+  // One of every view that does not exist until the game needs it (the soldiers, what they throw and drop, the weapons in the
+  // hands), as a list of small build steps. Building them also bakes what they
+  // are made from - rigs, pickup and weapon meshes - which used to happen in the frame the first one
   // showed up. The views stay in this.warmSet (hidden: only the warm frame shows it) for the next warm-up.
   // Anything new that the game creates on demand with a material of its own belongs here, or its program is
   // built mid-game again.
@@ -72,7 +76,8 @@ export const methods = {
     const chars = (set.userData.chars = []); // these cast shadows on the presets where characters do
     const steps = [() => this.ensureViewModel()];
     // every survivor's model, and each one turned, built now rather than when a player picks them or dies
-    for (let v = 0; v < CHARACTER_COUNT; v++) steps.push(() => warmSurvivor(v));
+    // (with the soldiers here nobody is one of these)
+    if (!soldiersReady()) for (let v = 0; v < CHARACTER_COUNT; v++) steps.push(() => warmSurvivor(v));
     steps.push(() => {
       const sv = createSurvivor(1);
       sv.setWeapon(ITEM.PISTOL);
@@ -82,34 +87,11 @@ export const methods = {
       set.add(sv.object, new THREE.Mesh(e.coneGeo, e.coneMat), new THREE.Mesh(e.ropeGeo, e.ropeMat), new THREE.Points(e.glints.geometry, e.glints.material));
       set.add(...this.highlight.warm(sv.object.getObjectByProperty('isSkinnedMesh', true))); // the outline on what [E] would act on (a downed one too)
     });
-    steps.push(() => set.add(createCat(0, 1).object));
-    steps.push(() => set.add(createSupplyCrate()));
-    for (const p of Object.values(PROJ)) steps.push(() => set.add(createProjectile(p)));
-    const items = Object.values(ITEM).filter((it) => it);
-    for (let i = 0; i < items.length; i += 3) {
-      steps.push(() => {
-        for (const it of items.slice(i, i + 3)) set.add(createPickup(it));
-      });
-    }
-    for (const t of STRUCT_ORDER) {
-      steps.push(() => {
-        const s = createStructure(t);
-        s.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true)); // as Entities sets them up
-        set.add(s, createGhost(t));
-      });
-    }
-    steps.push(() => set.add(...this.entities.structs.warm())); // the structures as their batches draw them (instanced)
-    steps.push(() => set.add(...this.power.warm())); // a floodlight's lens, glow and beam
+    for (const p of FLYING) steps.push(() => set.add(createProjectile(p)));
+    for (const it of [...HELD, ...THROWN]) steps.push(() => set.add(createPickup(it)));
     steps.push(() => { const v = this.foliage.falling.warmViews(); if (v.length) set.add(...v); }); // a felled tree coming down, in its fading twins
-    steps.push(() => set.add(this.skyflares.warm())); // a flare gun flare's glow
-    for (const vk of [1, 2, 3]) steps.push(() => set.add(this.vehicles.warm(vk))); // the mainland's vehicles: lamps lit, clocks, the pools of light on the road
-    steps.push(() => {
-      // the supply plane, in the materials Flyover gives it
-      this.flyover.start(0, 0, 0, 0, 0, this.time, null);
-      set.add(this.flyover.planes.pop().obj);
-    });
     // the viewmodel builds a weapon's mesh the first time it is held
-    for (const it of [...Object.keys(WEAPONS), ...THROW_ITEMS, ITEM.WALKIE]) steps.push(() => this.vm.setItem(+it));
+    for (const it of [...HELD, ...THROWN]) steps.push(() => this.vm.setItem(+it));
     steps.push(() => {
       this.vm.setItem(0);
       this.vmItem = -1;

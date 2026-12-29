@@ -104,8 +104,9 @@ export class Armory {
     this.adPics = [8, 9].map(() => el('img', '', ad));
     ad.addEventListener('click', () => ((this.kind.shop = 0), (this.klass = -1), (this.sel = 'gun8'), this.fill()));
     const purse = el('dl', 'arm-cash', L);
-    el('dt', '', purse, 'Dinar');
+    el('dt', '', purse, 'You have');
     this.cash = el('dd', '', purse, '');
+    el('p', '', purse, '10 XP in a match pays 1 Dinar');
 
     // ---- the inventory's: ourselves, and what is where
     const M = (this.me = el('div', 'arm-me', this.body));
@@ -161,7 +162,7 @@ export class Armory {
       e.stopPropagation();
       if (e.code !== 'Escape') return;
       e.preventDefault();
-      if (this.ask.hidden) page ? page('rooms') : this.hide();
+      if (this.ask.hidden) page ? page('back') : this.hide();
       else this.ask.hidden = true;
     }, true);
   }
@@ -325,11 +326,12 @@ export class Armory {
       this.art(el('div', 'arm-pic', face), kind, k);
       face.addEventListener('click', () => ((this.sel = key), this.fill(true)));
       const f = el('footer', '', c);
+      // (above our level, the button itself says which it takes)
       svgEl('i', '', f, SHIELD);
-      el('span', '', f, `Lv ${o.level}`);
+      el('span', '', f, why === 'level' ? '' : `Lv ${o.level}`);
       const pay = el('em', why === 'dinar' ? 'short' : '', f, why === 'owned' ? '' : num(o.price));
       if (why !== 'owned') el('small', '', pay, ' Dinar');
-      const b = button('arm-buy', f, why === 'owned' ? 'Owned' : 'Buy');
+      const b = button('arm-buy', f, why === 'owned' ? 'Owned' : why === 'level' ? `Level ${o.level}` : why === 'dinar' ? `Need ${num(o.price - me.dinar)}` : 'Buy');
       b.disabled = !!why;
       b.title = why === 'level' ? `Sold from level ${o.level}: you are at level ${me.level}` : why === 'dinar' ? `You need ${num(o.price - me.dinar)} more Dinar` : '';
       b.addEventListener('click', () => this.sure(i));

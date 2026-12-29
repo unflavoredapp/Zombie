@@ -80,7 +80,7 @@ export class AccountPanel extends Panel {
       'span',
       '',
       note,
-      'With an account your stats are kept on the server, you play under your name wherever you sign in, and you can add friends, message them and join their games. What this browser has earned as a guest moves onto the account.'
+      'With an account your stats are kept on the server, you play under your name wherever you sign in, and you can add friends, message them and join their games. What you have earned as a guest moves onto the account.'
     );
 
     // ---- signed in: who, the record, the last games
@@ -303,7 +303,7 @@ export class AccountPanel extends Panel {
         this.noSub.textContent = 'Signing in needs it: try again in a moment.';
       } else {
         this.noText.textContent = 'Accounts are not set up on this server.';
-        this.noSub.textContent = 'Everything else works as a guest: your record is kept for this browser.';
+        this.noSub.textContent = 'Everything else works as a guest: your record is kept on this PC.';
       }
       return;
     }

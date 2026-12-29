@@ -172,6 +172,7 @@ export class Leaderboard {
       this.list = 'all';
     } else this.list = this.savedList;
     this.listBtns[1].hidden = on;
+    this.listBtns[0].parentNode.hidden = on; // (one list alone is no choice)
     this.root.classList.toggle('lb-sheet', !on);
     this.tabs.root.hidden = on;
     this.gameCloseHint.hidden = on;

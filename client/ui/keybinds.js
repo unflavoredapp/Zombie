@@ -28,10 +28,10 @@ const FIXED = [
 const SUPPRESS_MS = 700; // after a mouse button is taken: the rest of that click is swallowed too
 
 const SYNC_TEXT = {
-  local: 'Saved on this browser',
+  local: 'Saved on this PC',
   account: 'Saved to your account',
   saving: 'Saving to your account…',
-  error: "Saved on this browser · your account couldn't be reached",
+  error: "Saved on this PC · your account couldn't be reached",
 };
 
 export class KeybindsSection {

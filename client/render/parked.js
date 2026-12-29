@@ -8,6 +8,7 @@ const URLS = import.meta.glob('../models/cars/*.bin', { query: '?url', import: '
 const FAR = 26; // m to where the plain ones begin
 const DUST = [0.86, 0.79, 0.66];
 const got = {};
+const _view = new THREE.Frustum(), _pm = new THREE.Matrix4(), _ball = new THREE.Sphere(new THREE.Vector3(), 3.2);
 async function load(name) {
   const b = await (await fetch(URLS[`../models/cars/${name}.bin`])).arrayBuffer(), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), at = 4 + n;
   const tex = {};
@@ -75,27 +76,36 @@ export class Parked {
         this.group.add(m);
         return { m, lod: p.lod, paint: p.paint, casts: m.castShadow };
       });
-      this.kinds.push({ list, at, ms, lods, key: '', tint });
-      this.eye = null;
+      this.kinds.push({ list, at, ms, lods, key: -1, tint });
     });
   }
-  // who is near enough to be drawn well
-  update(eye) {
-    if (this.eye && this.eye.distanceToSquared(eye) < 1) return;
-    (this.eye ||= new THREE.Vector3()).copy(eye);
+  // Which of them are in the picture, and which of those near enough to be drawn well. A car behind the eye still throws a shadow into the picture, so
+  // with shadows on (all) only the distance counts
+  update(camera, all) {
+    const eye = camera.position;
+    _view.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, _pm.copy(camera.matrixWorld).invert()));
     for (const K of this.kinds) {
-      const near = K.list.map((c) => !K.lods || Math.hypot(c.x - eye.x, c.z - eye.z) < FAR), key = near.join();
+      let key = 0; // (two bits a car: 0 unseen, 1 plain, 2 good)
+      const how = (K.how ||= new Uint8Array(K.list.length));
+      for (let i = 0; i < how.length; i++) {
+        const c = K.list[i], d = Math.hypot(c.x - eye.x, c.z - eye.z);
+        _ball.center.set(c.x, c.y + 0.8, c.z);
+        how[i] = !all && !_view.intersectsSphere(_ball) ? 0 : !K.lods || d < FAR ? 2 : 1;
+        key = key * 3 + how[i];
+      }
       if (key === K.key) continue;
       K.key = key;
       for (const { m, lod, paint } of K.ms) {
         let n = 0;
         K.list.forEach((c, i) => {
-          if (K.lods && near[i] === !!lod) return;
+          if (!how[i] || (K.lods && (how[i] === 2) === !!lod)) return;
           m.setMatrixAt(n, K.at[i]);
           if (paint) m.setColorAt(n, K.tint.setRGB(...PAINTS[c.paint]).multiplyScalar(1.6));
           n++;
         });
         m.count = n;
+        m.visible = n > 0;
+        if (!n) continue;
         m.instanceMatrix.needsUpdate = true;
         if (paint) m.instanceColor.needsUpdate = true;
         m.castShadow = true;

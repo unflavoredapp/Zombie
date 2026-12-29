@@ -23,14 +23,13 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 const ICO = {
   mail: '<path d="M2 5h20v14H2zM2 6l10 8 10-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>',
   chat: '<path d="M12 3C6 3 2 6.4 2 10.6c0 2.4 1.4 4.5 3.6 5.9L5 21l4.6-3.2c.8.1 1.6.2 2.4.2 6 0 10-3.3 10-7.4S18 3 12 3z" fill="currentColor"/><g fill="#0b1118"><circle cx="7.5" cy="10.6" r="1.4"/><circle cx="12" cy="10.6" r="1.4"/><circle cx="16.5" cy="10.6" r="1.4"/></g>',
-  list: '<path d="M2 4h3v3H2zM2 10.5h3v3H2zM2 17h3v3H2zM8 4h14v3H8zM8 10.5h14v3H8zM8 17h14v3H8z" fill="currentColor"/>',
   out: '<path d="M14 7V3H3v18h11v-4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 9.5h7V5.5L22 12l-7 6.5v-4H8z" fill="currentColor"/>',
   up: '<path d="M4 12l8-7 8 7M4 19l8-7 8 7" fill="none" stroke="currentColor" stroke-width="3"/>',
   swap: '<path d="M3 8h15l-4-4M21 16H6l4 4" fill="none" stroke="currentColor" stroke-width="2.4"/>',
 };
 const ico = (k) => `<svg viewBox="0 0 24 24">${ICO[k]}</svg>`;
 // the channels: which rooms the list shows
-export const CHANNELS = [['', 'A.L.L', 'Every mode'], ['snd', 'S.N.D', 'Search and Destroy'], ['tdm', 'T.D.M', 'Team Deathmatch'], ['ffa', 'F.F.A', 'Free-for-all']];
+export const CHANNELS = [['', 'ALL MODES', 'Channel'], ['snd', 'S&D', 'Search and Destroy'], ['tdm', 'TDM', 'Team Deathmatch'], ['ffa', 'FFA', 'Free-for-all']];
 
 export class Front {
   constructor(splash, page) {
@@ -61,19 +60,21 @@ export class Front {
     nm.append(this.s.name);
     const lv = el('div', 'ft-lv', me);
     this.lv = el('span', '', lv, 'Lv.01');
-    this.pc = el('em', '', lv, '00%');
-    this.bar = el('i', '', el('div', 'ft-bar', lv));
+    this.pc = el('em', '', lv, '');
+    this.bar = el('i', '', el('div', 'ft-bar', me));
     const two = (a, b) => {
       const c = el('div', 'ft-two', in_);
       this.to(a[1], button('', c, a[0]));
       this.to(b[1], button('', c, b[0]));
     };
-    two(['Emblem', 'profile'], ['Achievement', 'achievements']);
+    two(['Achievements', 'achievements'], ['Account', 'account']);
     this.pic = el('div', 'ft-pic', in_);
     const cash = el('div', 'ft-cash', in_);
     this.rank = el('span', '', cash, '');
     this.cash = el('b', '', cash, '0 Dinar');
-    two(['Friends', 'friends'], ['Account', 'account']);
+    // (the way back, in the same place on every page: the list, or the room that was being looked at)
+    this.home = button('ft-home', in_, 'LOBBY');
+    this.home.addEventListener('click', () => this.s.back());
     const icons = el('nav', 'ft-ico', in_);
     icons.setAttribute('aria-label', 'Lobby');
     const icon = (svg, title, fn, id) => {
@@ -85,11 +86,9 @@ export class Front {
       else b.addEventListener('click', fn);
       return b;
     };
-    this.mail = icon(ico('mail'), 'Messages', null, 'friends');
-    icon(glyph('trophy'), 'Ranking', null, 'ranking');
+    this.mail = icon(ico('mail'), 'Friends and messages', null, 'friends');
     icon(ico('chat'), 'Channel', () => this.open(this.bars[0]));
     icon(glyph('gear'), 'Settings', null, 'settings');
-    icon(ico('list'), 'Room list', null, 'rooms');
     if (window.oneshot) icon(ico('out'), 'Leave the game', () => window.oneshot.quit()).classList.add('out');
   }
   side(page) {
@@ -125,7 +124,9 @@ export class Front {
     this.chS.textContent = b;
     lsSet('stn.channel', id);
     this.s.rooms.show(id);
-    if (this.s.pageOn !== 'rooms') this.s.setPage('rooms');
+    this.s._syncBtn();
+    // (from the shop or the settings it only changes; over the other ways into a match, it is the list one wants to see)
+    if (this.s.pageOn === 'play' || this.s.pageOn === 'create') this.s.setPage('rooms');
   }
   foot(page) {
     const f = el('footer', 'ft-foot', page), in_ = el('div', 'ft-in', f);
@@ -170,7 +171,7 @@ export class Front {
   }
   friends() {
     const { friends = [] } = socialState();
-    this.people(this.friendsView, friends.map((f) => ({ l: f.level, n: f.username, at: f.status === 'playing' ? 'Playing' : f.status === 'online' ? 'Online' : '', fn: () => this.s.setPage('friends') })), accountState().user ? 'Nobody yet: add somebody with the envelope at the top' : 'Sign in to have friends');
+    this.people(this.friendsView, friends.map((f) => ({ l: f.level, n: f.username, at: f.status === 'playing' ? 'Playing' : f.status === 'online' ? 'Online' : '', fn: () => this.s.setPage('friends') })), accountState().user ? 'Nobody yet. Add somebody with the envelope at the top' : 'Sign in to have friends');
     const n = unreadCount();
     this.mail.classList.toggle('lit', n > 0);
   }
@@ -200,13 +201,19 @@ export class Front {
       el('b', '', r, String(v));
     }
   }
+  // Esc: whichever bar is open, shut. False with none open
+  shutAll() {
+    const up = this.bars.filter((b) => !b.box.hidden);
+    up.forEach((b) => this.shut(b));
+    return up.length > 0;
+  }
   sync(v = lastProgress()) {
     const user = accountState().user, xp = v?.pvp?.xp || 0, at = pvpInfo(xp);
     this.tag.hidden = !user?.admin;
     this.pic.innerHTML = picArt(kitAt(xp).pic);
     this.badge.innerHTML = rankIcon(at.level, dashesOf(xp));
     this.lv.textContent = `Lv.${String(at.level).padStart(2, '0')}`;
-    this.pc.textContent = `${String(Math.min(99, Math.floor(at.frac * 100))).padStart(2, '0')}%`;
+    this.pc.textContent = at.need ? `${num(at.into)} / ${num(at.need)} XP` : 'Highest level';
     this.bar.style.width = `${Math.round(at.frac * 100)}%`;
     this.rank.textContent = rankName(at.level);
     this.cash.textContent = `${num(v?.pvp?.dinar || 0)} Dinar`;

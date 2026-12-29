@@ -1,5 +1,5 @@
-// The room list of the lobby (splash.js): every public game on the server, a row each, twelve to a page. A click on a row opens the room (waitroom.js); while the pointer or
-// the focus is on it a card under it says what is played there and by whom.
+// The room list of the lobby (splash.js): every public game on the server, a row each, twelve to a page, in the order of the column whose heading was
+// pressed. A click on a row opens the room (waitroom.js), a double click goes in; while the pointer or the focus is on it a card says what is played there and by whom.
 import { PHASE } from '../../shared/constants.js';
 import { GM } from '../../shared/gm.js';
 import { MODES, MODE, TEAMS, MAPS, mapOf, mapsOf } from '../../shared/deathmatch.js';
@@ -15,10 +15,11 @@ const mapName = (g) => (many(g) ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
 const STANDING = [[MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
 const PLAY = '<svg viewBox="0 0 14 14"><path d="M3 1.500l9 5.5-9 5.500z" fill="currentColor"/></svg>', WAIT = '<svg viewBox="0 0 14 14"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg>', FULL = '<svg viewBox="0 0 14 14"><path d="M2.5 2.500l9 9M11.5 2.500l-9 9" stroke="currentColor" stroke-width="3"/></svg>';
-const LOCK = '<svg viewBox="0 0 14 16"><path d="M4 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 7h10v8H2z" fill="currentColor"/></svg>';
 const SHIELD = '<svg viewBox="0 0 16 14"><path d="M1 1h14v7l-7 5-7-5z" fill="currentColor"/><path d="M4 4h8M4 6.500h8" stroke="#3a2c0a" stroke-width="1.2"/></svg>';
 const kindOf = (g) => (g.stand ? 'wait' : g.full ? 'full' : g.phase === PHASE.DAY ? 'play' : 'wait');
-const STATE = { play: [PLAY, 'Playing'], wait: [WAIT, 'Wait'], full: [FULL, 'Full'] };
+const STATE = { play: [PLAY, 'Playing'], wait: [WAIT, 'Waiting'], full: [FULL, 'Full'] };
+// the headings, and what each sorts by (first press; a second turns it round)
+const COLS = [['', null], ['No.', null], ['State', (g) => ['play', 'wait', 'full'].indexOf(kindOf(g))], ['Room', (g) => g.name.toLowerCase()], ['Mode', (g) => MODES[g.mode | 0].name], ['Map', (g) => mapName(g)], ['Players', (g) => -g.players], ['Score', null], ['Level', (g) => -level(g)]];
 const KIND = { snd: MODE.BOMB, tdm: MODE.TDM, ffa: MODE.FFA };
 
 export class RoomList {
@@ -43,7 +44,20 @@ export class RoomList {
     this.ticks = [tick('Show All', true, () => this.only(false)), tick('Open places', false, () => this.only(!this.open))];
     this.serv = el('span', 'rl-serv', head, '');
     const th = el('div', 'rl-tr rl-th', root);
-    for (const t of ['', 'No.', '', 'RoomName', 'Mode', 'Map', 'Player', '', 'Score', 'Level']) el('span', '', th, t);
+    this.by = -1; // (the heading they are sorted by; none: the oldest first, which never moves a row from under the pointer)
+    this.down = 1;
+    this.heads = COLS.map(([t, of], k) => {
+      if (!of) return void el('span', '', th, t);
+      const b = button('rl-by', th, t);
+      b.title = `Sort by ${t.toLowerCase()}`;
+      b.addEventListener('click', () => {
+        this.down = this.by === k ? -this.down : 1;
+        this.by = k;
+        this.page = 0;
+        this.render();
+      });
+      return b;
+    });
     this.body = el('div', 'rl-body', root);
     this.foot = el('div', 'rl-pages', root);
     this.card = el('div', 'rl-card', root);
@@ -73,15 +87,18 @@ export class RoomList {
   render() {
     const pick = (g) => (!this.kind || (g.mode | 0) === KIND[this.kind]) && !(this.open && g.full);
     const stand = this.offline ? [] : STANDING.filter(([m]) => !this.games.some((g) => (g.mode | 0) === m && !g.full)).map(([m, id, name, max]) => ({ code: '', stand: id, name, mode: m, players: 0, max, phase: -1, seed: 0 }));
-    const list = [...this.games.filter(pick).sort((a, b) => a.ageS < b.ageS ? 1 : -1), ...stand.filter(pick)];
+    const list = [...this.games.filter(pick).sort((a, b) => b.ageS - a.ageS), ...stand.filter(pick)];
+    const of = COLS[this.by]?.[1];
+    if (of) list.sort((a, b) => (of(a) < of(b) ? -this.down : of(a) > of(b) ? this.down : 0));
     const pages = Math.max(1, Math.ceil(list.length / ROWS));
     this.page = Math.min(this.page, pages - 1);
     const now = list.slice(this.page * ROWS, (this.page + 1) * ROWS);
     if (this.on) this.look(now.find((g) => g.code && g.code === this.on.code) || null, this.onRow);
-    const key = JSON.stringify([this.offline, pages, this.page, now.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.seed, g.mode, g.score, level(g)])]);
+    this.serv.textContent = this.offline ? 'Server not answering' : `oneshotGG Server${this.ping ? ` · ${this.ping} ms` : ''}`;
+    const key = JSON.stringify([this.offline, pages, this.page, this.by, this.down, now.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.seed, g.mode, g.score, level(g)])]);
     if (key === this.key) return;
     this.key = key;
-    this.serv.textContent = this.offline ? '[The server is not answering]' : '[oneshotGG Server]';
+    this.heads.forEach((b, k) => b && (b.className = `rl-by${k === this.by ? (this.down > 0 ? ' on' : ' on up') : ''}`));
     const had = document.activeElement?.dataset?.room;
     this.body.textContent = '';
     now.forEach((g, i) => {
@@ -90,12 +107,13 @@ export class RoomList {
       r.disabled = kind === 'full';
       el('em', `rl-24${g.standing ? ' on' : ''}`, r, '24H');
       el('span', '', r, String(this.page * ROWS + i).padStart(3, '0'));
-      svgEl('i', 'rl-st', r, STATE[kind][0]);
+      const st = el('span', 'rl-st', r);
+      svgEl('i', '', st, STATE[kind][0]);
+      st.append(STATE[kind][1]);
       el('span', 'rl-name', r, g.name);
       el('span', '', r, MODES[g.mode | 0].name);
       el('span', '', r, mapName(g));
       el('span', '', r, `${g.players}/${g.max}`);
-      svgEl('i', `rl-lock${g.inviteOnly ? ' on' : ''}`, r, LOCK);
       el('span', 'rl-opt', r, g.score ? `${g.score[0]} : ${g.score[1]}` : '');
       const lv = el('span', 'rl-lv', r);
       if (level(g)) svgEl('i', '', lv, SHIELD), lv.append(level(g));
@@ -106,14 +124,16 @@ export class RoomList {
       if (this.on && g.code === this.on.code) this.onRow = r;
     });
     for (let i = now.length; i < ROWS; i++) el('div', 'rl-tr rl-none', this.body);
+    if (!now.length) el('p', 'rl-empty', this.body, this.offline ? 'The server is not answering. Trying again…' : 'No rooms here. Pick another channel, or create one.');
     this.foot.textContent = '';
+    if (pages < 2) return void el('span', 'rl-tip', this.foot, 'Click a room to look inside · double-click to join');
     const go = (t, p) => {
       const b = button(p === this.page && t !== '‹' && t !== '›' ? 'on' : '', this.foot, t);
       b.disabled = p < 0 || p >= pages;
       b.addEventListener('click', () => ((this.page = p), this.render()));
     };
     go('‹', this.page - 1);
-    for (let p = 0; p < Math.max(10, pages); p++) go(String(p + 1), p);
+    for (let p = 0; p < pages; p++) go(String(p + 1), p);
     go('›', this.page + 1);
   }
   // the card of the room under the pointer
@@ -149,10 +169,11 @@ export class RoomList {
         }
       }
     }
-    // (under its row, or over it when there is no room for it there)
+    // (under the last room there is, so that the others stay in sight; with no space left there, over the one under the pointer or below it)
     if (!row?.isConnected) return;
-    const R = this.root.getBoundingClientRect(), q = row.getBoundingClientRect(), h = c.offsetHeight, y = q.bottom - R.top + 6;
-    c.style.top = `${q.bottom + 6 + h < window.innerHeight - 8 ? y : Math.max(-R.top + 8, q.top - R.top - 6 - h)}px`;
+    const R = this.root.getBoundingClientRect(), q = row.getBoundingClientRect(), h = c.offsetHeight, last = [...this.body.children].filter((r) => r.dataset.room).at(-1).getBoundingClientRect();
+    const low = last.bottom + 6 + h < window.innerHeight - 40 ? last : q;
+    c.style.top = `${low.bottom + 6 + h < window.innerHeight - 40 ? low.bottom - R.top + 6 : Math.max(-R.top + 8, q.top - R.top - 6 - h)}px`;
   }
 }
 // how good they are in there, by and large

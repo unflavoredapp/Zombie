@@ -5,7 +5,7 @@ import { wearRank, rankSeen } from '../rankpatch.js';
 import { wearMonitor } from '../anklemonitor.js';
 import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
-import { fitWorld, dressPack, tinted, foeOf } from '../fittings.js';
+import { fitWorld, gearSeen, dressPack, tinted, foeOf } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
 import { isLookKey } from '../../../../shared/appearance.js';
@@ -252,6 +252,7 @@ class SurvivorInstance {
         const d = _S.setFromMatrixPosition(camera.matrixWorld).distanceTo(_T.setFromMatrixPosition(this.mesh.matrixWorld));
         this.mesh.geometry = soldierLod(this.soldier, d); // (from the next frame on)
         rankSeen(this, d);
+        gearSeen(this.weapon, d);
         this.near = d < 20; // (whose fingers are worth working out)
       }
     };

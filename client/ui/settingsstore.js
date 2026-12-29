@@ -102,6 +102,7 @@ export function fitPhoneSettings(s) {
 
 export function fitSettings(s) {
   const out = sanitizeSettings(s);
+  out.ps1 = false; // (not in the panel any more: nobody is left with it on and no way out)
   return constrainedDevice() ? fitPhoneSettings(out) : out;
 }
 

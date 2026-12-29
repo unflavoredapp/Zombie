@@ -19,7 +19,7 @@ import { bindTag } from './binds.js';
 
 // How many floodlights light the world at once: the nearest lit ones to the eye. Every lit pixel pays for every
 // light in the scene, so the pool is small (the scene has 3 spot and 6 point lights besides).
-const FLOOD_SPOTS = 3;
+const FLOOD_SPOTS = 0; // (no floodlight stands in a match, and every lamp is worked through by every pixel: lights.js)
 const SPOT_REACH = 95; // a floodlight further from the eye than this takes no light of the pool (m)
 const FLOOD_COLOR = 0xdce8ff; // a cold lamp, to tell it from torchlight and the flashlight
 const FLOOD_POWER = 21; // the pool light's intensity at night...

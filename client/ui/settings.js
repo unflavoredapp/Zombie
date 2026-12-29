@@ -1,7 +1,6 @@
 // The settings panel (shared by splash and pause menu). How the settings are kept: settingsstore.js.
 import { el, svgEl, lsGet, lsSet, button, iconButton, replay } from './dom.js';
 import { glyph } from './icons.js';
-import { QUALITY, grassRadius } from '../render/renderer.js';
 import { KeybindsSection } from './keybinds.js';
 import { KEYS as ACTIONS } from '../../shared/binds.js';
 import { isDefault, onBindsChange } from '../game/binds.js';
@@ -22,40 +21,15 @@ const TABS = [
     id: 'display',
     label: 'Display',
     icon: 'eye',
-    sum: 'Quality, FOV, PS1',
-    desc: 'How the world is drawn. The game stays in view behind this page, so you can see a change as you make it.',
+    sum: 'Quality, field of view',
+    desc: 'How the game is drawn.',
     rows: [
       { head: 'Performance' },
-      { k: 'quality', label: 'Quality', type: 'seg', options: ['low', 'medium', 'high', 'ultra'], hint: 'Shadows, sun rays, ambient occlusion, grass density, view distance.' },
-      // (not a setting of its own: the grass distance slider all the way down. Turned off, the grass is back as far
-      // out as it is by default)
-      {
-        k: 'noGrass',
-        label: 'No grass',
-        type: 'toggle',
-        of: (s) => !(s.grassDistance > 0),
-        to: (on) => ({ grassDistance: on ? 0 : DEFAULT_SETTINGS.grassDistance }),
-        hint: 'No grass drawn at all, for a higher frame rate. The same as the grass distance all the way down',
-      },
-      {
-        k: 'grassDistance',
-        link: 'noGrass',
-        label: 'Grass distance',
-        type: 'range',
-        min: 0,
-        max: 3,
-        step: 0.05,
-        fmt: (v, s) => (v > 0 ? Math.round(grassRadius(QUALITY[s.quality] || QUALITY.medium, v)) + ' m' : 'Off'),
-        hint: 'How far out grass is drawn. Further costs frame rate; all the way down, none at all (No grass)',
-      },
+      { k: 'quality', label: 'Quality', type: 'seg', options: ['low', 'medium', 'high', 'ultra'], hint: 'Shadows, light, glow and how sharp it all is' },
       { k: 'renderScale', label: 'Render scale', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, hint: 'Lower draws fewer pixels: faster, softer' },
       { k: 'autoQuality', label: 'Keep it smooth', type: 'toggle', hint: 'Below 55 frames a second the picture gets a little softer by itself, and sharp again when there is room' },
       { head: 'View' },
       { k: 'fov', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => Math.round(v) + '°', hint: 'Wider sees more at the edges' },
-      { k: 'ps1', label: 'PS1 shader', type: 'toggle', hint: 'Low resolution, wobbling polygons, dithered colour, thicker fog' },
-      { k: 'ps1Strength', label: 'PS1 intensity', type: 'range', min: 0.1, max: 1, step: 0.05, fmt: pct, needs: 'ps1', hint: 'Pixel size, wobble, colour banding and fog' },
-      { head: 'Window' },
-      { k: 'fullscreen', label: 'Fullscreen while playing', type: 'toggle', hint: 'Keeps Ctrl+W (crouch + forward) from closing the tab. Off = the tab asks before it closes. On a phone: the whole screen, held on its side' },
     ],
   },
   {
@@ -70,7 +44,6 @@ const TABS = [
       { k: 'musicVolume', label: 'Music & ambience', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
       { k: 'sfxVolume', label: 'Effects', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
       { k: 'voiceVolume', label: 'Voice chat', type: 'range', min: 0, max: 2, step: 0.01, fmt: pct },
-      { head: 'Music' },
       { head: 'Voice chat' },
       { k: 'pushToTalk', label: 'Push to talk', type: 'toggle', hint: 'Off = open mic' },
       { k: 'botVoices', label: 'Trash talk from bots', type: 'toggle', hint: 'Bots talk on the mic: swearing, arguments and momma jokes' },
@@ -81,18 +54,14 @@ const TABS = [
     id: 'mouse',
     label: 'Mouse & aim',
     icon: 'headshot',
-    sum: 'Sensitivity, invert, touch',
-    desc: 'How the view turns with the mouse, or with a finger on a phone.',
+    sum: 'Sensitivity, invert',
+    desc: 'How the view turns with the mouse.',
     rows: [
       { head: 'Mouse' },
       { k: 'sensitivity', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => `${v.toFixed(2)}× · ${((Math.PI * 2) / (0.0022 * v) / 800 * 2.54).toFixed(0)} cm`, hint: 'The cm: how far an 800 DPI mouse goes for one full turn', mouse: true },
       { k: 'aimSensitivity', label: 'Aim sensitivity', type: 'range', min: 0.25, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) + '×', hint: 'While aiming, on top of the zoom' },
       { k: 'invertY', label: 'Invert mouse Y', type: 'toggle' },
       { k: 'rawMouse', label: 'Raw mouse input', type: 'toggle', hint: 'Off = OS mouse acceleration applies', mouse: true },
-      { head: 'Touch' },
-      { k: 'touchControls', label: 'Touch controls', type: 'seg', options: ['auto', 'on', 'off'], hint: 'A stick, buttons and drag to look. Auto = on a phone or a tablet' },
-      { k: 'touchLook', label: 'Touch look speed', type: 'range', min: 0.2, max: 3, step: 0.05, fmt: (v) => v.toFixed(2) + '×' },
-      { k: 'touchSize', label: 'Button size', type: 'range', min: 0.75, max: 1.4, step: 0.05, fmt: pct },
     ],
   },
   { id: 'keys', label: 'Keys & controls', icon: 'keyboard', sum: `${ACTIONS.length} actions, 2 keys each` },
@@ -134,9 +103,9 @@ const TABS = [
     rows: [
       { head: 'Motion & camera', note: 'for motion sickness' },
       { k: 'cameraShake', label: 'Camera shake', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct, hint: 'Explosions, hits and crashes. 0% holds the view still' },
-      { k: 'viewBob', label: 'View bob', type: 'toggle', hint: 'The view rises and falls with each stride, and rides the water when you swim' },
+      { k: 'viewBob', label: 'View bob', type: 'toggle', hint: 'The view rises and falls with each stride' },
       { k: 'weaponSway', label: 'Weapon look sway', type: 'toggle', hint: 'The gun trails behind fast turns; off also keeps small landings from dipping the view' },
-      { k: 'reduceFlashes', label: 'Reduce flashes', type: 'toggle', hint: 'Muzzle flashes, blasts and lightning drawn far dimmer' },
+      { k: 'reduceFlashes', label: 'Reduce flashes', type: 'toggle', hint: 'Muzzle flashes and blasts drawn far dimmer' },
       { head: 'Hold or toggle', note: 'for trackpads and tired hands' },
       { k: 'aimMode', label: 'Aim', type: 'seg', options: ['hold', 'toggle'], hint: 'Toggle: one press aims, the next lets go (so does a weapon switch)' },
       { k: 'sprintMode', label: 'Sprint', type: 'seg', options: ['hold', 'toggle'], hint: 'Toggle: one press runs until you stop moving or press it again' },
