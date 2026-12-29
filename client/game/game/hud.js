@@ -131,6 +131,7 @@ export const methods = {
     this.hotzone.update(dt);
     this.tags.update(dt);
     this.dogtags.update();
+    this.lock.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);
@@ -153,6 +154,7 @@ export const methods = {
       },
       xp: () => this.pvpXp || 0,
     };
+    if (m?.isle) return void (this.ready = this.staged = this.gone = true); // (nothing to pick before one comes down: what one has is what one finds)
     if (!m || !m.teams.has(this.myId) || this.state !== 'playing') this.ready = this.staged = false;
     else if (this.self.alive && !this.ready && !this.staged) {
       this.staged = true;

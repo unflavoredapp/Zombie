@@ -195,6 +195,10 @@ export const methods = {
         if (this.match.watches(p, k)) return;
         return this.match.spawnAt?.(p, k);
       }
+      if (this.match.squads) {
+        if (act === ACT.ISLE) return this.match.deal2(p, r.u8());
+        if (act === ACT.INTERACT) return this.match.interact(p, r.u16());
+      }
       if (act === ACT.BOMB) return void this.match.hands?.(p, !!r.u8());
       if (act === ACT.VEHICLE && !this.match.rides) return;
       if (act !== ACT.VEHICLE && !this.match.may(act)) return;
@@ -374,7 +378,7 @@ export const methods = {
       case ACT.ARM:
         return this.match?.arm?.(p, r.u8());
       case ACT.LIFT:
-        return this.match?.lifts?.ask(p, r.u8());
+        return this.lifts?.ask(p, r.u8());
       case ACT.ROPE:
         return this.roping.use(p, r.u8());
       case ACT.HANDCAR:

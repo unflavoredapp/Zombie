@@ -10,6 +10,7 @@
 // guessing, and an address that keeps asking for codes that are not there is told every code is not there for a
 // while (find).
 import { WORLD, isMatchAct } from '../shared/acts.js';
+import { LOCK } from '../shared/lockdown.js';
 import { SND } from '../shared/bomb.js';
 import { TDM, MODES, MODE, actOf, mapOf } from '../shared/deathmatch.js';
 import { botsOf } from './botcount.js';
@@ -206,7 +207,7 @@ export class Lobby {
   // A new game, made here as it is (make asks first whether it may be): { room } or { error, status }
   create({ name = '', host = '', inviteOnly = false, maxPlayers, difficulty, startAct = WORLD.ARENA, mode = 0, firstMap = -1, bots = 0, quick = false, maker = '', code = null, standing = -1 } = {}) {
     if (!this.canCreate) return BUSY;
-    const most = startAct !== WORLD.ARENA ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
+    const most = startAct === WORLD.ISLE ? LOCK.SQUADS * LOCK.SQUAD : startAct !== WORLD.ARENA ? SND.SIDE * 2 : mode ? TDM.FFA_MAX : TDM.SIDE * 2; // (two teams' worth: more is never seated)
     const seats = this.seatsFor(Math.min(+maxPlayers || (this.maxPlayers === MAX_PLAYERS ? most : this.maxPlayers), most)); // (MAX_PLAYERS in the environment makes every quick game that small)
     const room = new Room(this, {
       code: code || this.newCode(inviteOnly ? PRIVATE_CODE : PUBLIC_CODE),

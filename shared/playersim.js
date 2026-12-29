@@ -3,6 +3,7 @@
 // the server runs the exact same code as the authority.
 import { partsInHand, partsFx, magOf } from './attach.js';
 import {
+  WATER_LEVEL,
   BTN,
   CMD_DT,
   PLAYER_RADIUS,
@@ -295,7 +296,10 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
       if (!(over && b & BTN.JUMP && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
     }
     if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
-    else moveBody(s, world, swim, riding, carted, events, dt);
+    else {
+      if (world.ocean && !s.onGround && s.vy < -6) glide(s, world, moving ? wx : 0, moving ? wz : 0, dt);
+      moveBody(s, world, swim, riding, carted, events, dt);
+    }
   }
   if (riding) rideCarry(s, world);
   else if (carted) cartCarry(s, world);
@@ -680,12 +684,23 @@ function dive(s, world, b, fwd, moving, dt) {
   s.onGround = 1; // (the water holds them: steered and slowed as afloat)
 }
 
+// Over the island (world.ocean) one falls a long way before the parachute opens by itself, CHUTE m over what is below; both ways down are steered,
+// the first of them the faster
+export const CHUTE = 46;
+export const chuted = (s, world) => s.y - Math.max(world.heightAt(s.x, s.z), WATER_LEVEL) < CHUTE;
+function glide(s, world, wx, wz, dt) {
+  const open = chuted(s, world), v = open ? 9.5 : 19, k = Math.min(1, dt * (open ? 1.6 : 1.1));
+  s.vx += (wx * v - s.vx) * k;
+  s.vz += (wz * v - s.vz) * k;
+  if (!open && s.vy < -34) s.vy += (-34 - s.vy) * Math.min(1, dt * 4);
+}
+
 // Gravity, then the move through the world for this command: the river's current, the colliders, the water's edge
 // for whoever may not swim, the map's edge, and the ground (or the water's surface) under the feet
 function moveBody(s, world, swim, riding, carted, events, dt) {
   s.vy -= GRAVITY * dt;
   // (over the battlefield whoever falls far opens a parachute: out of a helicopter, off a roof)
-  if (world.front && s.vy < -9.5) s.vy += (-7 - s.vy) * Math.min(1, dt * 7);
+  if (world.front && s.vy < -9.5 && !(world.ocean && !chuted(s, world))) s.vy += (-7 - s.vy) * Math.min(1, dt * 7);
   const ox = s.x;
   const oz = s.z;
   if (world.arena && !s.zombie && !s.crouch && tucks(s, world)) s.crouch = 1;

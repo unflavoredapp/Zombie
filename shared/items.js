@@ -143,4 +143,6 @@ export const BASE_ITEM = {
   // shot into oneself: all of one's health, or all of one's breath (shared/pvp.js: a medic has both, anybody may buy them)
   HP_SHOT: 151,
   SP_SHOT: 152,
+  // Lockdown's money (shared/lockdown.js), as it lies on the ground
+  CASH: 154,
 };

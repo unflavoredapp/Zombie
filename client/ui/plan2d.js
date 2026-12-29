@@ -2,6 +2,7 @@
 // out of them with a hard shadow, what one can crouch behind, the cars, the air ducts - so that it is never out of step with what is out there.
 // The deploy screen, the map in the corner and the whole map ([M]) all show it (deploy.js, matchmap.js). Made once a world.
 import { COL } from '../../shared/collision.js';
+import { WATER_LEVEL } from '../../shared/constants.js';
 
 const EDGE = 14; // m drawn past the walls
 const N = 1792; // px a side
@@ -148,4 +149,57 @@ export function planOf(world) {
     g.restore();
   }
   return (world.plan2d = { cv, bare, x: 0, z: 0, span, n: N, out });
+}
+
+// The whole of Pelican Rock from above (shared/pelican.js), for [M]: the sea, the land with its light and its roads, the houses, and what each place
+// is called. Drawn once
+export function islePlan(world) {
+  if (world.isle2d) return world.isle2d;
+  const span = 1060, n = 1590, k = n / span, cx = -16, cz = -20, half = span / 2;
+  const small = document.createElement('canvas'), s = 795;
+  small.width = small.height = s;
+  const h = small.getContext('2d'), img = h.createImageData(s, s), d = img.data, at = world.heightAt, step = span / s;
+  for (let j = 0, q = 0; j < s; j++) for (let i = 0; i < s; i++, q += 4) {
+    const x = cx - half + (i + 0.5) * step, z = cz - half + (j + 0.5) * step;
+    let c = [58, 98, 122];
+    if (Math.abs(x) < 520 && Math.abs(z) < 270) {
+      const a = at(x, z);
+      if (a >= WATER_LEVEL) {
+        const lit = Math.max(-1, Math.min(1, (a - at(x - 3, z - 3)) / 3)), up = Math.max(0, Math.min(1, a / 38));
+        c = [104 + up * 42 + lit * 34, 116 + up * 30 + lit * 34, 78 + up * 34 + lit * 28];
+        const r = world.roadDistAt(x, z);
+        if (r < 2.6) c = world.roadKindAt(x, z) !== 2 ? [176, 158, 122] : [206, 200, 186];
+        else if (a < WATER_LEVEL + 5) c = [142 + lit * 30, 132 + lit * 30, 112 + lit * 26];
+      } else if (a > WATER_LEVEL - 5) c = [84, 132, 150];
+    }
+    d[q] = c[0], d[q + 1] = c[1], d[q + 2] = c[2], d[q + 3] = 255;
+  }
+  h.putImageData(img, 0, 0);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d'), X = (x) => (x - cx + half) * k, Z = (z) => (z - cz + half) * k;
+  g.imageSmoothingEnabled = true;
+  g.drawImage(small, 0, 0, n, n);
+  const quad = (T, o, grow = 0) => {
+    const P = (i, j) => [X(T.x + i * (T.hx + grow) * T.c + j * (T.hz + grow) * T.s) + o, Z(T.z - i * (T.hx + grow) * T.s + j * (T.hz + grow) * T.c) + o];
+    g.beginPath(), g.moveTo(...P(-1, -1)), g.lineTo(...P(1, -1)), g.lineTo(...P(1, 1)), g.lineTo(...P(-1, 1)), g.closePath(), g.fill();
+  };
+  const roofs = world.roofs.map((r) => ({ ...r }));
+  g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  for (const r of roofs) quad(r, 3);
+  g.fillStyle = '#f3efe4';
+  for (const r of roofs) quad(r, 0, 0.6);
+  g.fillStyle = '#4b5660';
+  for (const r of roofs) quad(r, 0);
+  // the tunnels under it all, dashed
+  g.strokeStyle = 'rgba(20, 30, 38, 0.7)', g.lineWidth = 2.6, g.setLineDash([7, 5]);
+  for (const w of [world.mine.main, ...world.mine.galleries]) g.beginPath(), w.x.forEach((x, i) => (i ? g.lineTo(X(x), Z(w.z[i])) : g.moveTo(X(x), Z(w.z[i])))), g.stroke();
+  g.setLineDash([]);
+  g.font = '600 21px Oswald, "Arial Narrow", Arial, sans-serif', g.textAlign = 'center', g.textBaseline = 'middle', g.lineJoin = 'round';
+  for (const z of world.zones) {
+    const up = { 'The Dock': 60, 'Recreation Yard': 40, Lighthouse: 34, "Warden's House": -24, 'Cell House': -36 }[z.name] ?? 28, y = Z(z.z) + up;
+    g.lineWidth = 5, g.strokeStyle = 'rgba(8, 12, 16, 0.85)', g.fillStyle = '#ffffff';
+    g.strokeText(z.name, X(z.x), y), g.fillText(z.name, X(z.x), y);
+  }
+  return (world.isle2d = { cv, bare: cv, x: cx, z: cz, span, n, out: 'rgb(58, 98, 122)' });
 }

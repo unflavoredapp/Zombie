@@ -11,8 +11,10 @@ const PLAIN = 2600; // triangles in a plain one, about
 const DUST = [0.86, 0.79, 0.66];
 const got = {};
 const _view = new THREE.Frustum(), _pm = new THREE.Matrix4(), _ball = new THREE.Sphere(new THREE.Vector3(), 3.2);
-async function load(name) {
-  const b = await (await fetch(URLS[`../models/cars/${name}.bin`])).arrayBuffer(), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), at = 4 + n;
+const load = (name) => loadBin(URLS[`../models/cars/${name}.bin`]);
+/** A model in this format from its address: [{ geometry, material, paint, solid, lod }]. */
+export async function loadBin(url, thin = true) {
+  const b = await (await fetch(url)).arrayBuffer(), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), at = 4 + n;
   const tex = {};
   for (const [k, [o, l]] of Object.entries(H.tex)) {
     const t = (tex[k] = new THREE.Texture(await createImageBitmap(new Blob([new Uint8Array(b, at + o, l)], { type: 'image/webp' }))));
@@ -36,7 +38,7 @@ async function load(name) {
   });
   // the plain one: none, or one that is not plain enough, is made from what there is (lighter.js)
   const tris = (l) => l.reduce((n, p) => n + p.geometry.index.count / 3, 0), good = parts.filter((p) => !p.lod), plain = parts.filter((p) => p.lod), from = plain.length ? plain : good, has = tris(from);
-  if (has <= PLAIN * 1.5) return parts;
+  if (!thin || has <= PLAIN * 1.5) return parts;
   const lists = await Promise.all(from.map((p) => lighten(p.geometry, [PLAIN / has], 0.03)));
   return [...good, ...from.map((p, i) => ({ ...p, lod: 1, geometry: lists[i][0] ? over(p.geometry, lists[i][0]) : p.geometry }))];
 }

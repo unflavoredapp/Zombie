@@ -26,7 +26,7 @@ export const methods = {
   sideOf(id) {
     const m = this.match;
     const t = m?.teams.get(id);
-    return !t ? undefined : m.ffa ? (id === this.myId ? 0 : 1) : t.team;
+    return !t ? undefined : m.ffa ? (id === this.myId ? 0 : 1) : m.isle ? (t.team === m.teams.get(this.myId)?.team ? 0 : 1) : t.team;
   },
 
   isEnemy(id) {

@@ -255,6 +255,7 @@ export const methods = {
     }
     if (this.match) this.tags.marks((m) => wm.push(m), this.killcam.live ? this.camera.position : rp, sc);
     if (this.match && this.self.alive) this.dogtags.marks((m) => wm.push(m), rp, sc);
+    if (this.match?.isle && this.self.alive) this.lock.marks((m) => wm.push(m), rp, sc);
     const hot = this.hotzone.now;
     if (hot && this.self.alive) {
       const d = dist(hot.x, hot.z), y = this.world.arena.level + 3.2;
@@ -339,6 +340,7 @@ export const methods = {
       arena: !!this.world.arena,
       hot: this.hotzone.now,
       dogtags: this.dogtags.dots(),
+      isle: this.lock.map(),
       tagged: this.match ? this.tags.dots() : null,
       sites: this.world.arena?.bomb?.sites,
       bomb: this.bombs.live && this.bombs.on.is !== 0 && (this.bombs.attacking || this.bombs.on.is === 2) ? this.bombs.on : null,

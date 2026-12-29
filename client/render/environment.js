@@ -166,6 +166,8 @@ const NUM_KEYS = ['hemi', 'dirI', 'fogD', 'mist', 'scatter', 'rays', 'exposure']
 // minute, and every phase ends on the sun position the next one starts from (no jump at the phase change).
 // Sunrise happens at the end of the night, so each day opens in light morning rather than red dawn.
 const MORNING = 0.04; // cycle position where every day starts: the sun is up and the sky is light
+// out on the bay (Pelican Rock, shared/pelican.js): a clear morning over cold water (this.bay: how much of it)
+const BAY = { zenith: C(0x3f74ad), horizon: C(0xb9d0de), glow: C(0xf2e8d2), hemiSky: C(0xb4cbe0), hemiGround: C(0x6b6a5c), dir: C(0xffefd2), fog: C(0x9db9ca) };
 const DUSK_SECS = 75; // end of the day: golden hour into blood-red dusk (the horde horn lands mid-way)
 const NIGHTFALL_SECS = 30; // start of the night: the last light drains away
 const DAWN_SECS = 60; // end of the night: the sky greys and the sun rises (the last wave lands at the start)
@@ -239,6 +241,7 @@ export class Environment {
     this.cycle = 0.46;
     this.gold = 0; // 0..1 (GOLD)
     this.cold = 0; // 0..1 (COLD)
+    this.bay = 0; // 0..1 (BAY)
     this.hall = false; // indoors, by lamplight (HALL)
     this.bright = 1; // x the exposure: a battlefield is lit to be seen across (Game.updateSurroundings)
     this.sunHeight = 0;
@@ -315,6 +318,7 @@ export class Environment {
     for (const key of NUM_KEYS) c[key] = A[key] + (B[key] - A[key]) * t;
     if (this.gold) for (const key of COLOR_KEYS) c[key].lerp(GOLD[key], this.gold);
     if (this.cold) for (const key of COLOR_KEYS) c[key].lerp(COLD[key], this.cold);
+    if (this.bay) for (const key of COLOR_KEYS) c[key].lerp(BAY[key], this.bay);
     if (overrides.fogMul) c.fogD *= overrides.fogMul;
     this.night = 1 - Math.max(0, Math.min(1, (sunH + 0.12) / 0.3));
     const u = this.uniforms;

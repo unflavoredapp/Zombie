@@ -118,6 +118,7 @@ export const methods = {
         return;
       }
     }
+    if (this.lock.look()) return; // (Lockdown's stations, crates and contracts)
     if (this.gun.look(false)) return; // at the grips of the mounted gun
     // the bell rope, the radio set
     if (this.fixtures.look(ox, oy, oz, _v.x, _v.y, _v.z, this.renderPos.y + EYE_HEIGHT, counts)) return;

@@ -15,14 +15,14 @@ const ROWS = 9;
 const many = (g) => g.stand && mapsOf(g.mode | 0).length > 1;
 const mapName = (g) => (many(g) ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
-const STANDING = [[MODE.TAGS, 'kc', 'Pick up their tags, no waiting', 16], [MODE.DEMO, 'dem', 'Two missiles, no waiting', 16], [MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
+const STANDING = [[MODE.ISLE, 'lock', 'Ten squads, one island', 40], [MODE.TAGS, 'kc', 'Pick up their tags, no waiting', 16], [MODE.DEMO, 'dem', 'Two missiles, no waiting', 16], [MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
 const PLAY = '<svg viewBox="0 0 14 14"><path d="M3 1.500l9 5.5-9 5.500z" fill="currentColor"/></svg>', WAIT = '<svg viewBox="0 0 14 14"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg>', FULL = '<svg viewBox="0 0 14 14"><path d="M2.5 2.500l9 9M11.5 2.500l-9 9" stroke="currentColor" stroke-width="3"/></svg>';
 const SHIELD = '<svg viewBox="0 0 16 14"><path d="M1 1h14v7l-7 5-7-5z" fill="currentColor"/><path d="M4 4h8M4 6.500h8" stroke="#3a2c0a" stroke-width="1.2"/></svg>';
 const kindOf = (g) => (g.stand ? 'wait' : g.full ? 'full' : g.phase === PHASE.DAY ? 'play' : 'wait');
 const STATE = { play: [PLAY, 'Playing'], wait: [WAIT, 'Waiting'], full: [FULL, 'Full'] };
 // the headings, and what each sorts by (first press; a second turns it round)
 const COLS = [['State', (g) => ['play', 'wait', 'full'].indexOf(kindOf(g))], ['Room', (g) => g.name.toLowerCase()], ['Mode', (g) => MODES[g.mode | 0].name], ['Map', (g) => mapName(g)], ['Players', (g) => -g.players], ['Score', null], ['Level', (g) => -level(g)]];
-const KIND = { snd: MODE.BOMB, tdm: MODE.TDM, ffa: MODE.FFA, dem: MODE.DEMO, kc: MODE.TAGS };
+const KIND = { snd: MODE.BOMB, tdm: MODE.TDM, ffa: MODE.FFA, dem: MODE.DEMO, kc: MODE.TAGS, lock: MODE.ISLE };
 
 export class RoomList {
   // splash: whose join a row uses
@@ -157,7 +157,7 @@ export class RoomList {
       for (const l of [mapName(g), `Players : ${seatsText(g)}`, `Mode : ${m.name}`, m.goal]) el('p', '', t, l);
       if (g.score) el('p', 'hot', t, `${TEAMS[0].name} ${g.score[0]} : ${g.score[1]} ${TEAMS[1].name}`);
       if (who.length) {
-        const ffa = (g.mode | 0) === MODE.FFA, half = Math.ceil(who.length / 2), box = el('div', 'rl-who', c);
+        const ffa = (g.mode | 0) === MODE.FFA || (g.mode | 0) === MODE.ISLE, half = Math.ceil(who.length / 2), box = el('div', 'rl-who', c);
         for (const k of [0, 1]) {
           const col = el('div', ffa ? '' : `s${k}`, box);
           for (const p of ffa ? who.slice(k * half, (k + 1) * half) : who.filter((q) => q.t === k)) {

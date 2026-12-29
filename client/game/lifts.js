@@ -25,7 +25,7 @@ export class LiftsView {
     this.near = []; // (drawn only by whoever is about)
     this.list = lifts.map((l) => {
       const leaves = [];
-      for (const [y, up] of [[l.top, 0], [l.low, 1]]) {
+      for (const [y, up] of l.stops ? l.stops.map((y, i) => [y, i ? 0 : 1]) : [[l.top, 0], [l.low, 1]]) {
         const g = new THREE.Group();
         g.position.set(l.x, y, l.z);
         g.rotation.y = l.ry; // (its +Z is the way out)

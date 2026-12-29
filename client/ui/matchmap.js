@@ -2,7 +2,7 @@
 // cover and its doors, drawn from the colliders themselves, so a tunnel shows as a tunnel and the hall over it does not show
 // through. Turned with you, facing up. On it: the flags as diamonds in the colour of who has them, your side as white dots, the wounded, the cars and helicopters; what is out of range and matters waits on the edge.
 // Minimap (minimap.js) hands its canvases over to this in a match and draws nothing else on them.
-import { planOf } from './plan2d.js';
+import { planOf, islePlan } from './plan2d.js';
 import { COL } from '../../shared/collision.js';
 import { WATER_LEVEL } from '../../shared/constants.js';
 import { HOT } from '../../shared/hotzone.js';
@@ -33,7 +33,7 @@ export class MatchMap {
 
   // out on the hills of the big valley (shared/valley.js), not in its tunnels nor up in a tower?
   hilly(world, x, z, y) {
-    return !!world.turbines && Math.abs(y - world.heightAt(x, z)) < 2.6;
+    return !!world.turbines && (Math.abs(y - world.heightAt(x, z)) < 2.6 || (world.ocean && !world.mine.under(x, y + 0.3, z) && (y > world.heightAt(x, z) + 14 || !(world.towers || []).some((T) => Math.hypot(T.x - x, T.z - z) < Math.hypot(T.hw, T.hd)))));
   }
   // the lie of the land under the plan: hills shaded from the north-west, the river, the roads
   land(world, x, z) {
@@ -46,7 +46,7 @@ export class MatchMap {
       const lit = Math.max(-1, Math.min(1, (a - world.heightAt(wx - 5, wz - 5)) / 4)), up = Math.min(1, Math.max(0, (a - world.arena.level) / 60));
       let c = [30 + up * 34 + lit * 16, 40 + up * 26 + lit * 17, 36 + up * 24 + lit * 14];
       if (a < WATER_LEVEL) c = [24, 62, 88];
-      else if (world.roadDistAt(wx, wz) < 2.4) c = world.roadKindAt(wx, wz) ? [92, 82, 62] : [98, 104, 108];
+      else if (world.roadDistAt(wx, wz) < 2.4) c = world.roadKindAt(wx, wz) !== 2 ? [92, 82, 62] : [98, 104, 108];
       d[k] = c[0], d[k + 1] = c[1], d[k + 2] = c[2], d[k + 3] = 255;
     }
     g.putImageData(img, 0, 0);
@@ -117,21 +117,55 @@ export class MatchMap {
     draw(walls, '#a9bac4', '#d3dee5', 1.3);
   }
 
+  // Lockdown (game/lockdown.js map): the gas and where it will stop, the squad, the contract, the stations and the crates
+  isle(g, s, on, ppm, u, half, clampEdge, whole) {
+    const c = on(s.ring.x, s.ring.z), R = s.ring.r * ppm, n = half * 2;
+    g.fillStyle = 'rgba(168, 182, 32, 0.34)';
+    g.beginPath(), g.rect(0, 0, n, n), g.arc(c[0], c[1], Math.max(0, R), 0, Math.PI * 2, true), g.fill('evenodd');
+    g.strokeStyle = '#dbe858', g.lineWidth = 2 * u;
+    g.beginPath(), g.arc(c[0], c[1], Math.max(0, R), 0, 7), g.stroke();
+    const t = on(s.to.x, s.to.z);
+    g.strokeStyle = '#ffffff', g.lineWidth = 1.8 * u;
+    g.beginPath(), g.arc(t[0], t[1], Math.max(1, s.to.r * ppm), 0, 7), g.stroke();
+    const dot = (o, color, r = 3.4, edge = false) => {
+      const p = on(o.x, o.z);
+      if (edge) clampEdge(p);
+      else if (Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - 4 * u) return;
+      g.fillStyle = color, g.strokeStyle = 'rgba(0, 0, 0, 0.85)', g.lineWidth = 1.5 * u;
+      g.beginPath(), g.arc(p[0], p[1], r * u, 0, 7), g.stroke(), g.fill();
+    };
+    const box = (o, color, letter, edge = false) => {
+      const p = on(o.x, o.z), h = (whole ? 7.5 : 6.5) * u;
+      if (edge) clampEdge(p);
+      else if (Math.max(Math.abs(p[0] - half), Math.abs(p[1] - half)) > half - h) return;
+      g.fillStyle = 'rgba(10, 13, 16, 0.86)', g.strokeStyle = color, g.lineWidth = 1.5 * u;
+      g.beginPath(), g.rect(p[0] - h, p[1] - h, h * 2, h * 2), g.fill(), g.stroke();
+      g.fillStyle = color, g.font = `700 ${11 * u}px Arial, sans-serif`, g.textAlign = 'center', g.textBaseline = 'middle';
+      g.fillText(letter, p[0], p[1] + 0.5 * u);
+    };
+    for (const o of s.stations) if (o.y > 2) box(o, '#7fe07a', '$');
+    for (const o of s.cards) dot(o, o.kind === 2 ? '#5cb4ff' : '#ff6a48', 2.6);
+    for (const o of s.drops) box(o, '#5cb4ff', 'L');
+    if (s.job) box(s.job, '#ff6a48', '!', true);
+    for (const o of s.seen) dot(o, '#ff3b2a', 3);
+    for (const o of s.mates) dot(o, o.color, 4, true);
+  }
+
   /** g: the disc's canvas, eg: the one over it, n: their side in px, size: in css px. d: Game.mapData() */
   draw(world, g, eg, n, size, d, dt) {
     // (a match's own map: the plan of plan2d.js; [M]: all of it, north up and with its names)
-    const air = world.arena && !world.front ? planOf(world) : null, whole = air && document.body.classList.contains('big-map');
+    const air = world.arena && !world.front ? planOf(world) : world.ocean && document.body.classList.contains('big-map') ? islePlan(world) : null, whole = air && document.body.classList.contains('big-map');
     const me = d.self, y = me.y ?? 0, A = world.arena;
     // (near an edge the map stops and it is we who move on it: it is never looked at past its end)
     const stay = (v, h) => (h > this.range * 0.92 ? Math.max(-h + this.range * 0.92, Math.min(h - this.range * 0.92, v)) : 0);
     const [x, z, yaw] = whole ? [air.x, air.z, 0] : air ? [stay(me.x, A.hx), stay(me.z, A.hz), me.yaw] : [me.x, me.z, me.yaw];
     const w = this.at;
-    if (air) this.at = { world, x: air.x, z: air.z, y };
-    else if (!w || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
+    if (air) this.at = { world, x: air.x, z: air.z, y, air: true };
+    else if (!w || w.air || w.world !== world || (w.hills ? !this.hilly(world, x, z, y) : Math.abs(w.y - y) > FLOOR) || Math.hypot(w.x - x, w.z - z) > this.span * KEEP) this.bake(world, x, z, y);
     const want = (d.self.riding ? RIDE : world.front ? WALK : YARD) * (document.body.classList.contains('big-map') ? 1.9 : near); // ([M]: more of it, and large)
-    if (whole) this.range = Math.max(world.arena.hx, world.arena.hz) + 2;
+    if (whole) this.range = air.span / 2;
     else this.range = this.range ? this.range + (want - this.range) * Math.min(1, dt * 4) : want;
-    const range = Math.min(this.range, this.span * 0.7), a = this.at, src = air ? (whole ? air.cv : air.bare) : this.cv, span = air ? air.span : this.span, spm = air ? air.n / air.span : this.ppm;
+    const range = whole ? air.span / 2 : Math.min(this.range, this.span * 0.7), a = this.at, src = air ? (whole ? air.cv : air.bare) : this.cv, span = air ? air.span : this.span, spm = air ? air.n / air.span : this.ppm;
     const c = Math.cos(yaw), s = Math.sin(yaw), half = n / 2;
     const k = n / (2 * range) / spm;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -158,6 +192,7 @@ export class MatchMap {
       p[1] = half + (dy / m) * lim;
       return true;
     };
+    if (d.isle) this.isle(eg, d.isle, on, ppm, u, half, clampEdge, whole);
     // cars and helicopters
     for (const v of d.vehicles || []) {
       if (v.mine) continue;

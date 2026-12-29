@@ -254,7 +254,7 @@ export function* terrainSteps(world) {
     // (how far from the eye the terrain is drawn: past it, on a world with mountains, the far mountains are - below)
     uCut: { value: 1e9 },
     // (1: snow over all of it but the faces: Frostpeak)
-    uSnowy: { value: world.arena?.snow ? 1 : 0 },
+    uSnowy: { value: world.arena?.snow ? 1 : world.ocean ? 2 : 0 },
     // (the quarry's pit, if the world has one: x, z, radius)
     uPit: { value: new THREE.Vector3(...((world.marks || []).find((m) => m.kind === 'pit') ? ((m) => [m.x, m.z, m.r])(world.marks.find((m) => m.kind === 'pit')) : [0, 0, 0])) },
     uHole: { value: Array.from({ length: HOLES }, (_, k) => (world.mine?.portals[k] ? new THREE.Vector4(world.mine.portals[k].x, world.mine.portals[k].z, world.mine.portals[k].dx, world.mine.portals[k].dz) : new THREE.Vector4(1e6, 1e6, 1, 0))) },
@@ -435,7 +435,19 @@ export function* terrainSteps(world) {
           float snow = smoothstep(176.0, 214.0, vWPos.y + (n2 - 0.5) * 40.0) * smoothstep(0.55, 0.8, vNw.y + (n1 - 0.5) * 0.25);
           ground = mix(ground, vec3(0.78, 0.8, 0.83) * (0.9 + 0.1 * cR.w), snow);
         }
-        if (uSnowy > 0.5) {
+        if (uSnowy > 1.5) {
+          // Pelican Rock: tan stone in ledges, orange earth round it and where it is trodden, sunlit grass on the flat
+          float up = smoothstep(0.74, 0.9, vNw.y + (n1 - 0.5) * 0.2);
+          float bed = 0.5 + 0.5 * sin(vWPos.y * 2.6 + (nMid.r - 0.5) * 2.2 + (nFine.g - 0.5) * 1.4);
+          vec4 st = vec4(0.4);
+          if (up < 0.98) st = triRock(tRock, vWPos * 0.8, normalize(vNw), 0.21, dpx * 0.8, dpy * 0.8); // (only where it shows)
+          vec3 stone = (0.14 + st.w * 1.05) * vec3(0.74, 0.58, 0.44) * (0.72 + 0.36 * bed);
+          vec3 earth = (0.35 + 0.65 * dot(cF.rgb + cG.rgb * 0.5 + cM.rgb, vec3(0.6)) + 0.25 * nFine.r) * vec3(0.5, 0.3, 0.15);
+          float gr = smoothstep(0.33, 0.52, nMid.g * 0.65 + n2 * 0.4);
+          vec3 turf = ground * vec3(1.35, 1.5, 0.75) + vec3(0.02, 0.03, 0.0);
+          ground = mix(stone, mix(earth, turf, gr), up);
+          rk = 1.0 - up;
+        } else if (uSnowy > 0.5) {
           float lies = smoothstep(0.62, 0.8, vNw.y + (n1 - 0.5) * 0.22);
           ground = mix(rk > 0.02 ? ground * vec3(0.9, 1.0, 1.15) : vec3(0.2, 0.23, 0.28) * (0.7 + 0.6 * n2), vec3(0.72, 0.78, 0.86) * (0.92 + 0.12 * n2), lies);
         }
@@ -482,6 +494,7 @@ export function* terrainSteps(world) {
           if (asph > 0.002) {
             vec3 a = textureGrad(tAsph, ROT * wp * 0.16, rwx * 0.16, rwy * 0.16).rgb;
             if (tb > 0.002) a = mix(a, textureGrad(tAsph, wp * 0.061 + 0.2, wx * 0.061, wy * 0.061).rgb, tb * 0.5);
+            if (uSnowy > 1.5) a = a * vec3(1.75, 1.6, 1.42) + 0.02; // (sun-bleached)
             // faded lane markings: dashed yellow centre line, white edge lines, worn through in places
             float grit = textureGrad(tNoise, wp * 1.9, wx * 1.9, wy * 1.9).g;
             float wear = smoothstep(0.25, 0.6, nFine.b) * smoothstep(0.2, 0.5, nMid.r) * smoothstep(0.3, 0.55, grit);

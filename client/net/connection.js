@@ -169,12 +169,13 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB || mode === MODE.DEMO, lives: mode === MODE.BOMB, demo: mode === MODE.DEMO, tags: mode === MODE.TAGS, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB || mode === MODE.DEMO, lives: mode === MODE.BOMB, demo: mode === MODE.DEMO, tags: mode === MODE.TAGS, isle: mode === MODE.ISLE, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();
               const t = r.u8();
               m.teams.set(id, { team: t & 1, klass: (t >> 1) & 31, hot: !!(t & 64), medic: !!(t & 128), level: r.u8(), dashes: r.u8(), deaths: r.u16(), assists: r.u8(), revives: r.u8(), takes: r.u8(), ...cardByte(r.u8()), ...picByte(r.u8()), round2: r.u8(), tag: r.u8() });
+              if (m.isle) m.teams.get(id).team = r.u8(); // (whose squad)
             }
             this.match = m;
             break;
@@ -195,6 +196,9 @@ export class Connection {
             break;
           case S2C.RACK:
             this.rack = Array.from({ length: 5 }, () => r.u8());
+            break;
+          case S2C.ISLE:
+            this.h.isle?.(r);
             break;
           case S2C.BOMB:
             this.h.bomb?.(r);

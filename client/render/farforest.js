@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { VEG } from './vegshading.js';
 
 // which picture a tree variant (world.js TREE_TYPES) is drawn by: 0 a conifer, 1 a broadleaf (the dead have none)
-const CARD = [0, 0, 0, -1, -1, 1, -1];
+const CARD = [0, 0, 0, -1, -1, 1, -1, 1];
 // how tall and wide each picture stands at scale 1 (m): about the trees' own size
 const SIZE = [
   [20, 7.6],
@@ -101,7 +101,8 @@ export class FarForest {
     for (let i = 0; i < trees.length; i += 6) {
       const c = CARD[trees[i + 5] | 0];
       if (c < 0) continue;
-      this.all.set([trees[i], trees[i + 1], trees[i + 2], c ? -trees[i + 3] : trees[i + 3]], k++ * 4);
+      this.all.set([trees[i], trees[i + 1], trees[i + 2], c ? -trees[i + 3] * ((trees[i + 5] | 0) === 7 ? 0.72 : 1) : trees[i + 3]] // (the round oak stands lower)
+     , k++ * 4);
     }
     this.n = n;
     this._d = new Float32Array(n);

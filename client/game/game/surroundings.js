@@ -212,13 +212,14 @@ export const methods = {
     if (!g.finale) this.global.timeLeft = Math.max(0, g.timeLeft - dt);
     else if (!g.escapeStalled) this.global.escapeT = Math.max(0, g.escapeT - dt); // a stalled warm-up stands still
     const snowy = !!this.world.arena?.snow;
-    this.env.gold = this.world.arena && !snowy ? 0.8 : 0;
+    this.env.gold = this.world.arena && !snowy && !this.world.ocean ? 0.8 : 0;
+    this.env.bay = this.world.ocean ? 0.92 : 0;
     this.env.cold = snowy ? 0.92 : 0;
     this.env.hall = !!this.world.arena?.indoors;
-    this.env.bright = this.env.hall ? 1 : snowy ? 1.05 : this.world.front || this.world.arena ? 1.6 : 1;
+    this.env.bright = this.env.hall ? 1 : snowy ? 1.05 : this.world.ocean ? 1.3 : this.world.front || this.world.arena ? 1.6 : 1;
     if (snowy && !this.weather.force?.snow) this.weather.force = { fog: 0.62, wind: 0.42, rain: 0.8, snow: 1, bolts: 0, cloud: 0.55, noBolts: true, arena: true }; // (snow falling, not much of it)
     else if (!snowy && this.weather.force?.snow) this.weather.force = null;
-    if (this.world.arena) this.weather.force ||= this.world.front ? { fog: 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : { fog: 0.1, wind: 0.3, rain: 0, bolts: 0, cloud: 0.12, noBolts: true, arena: true }; // (the town has one weather)
+    if (this.world.arena) this.weather.force ||= this.world.front ? { fog: this.world.ocean ? 0.05 : 0.22, wind: 0.3, rain: 0, bolts: 0, cloud: 0.08, noBolts: true, arena: true } : { fog: 0.1, wind: 0.3, rain: 0, bolts: 0, cloud: 0.12, noBolts: true, arena: true }; // (the town has one weather)
     else if (this.weather.force?.arena) this.weather.force = null;
     const weather = this.weather.update(dt, g, time, cam.position);
     if (weather.kind !== this.weatherKind) {
@@ -257,7 +258,7 @@ export const methods = {
     if (wet && !this._envOver.water) this.audio.footstep('water', undefined, undefined, undefined, 0.8);
     this._envOver.water = wet;
     this._envOver.moon = this.debugMoon ?? (cine ? 0 : g.moon || 0); // tonight's moon (MOON), from the dusk horn to dawn
-    this._envOver.fogMul = this.debugFog ?? (cine ? cine.fogMul : this.world.turbines ? 0.42 : 0); // (a cutscene's long shots see further than the day's haze lets a survivor; debugFog: a look-dev camera's)
+    this._envOver.fogMul = this.debugFog ?? (cine ? cine.fogMul : this.world.ocean ? 0.3 : this.world.turbines ? 0.42 : 0); // (a cutscene's long shots see further than the day's haze lets a survivor; debugFog: a look-dev camera's)
     this.env.update(dt, cycle, cam.position, time, weather, this._envOver);
     this.viewDist = Math.max(cine ? cine.far : 0, this.env.fogVisibility + 40); // how far anything is drawn: past it the haze has it
     this.staticWorld.update(cam.position, this.viewDist);

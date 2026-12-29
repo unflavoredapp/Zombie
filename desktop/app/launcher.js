@@ -11,7 +11,8 @@ $('launch').onclick = () => (($('launch').textContent = 'Launching'), ($('launch
 $('check').onclick = () => (bad ? L.again() : L.check(), again());
 // what there is to play: the picture of the place, large, and a tile for each (the newest first)
 const MAPS = [
-  ['frostpeak', 'Kill Confirmed', 'Frostpeak Station', '8 v 8. Whoever goes down drops their tags. Pick them up to score, or grab your own to deny them. First team to 40.', 1],
+  ['pelican', 'Lockdown', 'Pelican Rock', 'Ten squads of four drop onto a prison island. Find guns and armour, stay out of the gas, and be the last squad standing.', 1],
+  ['frostpeak', 'Kill Confirmed', 'Frostpeak Station', '8 v 8. Whoever goes down drops their tags. Pick them up to score, or grab your own to deny them. First team to 40.'],
   ['kestrel', 'Demolition', 'Kestrel Depot', '8 v 8. Two missiles to blow up, or to keep standing. Everybody comes back.'],
   ['harrow', 'Search & Destroy', 'Harrow Cross', '8 v 8. One life a round. Arm the bomb, or cut the wires.'],
   ['meridian', 'Search & Destroy', 'Meridian Hall', '8 v 8. Close corners, lifts, and ducts behind the walls.'],

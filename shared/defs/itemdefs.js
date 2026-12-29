@@ -171,6 +171,7 @@ export const ITEM_DEFS = {
   [ITEM.ENERGY_DRINK]: { name: 'Energy Drink', cat: 'cons', stack: 5, color: 0x6fc23a, desc: 'A can of something fizzy and very sweet. Refills your stamina in one go, even on the run. Quick drink [B].' },
   [ITEM.HP_SHOT]: { name: 'HP Shot', cat: 'cons', stack: 4, color: 0xd8342c, desc: 'An injector with a red bottle, for your own arm: all of your health back at once.' },
   [ITEM.SP_SHOT]: { name: 'SP Shot', cat: 'cons', stack: 4, color: 0x1f7dff, desc: 'An injector with a blue bottle, for your own arm: you can sprint again at once.' },
+  [ITEM.CASH]: { name: 'Cash', cat: 'res', stack: 10000, color: 0x5f8f57, desc: 'For the buy stations.' },
   [ITEM.DEFIB]: { name: 'Defibrillator', cat: 'cons', stack: 2, color: 0xd35400, desc: 'While you are down, use this to get back up. Found scavenging.' },
   // the weapons: `def` in each one's file (shared/weapons/)
   ...Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.def])),

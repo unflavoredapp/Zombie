@@ -13,11 +13,18 @@ export class Lifts {
   static floor(l, s) {
     const x = s.x - l.x, z = s.z - l.z;
     if (Math.abs(x * l.d[1] - z * l.d[0]) > l.r - 0.05 || Math.abs(x * l.d[0] + z * l.d[1]) > l.r - 0.15) return -1;
+    if (l.stops) return l.stops.findIndex((y) => Math.abs(s.y - y) < 1.6);
     return Math.abs(s.y - l.top) < 1.6 ? 1 : Math.abs(s.y - l.low) < 1.6 ? 0 : -1;
+  }
+  // (a tall house's lift: ACT.LIFT, the stop somebody in it has pressed)
+  ask(p, stop) {
+    const k = (this.of || []).findIndex((l) => l.stops && Lifts.floor(l, p.state) >= 0);
+    if (k < 0 || !p.alive || stop >= this.of[k].stops.length || this.at[k].step) return;
+    if (stop !== Lifts.floor(this.of[k], p.state)) this.at[k].to = stop;
   }
   update(dt) {
     const g = this.g;
-    const lifts = g.world.arena?.up?.lifts;
+    const lifts = g.world.front?.lifts || g.world.arena?.up?.lifts;
     if (!lifts?.length) return;
     if (this.of !== lifts) {
       this.of = lifts;
@@ -35,6 +42,12 @@ export class Lifts {
         in_.push([p, f]);
       }
       if (a.step === 0) {
+        // (a tall house's waits to be told where)
+        if (l.stops) {
+          if (a.to === undefined || !in_.length) (a.to = undefined), (a.t = 0);
+          else if ((a.t += dt) >= 0.35) this.go(l, k, 1);
+          return;
+        }
         // (who has just been brought is not taken back: not till they have been out of it)
         a.t = in_.some(([p]) => p.rode !== k) ? a.t + dt : 0;
         if (a.t >= LIFT.WAIT) this.go(l, k, 1);
@@ -42,7 +55,7 @@ export class Lifts {
         if (a.step === 2) return this.go(l, k, 0);
         for (const [p, f] of in_) {
           const s = p.state;
-          s.y += f ? l.low - l.top : l.top - l.low;
+          s.y += l.stops ? l.stops[a.to] - l.stops[f] : f ? l.low - l.top : l.top - l.low;
           s.vy = 0;
           p.rode = k;
           p.selfSync = true;
@@ -50,6 +63,7 @@ export class Lifts {
         }
         a.step = 2;
         a.t = 0;
+        a.to = undefined;
       }
     });
   }
@@ -57,7 +71,7 @@ export class Lifts {
     const g = this.g;
     this.at[k].step = step;
     this.at[k].t = 0;
-    for (const y of [l.top, l.low]) g.sound(step ? SOUND.VEH_DOOR : SOUND.BIKE_BELL, l.x, y + 1.4, l.z, 18);
+    for (const y of l.stops || [l.top, l.low]) g.sound(step ? SOUND.VEH_DOOR : SOUND.BIKE_BELL, l.x, y + 1.4, l.z, 18);
     g.emit((w) => {
       w.u8(EVT.LIFT);
       w.u8(k);

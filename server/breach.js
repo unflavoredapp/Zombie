@@ -36,6 +36,7 @@ export class Breaches {
     if (d) {
       g.nav.patch(d.gone, d.added);
       g.floors.patch([...d.gone, ...d.added]);
+      for (const t of g.match?.towers || []) for (const c of d.gone) t.patch(c.x, c.z, c.y0, c.y1);
       if (d.part && !d.glass) g.match.opened?.(d.hole, by);
       if (d.prop?.type === 'barrel') this.fuses.push({ x: d.prop.x, y: d.prop.y + 0.5, z: d.prop.z, t: g.time + BARREL.fuse + g.rng() * 0.15, by });
     }

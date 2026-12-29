@@ -854,6 +854,16 @@ GEN.olive = () => {
 };
 
 // chain-link fence mesh (alpha): 4x4 diamonds, galvanised wire with rust spots
+// the front of a cell: round bars, a flat rail across them
+GEN.jailbars = () => {
+  const W = 128, img = newImg(W, W);
+  eachPx(img, (x, y, i, d) => {
+    const u = ((x + 0.5) % 21.333) - 10.667, bar = Math.abs(u) < 3.4, rail = y > 56 && y < 68, k = rail ? 0.62 + (y < 59 ? 0.25 : 0) : 0.34 + 0.5 * Math.sqrt(Math.max(0, 1 - ((u + 1) / 4.4) ** 2));
+    d[i] = 150 * k, d[i + 1] = 158 * k, d[i + 2] = 152 * k;
+    d[i + 3] = bar || rail ? 255 : 0;
+  });
+  return { ...img };
+};
 GEN.chainlink = () => {
   const W = 128, cell = 32;
   const n = fbm(W, W, 4, 4, 3, 921);

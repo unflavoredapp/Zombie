@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/rng.js';
+import { MAT } from './materials.js';
 import { getTreeVariants, getBushVariants, getRockVariants, getCragVariants, getGrassPatch } from './models/vegetation.js';
 import { VEG } from './vegshading.js';
 import { G } from './globals.js';
@@ -506,6 +507,8 @@ export class Foliage {
     this.world = world;
     this.scene = scene;
     this.view = new ViewCull();
+    world.ocean ? MAT.rock.color.setRGB(1.9, 1.55, 1.2) : MAT.rock.color.setRGB(1, 1, 1);
+    MAT.rock.userData.moss.value = world.ocean ? 0.12 : 1; // (Pelican Rock's is pale sandstone)
     this.trees = new InstancedSet(scene, world.trees, getTreeVariants(), { radius: quality.treeDist, rebuildDist: 8, stretch: true, lod: true, receive: true });
     this.bushes = new InstancedSet(scene, world.bushes, getBushVariants(), { radius: 85, rebuildDist: 6, receive: true });
     this.rocks = new InstancedSet(scene, world.rocks, getRockVariants(), { radius: quality.treeDist, rebuildDist: 10, receive: true });

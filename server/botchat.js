@@ -75,6 +75,7 @@ export class BotChat {
   place(x, z, y = 0) {
     const w = this.g.world, at = { x, z };
     if (w.arena) {
+      if (w.ocean) return w.mine.under(x, y + 0.3, z) ? 'the tunnels' : w.zoneById[w.zoneAt(x, z)]?.name || '';
       const at = [TOWN, HALL, DEPOT, PEAK][w.arena.map].find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
       return at && this.g.floors?.up && y > this.g.floors.y - 0.5 ? `upstairs ${at}` : at;
     }

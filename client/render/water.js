@@ -12,6 +12,16 @@ export function buildWater(world) {
   const MAP_HALF = world.half;
   const H = world.heights;
   const quads = [];
+  // (an island: the sheet is run along each row of cells in one piece, and goes on out past the map)
+  if (world.ocean) {
+    const far = 1700, E = MAP_HALF, q = (x0, z0, x1, z1) => quads.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1);
+    for (const [a, b, c, d] of [[-E - far, -E - far, E + far, -E], [-E - far, E, E + far, E + far], [-E - far, -E, -E, E], [E, -E, E + far, E]]) q(a, b, c, d);
+    for (let j = 0; j < N - 1; j++) for (let i = 0, from = -1; i < N; i++) {
+      const k = j * N + i, wet = i < N - 1 && Math.min(H[k], H[k + 1], H[k + N], H[k + N + 1]) <= WATER_LEVEL + 0.02;
+      if (wet && from < 0) from = i;
+      if (!wet && from >= 0) q(-MAP_HALF + from * GRID_STEP, -MAP_HALF + j * GRID_STEP, -MAP_HALF + i * GRID_STEP, -MAP_HALF + (j + 1) * GRID_STEP), (from = -1);
+    }
+  } else
   for (let j = 0; j < N - 1; j++) {
     for (let i = 0; i < N - 1; i++) {
       const k = j * N + i;
@@ -44,7 +54,7 @@ export function buildWater(world) {
       {
         uTime: { value: 0 },
         uSky: { value: new THREE.Color(0x445566) },
-        uDeep: { value: new THREE.Color(0x05090a) },
+        uDeep: { value: new THREE.Color(world.ocean ? 0x0b2e40 : 0x05090a) },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunCol: { value: new THREE.Color(0xffffff) },
         uCam: { value: new THREE.Vector3() },
@@ -84,7 +94,7 @@ export function buildWater(world) {
         // The sheet lets a tenth of what is under it through. Inside the map that is the sea bed, dark; past the
         // map's edge there is none, only the haze behind the horizon, pale - which drew the edge of the map on the
         // sea as a straight line. So the sheet thickens to opaque over the last metres before the edge.
-        float alpha = 0.9;
+        float alpha = ${world.ocean ? '0.985 * (1.0 - smoothstep(1300.0, 2400.0, distance(uCam.xz, vW.xz)))' : '0.9'};
         // Past the map the sheet runs on for kilometres, and from high up (the wide views, the crossing's camera) its far
         // edge showed as a dark wedge over the horizon, the haze thin up there. So it fades out into the sky behind it
         // from SEA_FADE m out: the sea meets the sky in the haze wherever the eye is.

@@ -65,7 +65,7 @@ export const methods = {
         this.ui.notify(name.toUpperCase(), 'big', 4);
         if (!bomb) goal(); // (its rounds say it: ui/bombhud.js)
       };
-      const goal = () => this.ui.notify(ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[this.conn.match.mode].goal}`, 'sub', 5);
+      const goal = () => this.ui.notify(this.conn.match?.isle ? MODES[MODE.ISLE].goal : ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[this.conn.match.mode].goal}`, 'sub', 5);
       setTimeout(say, 400);
     }
   },

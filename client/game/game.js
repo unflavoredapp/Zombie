@@ -4,6 +4,7 @@ import { KillCam } from './killcam.js';
 import { HotGame } from './hotzone.js';
 import { TagGame } from './tagged.js';
 import { DogTags } from './dogtags.js';
+import { LockGame } from './lockdown.js';
 import { BotVoices } from './botvoice.js';
 import { BombGame } from './bomb.js';
 import { readBomb } from './bombwire.js';
@@ -184,6 +185,7 @@ export class Game {
     this.tags = new TagGame(this); // (the ankle monitors)
     this.hotzone = new HotGame(this); // (Team deathmatch)
     this.dogtags = new DogTags(this); // (Kill Confirmed)
+    this.lock = new LockGame(this); // (Lockdown)
     this.bombs = new BombGame(this); // (Search and Destroy)
     this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)
     this.selfBody = null; // our own survivor, shown to a debug camera that asks for it (updateSelfBody)
@@ -217,6 +219,7 @@ export class Game {
       replay: (r) => this.endReplay.begin(r), // (a match is over: its last kill, and the MVP)
       botVoice: (id, v, clip) => void this.botVoices.play(id, v, clip),
       bomb: (r) => this.bombs.tell(readBomb(r)),
+      isle: (r) => this.lock.tell(r),
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),
       cards: (m) => this.cards.onMessage(m), // (Dead Hand: game/cards.js)

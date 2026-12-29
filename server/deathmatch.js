@@ -488,7 +488,7 @@ export class Deathmatch {
     this.showT = HOLD;
     this.dirty = true;
     this.g.sound(SOUND.DAWN, 0, 0, 0, 0);
-    this.g.log(`match: ${t < 0 ? 'a draw' : this.ffa ? this.g.players.get(t)?.name : TEAMS[t].name} ${this.score.join('-')}`);
+    this.g.log(`match: ${t < 0 ? 'a draw' : this.ffa ? this.g.players.get(t)?.name : TEAMS[t]?.name ?? `squad ${t + 1}`} ${this.score.join('-')}`);
   }
 
   update(dt) {
@@ -608,7 +608,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 15);
+    const w = new Writer(20 + list.length * 16);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -618,7 +618,7 @@ export class Deathmatch {
     w.u8(list.length);
     for (const p of list) {
       w.u16(p.id);
-      w.u8(p.team | (p.klass << 1) | (p.tdm.hot ? 64 : 0) | (isMedic(p) ? 128 : 0));
+      w.u8((p.team & 1) | (p.klass << 1) | (p.tdm.hot ? 64 : 0) | (isMedic(p) ? 128 : 0));
       const at = { level: pvpInfo(p.pvp).level, dashes: dashesOf(p.pvp) };
       w.u8(at.level);
       w.u8(at.dashes);
@@ -629,6 +629,7 @@ export class Deathmatch {
       w.u8(has.pic | ((p.bot ? allowed({ border: has.border }, at.level).border : has.border) << 4));
       w.u8(p.round2 | 0);
       w.u8(this.tags.hours(p));
+      if (this.mode === MODE.ISLE) w.u8(p.team);
     }
     if (to) {
       to.session.conn.send(w.bytes());

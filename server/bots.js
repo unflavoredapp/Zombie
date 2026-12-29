@@ -103,7 +103,7 @@ export class Bots {
     if (g.phase !== PHASE.DAY || !(g.humanSeats() || g.standing) || this.none) return;
     if (g.tick % SERVER_TICK_RATE === 0) {
       const want = g.match.want();
-      for (const t of [0, 1]) {
+      for (let t = 0; t < want.length; t++) {
         const have = [...g.players.values()].filter((p) => p.bot && p.team === t);
         for (let n = have.length; n < want[t]; n++) this.recruit(t);
         if (have.length > want[t]) this.bank();

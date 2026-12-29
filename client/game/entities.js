@@ -6,13 +6,14 @@
 // are drawn by their own systems (vehicles.js, handcar.js, mountedgun.js).
 import * as THREE from 'three';
 import { ENT, PFLAG, HCAR_AT, dqpos, dqangle16, dqangle8, dqpitch } from '../../shared/protocol.js';
-import { CANIM, STRUCT_DEFS, AREA, SOUND, ITEM_DEFS, structPickRadius } from '../../shared/defs.js';
+import { CANIM, STRUCT_DEFS, AREA, SOUND, ITEM_DEFS, ITEM, structPickRadius } from '../../shared/defs.js';
 import { canReach } from '../../shared/collision.js';
 import { PICK_RADIUS, MATE_PICK_Y } from '../../shared/constants.js';
 import { setZombieViewer } from '../render/models/characters.js';
 import { createCat } from '../render/models/cat.js';
 import { createPickup } from '../render/models/pickups.js';
 import { StructureBatch } from '../render/structbatch.js';
+import { dropModel } from '../render/dropkit.js';
 import { createSupplyCrate } from '../render/models/misc.js';
 import { getTexture } from '../render/textures.js';
 import { rayNear } from './pickray.js';
@@ -168,6 +169,7 @@ export class Entities {
           if (cat === 'part' || cat === 'schem') this.caches.add(e); // car supplies & schematics glint from afar
           else this.loose.add(e); // a dropped gun, a death pile, zombie loot: lost in the grass without one
           const v = createPickup(e.item);
+          if (e.item === ITEM.PLATE) dropModel('plate', v);
           v.position.set(e.rx, e.ry, e.rz);
           v.rotation.y = ((e.id * 2654435761) % 1000) / 159;
           this.scene.add(v);

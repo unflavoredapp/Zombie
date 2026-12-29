@@ -293,6 +293,14 @@ BUILD[ITEM.WIRE] = (b) => {
   }
 };
 
+// money: three banded bundles, one across two
+BUILD[ITEM.CASH] = (b) => {
+  for (const [x, y, z, ry] of [[-0.045, 0, 0, 0.08], [0.045, 0, 0.01, -0.1], [0, 0.026, 0, 0.9]]) b.group({ p: [x, y, z], r: [0, ry, 0] }, () => {
+    b.box('paint', 0.074, 0.024, 0.156, { p: [0, 0.012, 0], c: [0.36, 0.5, 0.34] });
+    b.box('paint', 0.0755, 0.0255, 0.03, { p: [0, 0.012, 0], c: [0.86, 0.82, 0.68] });
+  });
+};
+
 BUILD[ITEM.PLATE] = (b) => {
   b.group({ p: [0, 0.03, 0], r: [-PI / 2 + 0.1, 0, 0.2] }, () => {
     b.cyl('olive', 0.6, 0.6, 0.3, 10, { theta: [-0.22, 0.44], open: true, p: [0, 0, -0.6], r: [0, 0, 0] });

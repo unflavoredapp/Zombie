@@ -10,8 +10,9 @@ import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
 import depotPic from './art/map-kestrel.jpg';
 import peakPic from './art/map-frostpeak.jpg';
+import rockPic from './art/map-pelican.jpg';
 
-const PICS = [townPic, hallPic, depotPic, peakPic];
+const PICS = [townPic, hallPic, depotPic, peakPic, rockPic];
 
 export class WaitRoom {
   constructor(parent, splash) {
@@ -71,7 +72,7 @@ export class WaitRoom {
     this.busy(this.s.joining);
     if (key === this.key) return;
     this.key = key;
-    const ffa = (g.mode | 0) === MODE.FFA, m = MODES[g.mode | 0], map = mapOf(g.seed, g.mode | 0), half = Math.ceil(g.max / 2);
+    const isle = (g.mode | 0) === MODE.ISLE, ffa = isle || (g.mode | 0) === MODE.FFA, m = MODES[g.mode | 0], map = mapOf(g.seed, g.mode | 0), half = Math.ceil(g.max / 2);
     this.mode.textContent = m.name;
     this.map.textContent = MAPS[map];
     this.pic.style.backgroundImage = `url(${PICS[map]})`;
@@ -87,7 +88,7 @@ export class WaitRoom {
     this.sides.forEach((S, k) => {
       S.h.classList.toggle('ffa', ffa);
       S.h.firstChild.innerHTML = ffa ? '' : signArt(k);
-      S.name.textContent = ffa ? 'Everybody for themselves' : TEAMS[k].name;
+      S.name.textContent = isle ? 'Squads of four' : ffa ? 'Everybody for themselves' : TEAMS[k].name;
       S.score.textContent = g.score ? String(g.score[k]) : '';
       S.rows.textContent = '';
       const list = ffa ? who.slice(k * half, (k + 1) * half) : who.filter((p) => p.t === k);

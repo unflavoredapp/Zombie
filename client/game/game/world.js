@@ -198,7 +198,7 @@ export const methods = {
     this.parked = this.world.cars ? new Parked(this.scene, this.world) : null; // (the cars in a match's streets)
     const t3 = performance.now();
     yield;
-    this.foliage = this.world.cave || (this.world.arena) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
+    this.foliage = this.world.cave || (this.world.arena && !this.world.ocean) ? noFoliage() : new Foliage(this.scene, this.world, this.renderer.q, this.settings.grassDistance);
     const t4 = performance.now();
     yield;
     if (!this.effects) this.effects = new Effects(this.scene, this.renderer.vmScene, this.world);
@@ -210,7 +210,7 @@ export const methods = {
     this.breaches.clear();
     this.breaches.world = null;
     this.liftsView?.dispose();
-    this.liftsView = this.world.arena?.up?.lifts?.length ? new LiftsView(this.scene, this.world.arena.up.lifts) : null;
+    this.liftsView = (this.world.front?.lifts || this.world.arena?.up?.lifts)?.length ? new LiftsView(this.scene, this.world.front?.lifts || this.world.arena.up.lifts) : null;
     if (!this.flyover) this.flyover = new Flyover(this.scene, this.effects.atlas);
     (this.crows ||= new Crows(this.scene)).setWorld(this.world); // over every hiding place still holding a car supply
     (this.graves ||= new Graves(this)).setWorld(this.world); // the earth of St. Agnes Cemetery, when it breaks open

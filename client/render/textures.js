@@ -30,7 +30,7 @@ export { CITY_ATLAS, cityUV } from './textures/city.js';
 // name -> generator: () => { canvas } | raw pixels { w, h, d }, with what `finish` and getNormalMap read off it. In the
 // order the textures have always been made and listed in (textureSteps, TEXTURE_NAMES): family by family, but with
 // chainlink, scareface and gravel, which came later, after the effects.
-const LATER = ['scareface', 'gravel', 'chainlink'];
+const LATER = ['scareface', 'gravel', 'chainlink', 'jailbars'];
 const FAMILIES = { ...SURFACE_GEN, ...PROP_GEN, ...VEGETATION_GEN, ...GROUND_GEN, ...FX_GEN };
 const GEN = {};
 for (const name in FAMILIES) if (!LATER.includes(name)) GEN[name] = FAMILIES[name];
