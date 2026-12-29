@@ -143,7 +143,6 @@ export class Splash {
     // what to play, ticked: any of the modes on any of the maps
     const pick = (this.modes = el('div', 'qj', colPlay));
     const banner = el('div', 'qj-top', pick);
-    banner.style.backgroundImage = `url(${mapPic})`;
     el('b', '', banner, 'Quick join');
     this.qjSub = el('span', '', banner, '');
     let kept = {};
@@ -285,9 +284,8 @@ export class Splash {
     quick.addEventListener('click', () => this.playPvp());
     this.pageTabs = Object.fromEntries([
       ...[['play', 'Quick join'], ['rooms', 'Room list'], ['create', 'Create room']].map(([id, text]) => go(id, button('wr-tab', strip, text))),
-      ...[['shop', 'Shop', mapPic], ['inv', 'Inventory', brickPic], ['profile', 'Profile', yardPic], ['ranking', 'Ranking', yardPic], ['achievements', 'Medals', bombPic]].map(([id, text, pic]) => {
+      ...[['shop', 'Shop'], ['inv', 'Inventory'], ['profile', 'Profile'], ['ranking', 'Ranking'], ['achievements', 'Medals']].map(([id, text]) => {
         const b = button(`wr-tile t-${id}`, side);
-        el('i', '', b).style.backgroundImage = `url(${pic})`;
         svgEl('em', '', b, id === 'shop' ? itemIcon(GUNS[8].gun) : id === 'inv' ? itemIcon(GUNS[0].gun) : glyph({ profile: 'person', ranking: 'trophy', achievements: 'star' }[id]));
         el('b', '', b, text);
         return go(id, b);
