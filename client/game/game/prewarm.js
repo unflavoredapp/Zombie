@@ -10,7 +10,7 @@ import { createProjectile } from '../../render/models/misc.js';
 
 const _v = new THREE.Vector3();
 // what a match puts in anybody's hands, or on the ground
-const HELD = [...GUNS, ...SIDEARMS, ...MELEES].map((o) => o.gun).concat(ITEM.DEFIB);
+const HELD = [...GUNS, ...SIDEARMS, ...MELEES].map((o) => o.gun);
 const THROWN = [ITEM.GRENADE, ...EXTRAS.map((o) => o.item)].filter((it, i, all) => [ITEM.GRENADE, ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.CLAYMORE, ITEM.BETTY].includes(it) && all.indexOf(it) === i);
 const FLYING = [PROJ.MOLOTOV, PROJ.PIPEBOMB, PROJ.GRENADE, PROJ.ROCKET, PROJ.CLAYMORE, PROJ.BETTY];
 

@@ -1,7 +1,7 @@
 // Game: what we carry and what we do with it - the backpack, quick heals and drinks, items used, crafts sent, and the
 // inventory screen's callbacks.
 import { CRAFT_STATION_RADIUS, STAMINA_MAX } from '../../../shared/constants.js';
-import { inventoryCap, ITEM, RECIPE_BY_ID, THROW_ITEMS, AMMO_ITEMS, CONSUMABLES, useWasted } from '../../../shared/defs.js';
+import { inventoryCap, ITEM, RECIPE_BY_ID, THROW_ITEMS, AMMO_ITEMS, CONSUMABLES, useWasted, ITEM_DEFS } from '../../../shared/defs.js';
 import { NO_SLOT, ACT } from '../../../shared/protocol.js';
 import { perkMods } from '../../../shared/progress.js';
 import { smallestStack } from '../../../shared/stacks.js';
@@ -68,7 +68,16 @@ export const methods = {
     return held;
   },
 
+  // a shot into one's own arm, if there is one left and it is of any use
+  shoot(item) {
+    const idx = smallestStack(this.inventory.slots, item), name = ITEM_DEFS[item].name;
+    if (idx < 0) return void this.ui.notify(`No ${name} left`, 'warning', 1.5);
+    if (this.prediction.state.using || this.self.useItem) return;
+    if (this.useConsumable(idx, item)) this.audio.playLocal('heal', { rate: item === ITEM.SP_SHOT ? 1.25 : 1 });
+  },
+
   quickHeal() {
+    if (this.match && smallestStack(this.inventory.slots, ITEM.HP_SHOT) >= 0) return this.shoot(ITEM.HP_SHOT);
     const inv = this.inventory.slots;
     const hp = this.self.hp;
     if (this.prediction.state.downed) {
@@ -93,6 +102,7 @@ export const methods = {
   quickDrink(idx = smallestStack(this.inventory.slots, ITEM.ENERGY_DRINK)) {
     const s = this.prediction.state;
     if (s.zombie || s.downed || s.using || this.self.useItem) return;
+    if (this.match) return this.shoot(ITEM.SP_SHOT);
     if (idx < 0) return void this.ui.notify('No energy drinks', 'warning', 1.5);
     if (s.stamina >= STAMINA_MAX - 0.5 && !s.exhausted) return void this.ui.notify('Stamina is already full', 'info', 1.5);
     if (this.useConsumable(idx, ITEM.ENERGY_DRINK)) this.audio.playLocal('drink');

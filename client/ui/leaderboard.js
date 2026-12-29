@@ -18,7 +18,7 @@ const COLS = {
   pkills: ['Kills', 'skull', 'Players and bots put down in matches'],
   pheads: ['Headshots', 'headshot', 'Kills to the head'],
   pwins: ['Wins', 'trophy', 'Matches won'],
-  previves: ['Revives', 'cross', 'Teammates brought back with the defibrillator'],
+  previves: ['HP shots', 'cross', 'HP shots taken when badly hurt'],
 };
 const LISTS = [
   ['all', 'All time'],

@@ -119,9 +119,6 @@ export class BombMatch extends Deathmatch {
   safe(p) {
     return super.safe(p) || this.phase !== PH.LIVE;
   }
-  revivable() {
-    return false; // (one life)
-  }
   tally() {}
   // (one life: whoever looks on has given theirs up for this round, and what they carried)
   leave(p) {

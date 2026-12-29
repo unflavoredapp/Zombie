@@ -369,7 +369,7 @@ export class Armory {
     });
     this.places.forEach((s, k) => {
       const w = this.armed(k), sold = k >= EX && !this.open(SLOTS[k - EX]) ? SLOTS[k - EX] : null;
-      const h = w ? w.o : k === 2 ? { name: MELEES[now.melee].name, item: MELEES[now.melee].gun, own: true } : k === 3 ? { name: 'Grenade', item: ITEM.GRENADE } : k === 4 ? (cls === medic ? { name: 'Defibrillator', item: ITEM.DEFIB } : null) : sold ? null : EXTRAS[extraIn(now.extra, k - EX)];
+      const h = w ? w.o : k === 2 ? { name: MELEES[now.melee].name, item: MELEES[now.melee].gun, own: true } : k === 3 ? { name: 'Grenade', item: ITEM.GRENADE } : k === 4 ? (cls === medic ? { name: 'HP shot', item: ITEM.HP_SHOT } : null) : sold ? null : EXTRAS[extraIn(now.extra, k - EX)];
       const none = !sold && (!h || (k >= EX && !w && !h.item));
       s.b.className = `ar-place${k === this.slot && !this.fly.hidden ? ' on' : ''}${sold ? ' shut' : ''}${none ? ' none' : ''}${k > 2 && k < EX ? ' set' : ''}`;
       s.b.disabled = k > 2 && k < EX;

@@ -119,12 +119,14 @@ export const EXTRAS = [
   { name: 'Bandages', item: ITEM.BANDAGE, n: 2, level: 2, price: 2000, blurb: 'Two of them, 25 health each' },
   { name: 'Ammo pouch', item: ITEM.AMMO_556, ammo: 1.5, level: 3, price: 3000, blurb: 'Half again the ammo for both guns' },
   { name: 'Molotov', item: ITEM.MOLOTOV, n: 1, level: 5, price: 5000, blurb: 'Sets the ground on fire' },
-  { name: 'Medkit', item: ITEM.MEDKIT, n: 1, level: 7, price: 7000, blurb: 'One, 80 health' },
+  { name: 'HP shot', item: ITEM.HP_SHOT, n: 1, level: 7, price: 7000, blurb: 'One: all of your health back at once' },
   { name: 'Riot vest', item: ITEM.RIOT, vest: true, level: 9, price: 9000, blurb: 'Takes half again what the Kevlar does' },
   { name: 'Pipe bomb', item: ITEM.PIPEBOMB, n: 1, level: 11, price: 10000, blurb: 'Beeps, then a big blast' },
   { name: 'Claymores', item: ITEM.CLAYMORE, n: 2, level: 4, price: 4500, blurb: 'Two: an enemy in its lasers sets it off' },
   { name: 'Bouncing betties', item: ITEM.BETTY, n: 2, level: 6, price: 6500, blurb: 'Two: stepped on, they jump. Lie down' },
+  { name: 'SP shots', item: ITEM.SP_SHOT, n: 2, level: 1, price: 1500, blurb: 'Two: all of your sprint back at once' },
 ];
+const SP = EXTRAS.findIndex((o) => o.item === ITEM.SP_SHOT);
 export const ARM_GUN = 64, ARM_SIDE = 128;
 export const extraIn = (extra, k) => ((extra | 0) >> (k * 8)) & 255;
 // what that is: { of: 'gun' | 'side' | 'extra', k, o, arm: is it a weapon }, or undefined
@@ -152,7 +154,7 @@ export const LIGHTS = [
 // what somebody is besides their gun
 export const PERKS = [
   { name: 'Rifleman', blurb: 'No kit: half again the ammo', level: 1, ammo: 1.5 },
-  { name: 'Medic', blurb: 'A defibrillator: [E] over a fallen teammate', level: 1, medic: true },
+  { name: 'Medic', blurb: 'Two HP shots on [5], and SP shots', level: 1, medic: true },
 ];
 // the strip under one's name, on the kill cam of whoever one has put down (client/ui/callcards.js, in this order)
 export const CARDS = [
@@ -194,9 +196,8 @@ export const BORDERS = [
   { name: 'Gold', level: 30, price: 12000 },
   { name: 'Warlord', level: 45, price: 20000 },
 ];
-// the medic's paddles: s after a fall that somebody can still be brought back, m to them, s they take, s till they are ready again, the
-// health one gets up with, s nothing hurts them then; m a bot goes for it
-export const MEDIC = { WINDOW: 10, REACH: 2.4, CHARGE: 1, AGAIN: 1.5, HP: 60, GUARD: 1.2, SEEK: 26 };
+// the medic (server/medic.js)
+export const MEDIC = { SHOTS: 2, BOT_AT: 45 }; // how many HP shots a medic has a life; the health under which a bot takes one
 // kit: { gun, side, camo, perk, card, round, pic, border, camo2, round2, parts, parts2, light, lcamo }, an index into each list (camo2, round2:
 // the sidearm's, the gun's when not told; parts, parts2: attach.js, as the guns come when not told; light, lcamo: the light's colour and camo). What of it this level may carry: the rest is the first of its list
 // (done: the achievements they have, a Set of ids or an object by id; level EVERYTHING: nothing is asked)
@@ -223,6 +224,11 @@ export function allowed(kit, level, done = null) {
     const at = kit?.arms?.[i];
     return { ...it, camo: ok(CAMOS, at?.camo, it.o.gun), round: ok(ROUNDS, at?.round), parts: partsFor(it.o, at?.parts, level, done) };
   });
+  // a medic has the SP shots besides, in the first of the places that has nothing in it, whether it is theirs yet or not
+  if (PERKS[ok(PERKS, kit?.perk)].medic && ![0, 1, 2].some((i) => extraIn(extra, i) === SP)) {
+    const free = [0, 1, 2].findIndex((i) => !extraIn(extra, i));
+    if (free >= 0) extra = withExtra(extra, free, SP);
+  }
   return { gun, side, melee: ok(MELEES, kit?.melee), extra, arms, camo2: ok(CAMOS, kit?.camo2 ?? kit?.camo, SIDEARMS[side].gun), round2: ok(ROUNDS, kit?.round2 ?? kit?.round), parts: partsFor(GUNS[gun], kit?.parts, level, done), parts2: partsFor(SIDEARMS[side], kit?.parts2, level, done), light: ok(LIGHTS, kit?.light), lcamo: CAMOS[kit?.lcamo]?.mastery ? 0 : ok(CAMOS, kit?.lcamo), camo: ok(CAMOS, kit?.camo, GUNS[gun].gun), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round), pic: ok(PICS, kit?.pic), border: ok(BORDERS, kit?.border) };
 }
 // ---------------------------------------------------------------- the shop
@@ -241,7 +247,7 @@ export const PACKS = [
   { name: 'Field Kit', items: ['side3', 'extra1', 'extra2', 'camo1', 'card2'], camo: 1, hue: ['#5d6b3a', '#c8d48a'], blurb: 'A better pistol, more grenades and bandages. The first thing to save for.' },
   { name: 'Whiteout', items: ['gun9', 'camo2', 'border2', 'pic5'], camo: 2, hue: ['#7f97ad', '#eaf6ff'], blurb: 'The Honey Badger, short and quiet, with a coat of snow.' },
   { name: 'Blood Tiger', items: ['gun8', 'camo3', 'light2', 'pic7'], camo: 3, hue: ['#7d1310', '#ff5a3c'], blurb: 'The SAK-21 in stripes nobody forgets.' },
-  { name: 'Combat Medic', items: ['extra2', 'extra5', 'camo11', 'card5'], camo: 11, hue: ['#8d2430', '#ffffff'], blurb: 'Bandages, a medkit and the colors to go with them.' },
+  { name: 'Combat Medic', items: ['extra2', 'extra5', 'camo11', 'card5'], camo: 11, hue: ['#8d2430', '#ffffff'], blurb: 'Bandages, an HP shot and the colors to go with them.' },
   { name: 'Long Watch', items: ['gun5', 'grip2', 'camo10', 'border3'], camo: 10, hue: ['#2c333a', '#a9c4d8'], blurb: 'A hunting rifle, a bipod to rest it on, and a black finish.' },
   { name: 'Heavy Metal', items: ['gun7', 'extra6', 'camo4', 'border4'], camo: 4, hue: ['#3f6b17', '#b7f24a'], blurb: 'The AA-12 and a riot vest: walk in and stay in.' },
   { name: 'Demolition', items: ['extra4', 'extra7', 'extra8', 'extra9', 'camo12'], camo: 12, hue: ['#7a5a08', '#ffc52e'], blurb: 'Everything that burns, beeps or jumps.' },

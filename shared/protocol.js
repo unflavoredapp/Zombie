@@ -60,7 +60,7 @@
 //   88: what is in the third place (shared/pvp.js MELEES), the last byte of ACT.CLASS
 //   89: what lay about and flew, in the replays at a match's end (S2C.REPLAY)
 //   90: Demolition (map 9, mode 3): its two targets, at the end of S2C.BOMB
-export const PROTOCOL_VERSION = 90;
+export const PROTOCOL_VERSION = 91;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -186,7 +186,6 @@ export const ACT = uniqueIds('ACT', {
   VEHICLE: 38, // u8 what (VACT), u16 entity id: get into a vehicle (shared/vehicles.js), out of the one they are in, or work its lights
   CLASS: 41, // u8 gun, u8 sidearm, u8 camo, u8 perk, u8 card, u8 rounds, u8 picture, u8 border, u8 sidearm's camo, u8 sidearm's rounds, u8 what is on the gun, u8 on the sidearm (attach.js), u8 the light's colour, u8 its camo: what to come back with in a match (shared/pvp.js GUNS, SIDEARMS, CAMOS, PERKS, CARDS)
   SPAWN_AT: 42, // u8 flag, or shared/conquest.js AT: where to come back to in Conquest. AT.MATE: then u16 whose side
-  SHOCK: 43, // u16 who: the medic's paddles on somebody of their side who has fallen (server/medic.js)
   COMMAND: 47, // u8 DO, u8 squads (a bit each), i16 x, i16 z (1/32 m): an order (server/commandmatch.js)
   BOMB: 46, // u8 1: hands on it (arming it, or cutting it), 0: let go of (server/bombmatch.js)
   SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)
@@ -599,7 +598,7 @@ export const BOARD_STATS = ['pkills', 'pheads', 'pwins', 'previves'];
 // How the leaderboard shows them (issue #302): in a co-op game the board leads with what a team does together -
 // nights seen through, teammates revived, runs escaped - and kills come last. The first is the column it is sorted
 // by until a player picks another. (Display only: the wire keeps BOARD_STATS' order.)
-export const BOARD_ORDER = ['pkills', 'pheads', 'pwins', 'previves'];
+export const BOARD_ORDER = ['pkills', 'pheads', 'pwins'];
 // the column to sort by: the one a player last picked (stored), or BOARD_ORDER's first
 export const boardSort = (stored) => (BOARD_STATS.includes(stored) ? stored : BOARD_ORDER[0]);
 export const BOARDF = { ME: 1, HERE: 2 }; // the recipient's own row; in this game right now

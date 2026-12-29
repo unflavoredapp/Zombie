@@ -1,7 +1,7 @@
 // Game: the HUD's state, gathered once a frame for ui/hud.js.
 import { PSTATUS } from './players.js';
 import { bindTag } from '../binds.js';
-import { GUNS, PERKS, MEDIC, MULTI_S, isOpen, pvpInfo } from '../../../shared/pvp.js';
+import { GUNS, PERKS, MULTI_S, isOpen, pvpInfo } from '../../../shared/pvp.js';
 import { magOf, partsInHand } from '../../../shared/attach.js';
 import { kit, setKit, onKit, challenges, allOpen } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
@@ -17,6 +17,7 @@ import { TDM, MODES } from '../../../shared/deathmatch.js';
 import { CLASSES, classOf } from '../../ui/classes.js';
 import { MatchHud } from '../../ui/match.js';
 import { BombHud } from '../../ui/bombhud.js';
+import { loadedIn } from '../../../shared/rounds.js';
 import { crosshairGap } from '../aimview.js';
 import { perkMods } from '../../../shared/progress.js';
 import { ROLE, GUARD, DRAG } from '../../../shared/roles.js';
@@ -108,7 +109,7 @@ export const methods = {
     const m = this.match;
     if (!m && !this.matchHud) return;
     this.matchHud ||= new MatchHud(this.ui.hud.root);
-    this.watchFallen(m);
+    this.medic = !!m && !!PERKS[this.kitNow?.perk]?.medic;
     this.deployNow(m);
     this.matchHud.onKit ||= (n) => this.matchKey(n);
     // (whatever is picked, here, the server hears of at once)
@@ -124,7 +125,7 @@ export const methods = {
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
     this.matchHud.what ||= () => this.whatPlayed();
-    this.matchHud.update(m, { hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.lives });
+    this.matchHud.update(m, { round: this.match?.bomb ? (this.bombs.on?.round | 0) + 1 : 0, hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.lives });
     this.bombs.update(dt);
     if (this.match && this.prediction?.state) (this.hud || {}).places = this.places(this.prediction.state);
     this.hotzone.update(dt);
@@ -204,41 +205,6 @@ export const methods = {
     const e = this.entities.ents.get(id);
     return e ? Math.round(Math.hypot(e.rx - this.renderPos.x, e.ry - this.renderPos.y, e.rz - this.renderPos.z)) : 0;
   },
-  // how far off the nearest medic of ours is while we lie there and can still be brought back, or -1
-  medicBy() {
-    if (this.self.alive || !this.match || this.match.ffa || (this.deadFor || 0) > MEDIC.WINDOW) return -1;
-    let best = 30;
-    for (const [id, t] of this.match.teams) {
-      const e = t.medic && id !== this.myId && t.team === this.sideOf(this.myId) && this.players.get(id)?.status === PSTATUS.ALIVE && this.entities.ents.get(id);
-      if (e && Math.abs(e.ry - this.renderPos.y) < 2.5) best = Math.min(best, Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z));
-    }
-    return best < 30 ? Math.round(best) : -1;
-  },
-  // who has fallen of ours and since when: how long a medic has (server/medic.js)
-  watchFallen(m) {
-    const was = this.fallen || new Map();
-    this.fallen = new Map();
-    if (!m || m.ffa || m.over) return;
-    const mine = this.sideOf(this.myId);
-    for (const [id, p] of this.players) if (p.status === PSTATUS.DEAD && this.sideOf(id) === mine) this.fallen.set(id, was.get(id) ?? this.time);
-    this.medic = !!PERKS[this.kitNow?.perk]?.medic;
-    if (this.shocking && (this.time > this.shocking.t + MEDIC.CHARGE + 0.15 || !this.self.alive)) this.shocking = null;
-  },
-  // the paddles: the one of ours who lies nearest within reach. Sets lookTarget and the prompt, and returns true
-  lookAtFallen() {
-    if (!this.medic || !this.fallen?.size) return false;
-    let best = null, bd = MEDIC.REACH - 0.2;
-    for (const [id, t] of this.fallen) {
-      const e = id !== this.myId && this.time - t < MEDIC.WINDOW - 0.3 && this.entities.ents.get(id);
-      const d = e ? Math.hypot(e.rx - this.renderPos.x, e.rz - this.renderPos.z) : 99;
-      if (d < bd && Math.abs(e.ry - this.renderPos.y) < 1.5) [bd, best] = [d, e];
-    }
-    if (!best) return false;
-    this.lookTarget = { shock: best.id };
-    const left = this.shocking ? Math.max(0, 1 - (this.time - this.shocking.t) / MEDIC.CHARGE) : 1;
-    this.prompt = this.shocking ? `Charging ${'▮'.repeat(Math.round((1 - left) * 8)).padEnd(8, '▯')} stay close` : `${bindTag('interact')} Shock ${this.name(best.id)} back up`;
-    return true;
-  },
   matchKey(n) {
     if (GUNS[n - 1] && isOpen(GUNS[n - 1], pvpInfo(this.pvpXp).level, challenges())) setKit({ gun: n - 1 });
     this.audio.playLocal('ui_click', { volume: 0.4 });
@@ -300,6 +266,7 @@ export const methods = {
     h.flashlightOn = this.localFlash;
     h.gunLight = !!this.gunLight;
     h.duty = !!this.match;
+    h.round = h.duty ? loadedIn(this.match.teams.get(this.myId), currentWeapon(this.prediction.state)) : 0;
     h.medic = !!this.medic;
     h.crouch = !!this.prediction.state.crouch;
     h.prone = this.prediction.state.crouch === PRONE;
@@ -353,7 +320,7 @@ export const methods = {
     const boss = g.bossId ? this.entities.ents.get(g.bossId) : null;
     h.boss = boss ? { name: ZOMBIE_DEFS[boss.ztype].name, hp: boss.q[5] / 255 } : null;
     this.updateMatch(dt);
-    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle && !this.lookTarget?.shock) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
+    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
     // dynamic crosshair
     // the ticks stand on the edge of the cone the next round is drawn from (shotSpread, as the server draws it), at
     // this field of view: what is inside them can be struck, what is outside cannot

@@ -4,7 +4,7 @@ import { GM } from '../../shared/gm.js';
 import { MODES, MODE, TEAMS, MAPS, mapOf } from '../../shared/deathmatch.js';
 import { PHASE } from '../../shared/constants.js';
 import { el, button } from './dom.js';
-import { flagImg } from './flags.js';
+import { signArt } from './flags.js';
 import { rankIcon } from './ranks.js';
 import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
@@ -85,7 +85,7 @@ export class WaitRoom {
     const mine = g.full ? -1 : ffa ? (on[0] < half ? 0 : 1) : on[1] < on[0] ? 1 : 0;
     this.sides.forEach((S, k) => {
       S.h.classList.toggle('ffa', ffa);
-      S.h.firstChild.innerHTML = ffa ? '' : flagImg(k);
+      S.h.firstChild.innerHTML = ffa ? '' : signArt(k);
       S.name.textContent = ffa ? 'Everybody for themselves' : TEAMS[k].name;
       S.score.textContent = g.score ? String(g.score[k]) : '';
       S.rows.textContent = '';

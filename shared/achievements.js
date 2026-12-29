@@ -21,7 +21,7 @@ import { PARTS, PART_SLOTS } from './attach.js';
 // The lifetime counts. The index is the stat's number on the wire: append only.
 //   the first ten are the campaign's (kills to days), kept for the numbers they hold on the wire; of those only `days` still counts here.
 //   A match's (server/pvprecord.js), all of them against the other side:
-//   pkills  kills            pheads    of them to the head      previves  teammates brought back    pwins    matches won
+//   pkills  kills            pheads    of them to the head      previves  HP shots taken when hurt    pwins    matches won
 //   pmatch  matches played   pflags    bombs armed and cut              pmvp      times MVP                 pmulti   doubles and better
 //   kauto   by assault rifle ksmg      submachine gun           kshot     shotgun                   ksnipe   hunting rifle, crossbow
 //   kpistol sidearm          kknife    knife                    kblast    grenade or rocket         klong    from LONG_SHOT m and more
@@ -65,9 +65,9 @@ export const ACHIEVEMENTS = [
   C(608, 'pheads_100', 'gold', 'pheads', 100, 'Headhunter', 'Get 100 kills to the head.', 'headshot'),
   C(609, 'pheads_500', 'platinum', 'pheads', 500, 'Dead Eye', 'Get 500 kills to the head.', 'headshot'),
   C(610, 'pheads_2500', 'mythic', 'pheads', 2500, 'One Shot, One Kill', 'Get 2,500 kills to the head.', 'headshot'),
-  C(611, 'previves_1', 'bronze', 'previves', 1, 'Get Up!', 'Bring a fallen teammate back with the defibrillator.', 'cross'),
-  C(612, 'previves_25', 'gold', 'previves', 25, 'Field Medic', 'Bring back 25 teammates.', 'cross'),
-  C(613, 'previves_100', 'platinum', 'previves', 100, 'Guardian Angel', 'Bring back 100 teammates.', 'cross'),
+  C(611, 'previves_1', 'bronze', 'previves', 1, 'Shot in the Arm', 'Take an HP shot with less than half your health left.', 'cross'),
+  C(612, 'previves_25', 'gold', 'previves', 25, 'Field Medic', 'Take 25 HP shots with less than half your health left.', 'cross'),
+  C(613, 'previves_100', 'platinum', 'previves', 100, 'Will Not Go Down', 'Take 100 HP shots with less than half your health left.', 'cross'),
   C(614, 'pwins_1', 'bronze', 'pwins', 1, 'Winner', 'Win a match.', 'trophy'),
   C(615, 'pwins_10', 'silver', 'pwins', 10, 'Winning Habit', 'Win 10 matches.', 'trophy'),
   C(616, 'pwins_25', 'gold', 'pwins', 25, 'Champion', 'Win 25 matches.', 'trophy'),
@@ -114,7 +114,7 @@ export const ACHIEVEMENTS = [
   F(652, 'frag_3', 'combat', 'gold', 'Three in One', 'Kill 3 with one grenade.', `item:${ITEM.GRENADE}`),
   F(653, 'long_80', 'combat', 'gold', 'Postcard', 'Get a kill from 80 m or more.', 'search'),
   F(654, 'match_20', 'combat', 'gold', 'Twenty Bomb', 'Get 20 kills in one match.', 'bossSkull'),
-  F(655, 'revive_3', 'combat', 'silver', 'Triage', 'Bring back 3 teammates in one match.', 'cross'),
+  F(655, 'revive_3', 'combat', 'silver', 'Triage', 'Take 3 HP shots in one match, each with less than half your health left.', 'cross'),
   F(656, 'last_word', 'combat', 'silver', 'The Last Word', 'Get the kill that ends the match: everybody watches it.', 'trophy'),
   F(657, 'payback', 'combat', 'bronze', 'Payback', 'Kill whoever killed you last.', 'claw'),
   F(658, 'nailed_it', 'combat', 'silver', 'From the Grave', 'Get a kill after you are dead.', 'skull'),

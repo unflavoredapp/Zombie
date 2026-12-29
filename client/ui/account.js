@@ -14,7 +14,7 @@ export const STAT_TILES = [
   ['pkills', 'Kills', 'skull'],
   ['pheads', 'Headshots', 'headshot'],
   ['pwins', 'Wins', 'trophy'],
-  ['previves', 'Revives', 'cross'],
+  ['previves', 'HP shots', 'cross'],
 ];
 
 // one of STAT_TILES, its value under its icon and name

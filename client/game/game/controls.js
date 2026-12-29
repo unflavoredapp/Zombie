@@ -1,7 +1,7 @@
 // Game: the keys and buttons - what a key going down or up does in play (binds.js says which action it is).
 import { zoomMap } from '../../ui/matchmap.js';
 import { SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
-import { ITEM, ITEM_DEFS, THROW_ITEMS } from '../../../shared/defs.js';
+import { ITEM, ITEM_DEFS, THROW_ITEMS, CONSUMABLES } from '../../../shared/defs.js';
 import { SLOTS, EXTRAS, extraIn } from '../../../shared/pvp.js';
 import { ACT, ENT } from '../../../shared/protocol.js';
 import { SPAWN_KEY } from '../../ui/spawnmenu.js';
@@ -165,6 +165,7 @@ export const methods = {
     const digit = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6'].findIndex(has);
     // in a match the weapons' places are more than the hands' slots: whatever is at home there comes up (the server hands it over: arm)
     const spot = this.match ? digit === 0 || digit === 1 ? digit : ['place6', 'place7', 'place8'].findIndex(has) + 5 : -1;
+    if (this.match && digit === 4) return void this.takePlace(4, s); // (the medic's own)
     if (spot >= 0 && spot !== 4) return void this.takePlace(spot, s);
     if (digit >= 0) {
       // (the mounted gun in their arms: any weapon key reaches for that weapon, and the gun drops where they stand)
@@ -312,18 +313,20 @@ export const methods = {
     const out = [arm(rack[0] ?? W[0]), arm(rack[1] ?? W[1]), { item: W[SLOT_MELEE] || 0, n: -1, on: !held && s.slot === SLOT_MELEE, up: true }];
     const thing = (item) => ({ item, n: counts[item] || 0, on: thrown === item, up: counts[item] > 0 });
     out.push(thing(ITEM.GRENADE));
+    out.push(this.medic ? { item: ITEM.HP_SHOT, n: counts[ITEM.HP_SHOT] || 0, on: false, up: false, use: true } : { item: 0, n: -1, on: false, up: false });
     SLOTS.forEach((_, i) => {
       if (rack[i + 2]) return out.push(arm(rack[i + 2]));
       const o = EXTRAS[extraIn(this.kitNow?.extra, i)], item = o?.item || 0;
       if (THROW_ITEMS.includes(item) && item !== ITEM.GRENADE) return out.push(thing(item));
       out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: false, up: false, use: !!item && !o.vest && !o.ammo && item !== ITEM.GRENADE });
     });
-    return out.map((o, i) => ({ ...o, k: i < 4 ? i + 1 : i + 2 }));
+    return out.map((o, i) => ({ ...o, k: i + 1 }));
   },
   // the key of a place (0..7): what is in it comes up, or is used
   takePlace(place, s) {
-    const all = this.places(s), i = place < 4 ? place : place - 1, o = all[i];
+    const all = this.places(s), o = all[place];
     if (!o?.item || !this.self.alive) return;
+    if (o.use && CONSUMABLES[o.item]?.shot) return void this.shoot(o.item);
     if (o.use && o.n > 0) return void this.useConsumable(this.inventory.findIndex((q) => q?.item === o.item), o.item);
     if (o.on || !(o.up || o.item === ITEM.GRENADE)) return;
     const was = all.findIndex((q) => q.on);

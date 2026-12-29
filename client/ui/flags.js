@@ -1,32 +1,27 @@
-// Each team's own sign and flag (shared/deathmatch.js TEAMS): the Cutters' saw blade, the Salvors' hook. One drawing for the page and the maps' canvases
-import green from './art/flag-0.png';
-import yellow from './art/flag-1.png';
+// Each team's own sign (shared/deathmatch.js TEAMS): the Cutters' hawk, the Salvors' three points. One drawing for the page and the maps' canvases
+import { TEAMS } from '../../shared/deathmatch.js';
 
 export const SIGNS = [
-  'M50.0 4.0L60.0 17.5L74.9 11.3L76.0 28.1L91.8 30.9L83.7 45.6L95.5 56.5L80.7 64.6L84.8 80.1L68.0 78.9L63.0 94.1L49.5 84.0L37.0 94.1L31.2 78.3L15.2 80.1L18.9 63.7L4.5 56.5L16.4 44.7L8.2 30.9L24.6 27.4L25.1 11.3L40.9 17.2ZM50.0 31.0L54.7 43.5L68.1 44.1L57.6 52.5L61.2 65.4L50.0 58.0L38.8 65.4L42.4 52.5L31.9 44.1L45.3 43.5Z',
-  'M43 6H57V13A9 9 0 0 1 55 28V37C69 40 78 51 78 64C78 81 65 94 49 94C34 94 23 83 21 69L16 73L19 52L38 60L31 64C33 74 40 81 49 81C58 81 65 74 65 64C65 54 58 48 45 48V28A9 9 0 0 1 43 13Z',
+  'M57 33L74 29L98 17L95 32L89 32L90 44L82 42L81 54L72 50L69 62L61 56L58 66L67 84L57 80L50 94L43 80L33 84L42 66L39 56L31 62L28 50L19 54L18 42L10 44L11 32L5 32L2 17L26 29L43 33L45 27L33 25L43 17Q50 10 57 17Q60 24 57 33Z',
+  'M50.0 3.0L68.0 27.0L59.0 42.0L50.0 33.0L41.0 42.0L32.0 27.0ZM90.7 73.5L60.9 77.1L52.4 61.8L64.7 58.5L61.4 46.2L78.9 45.9ZM9.3 73.5L21.1 45.9L38.6 46.2L35.3 58.5L47.6 61.8L39.1 77.1Z',
 ];
-// what the sign on each cloth is drawn in
-export const INK = ['#ffffff', '#1b1508'];
+// the sign by itself, in the light of its own side (.sign: ux-duty.css; --team is set where it stands)
+export const signArt = (team) => `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" d="${SIGNS[team]}"/></svg>`;
 
-// each team's flag (the model of client/models/flags, a picture of it: scripts/bake-art.mjs)
-const PICS = [green, yellow];
-export const flagImg = (team) => `<img src="${PICS[team]}" alt="" draggable="false">`;
-
-const imgs = PICS.map((src) => {
-  if (typeof Image === 'undefined') return null;
-  const im = new Image();
-  im.src = src;
-  return im;
-});
-// a flag on its pole, planted at (x, y); u: px a unit, 38 of them high. text: a letter beside it (a site's)
+const paths = typeof Path2D === 'undefined' ? [] : SIGNS.map((d) => new Path2D(d));
+// a side's sign over (x, y) on a map, lit in its colour; u: px a unit, 24 of them high. text: a letter beside it (a site's)
 export function drawFlag(g, team, x, y, u, text = '') {
-  const s = 38 * u, top = y - s * 0.97, h = 18 * u;
+  const s = 24 * u, top = y - s - 2 * u, color = TEAMS[team].color;
   g.fillStyle = 'rgba(0, 0, 0, 0.45)';
   g.beginPath(), g.ellipse(x, y, 5 * u, 2.4 * u, 0, 0, 7), g.fill();
   g.save();
-  g.shadowColor = 'rgba(0, 0, 0, 0.75)', g.shadowBlur = 4 * u;
-  if (imgs[team]?.complete) g.drawImage(imgs[team], x - s * 0.08, top, s, s);
+  g.translate(x - s / 2, top), g.scale(s / 100, s / 100);
+  g.lineJoin = 'round', g.lineWidth = 16, g.strokeStyle = 'rgba(8, 12, 15, 0.8)';
+  g.stroke(paths[team]);
+  g.shadowColor = color, g.shadowBlur = 12 * u, g.lineWidth = 7, g.strokeStyle = color;
+  g.stroke(paths[team]);
+  g.fillStyle = '#fff';
+  g.fill(paths[team], 'evenodd');
   g.restore();
   if (!text) return;
   g.font = `700 ${17 * u}px Oswald, 'Arial Narrow', Arial, sans-serif`;
@@ -34,7 +29,7 @@ export function drawFlag(g, team, x, y, u, text = '') {
   g.textBaseline = 'middle';
   g.lineWidth = 3.5 * u;
   g.strokeStyle = 'rgba(8, 12, 15, 0.9)';
-  g.strokeText(text, x - 11 * u, top + h / 2);
+  g.strokeText(text, x - 20 * u, top + s / 2);
   g.fillStyle = '#fff';
-  g.fillText(text, x - 11 * u, top + h / 2);
+  g.fillText(text, x - 20 * u, top + s / 2);
 }

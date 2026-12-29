@@ -327,7 +327,6 @@ export class Connection {
         w.u8(args[0]);
         break;
       case ACT.SPOT:
-      case ACT.SHOCK:
         w.u16(args[0]);
         break;
       case ACT.CLASS:

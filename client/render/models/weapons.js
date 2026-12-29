@@ -410,6 +410,26 @@ function makeKit() {
   return mb.build().geometry;
 }
 
+// a shot (the "use" prop of ITEM.HP_SHOT, SP_SHOT): weapon space, the glass through the fist along Z, its needle to -Z, the plunger behind the thumb
+const SHOT = { TIP: 0.152, PUSH: 0.024 };
+function makeShot(color, part) {
+  const mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });
+  const seg = (z0, z1, r0, r1, c) => mb.seg(0, [0, 0, z0], [0, 0, z1], r0, r1, { region: WR.PLAIN, color: c, rs: 14, hs: 1, caps: 1, capScale: 0.02 });
+  if (part) {
+    seg(0.05, 0.078, 0.004, 0.004, 0xc9d2d6);
+    seg(0.078, 0.083, 0.0125, 0.0125, 0x2a3034);
+    return mb.build().geometry;
+  }
+  seg(0.046, 0.05, 0.017, 0.017, 0x2a3034);
+  seg(-0.1, 0.046, 0.0122, 0.0122, 0xe9eef0);
+  seg(-0.094, -0.05, 0.0129, 0.0129, color);
+  seg(-0.112, -0.1, 0.005, 0.0122, 0x2a3034);
+  seg(-SHOT.TIP, -0.112, 0.0007, 0.0012, 0xdfe6ea);
+  return mb.build().geometry;
+}
+const SHOT_ARM = handQ(-1, [0.82, 0.1, -0.56], [0.1, 0.94, 0.32]), SHOT_WRIST = new THREE.Vector3(0.085, -0.145, -0.43), SHOT_POLE = new THREE.Vector3(-0.9, -0.5, 0.2);
+const NO_CENTER = new THREE.Vector3(), SHOT_FIST = handQ(1, [0, -Math.cos(0.52), -Math.sin(0.52)], [-1, 0, 0]); // (the fist that holds the knife: weapons/knife.js)
+
 // opened tin of tuna (food "use" prop): held upright between the palms, lid peeled back off the far rim
 function makeCan() {
   const mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });
@@ -786,6 +806,13 @@ export class ViewModel {
     this.kitGrip = food ? 0.068 : this.drinking ? 0.055 : 0.1;
     // the hand poses fitted to each prop's sides (left, right)
     this.usePose = meat ? ['meatL', 'meatR'] : food ? ['tinHold', 'tinHold'] : this.drinking ? ['drinkHold', 'drinkHold'] : ['kitHold', 'kitHold'];
+    const shot = (this.shooting = CONSUMABLES[item]?.shot || 0);
+    if (shot) {
+      this.shotGeo ||= [0xd8342c, 0x2bb8cc].map((c) => makeShot(c));
+      this.kit.geometry = this.shotGeo[shot - 1];
+      if (!this.plunger) this.kit.add((this.plunger = new THREE.Mesh(makeShot(0, true), this.kit.material)));
+    }
+    if (this.plunger) this.plunger.visible = !!shot;
     this.act = { type: 'use', t: 0, dur: Math.max(0.6, duration) + 0.35 };
   }
 
@@ -2179,7 +2206,34 @@ export class ViewModel {
     return true;
   }
 
+  // a shot: the left forearm comes up across the view, the right fist drives the needle into it, the plunger goes down, and both are away
+  _animShot(u) {
+    const up = win(u, 0.0, 0.2, 0.76, 0.98), low = (1 - up) * 0.34;
+    this.kit.visible = up > 0.02;
+    for (const arm of [this.armL, this.armR]) arm.setVisible(up > 0.02);
+    this.armL.setPose('grip');
+    this.armR.setPose('knife');
+    const hit = smoothstep(0.34, 0.41, u) * (1 - smoothstep(0.62, 0.72, u)); // (in the arm)
+    const give = win(u, 0.39, 0.43, 0.46, 0.6); // (which gives under it)
+    _v2.copy(SHOT_WRIST);
+    _v2.y -= low + give * 0.008;
+    this._solveArm(this.armL, _v2, SHOT_ARM, SHOULDER_L, SHOT_POLE, NO_CENTER);
+    // where in the forearm: past the wrist toward the elbow, on the side the eye sees
+    const elbow = _v4.set(0, -ARM_L1, 0).applyQuaternion(_qU).add(SHOULDER_L);
+    const at = _v5.copy(SHOT_WRIST).setY(SHOT_WRIST.y - low - give * 0.008).lerp(elbow, 0.58);
+    const z = _v6.set(0.7, 0.7, 0.12).normalize(); // (from the needle's point back along it)
+    const y = _v7.set(0.42, -0.5, 0.76).addScaledVector(z, -(0.42 * z.x - 0.5 * z.y + 0.76 * z.z)).normalize();
+    _m1.makeBasis(_v8.crossVectors(y, z), y, z);
+    const q = this.kit.quaternion.setFromRotationMatrix(_m1);
+    this.kit.position.copy(at).addScaledVector(z, SHOT.TIP + 0.022 + (1 - hit) * 0.085);
+    this.plunger.position.z = -SHOT.PUSH * smoothstep(0.42, 0.56, u);
+    _q1.copy(q).multiply(SHOT_FIST);
+    _v2.copy(this.kit.position);
+    this._solveArm(this.armR, _v2, _q1, SHOULDER_R, POLE_R);
+  }
+
   _animUse(u, t) {
+    if (this.shooting) return void this._animShot(u);
     // kit held in front with both hands on its sides; small fiddling motion while "using". A drink goes up instead,
     // its lid to the mouth under the eyes and tipped past level, so it is the side and the bottom that are seen
     const up = win(u, 0.05, 0.25, 0.78, 0.95);

@@ -1,4 +1,4 @@
-// The classes (the deploy screen's tabs, the name on the panel in play): the guns each goes in with, and the medic, who has the paddles
+// The classes (the deploy screen's tabs, the name on the panel in play): the guns each goes in with, and the medic, who has the shots
 import { ITEM } from '../../shared/defs.js';
 import { GUNS, PERKS } from '../../shared/pvp.js';
 

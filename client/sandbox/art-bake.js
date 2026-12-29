@@ -1,10 +1,7 @@
-// Draws the pictures of the match's panel and map from the models themselves, for client/ui/art: the two teams' flags (client/models/flags, with
-// their own signs on the cloth) and the soldier standing, down on a knee and lying, in the panel's blue. scripts/bake-art.mjs keeps them as files.
+// Draws the pictures of the match's panel and map from the models themselves, for client/ui/art: the soldier standing, down on a knee and lying, in the panel's blue. scripts/bake-art.mjs keeps them as files.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createSurvivor } from '../render/models/characters.js';
 import { loadSoldiers } from '../render/models/soldiers.js';
-import { SIGNS, INK } from '../ui/flags.js';
 const out = (window.out = {});
 const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 R.setClearColor(0, 0);
@@ -34,33 +31,6 @@ const shot = (root, w, h, from, pad = 1.06) => {
   cv.getContext('2d').drawImage(R.domElement, 0, 0);
   return { cv, C };
 };
-const G = new GLTFLoader();
-for (const [k, c] of ['green', 'yellow'].entries()) {
-  const f = (await G.loadAsync(new URL(`../models/flags/flag_${c}.gltf`, import.meta.url).href)).scene;
-  // (a slimmer pole than it comes with, and more cloth)
-  f.traverse((o) => {
-    const P = o.isMesh && o.geometry.attributes.position;
-    if (!P) return;
-    for (let i = 0; i < P.count; i++) {
-      const z = P.getZ(i), pole = z > -0.03;
-      if (pole) P.setXYZ(i, P.getX(i) * 0.42, P.getY(i) * 1.02, z * 0.42);
-      else P.setXYZ(i, P.getX(i), 0.27 + (P.getY(i) - 0.262) * 1.3, z);
-    }
-    if (k) o.material = o.material.clone(), o.material.color.setRGB(1.1, 1.3, 0.35);
-    o.geometry.computeVertexNormals();
-  });
-  S.add(f);
-  const { cv, C } = shot(f, 256, 256, new THREE.Vector3(1, 0.08, -0.18).normalize());
-  // the sign, on the middle of the cloth
-  const p = new THREE.Vector3(0.02, 0.2, -0.083).project(C), g = cv.getContext('2d'), s = 0.72;
-  g.save();
-  g.translate(((p.x + 1) / 2) * 256, ((1 - p.y) / 2) * 256), g.scale(s, s), g.translate(-50, -50);
-  g.fillStyle = INK[k];
-  g.fill(new Path2D(SIGNS[k]), 'evenodd');
-  g.restore();
-  out[`flag-${k}.png`] = cv.toDataURL('image/png');
-  S.remove(f);
-}
 await loadSoldiers();
 for (const [name, st, w, h] of [['stand', {}, 150, 240], ['crouch', { crouch: true }, 150, 240], ['prone', { prone: true }, 240, 150]]) {
   const sv = createSurvivor(3, 0);

@@ -9,6 +9,9 @@ import { HELD_ICONS } from './icons/index.js';
 
 // ---------------------------------------------------------------- item silhouettes
 // Each entry: [viewBox width, viewBox height, inner markup]. The held items' own are in icons/ (one file each).
+// a needle: the ring it is pressed by, the glass with what is in it, the point (the shots: ITEM.HP_SHOT, SP_SHOT)
+const SYRINGE = '<path fill="currentColor" fill-rule="evenodd" d="M27.500 2.500L41.500 16.500L39 19L35.500 15.500L32 19L35 22L32.500 24.500L30.700 22.700L17.500 35.900L9.500 36.500L3 43L1 41L7.500 34.500L8.100 26.500L21.300 13.300L19.500 11.500L22 9L25 12L28.500 8.500L25 5ZM23.500 15.900L11 28.400L10.700 33.300L15.600 33L28.100 20.500Z"/><path fill="currentColor" opacity="0.6" d="M17.500 22.300L25.400 23.100L15.300 32.700L11 33L11.300 28.700Z"/>';
+const SHOT_WORD = (t) => `<text x="43" y="42" text-anchor="end" fill="currentColor" font-family="Arial, sans-serif" font-weight="900" font-size="15">${t}</text>`;
 const nail = (tr) => `<path transform="${tr}" d="M-4 0H4V2.2H1.2V21.5L0 26L-1.2 21.5V2.2H-4Z"/>`;
 
 const round9 = (x) =>
@@ -130,6 +133,9 @@ const ITEM_ICONS = {
     28,
     E('M4 10H28Q32 10 34 14Q32 18 28 18H4Q2 18 2 14Q2 10 4 10Z' + rct(8, 12, 1.2, 4) + rct(14, 12, 1.2, 4) + rct(20, 12, 1.2, 4)),
   ],
+  // a needle, and what it gives
+  [ITEM.HP_SHOT]: [44, 44, SYRINGE + SHOT_WORD('HP')],
+  [ITEM.SP_SHOT]: [44, 44, SYRINGE + SHOT_WORD('SP')],
   [ITEM.DEFIB]: [
     36,
     32,

@@ -45,7 +45,6 @@ export const methods = {
       else this.cat.look();
       return;
     }
-    if (this.match && this.lookAtFallen()) return;
     cam.getWorldDirection(_v);
     const ox = cam.position.x;
     const oy = cam.position.y;

@@ -262,6 +262,7 @@ export const methods = {
       this.sound(SOUND.HEAL, p.state.x, p.state.y + 1, p.state.z, 12);
       return;
     }
+    if (u.item === ITEM.HP_SHOT && p.hp * 2 < p.maxHp) this.match?.record?.revived(p);
     if (c.heal) p.hp = Math.min(p.maxHp, p.hp + c.heal);
     if (c.stamina) {
       p.state.stamina = 100;

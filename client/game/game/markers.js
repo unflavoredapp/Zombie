@@ -1,7 +1,6 @@
 // Game: the markers - on the compass, standing in the world, on the field map and the minimap - and the pings.
 import { HOT } from '../../../shared/hotzone.js';
 import { rankIcon } from '../../ui/ranks.js';
-import { MEDIC } from '../../../shared/pvp.js';
 import * as THREE from 'three';
 import { ITEM, PROJ, ZOMBIE_DEFS, ZTYPE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
 import { ACT, ENT, PING_KIND, PFLAG, ZSTATUS } from '../../../shared/protocol.js';
@@ -248,13 +247,6 @@ export const methods = {
     }
     // a new player's walkthrough: the zombie coming for them, the tree or rock to hit (onboarding.js, last frame's)
     for (const m of this.onboarding.marks) wm.push(m);
-    // a medic sees who of ours lies there and can still be brought back, and for how long
-    if (this.medic && this.self.alive) for (const [id, t] of this.fallen || []) {
-      const e = this.entities.ents.get(id), left = MEDIC.WINDOW - (this.time - t);
-      if (!e || left < 0.5 || id === this.myId) continue;
-      const d = dist(e.rx, e.rz);
-      if (d < 40 && Math.abs(e.ry - rp.y) < 3 && this.project(e.rx, e.ry + 0.9, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: glyph('downed'), name: this.name(id), sub: `${Math.ceil(left)}s · ${Math.round(d)}m`, bar: left / MEDIC.WINDOW, cls: 'downed', scale: 1 });
-    }
     // the charges of one's own side, so that nobody walks into them
     if (this.match) for (const e of this.entities.ents.values()) {
       if (e.kind !== ENT.PROJECTILE || (e.ptype !== PROJ.CLAYMORE && e.ptype !== PROJ.BETTY) || (e.owner !== this.myId && this.isEnemy(e.owner))) continue;

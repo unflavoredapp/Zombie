@@ -14,7 +14,7 @@ import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, MELEES, EVERYTHING, SLOTS, EXTRAS, extraIn } from '../shared/pvp.js';
+import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, MELEES, EVERYTHING, SLOTS, EXTRAS, extraIn, MEDIC } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { raycastWorld } from '../shared/collision.js';
@@ -180,7 +180,6 @@ export class Deathmatch {
     p.tdm.hurtBy?.clear();
     if (p.bot) Object.assign(p.bot, { foe: 0, sees: false, fireT: 0, seenT: 0, trId: 0, nades: 2, mines: { camper: 2, sniper: 1, support: 1 }[p.bot.role] || 0, peek: null, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
     p.tdm.fellT = undefined;
-    p.shock = null;
     p.lit = null;
     const at = p.tdm.at || this.place(p); // (at: shocked back up, where they lay)
     const loose = p.tdm.at ? 0 : 0.8;
@@ -263,10 +262,11 @@ export class Deathmatch {
   // what is in the places somebody has bought (shared/pvp.js EXTRAS), over the two grenades everybody has. Made anew, for a kit may be changed
   // before anything is done with it
   pockets(p, extras) {
-    if (p.bot) return;
+    if (p.bot) return void (p.bot.shots = isMedic(p) ? MEDIC.SHOTS : 0);
     p.inv = createInventory();
     p.inv[0] = { item: ITEM.GRENADE, count: 2 };
     extras.filter((o) => o.n).forEach((o, i) => (p.inv[i + 1] = { item: o.item, count: o.n }));
+    if (isMedic(p)) p.inv[p.inv.findIndex((q) => !q)] = { item: ITEM.HP_SHOT, count: MEDIC.SHOTS };
     const vest = extras.find((o) => o.vest)?.item || ITEM.KEVLAR;
     if (p.armor >= p.armorMax) [p.armorItem, p.armor, p.armorMax] = [vest, VEST_LASTS[vest], VEST_LASTS[vest]];
     this.g.syncThrow(p);
@@ -529,7 +529,6 @@ export class Deathmatch {
       if (p.endless && p.alive) this.refill(p);
     }
     this.mend(dt);
-    this.medics(dt);
     this.level();
     if (this.dirty) this.tell();
   }
@@ -641,7 +640,8 @@ export class Deathmatch {
   think(p, bots) {
     const foe = this.hunt(p, bots);
     if (hides(this.g, p, foe)) return;
-    if (!this.tend(p)) this.roam(p);
+    this.dose(p, foe);
+    this.roam(p);
   }
   hunt(p, bots) {
     const g = this.g;

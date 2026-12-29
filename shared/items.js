@@ -140,4 +140,7 @@ export const BASE_ITEM = {
   // set down and left for somebody (server/charges.js)
   CLAYMORE: 149,
   BETTY: 150,
+  // shot into oneself: all of one's health, or all of one's breath (shared/pvp.js: a medic has both, anybody may buy them)
+  HP_SHOT: 151,
+  SP_SHOT: 152,
 };

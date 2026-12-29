@@ -195,7 +195,6 @@ export const methods = {
         if (this.match.watches(p, k)) return;
         return this.match.spawnAt?.(p, k);
       }
-      if (act === ACT.SHOCK) return void this.match.shock(p, r.u16());
       if (act === ACT.BOMB) return void this.match.hands?.(p, !!r.u8());
       if (act === ACT.VEHICLE && !this.match.rides) return;
       if (act !== ACT.VEHICLE && !this.match.may(act)) return;

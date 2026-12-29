@@ -4,6 +4,7 @@ import { el } from './dom.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 import { SND, PH, BOMB, DOING, BY_TEXT } from '../../shared/bomb.js';
 import { DEM } from '../../shared/demolition.js';
+import { LEFT } from './match.js';
 import './ux-bomb.css';
 
 const WHAT = { [DOING.ARM]: ['arm the bomb', 'Arming the bomb'], [DOING.CUT]: ['cut the wires', 'Cutting the wires'] };
@@ -53,7 +54,7 @@ export class BombHud {
     this.two.hidden = !demo;
     this.root.classList.toggle('demo', demo);
     up.forEach(([n, of], k) => {
-      const p = this.pips[k];
+      const p = this.pips[(k ? 1 - side : side) === LEFT ? 0 : 1];
       p.style.setProperty('--team', TEAMS[k ? 1 - side : side].color);
       p.innerHTML = Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('');
     });

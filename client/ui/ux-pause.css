@@ -63,7 +63,7 @@
   & .match-b-top { flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; height: calc(42 * var(--q)); margin-bottom: calc(8 * var(--q)); padding: 0 calc(18 * var(--q)); border: 1px solid #446a86; background: linear-gradient(180deg, #20384b, #101d29); font-size: calc(17 * var(--q)); font-weight: 500; }
   & .match-b-top span { color: #8fb0c6; font-size: calc(14.5 * var(--q)); font-weight: 400; }
   & .match-half { flex: 1; box-sizing: border-box; width: auto; padding: 0 0 calc(8 * var(--q)); border: 1px solid #2c4458; border-top: 3px solid var(--team); background: rgba(8, 14, 21, 0.93); }
-  & .match-row { grid-template-columns: 1fr repeat(5, calc(50 * var(--q))); min-height: calc(39 * var(--q)); padding: 0 calc(16 * var(--q)) 0 calc(12 * var(--q)); font-size: calc(16.5 * var(--q)); }
+  & .match-row { grid-template-columns: 1fr repeat(4, calc(54 * var(--q))); min-height: calc(39 * var(--q)); padding: 0 calc(16 * var(--q)) 0 calc(12 * var(--q)); font-size: calc(16.5 * var(--q)); }
   &.ffa .match-row { grid-template-columns: 1fr repeat(4, calc(50 * var(--q))); min-height: calc(36 * var(--q)); }
   & .match-rows .match-row:nth-child(odd) { background: rgba(32, 52, 70, 0.4); }
   & .match-row.head { min-height: calc(48 * var(--q)); color: #8fb0c6; font-size: calc(13 * var(--q)); opacity: 1; border-bottom: 1px solid #2c4458; } & .match-row.head .match-r-n { font-size: calc(20 * var(--q)); font-weight: 600; }

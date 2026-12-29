@@ -86,9 +86,6 @@ export class Demolition extends BombMatch {
     Deathmatch.prototype.died.call(this, p, by, head, weapon);
     if (busy) this.shout();
   }
-  revivable(p) {
-    return Deathmatch.prototype.revivable.call(this, p);
-  }
   leave(p) {
     Deathmatch.prototype.leave.call(this, p);
     if (p.tdm) p.tdm.arm = null;
@@ -213,7 +210,6 @@ export class Demolition extends BombMatch {
       if (p.endless && p.alive) this.refill(p);
     }
     this.mend(dt);
-    this.medics(dt);
     this.level();
     if ((this.toldT || 0) <= g.time && [...g.players.values()].some((p) => p.tdm?.arm)) this.shout();
     if (this.dirty) this.tell();

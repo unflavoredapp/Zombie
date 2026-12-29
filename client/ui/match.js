@@ -1,6 +1,6 @@
 // The deathmatch's part of the screen (server/deathmatch.js): the two scores and the clock at the top, the class to come back as
 // while we are dead, and who won. The campaign's own panels are out of the way meanwhile (ux-match.css, body.in-match).
-import { flagImg } from './flags.js';
+import { signArt } from './flags.js';
 import { Deploy } from './deploy.js';
 import { setName, el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
@@ -22,6 +22,7 @@ import './ux-arcade.css';
 import { KillPop } from './killpop.js';
 import './ux-killpop.css';
 
+export const LEFT = 1; // (the side of the bar the Salvors are on)
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class MatchHud {
@@ -38,6 +39,7 @@ export class MatchHud {
       return { s, flag, name, n, fill };
     });
     this.time = el('div', 'match-time', null, '');
+    this.round = el('div', 'match-round', bar);
     bar.insertBefore(this.time, this.sides[1].s);
     this.tag = el('div', 'match-tag', this.root); // (one's own ankle monitor)
     this.tag.hidden = true;
@@ -56,8 +58,8 @@ export class MatchHud {
       const h = el('div', `match-half s${k}`, this.board);
       const top = el('div', 'match-row head', h);
       const cell = el('span', 'match-r-n', top), flag = el('i', 'match-h-flag', cell), name = el('span', '', cell);
-      const cols = ['Ping', 'Kills', 'Assists', 'Deaths', 'Revives', 'Flags'].map((t) => el('span', t === 'Flags' ? 'flg' : t === 'Revives' ? 'rev' : '', top, t));
-      return { h, flag, name, flags: cols[5], rows: el('div', 'match-rows', h) };
+      const cols = ['Ping', 'Kills', 'Assists', 'Deaths', 'Flags'].map((t) => el('span', t === 'Flags' ? 'flg' : '', top, t));
+      return { h, flag, name, flags: cols[4], rows: el('div', 'match-rows', h) };
     });
     this.dead = el('div', 'match-dead', this.root);
     this.by = el('div', 'match-by', this.dead);
@@ -93,7 +95,7 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false, hot = null, tagged = null }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false, hot = null, tagged = null, round = 0 }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
@@ -133,24 +135,26 @@ export class MatchHud {
       el('span', '', this.hot, hot.inside ? 'You are in it: kills count double' : `Hot zone: ${hot.name}`);
       el('em', '', this.hot, clock(hot.left));
     }
-    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
+    const key = [round, eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
     if (key === this.key) return;
     this.key = key;
-    // (ours on the left, whichever it is)
-    [mine, 1 - mine].forEach((team, k) => {
+    // (each on its own side, whichever is ours: ours is the one that is lit. A free-for-all: ours on the left)
+    this.round.textContent = round ? `Round ${String(round).padStart(2, '0')}` : '';
+    (m.ffa ? [mine, 1 - mine] : [LEFT, 1 - LEFT]).forEach((team, k) => {
       const S = this.sides[k];
       S.s.style.setProperty('--team', TEAMS[team].color);
+      S.s.classList.toggle('ours', m.ffa ? !k : team === mine);
       const label = m.ffa ? (k ? (rival?.name || '') : 'You') : k ? TEAMS[team].name : `${TEAMS[team].name} · you`;
       setName(S.name, label);
       // (each under its own sign; in a free-for-all nobody has one)
-      if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : flagImg(team));
+      if (S.team !== (m.ffa ? -1 : team)) (S.team = m.ffa ? -1 : team), (S.flag.innerHTML = m.ffa ? '' : signArt(team));
       S.n.textContent = String(score[team]).padStart(3, '0');
       S.fill.style.width = `${Math.min(100, (score[team] / goal) * 100)}%`;
     });
     this.root.classList.toggle('alone', !!m.ffa);
     this.time.textContent = '';
     el('b', '', this.time, m.demo ? 'Demolition' : m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
-    el('em', '', this.time, String(goal));
+    el('em', '', this.time, `${goal} ${m.bomb ? 'wins' : 'kills'}`);
     el('span', '', this.time, t.padStart(5, '0'));
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over || !!deploy || eyes;
@@ -188,7 +192,7 @@ export class MatchHud {
       if (killer.left) el('span', '', this.by, `had ${killer.left} health left`); // (so that one knows whether one's own rounds told)
       playerCard(this.kcCard, killer);
     }
-    const when = m.lives ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
+    const when = m.lives ? 'Out until the next round' : back > 0 ? `Back in ${back}` : 'Coming in';
     this.deadT.textContent = [when, !cam && again && 'R watch again'].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);
@@ -248,7 +252,7 @@ export class MatchHud {
       const H = this.halves[k];
       H.h.style.setProperty('--team', TEAMS[team].color);
       H.h.hidden = m.ffa && k === 1;
-      if (H.flag) H.flag.innerHTML = m.ffa ? '' : flagImg(team);
+      if (H.flag) H.flag.innerHTML = m.ffa ? '' : signArt(team);
       H.name.textContent = m.ffa ? 'Free-for-all' : `${TEAMS[team].name} · ${m.score[team]}`;
       H.rows.textContent = '';
       for (const p of list) if (p.team === team) {
@@ -266,7 +270,6 @@ export class MatchHud {
         svgEl('i', `match-mic${p.talk ? ' on' : ''}`, n, glyph('mic')).title = p.talk ? 'Talking' : 'Voice';
         el('span', '', row, String(p.ping));
         for (const v of [p.kills, p.assists, p.deaths]) el('span', '', row, String(v | 0));
-        if (!m.ffa) el('span', 'rev', row, String(p.revives | 0));
       }
     });
   }
