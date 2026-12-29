@@ -214,11 +214,13 @@ export class GameRenderer {
     this.vmHemi = new THREE.HemisphereLight(0xffffff, 0x333333, 1);
     this.vmDir = new THREE.DirectionalLight(0xffffff, 1);
     this.vmDir.position.set(-0.4, 1, 0.6); // from above, behind the left shoulder: lights the sides the player sees
+    this.vmFill = new THREE.DirectionalLight(0xffffff, 0.3);
+    this.vmFill.position.set(0.15, 0.25, 1); // from the eye: the back of a gun that is aimed is all one sees of it, and nothing else lights it
     this.vmFlash = new THREE.PointLight(0xfff1d6, 0, 3, 1.5);
     this.vmFlash.position.set(-0.05, 0.12, 0.15); // flashlight spill: from the player's side, so the hands in the beam light up
     this.vmMuzzle = new THREE.PointLight(0xffb060, 0, 3, 1.5);
     this.vmMuzzle.position.set(0.2, -0.1, -1.0);
-    this.vmScene.add(this.vmHemi, this.vmDir, this.vmFlash, this.vmMuzzle);
+    this.vmScene.add(this.vmHemi, this.vmDir, this.vmFill, this.vmFlash, this.vmMuzzle);
 
     this.postScene = new THREE.Scene();
     this.postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);

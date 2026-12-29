@@ -1,0 +1,43 @@
+/* a kill and what it pays, under the crosshair (killpop.js) */
+.stn-ui .kp { position: absolute; left: 50%; top: 59%; transform: translateX(-50%); display: grid; justify-items: center; gap: calc(3 * var(--u)); opacity: 0; transition: opacity 0.24s; font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; color: #fff; pointer-events: none; }
+.stn-ui .kp.on { opacity: 1; transition: opacity 0.05s; }
+.stn-ui .kp[hidden] { display: none; }
+.stn-ui .kp-big { position: absolute; bottom: calc(100% + 2 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1; font-weight: 700; font-style: italic; text-transform: uppercase; white-space: nowrap; letter-spacing: 0.02em; -webkit-text-stroke: calc(3 * var(--u)) rgba(8, 9, 11, 0.85); paint-order: stroke fill; color: #ffcb2e; }
+.stn-ui .kp-big:empty { display: none; }
+.stn-ui .kp-big.m3 { color: #ff9a1f; font-size: calc(34 * var(--u)); }
+.stn-ui .kp-big.m4 { color: #ff6a2a; font-size: calc(38 * var(--u)); }
+.stn-ui .kp-big.m5 { color: #ff4356; font-size: calc(42 * var(--u)); }
+.stn-ui .kp-big.m6 { color: #d970ff; font-size: calc(46 * var(--u)); }
+.stn-ui .kp-big.in { animation: kp-slam 0.26s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes kp-slam { from { opacity: 0; transform: scale(2); } }
+.stn-ui .kp-marks { display: flex; align-items: center; justify-content: center; min-height: calc(56 * var(--u)); }
+.stn-ui .kp-marks:empty { display: none; }
+.stn-ui .kp-marks i { display: block; width: calc(66 * var(--u)); margin: 0 calc(-17 * var(--u)); opacity: 0.8; transition: width 0.18s; }
+.stn-ui .kp-marks i.new { width: calc(104 * var(--u)); opacity: 1; animation: kp-hit 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.stn-ui .kp-marks svg { display: block; width: 100%; height: auto; }
+@keyframes kp-hit { from { transform: scale(2.2); opacity: 0; } }
+.stn-ui .kp-who { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(3 * var(--u)) calc(26 * var(--u)); font-size: calc(18 * var(--u)); line-height: 1.2; white-space: nowrap; background: linear-gradient(90deg, transparent, rgba(8, 10, 13, 0.72) 18%, rgba(8, 10, 13, 0.72) 82%, transparent); }
+.stn-ui .kp-who:empty { display: none; }
+.stn-ui .kp-who.in { animation: kp-open 0.2s ease-out; }
+@keyframes kp-open { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
+.stn-ui .kp-who i { width: calc(58 * var(--u)); height: calc(22 * var(--u)); }
+.stn-ui .kp-who i svg { width: 100%; height: 100%; }
+.stn-ui .kp-who span { color: #d5dae0; }
+.stn-ui .kp-who b { font-weight: 700; }
+.stn-ui .kp-sum { display: none; align-items: baseline; gap: calc(5 * var(--u)); text-shadow: 0 0 calc(3 * var(--u)) #000, 0 1px calc(6 * var(--u)) #000; }
+.stn-ui .kp.paid .kp-sum { display: flex; }
+.stn-ui .kp-sum b { font-size: calc(32 * var(--u)); line-height: 1.05; font-weight: 700; color: #ffd45e; font-variant-numeric: tabular-nums; }
+.stn-ui .kp-sum b.in { animation: kp-bump 0.2s ease-out; }
+@keyframes kp-bump { 35% { transform: scale(1.22); } }
+.stn-ui .kp-sum span { font-size: calc(16 * var(--u)); font-weight: 600; color: #ffd45e; }
+.stn-ui .kp-parts { display: flex; gap: calc(14 * var(--u)); font-size: calc(14 * var(--u)); white-space: nowrap; color: #dfe4e9; text-shadow: 0 0 calc(3 * var(--u)) #000, 0 1px calc(4 * var(--u)) #000; }
+.stn-ui .kp-parts b { color: #ffd45e; font-weight: 600; }
+.stn-ui .kp-parts span.in { animation: kp-in 0.18s ease-out; }
+@keyframes kp-in { from { opacity: 0; transform: translateY(calc(6 * var(--u))); } }
+.stn-ui .kp-lv { display: none; align-items: center; gap: calc(6 * var(--u)); margin-top: calc(2 * var(--u)); }
+.stn-ui .kp.paid .kp-lv { display: flex; }
+.stn-ui .kp-lv i { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+.stn-ui .kp-lv i svg { width: 100%; height: 100%; }
+.stn-ui .kp-lv div { width: calc(170 * var(--u)); height: calc(5 * var(--u)); background: rgba(8, 10, 13, 0.75); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.stn-ui .kp-lv u { display: block; height: 100%; background: #ffd45e; transition: width 0.45s ease-out; }
+@media (prefers-reduced-motion: reduce) { .stn-ui .kp * { animation: none !important; } }

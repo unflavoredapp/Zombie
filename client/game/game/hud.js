@@ -117,8 +117,9 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
+    this.matchHud.update(m, { hot: this.hotzone.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
     this.bombs.update(dt);
+    this.hotzone.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);
@@ -248,7 +249,7 @@ export const methods = {
     this.lastKill = this.time;
     this.streak = (this.streak || 0) + 1;
     this.audio.playLocal('kill_ding', { rate: 0.87 + 0.13 * Math.min(7, this.multi) }); // (higher with each)
-    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { head, multi: this.multi, streak: this.streak, kind: WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast' });
+    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { gun, head, multi: this.multi, streak: this.streak, kind: WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast' });
   },
 
   updateHud(dt, s, aiming, wdef) {

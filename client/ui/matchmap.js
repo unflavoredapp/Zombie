@@ -5,6 +5,7 @@
 import { planOf } from './plan2d.js';
 import { COL } from '../../shared/collision.js';
 import { WATER_LEVEL } from '../../shared/constants.js';
+import { HOT } from '../../shared/hotzone.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 
 const SPAN = 260; // m: a side of the plan baked round you
@@ -194,6 +195,19 @@ export class MatchMap {
       eg.closePath();
       eg.fill();
       eg.stroke();
+    }
+    // the hot zone
+    if (d.hot) {
+      const p = on(d.hot.x, d.hot.z), R = HOT.R * ppm;
+      eg.fillStyle = 'rgba(255, 106, 20, 0.3)';
+      eg.strokeStyle = '#ff8a2a';
+      eg.lineWidth = 2 * u;
+      eg.beginPath(), eg.arc(p[0], p[1], R, 0, 7), eg.fill(), eg.stroke();
+      clampEdge(p);
+      eg.font = `700 ${11 * u}px Oswald, "Arial Narrow", Arial, sans-serif`;
+      eg.textAlign = 'center', eg.textBaseline = 'middle';
+      eg.lineWidth = 3 * u, eg.strokeStyle = 'rgba(6, 8, 10, 0.9)', eg.fillStyle = '#ffd2a0';
+      if (!whole) eg.strokeText('x2', ...p), eg.fillText('x2', ...p);
     }
     // the two sites, and the bomb where it is known
     for (const s of [...(d.sites || []), ...(d.bomb ? [{ ...d.bomb, name: '' }] : [])]) {

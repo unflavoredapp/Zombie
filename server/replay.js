@@ -2,7 +2,8 @@
 // out of it, the best few seconds each player has had so far, and the last kill there was. When the match is over everybody is sent the
 // same two (shared/replaywire.js): the kill that ended it, then the best play of whoever did most.
 // A clip is a slice of the ring's own frames, so keeping one for everybody costs next to nothing; it is only put into bytes at the end.
-import { SERVER_TICK_RATE } from '../shared/constants.js';
+import { SERVER_TICK_RATE, BTN } from '../shared/constants.js';
+import { WEAPONS } from '../shared/defs.js';
 import { S2C } from '../shared/protocol.js';
 import { currentWeapon } from '../shared/playersim.js';
 import { writeReplay, CLIP, REV, HOW, STEP, CARD_S } from '../shared/replaywire.js';
@@ -37,7 +38,7 @@ export class Replay {
     for (const p of g.players.values()) {
       if (p.team === undefined) continue;
       const s = p.state;
-      who.set(p.id, [s.x, s.y, s.z, s.yaw, s.pitch, p.alive ? currentWeapon(s) || 0 : 0, (s.crouch === 2 ? HOW.PRONE : s.crouch ? HOW.CROUCH : 0) | (p.alive ? 0 : HOW.DEAD) | (s.reloadT > 0 ? HOW.RELOAD : 0) | (p.aiming ? HOW.AIM : 0), p.team]);
+      who.set(p.id, [s.x, s.y, s.z, s.yaw, s.pitch, p.alive ? currentWeapon(s) || 0 : 0, (s.crouch === 2 ? HOW.PRONE : s.crouch ? HOW.CROUCH : 0) | (p.alive ? 0 : HOW.DEAD) | (s.reloadT > 0 ? HOW.RELOAD : 0) | (s.lastBtn & BTN.ALT && !(s.reloadT > 0) && !WEAPONS[currentWeapon(s)]?.melee ? HOW.AIM : 0) | (s.slideT > 0 ? HOW.SLIDE : 0) | (s.onGround ? 0 : HOW.AIR), p.team]);
     }
     this.frames.push([now, who]);
     while (this.frames[0][0] < now - RING) this.frames.shift();

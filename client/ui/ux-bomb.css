@@ -33,3 +33,5 @@ body.snd-hands .stn-ui :is(.xh, .crosshair, .weap) { visibility: hidden; }
 body.snd-watch .stn-ui :is(.vitals, .weap, .inf-stack, .xh, .crosshair) { visibility: hidden; }
 .stn-ui .snd-eyes[hidden] { display: none; }
 .stn-ui .snd-eyes.low { bottom: 5%; font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; color: #fff; }
+
+.stn-ui .snd-big em i { display: block; margin-top: calc(8 * var(--u)); font-style: normal; font-size: calc(17 * var(--u)); color: #ffb57a; text-align: center; }

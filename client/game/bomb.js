@@ -14,7 +14,9 @@ const CASE_ICO = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5V3h8
 const HELD = BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.JUMP | BTN.ATTACK | BTN.SPRINT; // (as the server has it: bombmatch.js)
 
 export const readBomb = (r) => {
-  const b = { phase: r.u8(), round: r.u8(), atk: r.u8(), is: r.u8(), site: r.u8(), by: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()), yaw: (r.u8() / 255) * Math.PI * 2, left: r.u16() / 20, hand: r.u16(), what: r.u8(), done: r.u8() / 255, won: r.u8(), how: r.u8() };
+  const b = { phase: r.u8(), round: r.u8(), atk: r.u8(), is: r.u8(), site: r.u8(), by: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()), yaw: (r.u8() / 255) * Math.PI * 2, left: r.u16() / 20, hand: r.u16(), what: r.u8(), done: r.u8() / 255, won: r.u8(), how: r.u8(), behind: r.u8() };
+  b.seen = Array.from({ length: r.u8() }, () => ({ x: dqpos(r.i16()), z: dqpos(r.i16()) })); // (the one look a side two rounds behind gets at the others)
+  b.looked = !!r.u8();
   if (b.won === NONE) b.won = -1;
   return b;
 };
@@ -44,6 +46,8 @@ export class BombGame {
     const g = this.g, was = this.on;
     this.on = b;
     b.at = g.time;
+    if (b.seen.length && !was?.seen.length) this.seenT = g.time;
+    if (b.looked && was && !was.looked) (this.lookT = g.time), b.behind !== NONE && g.audio.playLocal('notify', { volume: 0.8 });
     // the clock is the round's
     if (!was || was.phase !== b.phase || was.is !== b.is) g.global.timeLeft = b.left;
     if (was && b.phase === PH.PREP && was.phase !== PH.PREP) {
@@ -246,6 +250,11 @@ export class BombGame {
     cam.lookAt(b.x, b.y + 0.3, b.z);
     return true;
   }
+  // where the others stood as our side had its look, while it lasts (the maps: markers.js mapData)
+  get shown() {
+    const b = this.on;
+    return this.live && b.phase === PH.LIVE && b.seen.length && this.g.time - this.seenT < SND.SEEN ? b.seen : [];
+  }
   // what the display is told (ui/bombhud.js), or null
   hud() {
     const g = this.g, b = this.on;
@@ -260,7 +269,8 @@ export class BombGame {
     }
     const cam = g.killcam, eyes = cam.live ? { name: g.name(cam.live).replace(/ \[BOT\]$/, ''), color: TEAMS[this.side].color, hint: this.mates().length > 1 ? 'click: next' : '' } : null;
     const hand = b.hand && b.hand !== g.myId ? g.name(b.hand).replace(/ \[BOT\]$/, '') : '';
-    return { b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing, done: this.hands ? this.hands.t / (this.doing === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by).replace(/ \[BOT\]$/, '') : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
+    const look = b.looked && b.phase === PH.LIVE && g.time - (this.lookT ?? -9) < SND.SEEN ? (b.behind === this.side ? 1 : 2) : 0;
+    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing, done: this.hands ? this.hands.t / (this.doing === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by).replace(/ \[BOT\]$/, '') : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
   }
 
   reset() {

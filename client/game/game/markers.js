@@ -1,4 +1,5 @@
 // Game: the markers - on the compass, standing in the world, on the field map and the minimap - and the pings.
+import { HOT } from '../../../shared/hotzone.js';
 import { rankIcon } from '../../ui/ranks.js';
 import { MEDIC } from '../../../shared/pvp.js';
 import * as THREE from 'three';
@@ -205,6 +206,8 @@ export const methods = {
         const hp = e.downed || h.zombie || !this.self.alive ? -1 : e.q[7] / 255;
         cm.push({ kind: 'mate', bearing: bearing(e.rx - rp.x, e.rz - rp.z), icon: glyph(e.downed ? 'downed' : 'person'), label: name.slice(0, 10), cls: e.downed ? 'downed' : '', hp, pinEdge: e.downed });
         if (d < 250 && this.project(e.rx, e.ry + (e.downed ? 0.9 : 2.15), e.rz, sc)) {
+          // (down the sights nothing is written over what one aims at)
+          if ((this.aimT || 0) > 0.5 && d > 5 && Math.hypot(sc.x - window.innerWidth / 2, sc.y - window.innerHeight / 2) < window.innerHeight * 0.2) continue;
           const near = d < 12;
           // the bar is there when it says something: they are hurt, they are within reach, or we look their way
           // (the nameplate within an eighth of the screen height of the crosshair). Unhurt and far off: just the name
@@ -251,6 +254,11 @@ export const methods = {
       if (!e || left < 0.5 || id === this.myId) continue;
       const d = dist(e.rx, e.rz);
       if (d < 40 && Math.abs(e.ry - rp.y) < 3 && this.project(e.rx, e.ry + 0.9, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: glyph('downed'), name: this.name(id), sub: `${Math.ceil(left)}s · ${Math.round(d)}m`, bar: left / MEDIC.WINDOW, cls: 'downed', scale: 1 });
+    }
+    const hot = this.hotzone.now;
+    if (hot && this.self.alive) {
+      const d = dist(hot.x, hot.z), y = this.world.arena.level + 3.2;
+      if (d > HOT.R && (this.aimT || 0) < 0.5 && this.project(hot.x, y, hot.z, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: 'x2', name: '', sub: `${Math.round(d)}m`, cls: 'hot', scale: 1 });
     }
     this.bombs.live && this.bombs.markers((x, y, z, icon, sub, cls) => this.project(x, y, z, sc) && wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon, name: '', sub, cls, scale: 1 }), this.killcam.live ? this.camera.position : rp);
     // the kill cam: nothing but where we were
@@ -315,6 +323,7 @@ export const methods = {
       } else if (e.kind === ENT.DEER) {
       } else if (e.kind === ENT.CRATE && e.q[3] !== 2) crates.push({ x: e.rx, z: e.rz });
     }
+    for (const q of this.bombs.shown) marked.push(q);
     const carried = {};
     SUPPLIES.forEach((it) => counts[it] && (carried[it] = counts[it]));
     return {
@@ -328,6 +337,7 @@ export const methods = {
       backways: this.world.backways,
       car: this.world.car,
       arena: !!this.world.arena,
+      hot: this.hotzone.now,
       sites: this.world.arena?.bomb?.sites,
       bomb: this.bombs.live && this.bombs.on.is !== 0 && (this.bombs.attacking || this.bombs.on.is === 2) ? this.bombs.on : null,
       pings: this.pings,

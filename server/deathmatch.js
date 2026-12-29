@@ -4,6 +4,7 @@
 // the next match on the other map.
 // It is a game of its own beside the campaign and takes nothing from it: no dead walk here, nothing is found, built or kept, the
 // campaign's perks do nothing, and the backpack a survivor keeps (packs.js) stays where it was. What it earns is a level of its own (shared/pvp.js).
+import { hotZone, inHot, HOT } from '../shared/hotzone.js';
 import { BotChat } from './botchat.js';
 import { STYLES } from './bothands.js';
 import { ACHIEVEMENTS } from '../shared/achievements.js';
@@ -338,11 +339,20 @@ export class Deathmatch {
     return best;
   }
   fell() {} // (somebody is dead, whoever did it: Conquest counts those)
+  get hot() {
+    return this.mode === MODE.TDM && !this.over ? hotZone(this.g.world, this.g.seed, this.g.timeLeft) : null;
+  }
   tally(by) {
     if (this.ffa) {
       this.score[0] = Math.max(this.score[0], by.kills); // (the leader's)
       if (by.kills >= TDM.FFA_KILLS) this.end(by.id);
-    } else if (++this.score[by.team] >= TDM.KILLS) this.end(by.team);
+      return;
+    }
+    // (made from inside the hot zone: it counts for two)
+    const hot = inHot(this.hot, by.state.x, by.state.z);
+    if (hot) this.reward(by, PVP_XP.HOT, WHY.HOT);
+    this.score[by.team] = Math.min(TDM.KILLS, this.score[by.team] + (hot ? HOT.POINTS : 1));
+    if (this.score[by.team] >= TDM.KILLS) this.end(by.team);
   }
   end(t) {
     this.chat.over();
@@ -615,10 +625,11 @@ export class Deathmatch {
       const { posts, spawns } = g.world.arena, [own, far] = p.team ? [spawns[1][3], spawns[0][3]] : [spawns[0][3], spawns[1][3]], way = Math.hypot(far.x - own.x, far.z - own.z);
       let bv = -Infinity;
       let next = posts[0];
+      const hot = this.hot;
       const taken = new Set([...g.players.values()].filter((q) => q !== p && q.bot && q.alive && (this.ffa || q.team === p.team)).map((q) => q.bot.post));
       for (const q of posts) {
         const d = Math.hypot(q.x - s.x, q.z - s.z);
-        const v = (taken.has(q) ? -9 : 0) + g.rng() * 14 + (((q.x - own.x) * (far.x - own.x) + (q.z - own.z) * (far.z - own.z)) / (way * way) - 0.5) * 12 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0);
+        const v = (taken.has(q) ? -9 : 0) + g.rng() * 14 + (((q.x - own.x) * (far.x - own.x) + (q.z - own.z) * (far.z - own.z)) / (way * way) - 0.5) * 12 - Math.abs(d - 13) * 0.4 - (q === b.post ? 30 : 0) + (hot ? Math.max(0, 9 - Math.hypot(q.x - hot.x, q.z - hot.z) * 0.45) : 0); // (the hot zone draws them)
         if (v > bv) [bv, next] = [v, q];
       }
       if (b.post && b.low) b.holdT = g.time + 3 + g.rng() * (b.role === 'camper' ? 14 : 5);

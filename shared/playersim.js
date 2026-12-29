@@ -146,6 +146,15 @@ export function shotClimb(s, def, aiming) {
   return def.recoil * CLIMB * r * Math.sqrt(r / CLIMB_FULL) * (aiming ? AIM_CLIMB : 1) * (s.parts ? partsFx(partsInHand(s), s.crouch === PRONE).kick : 1);
 }
 
+// ...and how far to the side of it: a held gun wanders, right and left again as the magazine goes, each gun in its own way and the same way
+// every time, so that it can be learnt and held. Like the climb, the view goes with it: the round is always where the sights are
+export const SIDE = 0.3; // x the climb it would have
+export function shotSide(s, def, aiming) {
+  if (!s.recoil) return 0;
+  const n = (def.mag || 0) - (s.mags[def.slot] || 0);
+  return shotClimb(s, def, aiming) * SIDE * (Math.sin(n * 0.52 + def.damage) + 0.45 * Math.sin(n * 0.23 + def.damage * 2));
+}
+
 // Deterministic pellet directions. Writes [dx,dy,dz,...] into out, returns pellet count.
 export function shotDirections(yaw, pitch, recoilPitch, spread, pellets, seed, out) {
   const rnd = mulberry32(seed * 2654435761);
@@ -857,7 +866,7 @@ function fireRound(s, cmd, mi, weapon, wdef, aiming, pm, events) {
   s.mags[mi]--;
   s.cooldown = Math.max(s.cooldown, -CMD_DT) + wdef.rate; // (what the last step ran over by is the next round's: a gun is as fast as it says)
   const spread = shotSpread(s, wdef, aiming);
-  const recoilPitch = shotClimb(s, wdef, aiming);
+  const recoilPitch = shotClimb(s, wdef, aiming), side = shotSide(s, wdef, aiming);
   s.recoil = Math.min(HEAT_MAX, s.recoil + pm.recoil);
   s.fireCount = (s.fireCount + 1) & 255;
   if (events) {
@@ -870,7 +879,7 @@ function fireRound(s, cmd, mi, weapon, wdef, aiming, pm, events) {
       x: s.x,
       y: s.y + eyeHeight(s),
       z: s.z,
-      yaw: s.yaw,
+      yaw: s.yaw + side,
       pitch: s.pitch,
       aiming,
     });

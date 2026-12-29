@@ -15,7 +15,7 @@ const mats = () =>
     glass: new THREE.MeshPhongMaterial({ color: 0x2a3034, specular: 0x1a1512, shininess: 90, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     // (a scope's lens seen from the outside, where nobody looks through it)
     lens: std(0x16283a, 0x9fc4ff, 120),
-    lit: new THREE.MeshBasicMaterial({ color: 0xff2818, fog: false, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
+    lit: new THREE.MeshBasicMaterial({ color: 0xff1206, fog: false, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
   });
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const tube = (r0, r1, l, x, y, z, seg = 22) => new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2).translate(x, y, z); // (r0 its far end)
@@ -47,16 +47,16 @@ const foot = (g) => add(g, mats().dark, box(0.027, 0.012, 0.05, 0, -0.0345, 0.00
 function holo(view) {
   const g = new THREE.Group(), m = mats();
   foot(g);
-  add(g, m.dark, frame(0.041, 0.03, 0.0035, 0.024, 0.003).translate(0, 0, -0.012), box(0.047, 0.012, 0.062, 0, -0.0235, 0.008), box(0.051, 0.006, 0.03, 0, -0.0205, 0.022));
-  add(g, m.rubber, box(0.012, 0.004, 0.006, -0.012, -0.0165, 0.034), box(0.012, 0.004, 0.006, 0.012, -0.0165, 0.034));
+  add(g, m.dark, frame(0.044, 0.033, 0.0021, 0.012, 0.003).translate(0, 0, -0.012), box(0.04, 0.011, 0.044, 0, -0.0242, 0), box(0.034, 0.004, 0.02, 0, -0.0196, 0.01));
+  add(g, m.rubber, box(0.009, 0.003, 0.004, -0.009, -0.0205, 0.0215), box(0.009, 0.003, 0.004, 0.009, -0.0205, 0.0215));
   add(g, m.metal, knob(0.0042, 0.054, 0, -0.026, -0.006));
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.041, 0.03), m.glass);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.033), m.glass);
   glass.position.z = -0.012;
   g.add(glass);
   if (view) {
     const o = new THREE.Group();
     o.position.z = -0.0105;
-    add(o, m.lit, new THREE.RingGeometry(0.0056, 0.0062, 40), new THREE.CircleGeometry(0.0006, 14), ...[0, 1, 2, 3].map((k) => new THREE.PlaneGeometry(0.0004, 0.0016).translate(0, 0.0069, 0).rotateZ((k * Math.PI) / 2)));
+    add(o, m.lit, new THREE.RingGeometry(0.0058, 0.0063, 48), new THREE.CircleGeometry(0.0005, 16), ...[0, 1, 2, 3].map((k) => new THREE.PlaneGeometry(0.0004, 0.0016).translate(0, 0.0069, 0).rotateZ((k * Math.PI) / 2)));
     o.visible = false;
     g.userData.lit = [o];
     g.add(o);
@@ -67,24 +67,24 @@ function scope(view) {
   const g = new THREE.Group(), m = mats();
   foot(g);
   const wall = new THREE.MeshPhongMaterial({ color: 0x1a1c1f, specular: 0x222428, shininess: 10, side: THREE.BackSide });
-  add(g, m.dark, pipe(0.0235, 0.062, -0.004), box(0.026, 0.012, 0.05, 0, -0.0265, 0));
-  add(g, wall, pipe(0.0205, 0.0618, -0.004));
-  for (const [z, r] of [[0.027, 0.0245], [-0.035, 0.0255]]) add(g, m.dark, new THREE.TorusGeometry(r - 0.0025, 0.0026, 8, 30).translate(0, 0, z));
-  add(g, m.dark, new THREE.CylinderGeometry(0.0085, 0.0095, 0.012, 16).translate(0, 0.028, -0.006), knob(0.0085, 0.012, 0.028, 0, -0.006));
-  add(g, m.metal, new THREE.CylinderGeometry(0.0062, 0.0062, 0.004, 14).translate(0, 0.035, -0.006), knob(0.0062, 0.004, 0.035, 0, -0.006));
+  add(g, m.dark, pipe(0.0236, 0.03, -0.01), box(0.026, 0.012, 0.05, 0, -0.0265, 0));
+  add(g, wall, pipe(0.0222, 0.0298, -0.01));
+  for (const [z, r] of [[0.005, 0.0246], [-0.025, 0.0246]]) add(g, m.dark, new THREE.TorusGeometry(r - 0.0015, 0.0016, 8, 40).translate(0, 0, z));
+  add(g, m.dark, new THREE.CylinderGeometry(0.006, 0.0068, 0.008, 16).translate(0, 0.0265, -0.01), knob(0.006, 0.008, 0.0265, 0, -0.01));
+  add(g, m.metal, new THREE.CylinderGeometry(0.0046, 0.0046, 0.003, 14).translate(0, 0.0315, -0.01), knob(0.0046, 0.003, 0.0315, 0, -0.01));
   if (view) {
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.0205, 30), m.glass);
-    glass.position.z = -0.03;
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.0222, 36), m.glass);
+    glass.position.z = -0.024;
     g.add(glass);
     // (a chevron, and the ticks under it for further off)
     const o = new THREE.Group(), chev = new THREE.Shape([[0, 0], [0.0017, -0.0021], [0.0011, -0.0021], [0, -0.0008], [-0.0011, -0.0021], [-0.0017, -0.0021]].map(([x, y]) => new THREE.Vector2(x, y)));
-    o.position.z = -0.0295;
+    o.position.z = -0.0235;
     add(o, m.lit, new THREE.ShapeGeometry(chev), ...[0.0042, 0.0062, 0.0082].map((y, k) => new THREE.PlaneGeometry(0.0034 - k * 0.0008, 0.00028).translate(0, -y, 0)), new THREE.PlaneGeometry(0.00022, 0.0052).translate(0, -0.0058, 0));
     o.visible = false;
     g.userData.lit = [o];
     g.add(o);
-  } else for (const [z, back] of [[-0.031, true], [0.023, false]]) {
-    const l = new THREE.CircleGeometry(0.0205, 26);
+  } else for (const [z, back] of [[-0.0245, true], [0.0045, false]]) {
+    const l = new THREE.CircleGeometry(0.0222, 28);
     if (back) l.rotateY(Math.PI);
     add(g, m.lens, l.translate(0, 0, z));
   }

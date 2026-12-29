@@ -7,7 +7,7 @@ import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
 import { num } from './format.js';
-import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, WHY, PAID, allowed, pvpInfo, rankName, opensAt, dinarFor } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opensAt, dinarFor } from '../../shared/pvp.js';
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { roundIcon } from './roundicon.js';
@@ -17,11 +17,10 @@ import { rankIcon } from './ranks.js';
 
 import './ux-match.css';
 import './ux-arcade.css';
-import { killMark } from './killmark.js';
+import { KillPop } from './killpop.js';
+import './ux-killpop.css';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-const MULTI = ['', '', 'Double kill', 'Triple kill', 'Quadra kill', 'Penta kill', 'Unstoppable']; // (within MULTI_S of each other: Game.ownKill)
 
 export class MatchHud {
   constructor(parent) {
@@ -38,8 +37,9 @@ export class MatchHud {
     });
     this.time = el('div', 'match-time', null, '');
     bar.insertBefore(this.time, this.sides[1].s);
-    // what a kill of ours says, one over the other, under the crosshair
-    this.pops = el('div', 'match-pops', this.root);
+    this.hot = el('div', 'match-hot', this.root); // (the hot zone: where, and for how long)
+    // what a kill of ours says and pays, under the crosshair
+    this.pops = new KillPop(this.root);
     // both teams, best first: held up with the player list's key, and at the end
     this.board = el('div', 'match-board', this.root);
     this.board.hidden = true;
@@ -65,7 +65,12 @@ export class MatchHud {
     for (const k of ['a', 'b', 'c', 'd']) el('i', k, frame);
     this.kcRec = el('span', 'kc-rec', frame, 'Replay');
     this.kcLeft = el('span', 'kc-left', frame, '');
-    this.kcYou = el('span', 'kc-you', this.kc, 'You');
+    this.kcFell = el('em', '', this.kcBar.parentNode); // (where on it one falls)
+    this.kcXh = el('div', 'kc-xh', this.kc); // (where they aim, as they had it)
+    for (const k of ['t', 'b', 'l', 'r']) el('i', k, this.kcXh);
+    this.kcYou = el('span', 'kc-you', this.kc);
+    el('b', '', this.kcYou, 'You');
+    this.kcHp = el('i', '', el('u', '', this.kcYou));
     this.kcGun = el('div', 'kc-gun', this.kc);
     this.kc.hidden = true;
     // the end of a match: whose replay it is, and the MVP's own card
@@ -93,13 +98,14 @@ export class MatchHud {
   // m: the match as the server tells it (Connection.match), me: our id, alive, left: s on the clock, dead: s we have been, best: who
   // has the most kills { name, kills, mine }
   // xp: our PvP XP; kit: what we asked to come back with. killer: who put us down { name, color, gun, head }, or null. players: everybody, id -> { name, kills, ping }; board: is it held up
-  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false }) {
+  update(m, { me, alive, left, dead, best, killer, players, board, xp, kit, medic = -1, cam = false, replay = null, again = false, deploy = null, talking = null , home = 0, tape = null, eyes = false, hot = null }) {
     const on = !!m;
     if (this.root.hidden === on) {
       this.root.hidden = !on;
       document.body.classList.toggle('in-match', on);
     }
     this.deploy.update(on ? deploy : null);
+    if (on) this.pops.xp(xp);
     // (what this match has paid us so far)
     if (!on || (this.wasOver && !m.over)) this.got = 0;
     this.wasOver = on && !!m.over;
@@ -117,7 +123,17 @@ export class MatchHud {
     const back = Math.max(0, Math.ceil(TDM.RESPAWN - dead));
     if (!m.over) this.overT = performance.now();
     this._tape(tape);
-    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
+    this.hot.hidden = !hot || !alive;
+    const hk = hot && `${hot.name}${hot.left}${hot.inside}${hot.fresh}`;
+    if (hk && hk !== this.hotKey) {
+      this.hotKey = hk;
+      this.hot.className = `match-hot${hot.inside ? ' in' : ''}${hot.fresh ? ' fresh' : ''}`;
+      this.hot.textContent = '';
+      el('b', '', this.hot, 'x2');
+      el('span', '', this.hot, hot.inside ? 'You are in it: kills count double' : `Hot zone: ${hot.name}`);
+      el('em', '', this.hot, clock(hot.left));
+    }
+    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, tape?.hits?.n, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -150,7 +166,8 @@ export class MatchHud {
       this.kcGun.textContent = '';
       el('b', '', this.kcGun, ITEM_DEFS[gun]?.name || '');
       if (!replay && killer?.m > 1) el('em', '', el('strong', '', this.kcGun, String(killer.m)), ' m');
-      if (!replay && killer?.head) el('span', '', this.kcGun, 'Headshot');
+      const hits = !replay && tape?.hits, n = hits?.n || 0;
+      if (!replay && (killer?.head || n)) el('span', '', this.kcGun, [n > 1 && `${n} hits`, killer?.head ? 'Headshot' : n === 1 && '1 hit'].filter(Boolean).join(' · '));
       el('i', 'match-ico', this.kcGun).innerHTML = itemIcon(gun);
     }
     this.pops.hidden = replay ? replay.stage === 'card' : !alive || m.over;
@@ -225,6 +242,10 @@ export class MatchHud {
     this.kcLeft.textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}`;
     this.kcBar.style.transform = `scaleX(${t.done.toFixed(4)})`;
     this.kcRec.classList.toggle('still', !!t.still);
+    this.kcFell.hidden = t.fell === undefined;
+    if (t.fell !== undefined) this.kcFell.style.left = `${(t.fell * 100).toFixed(2)}%`;
+    this.kcXh.hidden = t.aim || t.still || !(t.eyes || t.hits);
+    if (t.hp !== undefined && t.hp !== this.hpWas) (this.hpWas = t.hp), (this.kcHp.style.width = `${Math.max(0, Math.min(100, t.hp))}%`), this.kcYou.classList.toggle('down', !t.hp);
     this.kcYou.hidden = !t.you;
     if (t.you) this.kcYou.style.transform = `translate(${(t.you[0] * 100).toFixed(2)}vw, ${(t.you[1] * 100).toFixed(2)}vh) translate(-50%, -100%)`;
   }
@@ -235,42 +256,13 @@ export class MatchHud {
     this.kill(name, color, { ...how, multi: this.rk });
   }
 
-  // a kill of ours: who, and what it makes it (several at once, a run of them without dying)
-  kill(name, color, { head = false, multi = 1, streak = 1, kind = 'gun' } = {}) {
-    this.mark?.remove();
-    this.mark = el('div', 'match-mark');
-    this.mark.innerHTML = killMark(head ? 'head' : kind, multi);
-    const mark = this.mark;
-    setTimeout(() => mark.remove(), 1900);
-    const row = el('div', 'match-pop');
-    el('span', '', row, head ? 'Headshot ' : 'Eliminated ');
-    el('b', '', row, name).style.color = color;
-    this.pops.prepend(row);
-    const big = MULTI[Math.min(multi, MULTI.length - 1)] || (streak >= 5 && streak % 5 === 0 ? `${streak} in a row` : '');
-    if (big) {
-      this.pops.querySelector('.big')?.remove();
-      const b = el('div', `match-pop big m${Math.min(6, multi)}`, null, big);
-      this.pops.prepend(b);
-    }
-    this.pops.prepend(mark);
-    while (this.pops.childElementCount > 5) this.pops.lastElementChild.remove();
-    for (const e of [row, big && this.pops.querySelector('.big')]) if (e) setTimeout(() => e.remove(), 2200);
+  // a kill of ours, and XP that came in (EVT.PAID): killpop.js
+  kill(name, color, how) {
+    this.pops.kill(name, color, how);
   }
-
-  // XP that came in (EVT.PAID), why: shared/pvp.js. A kill's goes onto the line that says who, a multi-kill's onto the big one, and
-  // the rest have a line of their own
   gain(n, why = 0) {
     this.got = (this.got || 0) + n;
-    const row = why === WHY.MULTI ? this.pops.querySelector('.big:not(.paid)') : why <= WHY.HEAD ? this.pops.querySelector('.match-pop:not(.big):not(.paid)') : null;
-    if (row) {
-      row.classList.add('paid');
-      return void el('em', '', row, ` +${n}`);
-    }
-    const e = el('div', 'match-pop paid own');
-    el('span', '', e, PAID[why] || 'XP');
-    el('em', '', e, ` +${n}`);
-    this.pops.prepend(e);
-    setTimeout(() => e.remove(), 2600);
+    this.pops.gain(n, why);
   }
   // a new level: its badge, its name and what it opens, under the score
   rankUp(level) {

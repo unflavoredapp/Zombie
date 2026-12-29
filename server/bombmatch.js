@@ -21,6 +21,8 @@ export class BombMatch extends Deathmatch {
     this.phase = PH.PREP;
     this.bomb = { is: BOMB.CARRIED, by: 0, x: 0, y: 0, z: 0, site: NONE, fuse: 0 };
     this.last = { won: NONE, by: 0 };
+    this.behind = NONE;
+    this.seen = null;
   }
   get atk() {
     return attackers(this.round);
@@ -42,6 +44,9 @@ export class BombMatch extends Deathmatch {
     const g = this.g;
     this.phase = PH.PREP;
     this.waited = false;
+    // (a side two rounds behind gets one look at where the others are: look)
+    this.behind = this.score[0] + SND.BEHIND <= this.score[1] ? 0 : this.score[1] + SND.BEHIND <= this.score[0] ? 1 : NONE;
+    this.seen = null;
     this.bomb = { is: BOMB.CARRIED, by: 0, x: 0, y: 0, z: 0, site: NONE, fuse: 0 };
     this.clock(SND.PREP);
     if (!fresh) {
@@ -216,6 +221,19 @@ export class BombMatch extends Deathmatch {
       }
     }
   }
+  // the look a side that is behind gets: where each of the others stands at that moment, on their maps. Nothing of it is kept for the next round
+  look() {
+    const g = this.g;
+    this.seen = { t: g.time, at: [...g.players.values()].filter((p) => p.alive && !p.spectateId && p.team === 1 - this.behind).map((p) => ({ x: p.state.x, y: p.state.y, z: p.state.z })) };
+    // (its bots make of it what a person would: to where most of them are, or where they are not)
+    const n = this.sites.map((s) => this.seen.at.filter((q) => Math.hypot(q.x - s.x, q.z - s.z) < 34).length);
+    if (n[0] !== n[1]) {
+      const most = n[0] > n[1] ? 0 : 1;
+      if (this.behind === this.atk) this.plan.site = 1 - most;
+      else for (const p of g.players.values()) if (p.bot?.sd?.site === 2 && p.team === this.behind) p.bot.sd.site = most;
+    }
+    this.shout();
+  }
   blow() {
     const g = this.g, b = this.bomb;
     b.is = BOMB.BLOWN;
@@ -274,6 +292,7 @@ export class BombMatch extends Deathmatch {
         break;
       }
       this.work(dt);
+      if (this.behind !== NONE && !this.seen && this.phase === PH.LIVE && b.is < BOMB.SET && SND.TIME - g.timeLeft >= SND.LOOK) this.look();
       if (this.phase === PH.LIVE) {
         const [a, d] = [this.up(this.atk), this.up(1 - this.atk)];
         // (nobody left to cut it: it goes off all the same, and soon)
@@ -316,7 +335,7 @@ export class BombMatch extends Deathmatch {
       if (p.bot || !p.session?.conn) continue;
       const ours = p.team === this.atk || b.is >= BOMB.SET;
       const hand = at?.team === p.team ? at : null; // (the other side has to hear it)
-      const w = new Writer(32);
+      const w = new Writer(80);
       w.u8(S2C.BOMB);
       w.u8(this.phase);
       w.u8(this.round);
@@ -332,6 +351,11 @@ export class BombMatch extends Deathmatch {
       w.u8(hand ? Math.min(255, Math.round((hand.tdm.arm.t / (hand.tdm.arm.what === DOING.ARM ? SND.ARM : SND.CUT)) * 255)) : 0);
       w.u8(this.last.won);
       w.u8(this.last.by);
+      w.u8(this.behind);
+      const seen = this.seen && g.time - this.seen.t < SND.SEEN ? this.seen.at : [];
+      w.u8(p.team === this.behind ? seen.length : 0);
+      for (const q of p.team === this.behind ? seen : []) w.i16(qpos(q.x)), w.i16(qpos(q.z));
+      w.u8(this.seen ? 1 : 0);
       p.session.conn.send(w.bytes());
     }
   }

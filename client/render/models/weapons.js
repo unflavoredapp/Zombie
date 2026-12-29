@@ -150,6 +150,11 @@ const PUSH_IN = 0.22, PUSH_OUT = 0.4, PUSH_FLING = 0.3, PUSH_KICK = 2.4;
 const EARS_Q_R = handQ(1, [0.1, 0.9, 0.35], [-1, 0, 0.2]);
 const EARS_Q_L = handQ(-1, [-0.1, 0.9, 0.35], [1, 0, 0.2]);
 
+// how narrow the view of the gun gets behind its sights, by its kind, where its own file does not say (cfg.adsFov), and how long it takes to
+// come up to the eye (s): a pistol is up before a long rifle is
+const ADS_FOV = { rifle: 47, shotgun: 52, pistol: 42 };
+const ADS_FOV_OPTIC = 50;
+const ADS_UP = { pistol: 0.13, shotgun: 0.19, rifle: 0.17 }, ADS_UP_LONG = 0.25, ADS_DOWN = 0.14;
 export const VM_FOV = 68; // the viewmodel camera's field of view (renderer.js vmCamera), degrees
 
 // melee swing keyframes: [t, px,py,pz, rx,ry,rz, ease] (absolute weapon pose, Euler YXZ); ease 0 smooth,1 linear,2 out,3 in
@@ -479,6 +484,7 @@ export class ViewModel {
     this.time = 0;
     this.drawT = 1;
     this.adsT = 0;
+    this.adsRaw = 0; // (by the clock; adsT is this eased)
     this.fov = VM_FOV; // the field of view to draw the viewmodel with this frame (cfg.adsFov as the sights come up)
     this.sprintT = 0;
     this.talkT = 0; // the walkie-talkie keyed: raised toward the mouth (cfg.talk)
@@ -505,6 +511,7 @@ export class ViewModel {
     this.wasOnGround = true;
     this.land = new Spring(120, 22);
     this.recZ = new Spring(260, 22);
+    this.recU = new Spring(300, 24); // up off the shoulder, behind the sights
     this.recX = new Spring(210, 15); // (it swings a little under where it started, and settles)
     this.recY = new Spring(150, 13);
     this.recR = new Spring(170, 12); // the twist of it in the hands
@@ -661,9 +668,11 @@ export class ViewModel {
     if (flash && !this.scoped && this.cur.meta.muzzle) this.flash.fire(flash, _canAt.copy(this.cur.meta.muzzle).setZ(this.cur.meta.muzzle.z - (MUZZLE_LONG[partIn((this.fitNow | 0) >> 8, 'muzzle')] || (hushed ? MUZZLE_LONG[1] : 0))), this._wp, this._wq, hushed);
     this.caseDue = casing && this.cur.meta.eject ? (this.cur.cfg.kind === 'shotgun' ? 0.2 : this.cur.cfg.bolt ? 0.5 : 0) : -1; // (s after the shot: as the action opens)
     const rc = this.cur.cfg.recoil;
-    const ads = 1 - this.adsT * 0.45;
-    this.recZ.v += rc.z * 32 * ads;
-    this.recX.v += rc.rx * 30 * ads;
+    // (at the hip it jumps in the hands; behind the sights it comes straight back into the shoulder and hardly turns, so the sights stay on)
+    const ads = 1 - this.adsT * 0.84;
+    this.recZ.v += rc.z * (38 - this.adsT * 8);
+    this.recX.v += rc.rx * 34 * ads;
+    this.recU.v += rc.z * 7 * this.adsT;
     // to one side a few rounds and then the other, never the same twice; the grip twists against it
     if (Math.random() < 0.3) this.kickSide = -this.kickSide;
     const side = this.kickSide * (0.35 + Math.random() * 0.65);
@@ -843,11 +852,11 @@ export class ViewModel {
       this.fitNow = s.fit | 0;
       this.optic = fitView(cur, s.fit | 0, s.skin | 0, s.round | 0, s.lamp);
     }
-    this.adsT += ((wantAds ? 1 : 0) - this.adsT) * (1 - Math.exp(-dt * 19));
-    if (wantAds && this.adsT > 0.995) this.adsT = 1;
+    this.adsRaw = Math.max(0, Math.min(1, (this.adsRaw || 0) + (wantAds ? dt / (cur.cfg.bolt || cur.cfg.scope ? ADS_UP_LONG : ADS_UP[kind] || 0.17) : -dt / ADS_DOWN)));
+    this.adsT = wantAds ? 1 - (1 - this.adsRaw) ** 3 : this.adsRaw * this.adsRaw * (3 - 2 * this.adsRaw);
     const lit = cur?.fittings?.lit;
     if (lit) for (const m of lit) m.visible = this.adsT > 0.6; // (from the hip it would float about on whatever is behind it)
-    this.fov = VM_FOV + (((isGun && cur.cfg.adsFov) || VM_FOV) - VM_FOV) * this.adsT;
+    this.fov = VM_FOV + ((isGun ? (this.optic ? ADS_FOV_OPTIC : cur.cfg.adsFov || ADS_FOV[kind]) : VM_FOV) - VM_FOV) * this.adsT;
     this.sprintT += ((wantSprint && (!this.act || this.act.type === 'draw') ? 1 : 0) - this.sprintT) * (1 - Math.exp(-dt * 9));
     this.crouchT += ((s.crouch ? 1 : 0) - this.crouchT) * k;
     this.proneT += ((s.prone ? 1 : 0) - this.proneT) * (1 - Math.exp(-dt * 7));
@@ -867,6 +876,7 @@ export class ViewModel {
     // recoil springs
     this.recZ.step(dt);
     this.recX.step(dt);
+    this.recU.step(dt);
     this.recY.step(dt);
     this.recR.step(dt);
     this.ride *= Math.exp(-dt * (this.fireT < 0.16 ? 0.6 : 8));
@@ -994,6 +1004,10 @@ export class ViewModel {
       P6[3] += (pitch - P6[3]) * a;
       P6[4] *= 1 - a;
       P6[5] *= 1 - a;
+      // (it comes up from under the eye and is rolled level as it gets there)
+      const arc = Math.sin(Math.PI * Math.min(1, a)) * (wantAds ? 1 : 0.6);
+      P6[1] -= arc * 0.014;
+      P6[5] -= arc * 0.07;
     }
     if (this.sprintT > 0.001) for (let i = 0; i < 6; i++) P6[i] += cfg.sprint[i] * this.sprintT;
     // each stride also goes through the gun itself, a beat behind the shoulders: the muzzle dips as a foot comes down and rolls to the
@@ -1296,7 +1310,7 @@ export class ViewModel {
     // ---- final weapon transform (+ recoil)
     // (a long burst: held back into the shoulder, trembling with the rounds)
     const shk = this.ride * this.ride * (1 - this.adsT * 0.7);
-    const wp = this._wp.set(P6[0] + Math.sin(t * 71) * 0.0011 * shk, P6[1] + Math.sin(t * 93 + 1) * 0.0011 * shk, P6[2] + this.recZ.x + this.ride * 0.011 * (1 - this.adsT * 0.6));
+    const wp = this._wp.set(P6[0] + Math.sin(t * 71) * 0.0011 * shk, P6[1] + this.recU.x * 0.12 + Math.sin(t * 93 + 1) * 0.0011 * shk, P6[2] + this.recZ.x + this.ride * 0.011 * (1 - this.adsT * 0.6));
     _e1.set(P6[3] + this.recX.x + shk * 0.014, P6[4] + this.recY.x + Math.sin(t * 59) * 0.004 * shk, P6[5] + this.recR.x, 'YXZ');
     const wq = this._wq.setFromEuler(_e1);
     this.weaponRoot.position.copy(wp);
@@ -1417,9 +1431,9 @@ export class ViewModel {
     g.updateWorldMatrix(true, false);
     const inv = _dotM.copy(g.matrixWorld).invert(), eye = _dotO.set(0, 0, 0).applyMatrix4(inv), dir = _dotD.set(0, 0, -1).transformDirection(inv);
     for (const m of lit) {
-      const z = m.userData.z, t = (z - eye.z) / (dir.z || -1), x = eye.x + dir.x * t, y = eye.y + dir.y * t;
+      const z = (m.userData.z ??= m.position.z), t = (z - eye.z) / (dir.z || -1), x = eye.x + dir.x * t, y = eye.y + dir.y * t;
       m.position.set(x, y, z);
-      m.scale.setScalar(Math.abs(x) < 0.0178 && Math.abs(y) < 0.0153 ? 1 : 1e-6);
+      m.scale.setScalar(Math.abs(x) < 0.0198 && Math.abs(y) < 0.0168 ? 1 : 1e-6);
     }
   }
   _updateNunchaku(dt, s, cur, sprint) {

@@ -31,7 +31,7 @@ export class BombHud {
     const { b, side, up } = d, atk = side === b.atk;
     if (this.bar && d.doing) this.bar.style.width = `${Math.round(d.done * 100)}%`;
     const prep = b.phase === PH.PREP, s = Math.ceil(d.left);
-    const key = [b.phase, b.round, b.is, b.site, b.by, b.won, b.how, side, up, d.could, d.doing, d.eyes?.name, d.eyes?.hint, prep && s, d.score, d.other].join();
+    const key = [b.phase, b.round, b.is, b.site, b.by, b.won, b.how, side, up, d.could, d.doing, d.eyes?.name, d.eyes?.hint, prep && s, d.score, d.other, d.look].join();
     if (key === this.key) return;
     this.key = key;
     up.forEach(([n, of], k) => {
@@ -41,8 +41,8 @@ export class BombHud {
     });
     const site = b.site < 2 ? 'AB'[b.site] : '';
     const carry = b.by === d.me ? 'You have the bomb' : d.carrier ? `${d.carrier} has the bomb` : '';
-    this.state.textContent = b.phase === PH.END ? '' : b.is === BOMB.SET ? `Bomb armed at ${site}` : atk ? (b.is === BOMB.DOWN ? 'The bomb is down: pick it up' : carry) : 'Defend A and B';
-    this.state.className = `snd-state${b.is === BOMB.SET ? ' hot' : b.by === d.me && atk ? ' mine' : ''}`;
+    this.state.textContent = d.look ? (d.look === 1 ? 'Look at the map: that is where they are' : 'They have just seen where you all are') : b.phase === PH.END ? '' : b.is === BOMB.SET ? `Bomb armed at ${site}` : atk ? (b.is === BOMB.DOWN ? 'The bomb is down: pick it up' : carry) : 'Defend A and B';
+    this.state.className = `snd-state${d.look === 1 ? ' mine' : d.look ? ' hot' : b.is === BOMB.SET ? ' hot' : b.by === d.me && atk ? ' mine' : ''}`;
     // the middle of the screen: before a round, and after it
     this.big.hidden = !prep && b.phase !== PH.END;
     if (prep) {
@@ -51,6 +51,7 @@ export class BombHud {
       this.bigK.textContent = `Round ${b.round + 1}${last ? ' · match point' : ''}${b.round && b.round % SND.SWAP === 0 ? ' · sides swapped' : ''}`;
       this.bigT.textContent = atk ? 'Attack' : 'Defend';
       this.bigS.textContent = `${atk ? 'Arm the bomb at A or B, or take them all down' : 'Keep them off A and B. If it is armed, cut it'} · ${s}`;
+      if (b.behind < 2) el('i', '', this.bigS, b.behind === side ? `${d.score[1 - side] - d.score[side]} rounds behind: ${SND.LOOK} seconds in, your map shows where they all are` : `They are ${d.score[side] - d.score[1 - side]} rounds behind: ${SND.LOOK} seconds in, they see where you all are. Keep moving`);
       this.big.style.setProperty('--team', TEAMS[side].color);
     } else if (b.phase === PH.END) {
       const won = b.won === side;

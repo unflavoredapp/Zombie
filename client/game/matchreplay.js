@@ -4,10 +4,9 @@
 // (Game.killcam: the same `on`, look, item, bodies), and the people who are really there are not drawn.
 import { SERVER_TICK_RATE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_PRONE } from '../../shared/constants.js';
 import { raycastWorld } from '../../shared/collision.js';
-import { TEAMS } from '../../shared/deathmatch.js';
 import { WEAPONS } from '../../shared/defs.js';
 import { readReplay, CLIP, REV, HOW, STEP, CARD_S } from '../../shared/replaywire.js';
-import { createSurvivor } from '../render/models/characters.js';
+import { doubleOf, arm, gunOf } from './doubles.js';
 import { Samples } from './entities/samples.js';
 
 const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -66,17 +65,15 @@ export class MatchReplay {
     const g = this.g;
     this.at = 0;
     this.ev = 0;
-    this.eye = null;
+    this.eye = this.ly = this.lp = null;
+    this.loading = 0;
     c.evs.sort((a, b) => a.t - b.t);
     this.cast = c.actors.map((a) => {
       const every = a.id === c.star ? 1 : STEP;
       const s = new Samples(Math.max(2, a.at.length));
       a.at.forEach(([x, y, z, yaw, pitch], k) => s.push(k * every, x, y, z, yaw, pitch));
-      const view = createSurvivor(a.id * 31 + 7, g.lookOf(a.id) ?? undefined);
+      const view = doubleOf(g, a.id);
       view.object.visible = false;
-      if (!g.match?.ffa) view.setTeam?.(TEAMS[g.sideOf(a.id)]?.tint || 0);
-      view.setRank?.(g.match?.teams.get(a.id)?.level || 0);
-      g.scene.add(view.object);
       return { id: a.id, a, s, every, view, item: -1, speed: 0, x: a.at[0]?.[0] || 0, z: a.at[0]?.[2] || 0 };
     });
     this.star = this.cast.find((q) => q.id === c.star) || null;
@@ -135,6 +132,14 @@ export class MatchReplay {
   get item() {
     return this.third || !this.star ? 0 : this.how(this.star)[5];
   }
+  // what the one whose eyes they are is doing, for the hands (view.js): as the kill cam says it
+  get seen() {
+    if (this.third || !this.star) return null;
+    const [, , , , , item, how] = this.how(this.star), load = !!(how & HOW.RELOAD), was = this.loading;
+    this.loading = load ? item : 0;
+    this.aims = !!(how & HOW.AIM);
+    return { aim: this.aims, sprint: this.speed > 5.5 && !this.aims && !(how & HOW.SLIDE), crouch: !!(how & HOW.CROUCH), prone: !!(how & HOW.PRONE), slide: !!(how & HOW.SLIDE), load, loads: load && was !== item, ...gunOf(this.g, this.star.id, item) };
+  }
   get speed() {
     return this.star?.speed || 0;
   }
@@ -157,15 +162,25 @@ export class MatchReplay {
     const g = this.g;
     if (e.k === REV.SHOT) {
       if (e.by === this.clip.star) g.vm.fire(false);
+      else this.cast.find((q) => q.id === e.by)?.view.fire?.();
+      this.shot = e.by === this.clip.star ? e : this.shot;
       g.replayShot({ ...e, shooter: e.by }, this.cast.find((q) => q.id === e.by)?.view, e.by === this.clip.star);
     } else if (e.k === REV.WOUND) {
       const q = this.cast.find((o) => o.id === e.id);
       g.replayWound(q?.view, q ? e.y - this.how(q)[1] : 1, e);
+      // (a round of the star's own: the mark they saw)
+      const S = this.shot;
+      if (S && e.id !== this.clip.star && e.t - S.t <= 4 && (-Math.sin(S.yaw) * e.dx - Math.cos(S.yaw) * e.dz) / (Math.hypot(e.dx, e.dz) || 1) > 0.96) {
+        const head = !!(e.flags & 1), dead = !!(e.flags & 4);
+        q?.view.flash?.(dead ? 1 : 0.65);
+        g.ui.hitmarker(head, dead, (head ? 1 : 0) | (dead ? 2 : 0) | (e.flags & 2 ? 4 : 8));
+        if (!dead) g.audio.playLocal(head ? 'headshot' : e.flags & 2 ? 'hit_vest' : 'hitmarker', { volume: 0.6 });
+      }
     } else if (e.k === REV.BLAST) g.effects.explosion(e.x, e.y, e.z, e.r, e.kind);
     else if (e.k === REV.KILL && e.by === this.clip.star) {
       const w = WEAPONS[e.weapon];
       this.hits = (this.hits || 0) + 1;
-      g.matchHud?.replayKill(g.name(e.id), g.teamColor(e.id), { head: e.head, kind: w ? (w.melee ? 'blade' : 'gun') : 'blast' });
+      g.matchHud?.replayKill(g.name(e.id), g.teamColor(e.id), { gun: e.weapon, head: e.head, kind: w ? (w.melee ? 'blade' : 'gun') : 'blast' });
     }
   }
   look(cam) {
@@ -193,6 +208,8 @@ export class MatchReplay {
     const eye = how & HOW.PRONE ? EYE_HEIGHT_PRONE : how & HOW.CROUCH ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
     this.eye = (this.eye ?? eye) + (eye - (this.eye ?? eye)) * 0.2;
     cam.position.set(_at.x, _at.y + this.eye, _at.z);
+    this.turned = [-Math.atan2(Math.sin(_at.yaw - (this.ly ?? _at.yaw)), Math.cos(_at.yaw - (this.ly ?? _at.yaw))), (this.lp ?? _at.pitch) - _at.pitch];
+    [this.ly, this.lp] = [_at.yaw, _at.pitch];
     cam.rotation.set(_at.pitch, _at.yaw, 0);
   }
   // how far off them there is nothing in the way, this way round
@@ -209,14 +226,14 @@ export class MatchReplay {
       const [, , , , , item, how] = this.how(q, at);
       q.s.sample(at, _p);
       q.view.object.visible = !(how & HOW.GONE) && (card ? q === this.star : q !== this.star);
-      if (item !== q.item && item) q.view.setWeapon((q.item = item));
+      if (item !== q.item && item) arm(this.g, q.view, q.id, (q.item = item));
       const v = Math.min(9, Math.hypot(_p.x - q.x, _p.z - q.z) / Math.max(dt, 1e-3));
       q.speed += ((card ? 0 : v) - q.speed) * Math.min(1, dt * 10);
       [q.x, q.z] = [_p.x, _p.z];
       q.view.object.position.set(_p.x, _p.y, _p.z);
       q.view.object.rotation.set(0, _p.yaw, 0);
       const low = card ? 0 : how;
-      q.view.update(dt, { speed: q.speed, sprint: q.speed > 5.5, crouch: !!(low & (HOW.CROUCH | HOW.PRONE)), prone: !!(low & HOW.PRONE), pitch: card ? 0 : _p.pitch, onGround: true, reloading: !card && !!(how & HOW.RELOAD), dead: !card && !!(how & HOW.DEAD), time });
+      q.view.update(dt, { speed: q.speed, sprint: q.speed > 5.5, crouch: !!(low & (HOW.CROUCH | HOW.PRONE)), prone: !!(low & HOW.PRONE), pitch: card ? 0 : _p.pitch, onGround: card || !(how & HOW.AIR), reloading: !card && !!(how & HOW.RELOAD), dead: !card && !!(how & HOW.DEAD), time });
     }
   }
   // how far through it is (ui/match.js _tape)
@@ -224,7 +241,7 @@ export class MatchReplay {
     if (!this.on || !this.clip) return null;
     if (this.stage === 'card') return { left: Math.max(0, CARD_S - this.t), done: Math.min(1, this.t / CARD_S), you: null };
     const n = Math.max(1, this.clip.ticks - 1);
-    return { left: (n - this.at) / SERVER_TICK_RATE, done: Math.min(1, this.at / n), you: null };
+    return { left: (n - this.at) / SERVER_TICK_RATE, done: Math.min(1, this.at / n), you: null, aim: this.aims, eyes: true };
   }
   // what the screen says about it (ui/match.js)
   get show() {

@@ -14,6 +14,7 @@ export const methods = {
     for (const ev of events) {
       switch (ev.type) {
         case 'fire':
+          this.killcam.fired?.(ev);
           this.ownShot(ev);
           break;
         case 'dry':
@@ -42,6 +43,7 @@ export const methods = {
             }
             break;
           }
+          this.killcam.fired?.();
           this.vm.melee(!!ev.heavy);
           this.selfBody?.melee();
           a.playLocal(s.zombie ? 'claw' : ev.heavy ? 'swing_heavy' : 'swing');
@@ -52,6 +54,7 @@ export const methods = {
           this.selfBody?.nkSwing(ev.move);
           break;
         case 'throw':
+          this.killcam.fired?.();
           this.vm.throwItem();
           a.playLocal('throw');
           break;

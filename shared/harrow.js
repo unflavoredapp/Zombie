@@ -452,6 +452,8 @@ export function harrow({ B, lights, LEVEL }) {
   return {
     cars,
     labels: [[-36, -26.6, 'Courtyard'], [-27, -36.6, 'Corner house'], [1, -18, 'Grain hall'], [27, -14.8, 'Loading yard'], [24, 19.6, 'Shelled block'], [0, 12.6, 'Ruin'], [14, 34.4, 'The Long Walk'], [-16, -22, 'West Street', 1], [-34, -1.6, 'Cross road'], [22, 0.2, 'Cross road'], [2, 27.4, 'South Street'], [16, -37, 'North Street'], [44.6, 10, 'East lane', 1], [-34, 32, "Carters' yard"]],
+    // where the hot zone may be (hotzone.js): each about as far from the one end as from the other
+    hot: [[1.5, 0.6, 'Main crossing'], [25, -8, 'Loading yard'], [0, 13.5, 'Ruin'], [-2, -16.5, 'Grain hall'], [-32, -2, 'West crossing'], [40, 4, 'East lane']],
     // windows one can go out of: where, and which way they look
     sills: [[-7, 31, 0, 1], [3, 31, 0, 1], [8.5, 31, 0, 1], [20.5, 31, 0, 1], [26, 31, 0, 1], [37, 31, 0, 1], [-20.2, -11, 1, 0], [-28.3, -14.8, 1, 0], [-20.2, -33.2, 1, 0], [-26, -31.2, 0, 1]],
     ends: [row(-41.4, 1.6, 29, 0), row(0.4, 1.7, -37.6, PI)],

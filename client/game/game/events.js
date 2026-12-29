@@ -22,7 +22,7 @@ export const methods = {
           g.craftSoundT = g.time;
         }
         // (HORDE_HORN / DAWN / PLANE are always played 2D by the audio engine)
-        if (g.killcam.on && !g.killcam.live) return; // (what goes on meanwhile is not heard over the replay)
+        if (g.killcam.note('sound', [snd, x, y, z])) return; // (what goes on meanwhile is not heard over the replay)
         g.audio.play(snd, { x, y, z });
         if (snd === SOUND.MELEE_HIT) nkRemoteHit(g, x, y, z); // (a survivor's nunchucks come off what they struck)
       },
@@ -90,6 +90,7 @@ export const methods = {
         g.breaches.sync(false);
       },
       explosion(x, y, z, radius, kind) {
+        if (g.killcam.note('blast', [x, y, z, radius, kind])) return;
         g.rockets.burst(x, y, z); // (a grenade of ours that went off: it is not drawn flying on)
         g.effects.explosion(x, y, z, radius, kind);
         if (kind === 0 || kind === 2) g.impacts.blast(x, y, z, radius);

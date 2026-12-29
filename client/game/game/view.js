@@ -9,7 +9,7 @@ import { camoTime } from '../../render/models/camo.js';
 import { partIn, partsInHand } from '../../../shared/attach.js';
 import { loadedIn } from '../../../shared/rounds.js';
 import { ViewModel } from '../../render/models/weapons.js';
-import { eyeHeight, currentWeapon, shotClimb, aimingWith } from '../../../shared/playersim.js';
+import { eyeHeight, currentWeapon, shotClimb, shotSide, aimingWith } from '../../../shared/playersim.js';
 import { SLOT_BUILD, BTN } from '../../../shared/constants.js';
 import { pryWeapon } from '../../../shared/trunk.js';
 import { nkSounds } from '../nunchaku.js';
@@ -26,8 +26,8 @@ const LAND_SPRING = 16; // rad/s of the camera's landing dip: lowest ~60 ms afte
 const AIM_SENS = 0.82;
 // the field of view down the sights, of the hip one: the scoped rifles' closer, any other gun's this
 const ADS_ZOOM = { [ITEM.HUNTING_RIFLE]: 0.45, [ITEM.H6]: 0.45, [ITEM.AT_RIFLE]: 0.6 };
-const ADS_ZOOM_ANY = 0.78;
-const ADS_ZOOM_SCOPE = 0.5; // (the combat scope: shared/attach.js)
+const ADS_ZOOM_ANY = 0.7;
+const ADS_ZOOM_SCOPE = 0.42; // (the combat scope: shared/attach.js)
 const _beamD = new THREE.Vector3();
 const _beamAt = new THREE.Vector3();
 const _nkAcc = new THREE.Vector3();
@@ -71,6 +71,8 @@ export const methods = {
     this.punch = p.amp;
     this.punchLen = p.len;
     this.punchT = 0;
+    // (and the lens gives a little with it: the round is felt behind the sights, where the gun itself hardly turns)
+    this.lensKick = Math.min(3, (this.lensKick || 0) + (def.auto ? 0.75 : 1.7) * (aiming ? 1 : 0.6));
   },
 
   // the crawler on our face, if one is (ZF.LINK: who it has hold of)
@@ -120,6 +122,8 @@ export const methods = {
     const gdef = self.alive && !s.zombie && !this.gun.manning ? WEAPONS[currentWeapon(s)] : null;
     const climbed = this.viewClimb, pulled = this.input.pitch - (this.lastPitch ?? this.input.pitch);
     this.viewClimb = stepClimb(this.viewClimb, gdef && !gdef.melee ? shotClimb(s, gdef, aimingWith(s, buttons)) : 0, dt);
+    const sideTo = gdef && !gdef.melee ? shotSide(s, gdef, aimingWith(s, buttons)) : 0;
+    this.viewSide = (this.viewSide || 0) + (sideTo - (this.viewSide || 0)) * (1 - Math.exp(-dt * (sideTo ? 40 : 14)));
     // (a burst held down on its mark: as the gun settles the aim is given back what the hand took off it, so the sights stay there)
     this.heldDown = this.viewClimb > 0 ? Math.max(0, Math.min(Math.max(climbed, this.viewClimb), (this.heldDown || 0) - pulled)) : 0;
     if (this.viewClimb < climbed && this.heldDown > 0) {
@@ -149,7 +153,7 @@ export const methods = {
       if (inVeh) cam.position.set(this.vehicles.eye.x, this.vehicles.eye.y - this.quake * 0.03 * shakeK, this.vehicles.eye.z); // (carried: the seat's eye)
       else cam.position.set(rp.x, rp.y + this.eyeH + bobY + this.ropes.bob, rp.z);
       const roll = (inVeh ? this.vehicles.eye.roll : 0) + (s.downed ? 0.18 + Math.sin(time * 1.3) * 0.03 : 0) + this.swimK * Math.sin(time * 1.1) * 0.025 * bobK + this.ropes.roll + this.strafeRoll(dt, s) * bobK + (this.vm.crawlRoll || 0) * this.lay * bobK + (this.slideK = (this.slideK || 0) + ((s.slideT > 0 ? 1 : 0) - (this.slideK || 0)) * Math.min(1, dt * 10)) * 0.055 * bobK;
-      cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
+      cam.rotation.set(this.input.pitch + viewKick + (Math.random() - 0.5) * shake, this.input.yaw + this.viewSide + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5 + roll);
       this.bombs.look(cam, rp.y);
       // nunchucks: the view goes with the strikes - a sprung nod, turn and roll from the moves and from what they hit
       // (ViewModel's rig, as of last frame). "Weapon look sway" off leaves the view still
@@ -238,8 +242,10 @@ export const methods = {
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
     const targetFov = aiming ? baseFov * (partIn(seen ? seen.fit >> 8 : partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[seen ? this.killcam.item : currentWeapon(s)] ?? ADS_ZOOM_ANY) : seen ? baseFov * (seen.slide ? 1.1 : seen.sprint ? 1.06 : 1) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
     this.fovCur += (targetFov - this.fovCur) * (1 - Math.exp(-dt * (aiming ? 19 : 14)));
-    if (!cine && Math.abs(cam.fov - this.fovCur) > 0.01) {
-      cam.fov = this.fovCur;
+    this.lensKick = (this.lensKick || 0) * Math.exp(-dt * 15);
+    const lens = this.fovCur + this.lensKick * (this.settings.cameraShake ?? 1);
+    if (!cine && Math.abs(cam.fov - lens) > 0.01) {
+      cam.fov = lens;
       cam.updateProjectionMatrix();
     }
     // look sensitivity follows the zoom as it eases in and out (see AIM_SENS), so the turn rate never steps mid-turn.
@@ -249,6 +255,8 @@ export const methods = {
     const zoom = this.aimT > 0 ? Math.min(1, Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((baseFov * Math.PI) / 360)) : 1;
     this.aimSway(dt, s, buttons, aiming && !seen, wdef);
     this.input.sensitivity = (this.settings.sensitivity || 1) * zoom * (1 + (AIM_SENS * (this.settings.aimSensitivity || 1) - 1) * this.aimT);
+    // (the edges of the picture darken as the eye goes to the sights)
+    this.ui.hud.aimed?.(seen || aiming ? this.vm.adsT : 0);
     return aiming;
   },
 

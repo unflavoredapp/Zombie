@@ -4,7 +4,7 @@
 // and it pulls it down more or less well; it goes on firing at where you were. Each has a hand of its own (b.skill).
 import { SERVER_TICK_RATE, CMD_RATE, BTN, SLOT_PRIMARY, SLOT_PISTOL } from '../shared/constants.js';
 import { WEAPONS, ITEM } from '../shared/defs.js';
-import { eyeHeight, shotClimb } from '../shared/playersim.js';
+import { eyeHeight, shotClimb, shotSide } from '../shared/playersim.js';
 import { wrapAngle } from '../shared/rng.js';
 import { COL, raycastWorld } from '../shared/collision.js';
 import { pvpInfo } from '../shared/pvp.js';
@@ -115,7 +115,7 @@ export function playMatch(bots, p) {
     const aimY = b.tr.y + (f.crouch === 2 ? (b.high ? 0.36 : 0.24) : f.crouch ? (b.high ? 1.1 : 0.75) : b.high ? 1.58 : 1.12);
     pitch = Math.atan2(aimY - eye, d) + b.offY + shake * 0.8 * (Math.sin(w * 1.7 + 2) + 0.6 * Math.sin(w * 3.3));
     if (!foe.bot && (t < b.pastT || b.wild)) yaw += (b.past * (0.95 + 0.35 * Math.sin(w * 2.3))) / Math.max(8, d);
-    if (gun && !gun.melee) pitch -= shotClimb(s, gun, !!(s.lastBtn & BTN.ALT)) * b.pull;
+    if (gun && !gun.melee) (pitch -= shotClimb(s, gun, !!(s.lastBtn & BTN.ALT)) * b.pull), (yaw -= shotSide(s, gun, !!(s.lastBtn & BTN.ALT)) * b.pull);
     fast = 1;
     // (it does not wait to be dead on: about on them will do, the nearer the wilder)
     on = Math.abs(wrapAngle(yaw - s.yaw)) < 0.035 + 0.55 / d + (1 - b.skill) * 0.03 && Math.abs(pitch - s.pitch) < 0.09 + 0.4 / d;

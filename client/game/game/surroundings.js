@@ -113,6 +113,9 @@ export const methods = {
     d.position.copy(this.env.lightDir).applyQuaternion(_qv.copy(cam.quaternion).invert());
     d.color.copy(c.dir);
     d.intensity = c.dirI * 0.75 * this.vmSun * (this.env.sun.intensity / Math.max(1e-3, c.dirI * Math.PI));
+    const fill = this.renderer.vmFill;
+    fill.color.copy(vmh.color);
+    fill.intensity = vmh.intensity * (0.3 + 0.55 * this.vm.adsT);
     if (lamps > 0) {
       d.position.lerp(_v3a.set(0.35, 1, 0.45), lamps);
       d.color.lerp(_lampCol, lamps);

@@ -74,6 +74,7 @@ export const methods = {
   survivorFired(e) {
     if (e.q[8] === e.fireCount) return;
     e.fireCount = e.q[8];
+    if (this.g.killcam?.replaying) return; // (what is drawn is of the past: game/killcam.js others)
     const w = e.q[6];
     const def = WEAPONS[w];
     if (e.q[5] & PFLAG.ZOMBIE || def?.melee) e.view?.melee();

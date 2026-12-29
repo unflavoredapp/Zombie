@@ -11,16 +11,16 @@ import { buildPart, underAt, floorOf } from './attachments.js';
 // the receiver; view: how far it is from the eye, aimed; cut: [lowest y, z from, z to], up: a riser under it, to see over what is ahead; the iron sights - whatever separate
 // piece of the model lies wholly inside goes (the block or rail under it stays). How high it sits is measured off the model
 const OPTIC = {
-  [ITEM.AK47]: { z: -0.06, view: 0.2, up: 0.011, cut: [[0.108, -0.217, -0.156], [0.076, -0.56, -0.513]] },
-  [ITEM.M4A1]: { z: -0.045, view: 0.2, cut: [[0.0989, 0.024, 0.06], [0.0585, -0.376, -0.336]] },
-  [ITEM.HONEY_BADGER]: { z: -0.05, view: 0.2, cut: [] },
-  [ITEM.MP5]: { z: -0.05, view: 0.2, cut: [[0.0855, -0.346, -0.324], [0.0815, 0.029, 0.061]] },
-  [ITEM.SHOTGUN]: { z: -0.15, view: 0.22, cut: [[0.044, -0.768, -0.76]] },
-  [ITEM.DB_SHOTGUN]: { z: -0.095, view: 0.22, cut: [[0.032, -0.69, -0.682]] },
-  [ITEM.CROSSBOW]: { z: -0.186, view: 0.22, cut: [[0.0185, -0.518, -0.51], [0.0515, -0.173, -0.165]] },
-  [ITEM.PISTOL]: { z: -0.012, view: 0.36, small: true, cut: [[0.0785, -0.2, 0.02]] },
-  [ITEM.DEAGLE]: { z: -0.012, view: 0.36, small: true, cut: [[0.088, -0.244, -0.226], [0.0885, -0.003, 0.008]] },
-  [ITEM.REVOLVER]: { z: -0.045, view: 0.36, small: true, cut: [[0.0795, -0.187, -0.171], [0.0828, -0.009, 0.003]] },
+  [ITEM.AK47]: { z: -0.06, view: 0.15, up: 0.011, cut: [[0.108, -0.217, -0.156], [0.076, -0.56, -0.513]] },
+  [ITEM.M4A1]: { z: -0.045, view: 0.15, cut: [[0.0989, 0.024, 0.06], [0.0585, -0.376, -0.336]] },
+  [ITEM.HONEY_BADGER]: { z: -0.05, view: 0.15, cut: [] },
+  [ITEM.MP5]: { z: -0.05, view: 0.15, cut: [[0.0855, -0.346, -0.324], [0.0815, 0.029, 0.061]] },
+  [ITEM.SHOTGUN]: { z: -0.15, view: 0.17, cut: [[0.044, -0.768, -0.76]] },
+  [ITEM.DB_SHOTGUN]: { z: -0.095, view: 0.17, cut: [[0.032, -0.69, -0.682]] },
+  [ITEM.CROSSBOW]: { z: -0.186, view: 0.17, cut: [[0.0185, -0.518, -0.51], [0.0515, -0.173, -0.165]] },
+  [ITEM.PISTOL]: { z: -0.012, view: 0.26, small: true, cut: [[0.0785, -0.2, 0.02]] },
+  [ITEM.DEAGLE]: { z: -0.012, view: 0.26, small: true, cut: [[0.088, -0.244, -0.226], [0.0885, -0.003, 0.008]] },
+  [ITEM.REVOLVER]: { z: -0.045, view: 0.26, small: true, cut: [[0.0795, -0.187, -0.171], [0.0828, -0.009, 0.003]] },
 };
 const FOOT = 0.0405; // from the dot down to the underside of its clamp
 
@@ -164,19 +164,19 @@ function shared() {
   const tube = (r0, r1, l, x, y, z, seg = 18) => new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2).translate(x, y, z);
   const knob = (r, l, x, y, z) => new THREE.CylinderGeometry(r, r, l, 12).rotateZ(Math.PI / 2).translate(x, y, z);
   // the reflex sight's hood: a rounded frame, thin at the sides and heavier below, its edges broken
-  const hood = outline(THREE.Shape, 0.044, 0.04, 0.0085, 0.0005);
-  hood.holes.push(outline(THREE.Path, 0.0365, 0.0315, 0.0065, 0.0012));
-  const frame = new THREE.ExtrudeGeometry(hood, { depth: 0.02, bevelEnabled: true, bevelSize: 0.0009, bevelThickness: 0.0012, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -0.014);
-  const lens = new THREE.ShapeGeometry(outline(THREE.Shape, 0.0368, 0.0318, 0.0065, 0.0012), 6);
+  const hood = outline(THREE.Shape, 0.0452, 0.0402, 0.008, 0.0008);
+  hood.holes.push(outline(THREE.Path, 0.0408, 0.0352, 0.0066, 0.0012));
+  const frame = new THREE.ExtrudeGeometry(hood, { depth: 0.009, bevelEnabled: true, bevelSize: 0.0005, bevelThickness: 0.0009, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, -0.0125);
+  const lens = new THREE.ShapeGeometry(outline(THREE.Shape, 0.0412, 0.0356, 0.0066, 0.0012), 6);
   const can = [];
   can.push(tube(0.0165, 0.0165, 0.128, 0, 0, -0.074, 22), tube(0.0135, 0.0165, 0.008, 0, 0, -0.142, 22), tube(0.0175, 0.0155, 0.016, 0, 0, -0.004, 22));
   for (let i = 0; i < 5; i++) can.push(tube(0.0174, 0.0174, 0.0045, 0, 0, -0.026 - i * 0.012, 22));
   geo = {
-    dot: [frame, box(0.03, 0.007, 0.05, 0, -0.0235, 0.004), box(0.025, 0.01, 0.042, 0, -0.031, 0.004), box(0.031, 0.006, 0.01, 0, -0.0375, -0.008), box(0.031, 0.006, 0.01, 0, -0.0375, 0.016)],
-    trim: [knob(0.0042, 0.005, 0.0245, -0.012, -0.004), knob(0.0036, 0.036, 0, -0.0375, -0.008), knob(0.0036, 0.036, 0, -0.0375, 0.016), box(0.008, 0.0035, 0.007, 0, -0.0185, 0.018)],
+    dot: [frame, box(0.029, 0.006, 0.036, 0, -0.0228, 0), box(0.022, 0.011, 0.034, 0, -0.031, 0.002), box(0.031, 0.006, 0.01, 0, -0.0375, -0.008), box(0.031, 0.006, 0.01, 0, -0.0375, 0.016)],
+    trim: [knob(0.0034, 0.004, 0.0165, -0.0225, -0.004), knob(0.0036, 0.036, 0, -0.0375, -0.008), knob(0.0036, 0.036, 0, -0.0375, 0.016), box(0.008, 0.002, 0.006, 0, -0.0192, 0.012)],
     glass: lens,
-    point: new THREE.CircleGeometry(0.0004, 12),
-    halo: new THREE.CircleGeometry(0.0009, 14),
+    point: new THREE.CircleGeometry(0.0006, 18),
+    halo: new THREE.CircleGeometry(0.0012, 20),
     // the laser: a box in two halves on a clamp, two windows in front, a switch on top
     laser: [box(0.021, 0.02, 0.054, 0, 0, 0), box(0.0225, 0.0045, 0.044, 0, 0.0015, 0.001), box(0.012, 0.009, 0.026, -0.0125, 0.003, 0.004), tube(0.0056, 0.0056, 0.008, 0.0045, 0.0035, -0.03), tube(0.0044, 0.0044, 0.006, -0.005, -0.0045, -0.029)],
     laserTrim: [box(0.007, 0.0028, 0.012, 0, 0.0112, 0.008), tube(0.0032, 0.0032, 0.004, 0, 0, 0.029), knob(0.003, 0.0235, 0, -0.004, 0.016)],
@@ -188,8 +188,8 @@ function shared() {
     metal: new THREE.MeshPhongMaterial({ color: 0x85898f, specular: 0xb0b6be, shininess: 60 }),
     // (the coating on the glass: next to nothing, whatever light is on it: clear to look through)
     glassMat: new THREE.MeshPhongMaterial({ color: 0x2a3034, specular: 0x1a1512, shininess: 90, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-    red: new THREE.MeshBasicMaterial({ color: 0xff2818, fog: false, side: THREE.DoubleSide }),
-    haloMat: new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    red: new THREE.MeshBasicMaterial({ color: 0xff1206, fog: false, toneMapped: false, side: THREE.DoubleSide }),
+    haloMat: new THREE.MeshBasicMaterial({ color: 0xff1a08, transparent: true, opacity: 0.28, depthWrite: false, fog: false, toneMapped: false }),
   };
   return geo;
 }

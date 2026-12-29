@@ -638,3 +638,6 @@ html:not(.touch) .stn-ui.hud-b .vitals.steady > .v-hp {
 .stn-ui .v-o2.low .batt-lvl { background: #e0402a; }
 .stn-ui .v-o2.low .fl-txt, .stn-ui .v-o2.low .o2-name { color: #ff6a50; animation: o2-low 0.7s steps(2) infinite; }
 @keyframes o2-low { 50% { opacity: 0.35; } }
+
+/* behind the sights */
+.stn-ui .ads-v { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse 62% 70% at 50% 50%, transparent 52%, rgba(4, 5, 7, 0.42) 84%, rgba(4, 5, 7, 0.66)); }

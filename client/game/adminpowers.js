@@ -3,7 +3,7 @@
 import { ENT, PFLAG } from '../../shared/protocol.js';
 import { WEAPONS, isFirearm } from '../../shared/defs.js';
 import { BTN } from '../../shared/constants.js';
-import { eyeHeight, currentWeapon, shotClimb } from '../../shared/playersim.js';
+import { eyeHeight, currentWeapon, shotClimb, shotSide } from '../../shared/playersim.js';
 import { playerHitbox } from '../../shared/hitbox.js';
 import { PSTAT } from '../../shared/protocol.js';
 import { el } from '../ui/dom.js';
@@ -33,12 +33,13 @@ export class AdminPowers {
     if (!g.self.aimbot || !g.self.alive || !isFirearm(w) || !(buttons & (BTN.ALT | BTN.ATTACK))) return void (this.on = null);
     const ex = s.x, ey = s.y + eyeHeight(s), ez = s.z;
     const climb = shotClimb ? shotClimb(s, WEAPONS[w], !!(buttons & BTN.ALT)) || 0 : 0;
+    const side = shotSide(s, WEAPONS[w], !!(buttons & BTN.ALT)) || 0;
     let best = null, bd = CONE;
     for (const e of this.foes()) {
       const lying = e.q[9] & PSTAT.PRONE ? 2 : e.q[5] & PFLAG.CROUCH ? 1 : 0;
       const b = playerHitbox(false, lying, e.ryaw ?? 0);
       const dx = e.rx + b.hx - ex, dy = e.ry + b.headY - ey, dz = e.rz + b.hz - ez;
-      const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)) - climb;
+      const yaw = Math.atan2(-dx, -dz) - side, pitch = Math.atan2(dy, Math.hypot(dx, dz)) - climb;
       const off = Math.hypot(wrap(yaw - inp.yaw), pitch - inp.pitch) - (e.id === this.on ? 0.08 : 0); // (it stays with who it has)
       if (off < bd && g.inSight(e)) [bd, best] = [off, { id: e.id, yaw, pitch }];
     }

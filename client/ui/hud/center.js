@@ -9,6 +9,7 @@ export const centerMethods = {
   _buildCenter(layer) {
     // ---- centre: crosshair, hitmarker, use ring, prompt, context
     const center = el('div', 'hud-center', layer);
+    this.adsV = el('div', 'ads-v', center); // (the edges, dark, while one looks through the sights)
     this.xh = el('div', 'xh', center);
     for (const k of ['t', 'b', 'l', 'r']) el('i', 'xh-' + k, this.xh);
     el('i', 'xh-dot', this.xh);
@@ -184,6 +185,10 @@ export const centerMethods = {
 
   // ------------------------------------------------------------ events
   // what: a vest took some of it (4), or they could not be hurt yet (16). White a body, blue a vest, gold a head, red one down
+  aimed(k) {
+    const o = Math.round(k * 20) / 20;
+    if (o !== this.adsO) this.adsV.style.opacity = this.adsO = o;
+  },
   hitmarker(headshot, kill, what = 0) {
     const hm = this.hm;
     for (const [c, on] of [['kill', kill], ['hs', headshot && !kill], ['vest', what & 4 && !headshot && !kill], ['guard', what & 16]]) hm.classList.toggle(c, !!on);
