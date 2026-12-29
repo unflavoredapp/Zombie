@@ -117,7 +117,7 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
+    this.matchHud.update(m, { hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.lives });
     this.bombs.update(dt);
     if (this.match && this.prediction?.state) (this.hud || {}).places = this.places(this.prediction.state);
     this.hotzone.update(dt);
@@ -259,7 +259,7 @@ export const methods = {
   },
   // what there is to be said of a kill of ours besides who and with what (ui/killpop.js)
   medalsOf(id, { head, m, kind }) {
-    const out = [], s = this.prediction?.state, up = this.match?.bomb ? this.bombs.hud()?.up : null;
+    const out = [], s = this.prediction?.state, up = this.match?.lives ? this.bombs.hud()?.up : null;
     const all = [...this.players.values()].reduce((n, p) => n + (p.kills || 0), 0);
     if (!all) this.firstDown = false; // (a match that has just begun)
     if (!this.firstDown && this.match && all <= 1) out.push('First blood');

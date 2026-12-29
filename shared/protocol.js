@@ -59,7 +59,8 @@
 //   87: a weapon in one of the places that are bought: ACT.ARM, S2C.RACK, the last twelve bytes of ACT.CLASS
 //   88: what is in the third place (shared/pvp.js MELEES), the last byte of ACT.CLASS
 //   89: what lay about and flew, in the replays at a match's end (S2C.REPLAY)
-export const PROTOCOL_VERSION = 89;
+//   90: Demolition (map 9, mode 3): its two targets, at the end of S2C.BOMB
+export const PROTOCOL_VERSION = 90;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

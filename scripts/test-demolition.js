@@ -1,0 +1,96 @@
+// Demolition (shared/demolition.js, server/demolition.js) and its map (shared/kestrel.js): two targets, a charge on each, everybody back in a moment.
+import { Game } from '../server/game.js';
+import { WORLD } from '../shared/acts.js';
+import { MODE, MAPS } from '../shared/deathmatch.js';
+import { KILLER, ITEM } from '../shared/defs.js';
+import { PH, BOMB, DOING, NONE, SND } from '../shared/bomb.js';
+import { DEM } from '../shared/demolition.js';
+import { C2S, S2C, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
+import { readBomb } from '../client/game/bombwire.js';
+
+let bad = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) bad++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : ` ${detail}`}`);
+};
+const told = [];
+const g = new Game({ seed: 77, startAct: WORLD.DEMO, mode: MODE.DEMO, bots: 0, maxPlayers: 16, log: () => {} });
+const session = g.onOpen({ send: (b) => b[0] === S2C.BOMB && told.push(b.slice()), close() {}, end() {} });
+const w = new Writer(96);
+w.u8(C2S.JOIN), w.u8(PROTOCOL_VERSION), w.str('Ann');
+g.onMessage(session, w.bytes().slice());
+const run = (s, each) => {
+  for (let i = 0; i < s * 20; i++) g.update(), each?.();
+};
+run(1);
+const M = g.match, ann = [...g.players.values()].find((p) => !p.bot), all = () => [...g.players.values()];
+g.bots.still = true;
+check('it is the depot, eight a side', g.world.arena.name === MAPS[2] && all().filter((p) => p.team === 0).length === 8 && all().length === 16);
+run(DEM.PREP + 3);
+check('the round is on, both targets standing', M.phase === PH.LIVE && M.charges.length === 2 && M.charges.every((c) => c.is === BOMB.CARRIED));
+const S = M.sites, by = g.world.arena.bomb.plan, atk = () => all().filter((p) => p.team === M.atk), def = () => all().filter((p) => p.team !== M.atk);
+const stand = (p, [x, z]) => (Object.assign(p.state, { x, z, y: g.world.arena.level, vx: 0, vy: 0, vz: 0, onGround: 1 }), (p.selfSync = true));
+const [a1, a2] = atk().filter((p) => p.bot), [d1, d2] = def().filter((p) => p.bot);
+stand(a1, by[0].by[0]), stand(a2, by[1].by[0]), stand(d1, by[0].by[1]);
+check('any of the attackers may arm either, a defender neither', M.could(a1) === DOING.ARM && M.could(a2) === DOING.ARM && M.could(d1) === DOING.NONE);
+M.hands(a1, true), M.hands(a2, true);
+run(DEM.ARM + 0.3);
+check('both at once', M.charges.every((c) => c.is === BOMB.SET) && M.charges[1].fuse > DEM.FUSE - 2);
+const b = readBomb(((r) => (r.u8(), r))(new Reader(told.at(-1))));
+check('...and everybody is told so', b.two.length === 2 && b.two.every((c) => c.is === BOMB.SET && c.left > DEM.FUSE - 2) && b.site === NONE);
+stand(d1, [M.charges[0].x, M.charges[0].z + 0.6]);
+check('a defender cuts what is armed', M.could(d1) === DOING.CUT);
+M.hands(d1, true);
+run(DEM.CUT + 0.3);
+check('cut, it stands again and may be armed again', M.charges[0].is === BOMB.CARRIED && M.phase === PH.LIVE);
+stand(d2, [-20, 28]);
+const hp = d2.id, left = g.timeLeft;
+d2.tdm.guard = 0, d2.lastDamageT = g.time;
+g.damagePlayer(d2, 900, { kind: KILLER.PLAYER, id: a1.id, weapon: ITEM.AK47, x: 0, z: 0 });
+check('down', !g.players.get(hp).alive);
+run(DEM.RESPAWN + 0.3);
+check('...and back in the fight in a moment, at their own end', d2.alive && Math.abs(d2.state.z) > 20 && Math.sign(d2.state.z) === (d2.team === M.atk ? 1 : -1));
+check('...nothing can hurt them for a second', M.safe(d2) && (run(DEM.GUARD), !M.safe(d2)));
+run(M.charges[1].fuse + 0.2);
+check('one gone: the round goes on, with more time', M.charges[1].is === BOMB.BLOWN && M.phase === PH.LIVE && g.timeLeft > left - 40 + DEM.MORE / 2, `${g.timeLeft}`);
+stand(a2, by[1].by[0]);
+check('what is gone cannot be armed', M.could(a2) === DOING.NONE);
+const side = M.atk;
+stand(a1, by[0].by[0]);
+M.hands(a1, true);
+g.timeLeft = 1;
+run(2);
+check('the clock out while hands are on it: played to its end', M.phase === PH.LIVE);
+run(DEM.ARM);
+check('...and armed, till it goes', M.charges[0].is === BOMB.SET && M.phase === PH.LIVE);
+run(DEM.FUSE);
+check('both gone: the round is the attackers\'', M.phase === PH.END && M.score[side] === 1);
+run(DEM.END + 0.5);
+check('the sides change places, both targets stand', M.atk === 1 - side && M.phase === PH.PREP && M.charges.every((c) => c.is === BOMB.CARRIED));
+run(DEM.PREP + 0.5);
+g.timeLeft = 0.2;
+run(0.5);
+check('time run out: the defenders\' - and with two rounds, the match', M.phase === PH.END && M.score[side] === 2 && M.over > 0, `${M.score} ${M.over}`);
+void ann, SND;
+
+// ---- played by bots alone but for one who stands there
+const T = { rounds: [], blown: 0, arms: 0, cuts: 0, kills: 0, near: 0 };
+for (const seed of [5, 9, 21]) {
+  const q = new Game({ seed, startAct: WORLD.DEMO, mode: MODE.DEMO, bots: 0, maxPlayers: 16, log: (s) => /round|gone/.test(s) && T.rounds.push(s) });
+  const s = q.onOpen({ send() {}, close() {}, end() {} }), w2 = new Writer(96);
+  w2.u8(C2S.JOIN), w2.u8(PROTOCOL_VERSION), w2.str('Bob');
+  q.onMessage(s, w2.bytes().slice());
+  const m = q.match, was = m.reward.bind(m);
+  m.reward = (p, n, why, ...r) => ((why === 15 && T.arms++), (why === 16 && T.cuts++), (why === 18 && T.blown++), was(p, n, why, ...r));
+  const t0 = performance.now();
+  let n = 0;
+  for (; n < 20 * 900 && !m.over; n++) q.update();
+  T.kills += [...q.players.values()].reduce((k, p) => k + p.kills, 0);
+  T.near += (performance.now() - t0) / n;
+}
+console.log(T.rounds.join('\n'));
+console.log(`armed ${T.arms}, cut ${T.cuts}, blown ${T.blown}, ${T.kills} kills, ${(T.near / 3).toFixed(2)} ms a tick`);
+check('bots arm them, cut them and blow them up', T.arms > 6 && T.cuts > 0 && T.blown > 3);
+check('...and fight', T.kills > 60);
+console.log(bad ? `\n${bad} FAILED` : '\nall passed');
+process.exit(bad ? 1 : 0);

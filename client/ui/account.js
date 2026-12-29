@@ -32,7 +32,7 @@ const day = (t) => {
   return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
-const MODES = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas', snd: 'Search and Destroy', command: 'Commander' };
+const MODES = { tdm: 'Team Deathmatch', ffa: 'Free-for-all', conquest: 'Conquest', areas: 'Capture Areas', snd: 'Search and Destroy', dem: 'Demolition', command: 'Commander' };
 
 
 export class AccountPanel extends Panel {

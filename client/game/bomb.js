@@ -1,25 +1,19 @@
 // Search and Destroy, this end of it (server/bombmatch.js, shared/bomb.js): the round and the bomb as the server tells them (S2C.BOMB), the bomb
 // where it lies or stands, [E] held to arm or cut it with our own hands on it (render/models/bombhands.js), and the ground each site is marked on.
 import * as THREE from 'three';
-import { ACT, PFLAG, dqpos } from '../../shared/protocol.js';
+import { ACT, PFLAG } from '../../shared/protocol.js';
 import { TEAMS } from '../../shared/deathmatch.js';
 import { PSTATUS } from './game/players.js';
 import { bindLabel } from './binds.js';
 import { BTN } from '../../shared/constants.js';
 import { SND, PH, BOMB, DOING, NONE } from '../../shared/bomb.js';
+import { DEM, beside } from '../../shared/demolition.js';
+import { createMissile } from '../render/models/missile.js';
 import { BombKit } from '../render/models/bombkit.js';
 import { BombHands } from '../render/models/bombhands.js';
 
 const CASE_ICO = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5V3h8v2h5v15H3V5zm2 0h4V4.6h-4zM5.5 8v9.5h6V8zM14 8v3h5V8zm0 4.6v1.5h1.5v-1.5zm1.8 0v1.5h1.5v-1.5zm1.8 0v1.5H19v-1.5zM14 15.4v1.5h1.5v-1.5zm1.8 0v1.5h1.5v-1.5zm1.8 0v1.5H19v-1.5z"/></svg>';
 const HELD = BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.JUMP | BTN.ATTACK | BTN.SPRINT; // (as the server has it: bombmatch.js)
-
-export const readBomb = (r) => {
-  const b = { phase: r.u8(), round: r.u8(), atk: r.u8(), is: r.u8(), site: r.u8(), by: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()), yaw: (r.u8() / 255) * Math.PI * 2, left: r.u16() / 20, hand: r.u16(), what: r.u8(), done: r.u8() / 255, won: r.u8(), how: r.u8(), behind: r.u8() };
-  b.seen = Array.from({ length: r.u8() }, () => ({ x: dqpos(r.i16()), z: dqpos(r.i16()) })); // (the one look a side two rounds behind gets at the others)
-  b.looked = !!r.u8();
-  if (b.won === NONE) b.won = -1;
-  return b;
-};
 
 export class BombGame {
   constructor(game) {
@@ -59,6 +53,13 @@ export class BombGame {
     }
     if (was && b.phase === PH.LIVE && was.phase === PH.PREP) g.audio.playLocal('round_go');
     if (was && b.is === BOMB.SET && was.is !== BOMB.SET) g.audio.playLocal('bomb_alarm');
+    b.two.forEach((c, k) => {
+      const w = was?.two[k];
+      if (!w || w.is === c.is) return;
+      if (c.is === BOMB.SET) g.audio.playLocal('bomb_alarm');
+      else if (c.is === BOMB.BLOWN && b.phase !== PH.END) this.said = { t: g.time, text: `${g.world.arena.bomb.sites[k].name} is destroyed`, good: this.attacking };
+      else if (w.is === BOMB.SET && c.is === BOMB.CARRIED && b.phase === PH.LIVE) this.said = { t: g.time, text: `The charge at ${g.world.arena.bomb.sites[k].name} is cut`, good: !this.attacking };
+    });
     if (was && b.phase === PH.END && was.phase !== PH.END) g.audio.playLocal(b.won === this.side ? 'round_won' : 'round_lost');
     // our hands: as the server has them
     if (this.doing && b.hand !== g.myId && g.time - this.askT > 0.6) this.stop(false);
@@ -74,6 +75,13 @@ export class BombGame {
     const g = this.g, b = this.on;
     if (!this.live || !g.self.alive || b.phase !== PH.LIVE || g.match.over) return DOING.NONE;
     const p = g.renderPos;
+    if (b.two.length) {
+      // (Demolition: whoever attacks may arm either, whoever does not may cut either - and one pair of hands is enough)
+      const k = b.two.findIndex((c, i) => (this.attacking ? c.is === BOMB.CARRIED && beside(g.world.arena.bomb.sites[i], p.x, p.z) : c.is === BOMB.SET && Math.hypot(c.x - p.x, c.z - p.z) < DEM.REACH - 0.1));
+      if (k < 0 || Math.abs(p.y - g.world.arena.level) > 1.6) return DOING.NONE;
+      this.at = k;
+      return this.attacking ? DOING.ARM : DOING.CUT;
+    }
     if (b.is === BOMB.CARRIED && b.by === g.myId) return g.world.arena.bomb.sites.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < SND.SITE - 0.1) ? DOING.ARM : DOING.NONE;
     if (b.is === BOMB.SET && !this.attacking) return Math.hypot(b.x - p.x, b.z - p.z) < SND.REACH - 0.1 && (!b.hand || b.hand === g.myId) ? DOING.CUT : DOING.NONE;
     return DOING.NONE;
@@ -144,10 +152,12 @@ export class BombGame {
     if (this.doing && (!g.self.alive || b.phase !== PH.LIVE || g.ui.pauseOpen)) this.stop(g.self.alive);
     if (!g.self.alive) this.theirs();
     else if (this.watched) (this.watched = 0), this.hands.end();
-    const left = g.global.timeLeft;
+    const left = b.two.length ? (b.two[this.at || 0].left -= dt, b.two[this.at || 0].left) : g.global.timeLeft;
     this.hands?.update(dt, left);
     this.k += ((this.doing ? 1 : 0) - this.k) * Math.min(1, dt * (this.doing ? 7 : 9));
     if (this.k < 0.002) this.k = 0;
+    if (b.two.length) return this.targets(dt);
+    for (const c of this.pair || []) c.kit.root.visible = false;
     // where it lies or stands
     const lies = b.is === BOMB.DOWN || b.is === BOMB.SET || (b.is === BOMB.SAFE && b.phase === PH.END);
     if (lies && !this.kit) {
@@ -165,19 +175,59 @@ export class BombGame {
     }
     // it ticks, faster as it runs down
     if (b.is === BOMB.SET && b.phase === PH.LIVE) {
-      this.beepT -= dt;
-      if (this.beepT <= 0) {
-        this.beepT = left > 20 ? 1 : left > 10 ? 0.5 : left > 4 ? 0.25 : 0.12;
-        const d = Math.hypot(b.x - g.camera.position.x, b.z - g.camera.position.z);
-        if (d < 45) g.audio.playLocal('bomb_beep', { volume: Math.max(0.05, (1 - d / 45) ** 2) * (this.doing === DOING.CUT ? 0.5 : 1) });
-      }
+      this.beepT = this.tick(b, left, this.beepT, dt);
     }
+  }
+  tick(b, left, t, dt) {
+    if ((t -= dt) > 0) return t;
+    const g = this.g, d = Math.hypot(b.x - g.camera.position.x, b.z - g.camera.position.z);
+    if (d < 45) g.audio.playLocal('bomb_beep', { volume: Math.max(0.05, (1 - d / 45) ** 2) * (this.doing === DOING.CUT ? 0.5 : 1) });
+    return left > 20 ? 1 : left > 10 ? 0.5 : left > 4 ? 0.25 : 0.12;
+  }
+  // Demolition: the charge on each of the two, and what each is by now
+  targets(dt) {
+    const g = this.g, b = this.on;
+    if (this.kit) this.kit.root.visible = false;
+    this.pair ||= [0, 1].map(() => {
+      const kit = new BombKit();
+      g.scene.add(kit.root);
+      return { kit, beep: 0 };
+    });
+    b.two.forEach((c, k) => {
+      const P = this.pair[k], set = c.is === BOMB.SET, m = this.missiles?.[k];
+      if (k !== (this.at || 0)) c.left -= dt;
+      P.kit.root.visible = set && !(this.doing === DOING.CUT && this.at === k && this.hands?.group.visible);
+      if (set) {
+        const left = Math.max(0, c.left);
+        P.kit.root.position.set(c.x, c.y + 0.01, c.z);
+        P.kit.root.rotation.y = c.yaw;
+        P.kit.set({ lid: 1, guard: 1, toggle: 1, cut: [0, 0, 0], text: `00:${String(Math.ceil(left)).padStart(2, '0')}`, color: '#ff3b22', lit: left % 1 > 0.5 });
+        if (b.phase === PH.LIVE) P.beep = this.tick(c, left, P.beep, dt);
+      }
+      const gone = c.is === BOMB.BLOWN;
+      if (!m || m.gone === gone) return;
+      m.gone = gone;
+      m.blow(gone);
+      // (it burns on till the next round)
+      const s = g.world.arena.bomb.sites[k], y = g.world.arena.level;
+      for (const e of m.fire || []) g.effects.removeEmitter(e);
+      m.fire = gone ? [[-2.6, 1.3, 0], [0.4, 1, 0.4], [2.8, 1.2, -0.3]].map(([x, h, z]) => g.effects.createEmitter('campfire', s.x + x, y + h, s.z + z, { intensity: 1.6 })).concat(g.effects.createEmitter('column', s.x, y + 1.6, s.z)) : null;
+    });
   }
   // each site: its letter on the ground
   mark() {
     const w = this.g.world;
     if (this.sitesOf === w && this.sites) return void (this.sites.visible = true);
     if (this.sites) this.g.scene.remove(this.sites);
+    for (const m of this.missiles || []) this.g.scene.remove(m.root), (m.fire || []).forEach((e) => this.g.effects.removeEmitter(e));
+    this.missiles = null;
+    if (w.arena.bomb.sites[0].missile) this.missiles = w.arena.bomb.sites.map((s) => {
+      const m = createMissile(), q = s.missile;
+      m.root.position.set(q.x, w.arena.level, q.z);
+      m.root.rotation.y = q.ry;
+      this.g.scene.add(m.root);
+      return Object.assign(m, { gone: false });
+    });
     this.sitesOf = w;
     this.sites = new THREE.Group();
     for (const s of w.arena.bomb.sites) {
@@ -200,7 +250,7 @@ export class BombGame {
       t.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
       m.rotation.x = -Math.PI / 2;
-      m.position.set(s.x, w.arena.level + 0.055, s.z);
+      m.position.set(s.mark?.[0] ?? s.x, w.arena.level + 0.055, s.mark?.[1] ?? s.z);
       this.sites.add(m);
     }
     this.g.scene.add(this.sites);
@@ -219,9 +269,12 @@ export class BombGame {
     if (!this.live || b.phase === PH.END) return;
     const d = (x, z) => Math.hypot(x - rp.x, z - rp.z);
     g.world.arena.bomb.sites.forEach((s, k) => {
+      const c = b.two[k];
+      if (c?.is === BOMB.BLOWN) return;
+      if (c?.is === BOMB.SET) return push(c.x, c.y + 1.5, c.z, CASE_ICO, `${s.name} ${Math.max(0, Math.ceil(c.left))}`, 'o2 busy bomb');
       if (b.is === BOMB.SET && b.site === k) return;
       const m = d(s.x, s.z);
-      if (m > 3.5) push(s.x, g.world.arena.level + 2.6, s.z, s.name, `${Math.round(m)}m`, this.attacking ? 'o2' : 'o2 hold');
+      if (m > 3.5) push(s.x, g.world.arena.level + (c ? 3.2 : 2.6), s.z, s.name, `${Math.round(m)}m`, this.attacking ? 'o2' : 'o2 hold');
     });
     if (b.is === BOMB.SET) push(b.x, b.y + 1.5, b.z, CASE_ICO, `${Math.round(d(b.x, b.z))}m`, 'o2 busy bomb');
     else if (this.attacking && b.is === BOMB.DOWN) push(b.x, b.y + 1.1, b.z, CASE_ICO, `${Math.round(d(b.x, b.z))}m`, 'o2 bomb');
@@ -252,7 +305,7 @@ export class BombGame {
   }
   watch() {
     const g = this.g, cam = g.killcam;
-    if (!cam.watch) return; // (the match is over: its last replay has the camera)
+    if (!cam.watch || !g.match.lives) return; // (nobody is out in Demolition; the match is over: its last replay has the camera)
     if (g.self.alive || !this.live || g.match.over) {
       if (cam.live) cam.watch(0);
       return;
@@ -264,7 +317,7 @@ export class BombGame {
   }
   overlook(cam) {
     const b = this.on;
-    if (!this.live || this.g.self.alive || (this.g.deadFor || 0) < 1.2 || !(b.is === BOMB.SET || b.is === BOMB.SAFE) || this.mates().length) return false;
+    if (!this.live || !this.g.match.lives || this.g.self.alive || (this.g.deadFor || 0) < 1.2 || !(b.is === BOMB.SET || b.is === BOMB.SAFE) || this.mates().length) return false;
     const a = this.g.time * 0.12;
     cam.position.set(b.x + Math.sin(a) * 2.1, b.y + 1.9, b.z + Math.cos(a) * 2.1);
     cam.lookAt(b.x, b.y + 0.3, b.z);
@@ -290,11 +343,12 @@ export class BombGame {
     const cam = g.killcam, eyes = cam.live ? { name: g.name(cam.live), color: TEAMS[this.side].color, hint: this.mates().length > 1 ? 'click: next' : '' } : null;
     const hand = b.hand && b.hand !== g.myId ? g.name(b.hand) : '';
     const look = b.looked && b.phase === PH.LIVE && g.time - (this.lookT ?? -9) < SND.SEEN ? (b.behind === this.side ? 1 : 2) : 0;
-    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing || (this.watched ? this.hands.what : 0), done: this.hands ? this.hands.t / (this.hands.what === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by) : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
+    const said = b.two.length && this.said && g.time - this.said.t < 4 ? this.said : null;
+    return { said, look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing || (this.watched ? this.hands.what : 0), done: this.hands ? this.hands.t / (this.hands.what === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by) : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? (b.two ? 'arming the charge' : 'arming the bomb') : 'cutting the wires'}` : '' };
   }
 
   reset() {
-    this.on = null;
+    this.on = this.said = null;
     this.doing = 0;
   }
 }

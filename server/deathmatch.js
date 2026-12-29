@@ -527,11 +527,16 @@ export class Deathmatch {
       if (p.team === undefined) this.enlist(p);
       this.burn(p);
       if (p.endless && p.alive) this.refill(p);
-      if (p.alive && p.hp < p.maxHp && g.time - p.lastDamageT > TDM.REGEN_AFTER) p.hp = Math.min(p.maxHp, p.hp + TDM.REGEN * dt);
     }
+    this.mend(dt);
     this.medics(dt);
     this.level();
     if (this.dirty) this.tell();
+  }
+  // whoever has not been hurt for a while
+  mend(dt) {
+    const t = this.g.time;
+    for (const p of this.g.players.values()) if (p.alive && p.hp < p.maxHp && t - p.lastDamageT > TDM.REGEN_AFTER) p.hp = Math.min(p.maxHp, p.hp + TDM.REGEN * dt);
   }
   // who is ahead: the team, or whoever has the most kills; -1 when that is nobody
   leader() {

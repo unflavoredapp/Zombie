@@ -6,6 +6,7 @@ import { setName, el, svgEl } from './dom.js';
 import { itemIcon, glyph } from './icons.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
+import { DEM } from '../../shared/demolition.js';
 import { num } from './format.js';
 import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opensAt, dinarFor } from '../../shared/pvp.js';
 import { challenges } from '../net/pvpkit.js';
@@ -122,7 +123,7 @@ export class MatchHud {
     let rival = null;
     if (m.ffa) for (const [id, p] of players) if (id !== me && m.teams.has(id) && (!rival || p.kills > rival.kills)) rival = p;
     const score = m.ffa ? [players.get(me)?.kills | 0, rival?.kills | 0] : m.score;
-    const goal = m.bomb ? SND.WIN : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
+    const goal = m.demo ? DEM.WIN : m.bomb ? SND.WIN : m.ffa ? TDM.FFA_KILLS : TDM.KILLS;
     const { level } = pvpInfo(xp);
     const has = allowed(kit, level, challenges());
     const mine = m.ffa ? 0 : m.teams.get(me)?.team ?? 0;
@@ -162,7 +163,7 @@ export class MatchHud {
     });
     this.root.classList.toggle('alone', !!m.ffa);
     this.time.textContent = '';
-    el('b', '', this.time, m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
+    el('b', '', this.time, m.demo ? 'Demolition' : m.bomb ? 'Search and Destroy' : m.ffa ? 'Free-for-all' : 'Team Deathmatch');
     el('em', '', this.time, String(goal));
     el('span', '', this.time, t.padStart(5, '0'));
     this.time.classList.toggle('low', left < 30);
@@ -221,7 +222,7 @@ export class MatchHud {
       if (killer.left) el('span', '', this.by, `had ${killer.left} health left`); // (so that one knows whether one's own rounds told)
       playerCard(this.kcCard, killer);
     }
-    const when = m.bomb ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
+    const when = m.lives ? 'Out until the next round' : medic >= 0 ? `Medic ${medic} m away · back in ${Math.max(1, back)}` : back > 0 ? `Back in ${back}` : 'Coming in';
     this.deadT.textContent = [when, !cam && again && 'R watch again'].filter(Boolean).join(' · ');
     this.cards.forEach((c, k) => {
       c.classList.toggle('on', k === has.gun);

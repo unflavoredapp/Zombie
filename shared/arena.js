@@ -1,5 +1,5 @@
-// The maps people fight each other on (shared/harrow.js, and for Search and Destroy meridian.js by turns), as a world: acts 5 and 8
-// (shared/acts.js), the second with its two bomb sites.
+// The maps people fight each other on (shared/harrow.js, for Search and Destroy meridian.js by turns, for Demolition kestrel.js), as a world: acts 5, 8 and 9
+// (shared/acts.js), the last two with their two sites.
 //
 // What is played on it is server/deathmatch.js and bombmatch.js. world.arena is what they need: where each team comes in, and spots to fight over.
 import { ZONE } from './defs.js';
@@ -8,7 +8,8 @@ import { createKit } from './worldkit.js';
 import { WORLD } from './acts.js';
 import { harrow, HARROW } from './harrow.js';
 import { meridian, MERIDIAN } from './meridian.js';
-import { MODE, mapOf } from './deathmatch.js';
+import { kestrel, KESTREL } from './kestrel.js';
+import { modeOn, mapOf } from './deathmatch.js';
 import { POS_SCALE_WIDE } from './protocol.js';
 import { groundQueries } from './worldquery.js';
 import { heightSampler } from './heightfield.js';
@@ -20,9 +21,9 @@ const N = ARENA_SIZE / GRID_STEP + 1;
 const LEVEL = 3;
 
 export function createArena(seed, act = WORLD.ARENA) {
-  const bomb = act === WORLD.BOMB; // (Search and Destroy)
-  const map = mapOf(seed, bomb ? MODE.BOMB : MODE.TDM), indoors = map === 1;
-  const SIZE = indoors ? MERIDIAN : HARROW, { name } = SIZE;
+  const bomb = act === WORLD.BOMB || act === WORLD.DEMO; // (Search and Destroy, Demolition: there are sites)
+  const map = mapOf(seed, modeOn(act)), indoors = map === 1;
+  const SIZE = [HARROW, MERIDIAN, KESTREL][map], { name } = SIZE;
   const rng = mulberry32((seed ^ 0x51ab7) >>> 0);
   // flat inside the fence, and low dunes past it
   const heights = new Float32Array(N * N);
@@ -37,7 +38,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   const { staticGrid, structGrid, parts, props, lights, roofs } = kit;
   const B = new kit.Builder(0, 0, 0, LEVEL);
   B.zone = ZONE.YARD;
-  const at = (indoors ? meridian : harrow)({ B, lights, LEVEL });
+  const at = [harrow, meridian, kestrel][map]({ B, lights, LEVEL });
   const lowAt = at.lows ? (x, z) => at.lows.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) : null;
   // ---- where they come in, and what they go for
   const ends = bomb && at.keepers ? [at.ends[0], at.keepers] : at.ends;

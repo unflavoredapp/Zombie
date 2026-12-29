@@ -169,7 +169,7 @@ export class Connection {
           }
           case S2C.MATCH: {
             const mode = r.u8();
-            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
+            const m = { mode, ffa: mode === MODE.FFA, bomb: mode === MODE.BOMB || mode === MODE.DEMO, lives: mode === MODE.BOMB, demo: mode === MODE.DEMO, score: [r.u16(), r.u16()], over: !!r.u8(), won: r.u16(), teams: new Map() };
             if (m.won === 65535) m.won = -1;
             for (let n = r.u8(); n > 0; n--) {
               const id = r.u16();

@@ -14,8 +14,8 @@ const TELL = 0.25; // s between two tellings while hands are on it
 const HELD = BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.JUMP | BTN.ATTACK | BTN.SPRINT; // (what a hand on it, or the wait before a round, leaves nobody)
 
 export class BombMatch extends Deathmatch {
-  constructor(game) {
-    super(game, MODE.BOMB);
+  constructor(game, mode = MODE.BOMB) {
+    super(game, mode);
     this.rules = { SIDE: SND.SIDE, TIME: SND.PREP, RESPAWN: 0 };
     this.round = 0;
     this.phase = PH.PREP;
@@ -26,6 +26,10 @@ export class BombMatch extends Deathmatch {
   }
   get atk() {
     return attackers(this.round);
+  }
+  // rounds to win it
+  get need() {
+    return SND.WIN;
   }
   get sites() {
     return this.g.world.arena.bomb.sites;
@@ -88,7 +92,7 @@ export class BombMatch extends Deathmatch {
     this.clock(SND.END);
     this.shout();
     this.g.log(`round ${this.round + 1}: ${TEAMS[team].name}, ${this.score.join('-')}`);
-    if (this.score[team] >= SND.WIN) this.end(team);
+    if (this.score[team] >= this.need) this.end(team);
     else this.chat.round(team);
   }
 
@@ -328,15 +332,22 @@ export class BombMatch extends Deathmatch {
 
   // ---------------------------------------------------------------- what everybody is told (S2C.BOMB)
   // to: one of them, or everybody. The other side is not told who has it, nor where it lies until it is armed
+  // whose hands p is told of: one of theirs' (the other side has to hear it)
+  handOf(p) {
+    const at = [...this.g.players.values()].find((q) => q.tdm?.arm);
+    return at?.team === p.team ? at : null;
+  }
+  told() {
+    return this.bomb;
+  }
   shout(to = null) {
-    const g = this.g, b = this.bomb;
+    const g = this.g, b = this.told();
     this.toldT = g.time + TELL;
-    const at = [...g.players.values()].find((p) => p.tdm?.arm);
     for (const p of to ? [to] : g.players.values()) {
       if (p.bot || !p.session?.conn) continue;
       const ours = p.team === this.atk || b.is >= BOMB.SET;
-      const hand = at?.team === p.team ? at : null; // (the other side has to hear it)
-      const w = new Writer(80);
+      const hand = this.handOf(p);
+      const w = new Writer(96);
       w.u8(S2C.BOMB);
       w.u8(this.phase);
       w.u8(this.round);
@@ -357,6 +368,14 @@ export class BombMatch extends Deathmatch {
       w.u8(p.team === this.behind ? seen.length : 0);
       for (const q of p.team === this.behind ? seen : []) w.i16(qpos(q.x)), w.i16(qpos(q.z));
       w.u8(this.seen ? 1 : 0);
+      // (Demolition's two: server/demolition.js)
+      w.u8(this.charges?.length || 0);
+      for (const c of this.charges || []) {
+        w.u8(c.is);
+        for (const v of [c.x, c.y, c.z]) w.i16(qpos(v));
+        w.u8(Math.round((((c.yaw || 0) / (Math.PI * 2)) % 1) * 255) & 255);
+        w.u16(Math.max(0, Math.round(c.fuse * 20)));
+      }
       p.session.conn.send(w.bytes());
     }
   }

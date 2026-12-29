@@ -50,6 +50,7 @@ import { Packs } from './packs.js';
 import { Deathmatch } from './deathmatch.js';
 import { MODE } from '../shared/deathmatch.js';
 import { BombMatch } from './bombmatch.js';
+import { Demolition } from './demolition.js';
 import { Vehicles } from './vehicles.js';
 import { Power } from './power.js';
 import { Roles } from './roles.js';
@@ -135,7 +136,7 @@ export class Game {
     this.standing = !!opts.standing; // a match that goes on with nobody in it (rooms.js keepStanding)
     this.crew = opts.crew || null; // which of the bots are in this one: [its number, of how many] (bots.js recruit)
     this.bots = new Bots(this, opts.bots, opts.noBots);
-    this.startAct = opts.startAct === WORLD.BOMB ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
+    this.startAct = isMatchAct(opts.startAct) ? opts.startAct : WORLD.ARENA; // (this branch is the matches alone: shared/worlds.js)
     this.act = WORLD.ISLAND;
     this.checkpoint = null;
     this.crossing = null;
@@ -242,7 +243,7 @@ export class Game {
     // (the network thread: room-worker.js RemoteCollection); none, in this thread (LocalCards)
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
-    this.match = this.startAct === WORLD.BOMB ? new BombMatch(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.match = this.startAct === WORLD.DEMO ? new Demolition(this) : this.startAct === WORLD.BOMB ? new BombMatch(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
     this.floors = new FloorNav(this); // the second storey of a match's map, for the bots (floornav.js)
     this.lifts = new Lifts(this);
     this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)

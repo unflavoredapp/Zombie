@@ -10,6 +10,8 @@ import brickPic from './art/card-ffa.jpg';
 import bombPic from './art/card-snd.jpg';
 import mapPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
+import depotPic from './art/map-kestrel.jpg';
+import demPic from './art/card-dem.jpg';
 import { Channel } from './channel.js';
 import { pvpInfo, dashesOf, rankName, GUNS, SIDEARMS, CAMOS, PERKS } from '../../shared/pvp.js';
 import { FIT } from '../../shared/defs/mods.js';
@@ -47,9 +49,11 @@ function setBadge(b, n) {
 const GROUNDS = [
   { id: 'harrow', name: 'Harrow Cross', pic: mapPic, modes: ['snd', 'tdm', 'ffa'], on: 0 },
   { id: 'meridian', name: 'Meridian Hall', pic: hallPic, modes: ['snd'], on: 1 },
+  { id: 'kestrel', name: 'Kestrel Depot', pic: depotPic, modes: ['dem'], on: 2 },
 ];
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
+  { id: 'dem', name: 'Demolition', sub: '8 v 8 · two missiles, nobody is out', pic: demPic },
   { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · first to 5 rounds', pic: bombPic },
   { id: 'tdm', name: 'Team Deathmatch', sub: '8 v 8 · first team to 75', pic: yardPic },
   { id: 'ffa', name: 'Free-for-all', sub: 'Everybody for themselves · first to 25', pic: brickPic },
@@ -149,6 +153,8 @@ export class Splash {
     let kept = {};
     try {
       kept = JSON.parse(lsGet('stn.quick', '') || '{}') || {};
+      // (kept from before there was Demolition: it is in, as whatever is new)
+      if (kept.modes && !kept.dem) kept.modes.push('dem'), kept.maps?.push('kestrel');
     } catch {}
     this.want = { modes: new Set(TILES.map((t) => t.id).filter((id) => !kept.modes?.length || kept.modes.includes(id))), maps: new Set(GROUNDS.map((t) => t.id).filter((id) => !kept.maps?.length || kept.maps.includes(id))) };
     if (!this.plans().length) for (const [k, l] of [['modes', TILES], ['maps', GROUNDS]]) l.forEach((t) => this.want[k].add(t.id));
@@ -177,7 +183,7 @@ export class Splash {
         b.style.backgroundImage = `url(${t.pic})`;
         el('b', '', b, t.name);
         el('i', 'qj-box', b);
-        el('em', '', b, t.modes.map((m) => ({ snd: 'S&D', tdm: 'TDM', ffa: 'FFA' }[m])).join(' · '));
+        el('em', '', b, t.modes.map((m) => ({ snd: 'S&D', tdm: 'TDM', ffa: 'FFA', dem: 'DEM' }[m])).join(' · '));
         return box(b, this.want.maps, t.id);
       }),
     ];
@@ -515,7 +521,7 @@ export class Splash {
     return TILES.filter((t) => this.want.modes.has(t.id)).flatMap((t) => GROUNDS.filter((q) => this.want.maps.has(q.id) && q.modes.includes(t.id)).map((q) => [t.id, q.on]));
   }
   _keepWant() {
-    lsSet('stn.quick', JSON.stringify({ modes: [...this.want.modes], maps: [...this.want.maps] }));
+    lsSet('stn.quick', JSON.stringify({ dem: 1, modes: [...this.want.modes], maps: [...this.want.maps] }));
     this._syncBtn();
   }
 

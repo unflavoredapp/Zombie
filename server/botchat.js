@@ -4,6 +4,7 @@
 // manner of its own, few write much, and nobody writes with an enemy in front of them.
 import { PLACES as TOWN } from '../shared/harrow.js';
 import { PLACES as HALL } from '../shared/meridian.js';
+import { PLACES as DEPOT } from '../shared/kestrel.js';
 import { S2C, Writer } from '../shared/protocol.js';
 import { ITEM_DEFS, WEAPONS } from '../shared/defs.js';
 import { BOMB, PH } from '../shared/bomb.js';
@@ -73,7 +74,7 @@ export class BotChat {
   place(x, z, y = 0) {
     const w = this.g.world, at = { x, z };
     if (w.arena) {
-      const at = (w.arena.map ? HALL : TOWN).find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
+      const at = [TOWN, HALL, DEPOT][w.arena.map].find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
       return at && this.g.floors?.up && y > this.g.floors.y - 0.5 ? `upstairs ${at}` : at;
     }
     const flags = this.m.flags || w.front?.flags;

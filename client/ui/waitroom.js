@@ -8,8 +8,9 @@ import { flagImg } from './flags.js';
 import { rankIcon } from './ranks.js';
 import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
+import depotPic from './art/map-kestrel.jpg';
 
-const PICS = [townPic, hallPic];
+const PICS = [townPic, hallPic, depotPic];
 
 export class WaitRoom {
   constructor(parent, splash) {

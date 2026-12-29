@@ -316,6 +316,7 @@ clientRoutes(app, { files, builds, lobby, stopping: isStopping, log });
 // the matches that are always on (STANDING_GAMES: how many of these, in this order; none unless it is set)
 const STANDING = [
   { name: 'Meridian Hall nonstop', mode: MODE.BOMB, map: 1 },
+  { name: 'Kestrel Depot demolition', mode: MODE.DEMO },
   { name: 'Harrow Cross TDM', mode: MODE.TDM },
   { name: 'No rules FFA', mode: MODE.FFA },
   { name: 'Bomb squad', mode: MODE.BOMB, map: 0 },

@@ -97,6 +97,7 @@ const WHAT = {
   snd: 'One life a round. Arm the bomb at A or B, or stop them. First to five rounds',
   tdm: 'Two teams of eight. First to 75 kills',
   ffa: 'Everybody against everybody. First to 25 kills',
+  dem: 'Blow up both missiles, or stop them. Nobody is out. First to two rounds',
 };
 
 export class GameCreator extends Panel {
@@ -118,7 +119,7 @@ export class GameCreator extends Panel {
     const mdl = el('span', 'set-label', modeRow, 'Mode');
     this.modeHint = el('span', 'set-hint', mdl, '');
     const modeSeg = el('div', 'set-seg', modeRow);
-    this.modeBtns = ['snd', 'tdm', 'ffa'].map((id) => {
+    this.modeBtns = ['dem', 'snd', 'tdm', 'ffa'].map((id) => {
       const m = MODES.find((o) => o.id === id);
       const b = button('seg-btn', modeSeg, `${m.name} ${m.short === 'FFA' ? '' : m.short}`.trim());
       b.addEventListener('click', () => {
