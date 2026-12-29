@@ -2,7 +2,7 @@
 // the barrel, on the gun in our own hands (fitView) and in anyone's (fitWorld); and the colour of a pack on a back.
 import * as THREE from 'three';
 import { FIT, SKINS, DYES, LENSES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
-import { camoMaterial } from './camo.js';
+import { camoMaterial, wear } from './camo.js';
 import { ROUNDS } from '../../../shared/rounds.js';
 import { partIn } from '../../../shared/attach.js';
 import { buildPart, underAt, floorOf } from './attachments.js';
@@ -432,7 +432,7 @@ export function fitWorld(w, fit, skin, lamp = null) {
   const u = w.userData;
   u.paintBase ||= mesh.material;
   u.plainGeo ||= mesh.geometry;
-  mesh.material = paintOf(u.paintBase, skin);
+  wear(mesh, paintOf(u.paintBase, skin), u.paintBase);
   const s = setOf(w, u.plainGeo, fit, lamp);
   mesh.geometry = s.gun;
   if (s.on && !u.gear) {

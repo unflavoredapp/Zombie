@@ -2,7 +2,7 @@
 // conquestbots.js). It is to be fought as a person is: it is a moment late to see you, its aim comes round fast and settles, goes
 // past you when you change direction, and wanders; close up it holds the trigger down and sprays, far off it taps; the gun climbs
 // and it pulls it down more or less well; it goes on firing at where you were. Each has a hand of its own (b.skill).
-import { SERVER_TICK_RATE, CMD_RATE, BTN, SLOT_PRIMARY, SLOT_PISTOL } from '../shared/constants.js';
+import { SERVER_TICK_RATE, CMD_RATE, BTN, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../shared/constants.js';
 import { WEAPONS, ITEM } from '../shared/defs.js';
 import { eyeHeight, shotClimb, shotSide } from '../shared/playersim.js';
 import { wrapAngle } from '../shared/rng.js';
@@ -316,9 +316,16 @@ export function playMatch(bots, p) {
   const pri = s.weapons[SLOT_PRIMARY];
   const dry = s.mags[SLOT_PRIMARY] === 0;
   // (dry with somebody near: the sidearm, sooner than a reload)
-  const best = pri && !(dry && foe && d < 14 && s.mags[SLOT_PISTOL] > 0) ? SLOT_PRIMARY : SLOT_PISTOL;
+  // (close enough to touch: some go for them with what they swing, more of them with an empty gun)
+  if (!foe || d > 4.5) b.blade = 0;
+  else if (!b.blade && d < 2.8 && sees) b.blade = g.rng() < (dry || s.reloadT > 0 ? 0.75 : b.role === 'rusher' || b.role === 'flanker' ? 0.35 : 0.12) ? 1 : -1;
+  // (buckshot does nothing over there: the sidearm, till they are nearer)
+  const buck = WEAPONS[pri]?.pellets > 1 && foe && s.mags[SLOT_PISTOL] > 0 && d > (s.slot === SLOT_PISTOL ? 17 : 23);
+  const best = b.blade > 0 ? SLOT_MELEE : pri && !buck && !(dry && foe && d < 14 && s.mags[SLOT_PISTOL] > 0) ? SLOT_PRIMARY : SLOT_PISTOL;
   if (s.slot !== best) slot = best;
-  else if (gun && !gun.melee) {
+  else if (gun?.melee) {
+    if (sees && d < gun.range + 0.3) btn |= g.tick % 40 < 32 ? BTN.ATTACK : 0;
+  } else if (gun) {
     const ads = ((foe || (b.last && t - b.last.t < 1.5)) && d > style.ads * 0.75 && s.reloadT <= 0) || ((corner || (b.bentT === t && !s.sprinting && b.last && t - b.last.t < 8)) && s.reloadT <= 0);
     // (and holding a corner, most have the sights up already)
     if (ads || (b.low && ml < 0.2 && s.reloadT <= 0 && (b.role === 'sniper' || p.id % 3 !== 0))) btn |= BTN.ALT;

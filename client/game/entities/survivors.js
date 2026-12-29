@@ -12,6 +12,7 @@ import { defaultCharacter } from '../../../shared/characters.js';
 import { createSurvivor } from '../../render/models/characters.js';
 import { TEAMS } from '../../../shared/deathmatch.js';
 import { tinted, CAN, TORCH } from '../../render/models/fittings.js';
+import { soon } from '../../render/models/camo.js';
 import { nkSounds } from '../nunchaku.js';
 
 const _vq = new THREE.Quaternion();
@@ -175,7 +176,9 @@ export const methods = {
     const gslot = weapon ? WEAPONS[weapon]?.slot : -1;
     const fit = st && (gslot === 0 || gslot === 1) ? ((st.fit >> (gslot * 2)) & 3) | ((st.fit >> (4 + gslot)) & 1 ? CAN : 0) | (e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0) | ((st.parts?.[gslot] | 0) << 8) : e.q[9] & PSTAT.GUNLIGHT ? TORCH : 0;
     const look = st || fit || e.styleKey ? `${weapon}|${fit}|${st?.paint[gslot] | 0}|${st?.pack}|${st?.dye}|${st?.lens}|${st?.lamp}` : '';
+    soon.on = true;
     if (look && look !== e.styleKey) v.setStyle?.(fit, st?.paint[gslot] | 0, st?.pack, st?.dye, st && { lens: st.lens, paint: st.lamp });
+    soon.on = false;
     e.styleKey = look;
     // (for whoever looks out of their eyes: killcam.js)
     e.handFit = fit;

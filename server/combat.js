@@ -2,6 +2,7 @@
 import { legOf, reachOf } from '../shared/ballistics.js';
 import { pierce, POWER } from '../shared/breach.js';
 import { roundOf, loadedIn } from '../shared/rounds.js';
+import { MELEE_X } from '../shared/pvp.js';
 import { partsInHand, partsFx } from '../shared/attach.js';
 import { SERVER_TICK_RATE, MAX_REWIND, HISTORY_TICKS, PLAYER_HEIGHT, PLAYER_CROUCH_HEIGHT, PLAYER_PRONE_HEIGHT, PRONE, EYE_HEIGHT, PHASE, NOISE } from '../shared/constants.js';
 import { LEG_ZONE, LEG_BODY_DAMAGE, STUMBLE_TIME, INTERP_DELAY } from '../shared/constants.js';
@@ -569,6 +570,7 @@ export class Combat {
       n++;
       let dmg = claws ? CLAWS.damage : mv ? mv.damage * (s.exhausted ? NK.tired : 1) : heavy ? def.altDamage : def.damage;
       if (c.head) dmg *= def.headMul * (c.isPlayer ? 1 : playerMods(p).headshot * le.headshot);
+      if (c.isPlayer && g.match) dmg *= MELEE_X[ev.weapon] ?? 1;
       if (!c.isPlayer && !claws) dmg *= playerMods(p).melee * le.melee * le.damage;
       hitAny = true;
       g.impact(c.e.lit ? IMPACT.DIRT : IMPACT.BLOOD, c.x, c.y, c.z, -fx, 0, -fz);

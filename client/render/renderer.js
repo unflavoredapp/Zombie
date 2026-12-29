@@ -10,6 +10,7 @@
 // setting, 0..1) scales all of it: the pixel size, so the wobble too, the fog and the colour depth.
 import * as THREE from 'three';
 import { ScreenPasses } from './post.js';
+import { camoStep } from './models/camo.js';
 import { G } from './globals.js';
 import { ShadowRate } from './rates.js';
 import { constrainedDevice } from '../game/lowmem.js';
@@ -632,6 +633,7 @@ export class GameRenderer {
     u.uInfected.value = post.infected;
     u.uDead.value = post.dead;
     u.uExposure.value = post.exposure ?? 1;
+    camoStep(r, this.rt, this.scene, this.camera);
     r.setRenderTarget(this.rt);
     r.autoClear = true;
     // three resolves the MSAA target after every render into it. Only the world's depth is ever sampled

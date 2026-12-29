@@ -72,6 +72,36 @@ const PATTERN = {
     c = mix( vec3( 0.34, 0.55, 0.72 ), vec3( 0.88, 0.97, 1.0 ), v.x ); c = mix( vec3( 0.95, 1.0, 1.0 ), c, smoothstep( 0.0, 0.05, v.y ) ); glow = vec3( 0.55, 0.8, 1.0 ) * tw * 0.35; s = 1.8; gloss = 0.7;`,
 };
 
+// A pattern is a program of its own, and a field full of guns is a dozen of them: on one the driver has not seen yet a gun of somebody else's goes on
+// in its plain finish till its program is built behind the picture (camoStep), so that no frame waits for it. soon.on: while such a gun is dressed
+export const soon = { on: false };
+const waiting = new Map(), built = new Set(); // material -> the meshes that are to have it; those that are there
+let now = null;
+export function wear(mesh, m, base) {
+  mesh.userData.paint = m;
+  if (!soon.on || m === base || built.has(m)) return void (mesh.material = m);
+  mesh.material = base;
+  if (!waiting.has(m)) waiting.set(m, new Set());
+  waiting.get(m).add(mesh);
+}
+/** Once a frame: one of them asked for, or seen to be there */
+export function camoStep(renderer, target, scene, camera) {
+  if (now) {
+    const program = renderer.properties.get(now).currentProgram;
+    if (program && !program.isReady()) return;
+    built.add(now);
+    for (const mesh of waiting.get(now) || []) if (mesh.userData.paint === now) mesh.material = now;
+    waiting.delete(now);
+    now = null;
+  } else if (waiting.size) {
+    const [m, meshes] = waiting.entries().next().value, probe = [...meshes][0].clone(false), was = renderer.getRenderTarget();
+    probe.material = now = m;
+    renderer.setRenderTarget(target);
+    renderer.compile(probe, camera, scene);
+    renderer.setRenderTarget(was);
+  }
+}
+
 const made = new Map();
 /** `base` with a paint's camouflage on it; the same material each time it is asked for */
 export function camoMaterial(base, skin) {

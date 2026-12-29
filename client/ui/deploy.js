@@ -13,7 +13,7 @@ import { lobbyRef } from './picker.js';
 import { CAN } from '../render/models/fittings.js';
 import { ITEM, FIT } from '../../shared/defs.js';
 import { CAMO_OF } from '../../shared/deathmatch.js';
-import { GUNS, SIDEARMS, CAMOS, SLOTS, EXTRAS, ARM_GUN, ARM_SIDE, extraIn, isOpen, pvpInfo } from '../../shared/pvp.js';
+import { GUNS, SIDEARMS, MELEES, CAMOS, SLOTS, EXTRAS, ARM_GUN, ARM_SIDE, extraIn, isOpen, pvpInfo } from '../../shared/pvp.js';
 import { kitAt, setKit, setExtra, putIn, setOf, onKit, challenges } from '../net/pvpkit.js';
 import './ux-deploy.css';
 
@@ -89,7 +89,7 @@ export class Deploy {
     // (a place that has been bought: what of ours may go into it)
     const all = [...EXTRAS.map((o, k) => [o, k]), ...GUNS.map((o, k) => [o, ARM_GUN + k]), ...SIDEARMS.map((o, k) => [o, ARM_SIDE + k])];
     const extras = (i) => all.filter(([o, k]) => isOpen(o, level, done) && k !== ARM_GUN + now.gun && k !== ARM_SIDE + now.side).map(([o, k]) => ({ name: o.name, ico: o.item || o.gun ? itemIcon(o.item || o.gun) : '', on: extraIn(now.extra, i) === k, base: !k, open: true, n: o.n, pick: () => setExtra(i, k) }));
-    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), own('Knife', ITEM.KNIFE), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('Defibrillator', ITEM.DEFIB) : null, ...SLOTS.map((o, i) => (isOpen(o, level, done) ? extras(i) : null))];
+    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), MELEES.map((o, k) => ({ name: o.name, ico: itemIcon(o.gun), on: now.melee === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => setKit({ melee: k }) })), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('Defibrillator', ITEM.DEFIB) : null, ...SLOTS.map((o, i) => (isOpen(o, level, done) ? extras(i) : null))];
   }
   list() {
     const l = this.kind >= 0 && this.carried()[this.kind];

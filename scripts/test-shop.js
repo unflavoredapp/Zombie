@@ -14,7 +14,7 @@ import { Game } from '../server/game.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, AREA } from '../shared/defs.js';
 import { C2S, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
-import { SHOP, GUNS, SIDEARMS, ownedAt, pvpNeed, isOpen, allowed, withExtra, PVP_XP, PACKS, bundleOf, ARM_GUN, ARM_SIDE, widened } from '../shared/pvp.js';
+import { SHOP, GUNS, SIDEARMS, MELEES, CAMOS, ownedAt, pvpNeed, isOpen, allowed, withExtra, PVP_XP, PACKS, bundleOf, ARM_GUN, ARM_SIDE, widened } from '../shared/pvp.js';
 
 let bad = 0;
 const check = (name, ok, detail = '') => {
@@ -167,7 +167,14 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
     check('a Molotov\'s fire hurts the other side and not one\'s own', foe.hp < hp[0] && mate.hp === hp[1], `${hp} ${foe.hp} ${mate.hp}`);
   }
   const bots = [...g.players.values()].filter((p) => p.bot);
-  check('the bots carry what they did', bots.length > 5 && bots.every((b) => b.kit.gun === allowed(b.wish, 999).gun || GUNS[b.wish.gun].level > 1));
+  const kinds = (f) => new Set(bots.map(f)).size;
+  check('every bot is dealt its own: camo, gun, sidearm, what it swings', bots.length > 5 && bots.every((b) => b.kit.gun === b.wish.gun && b.kit.camo === b.wish.camo && b.kit.parts === b.wish.parts) && kinds((b) => b.kit.camo) === Math.min(bots.length, CAMOS.length - 1) && kinds((b) => b.kit.gun) >= 6 && kinds((b) => b.kit.side) === SIDEARMS.length && kinds((b) => b.kit.melee) === MELEES.length, `${bots.length} ${kinds((b) => b.kit.camo)} ${kinds((b) => b.kit.gun)}`);
+  g.match.pick(bob, { gun: 1, melee: 2 });
+  g.match.spawn(bob);
+  const knife = bob.state.weapons[2] === ITEM.KNIFE;
+  bob.own.add('melee2');
+  g.match.spawn(bob);
+  check('a machete in the third place, once it is theirs', knife && bob.state.weapons[2] === ITEM.MACHETE);
 }
 await db.close();
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');

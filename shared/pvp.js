@@ -53,6 +53,15 @@ export const SIDEARMS = [
   { name: 'Desert Eagle', gun: ITEM.DEAGLE, level: 8, price: 6500 },
   { name: 'G34', gun: ITEM.G34, level: 2, price: 1500 },
 ];
+// the third place: what is swung. x: what of its blow a player takes, so that each gives something up for what it is better at (docs/design.md)
+export const MELEES = [
+  { name: 'Knife', gun: ITEM.KNIFE, level: 1, x: 1, blurb: 'The quickest. A stab with the heavy attack' },
+  { name: 'Baseball bat', gun: ITEM.BAT, level: 2, price: 1500, x: 0.85, blurb: 'The longest reach, and it can hit two at once. Slow' },
+  { name: 'Machete', gun: ITEM.MACHETE, level: 4, price: 3000, x: 0.72, blurb: 'Between the two: a bit slower than the knife, a bit longer' },
+  { name: 'Nunchucks', gun: ITEM.NUNCHAKU, level: 7, price: 5000, x: 0.8, blurb: 'Light blows in a chain, and the fourth is the hard one. The shortest reach' },
+  { name: 'Spiked bat', gun: ITEM.SPIKED_BAT, level: 10, price: 8000, x: 0.65, blurb: 'The hardest blow, and the slowest' },
+];
+export const MELEE_X = Object.fromEntries(MELEES.map((o) => [o.gun, o.x]));
 export const CAMOS = [
   { name: 'Team colors', item: 0, level: 1 },
   { name: 'Woodland', item: ITEM.SKIN_WOODLAND, level: 2, price: 1500 },
@@ -211,14 +220,14 @@ export function allowed(kit, level, done = null) {
     const at = kit?.arms?.[i];
     return { ...it, camo: ok(CAMOS, at?.camo, it.o.gun), round: ok(ROUNDS, at?.round), parts: partsFor(it.o, at?.parts, level, done) };
   });
-  return { gun, side, extra, arms, camo2: ok(CAMOS, kit?.camo2 ?? kit?.camo, SIDEARMS[side].gun), round2: ok(ROUNDS, kit?.round2 ?? kit?.round), parts: partsFor(GUNS[gun], kit?.parts, level, done), parts2: partsFor(SIDEARMS[side], kit?.parts2, level, done), light: ok(LIGHTS, kit?.light), lcamo: CAMOS[kit?.lcamo]?.mastery ? 0 : ok(CAMOS, kit?.lcamo), camo: ok(CAMOS, kit?.camo, GUNS[gun].gun), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round), pic: ok(PICS, kit?.pic), border: ok(BORDERS, kit?.border) };
+  return { gun, side, melee: ok(MELEES, kit?.melee), extra, arms, camo2: ok(CAMOS, kit?.camo2 ?? kit?.camo, SIDEARMS[side].gun), round2: ok(ROUNDS, kit?.round2 ?? kit?.round), parts: partsFor(GUNS[gun], kit?.parts, level, done), parts2: partsFor(SIDEARMS[side], kit?.parts2, level, done), light: ok(LIGHTS, kit?.light), lcamo: CAMOS[kit?.lcamo]?.mastery ? 0 : ok(CAMOS, kit?.lcamo), camo: ok(CAMOS, kit?.camo, GUNS[gun].gun), perk: ok(PERKS, kit?.perk), card: ok(CARDS, kit?.card), round: ok(ROUNDS, kit?.round), pic: ok(PICS, kit?.pic), border: ok(BORDERS, kit?.border) };
 }
 // ---------------------------------------------------------------- the shop
 // Dinar: what the shop takes. It is earned by playing and by nothing else, one with every point of XP, and spent; no real money buys any.
 export const dinarFor = (xp) => Math.max(0, Math.floor(xp / 10));
 // What is sold: all with a price, by key ('gun5'). A key is kept on people's records: the lists only ever grow at their ends.
 //   kind: gun, side, slot, extra, optic, muzzle, grip, mag, round, camo, light, pic, border, card
-export const LISTS = { gun: GUNS, side: SIDEARMS, slot: SLOTS, extra: EXTRAS, ...PARTS, round: ROUNDS, camo: CAMOS, light: LIGHTS, pic: PICS, border: BORDERS, card: CARDS };
+export const LISTS = { gun: GUNS, side: SIDEARMS, slot: SLOTS, extra: EXTRAS, ...PARTS, round: ROUNDS, camo: CAMOS, light: LIGHTS, pic: PICS, border: BORDERS, card: CARDS, melee: MELEES };
 export const SHOP = new Map();
 for (const [kind, list] of Object.entries(LISTS)) list.forEach((o, k) => o.price && SHOP.set((o.key = kind + k), { key: o.key, kind, k, o }));
 // Packs: several of these together for a fifth less. What of one is theirs already is not paid for again, and a pack is sold from the level of the
@@ -264,9 +273,7 @@ export function noSale(key, { level, dinar, own }) {
 // What somebody of this level had before there was a shop, when a level opened it (these four guns and the sidearm were everybody's). It stays
 // theirs: server/db/migrations/031 has done the same for the database
 const WAS_FREE = new Set(['gun7', 'gun8', 'gun9', 'gun10', 'side3']);
-export const ownedAt = (level) => [...SHOP.values()].filter(({ key, kind, o }) => WAS_FREE.has(key) || (o.level <= level && !o.by && !o.mastery && kind !== 'slot' && kind !== 'extra' && kind !== 'pack' && !PARTS[kind])).map((i) => i.key);
-// (what a bot has: those guns, and what its level could buy)
-export const botOwns = (level) => ({ has: (key) => WAS_FREE.has(key) || SHOP.get(key)?.o.level <= level });
+export const ownedAt = (level) => [...SHOP.values()].filter(({ key, kind, o }) => WAS_FREE.has(key) || (o.level <= level && !o.by && !o.mastery && kind !== 'slot' && kind !== 'extra' && kind !== 'pack' && kind !== 'melee' && !PARTS[kind])).map((i) => i.key);
 // what reaching this level puts on sale, by name
 export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` })), ...ROUNDS.map((c) => ({ ...c, name: `${c.name} rounds` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);
 // the next level that opens something, or 0

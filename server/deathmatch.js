@@ -14,14 +14,14 @@ import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
-import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, botOwns, SLOTS, EXTRAS, extraIn } from '../shared/pvp.js';
+import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, MELEES, EVERYTHING, SLOTS, EXTRAS, extraIn } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { raycastWorld } from '../shared/collision.js';
 import { PvpRecord } from './pvprecord.js';
 import { Tagged } from './tagged.js';
 import { roundOf, biteOf, loadedIn } from '../shared/rounds.js';
-import { magOf, unpackParts } from '../shared/attach.js';
+import { magOf, unpackParts, packParts, goesOn, PARTS, PART_SLOTS } from '../shared/attach.js';
 import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
 import { eyeHeight, DRAW_TIME } from '../shared/playersim.js';
@@ -34,6 +34,8 @@ const MAY = new Set([ACT.ARM, ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT
 const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
 const VEST_LASTS = { [ITEM.JACKET]: 30, [ITEM.KEVLAR]: 50, [ITEM.RIOT]: 75 };
 
+// the guns each kind of player goes for (indexes into GUNS)
+const GUNS_OF = { assault: [0, 1, 2, 8, 9], support: [0, 1, 7, 8], rusher: [2, 3, 4, 7, 9], flanker: [1, 2, 6, 9], sniper: [5, 10], camper: [0, 3, 6, 8, 10] };
 const HAND = ['assault', 'support', 'rusher', 'flanker', 'assault', 'support', 'camper', 'assault'];
 const AT_ONCE = 2; // bots that shoot straight at the same person
 const BURN_STEP = 0.5; // s between two bites of a red tip's fire
@@ -45,7 +47,9 @@ const LOOK_AT_IT = 11; // s of the board, after them
 // (all: an admin has asked for all of it, /unlock)
 const ALL = new Set(ACHIEVEMENTS.map((a) => a.id));
 const EVERY = { ids: ALL, own: { has: () => true } };
-const doneOf = (p) => (p.allOpen && p.admin ? EVERY : { ids: (p.account ? p.achDone : p.achPaid) || null, own: p.bot ? botOwns(pvpInfo(p.pvp).level) : p.own });
+const doneOf = (p) => (p.allOpen && p.admin ? EVERY : { ids: (p.account ? p.achDone : p.achPaid) || null, own: p.own });
+// (a bot carries whatever it was dealt: deal)
+const kitFor = (p) => (p.bot ? allowed(p.wish, EVERYTHING, EVERY) : allowed(p.wish, pvpInfo(p.pvp).level, doneOf(p)));
 
 const STAGE_MAX = 40; // s
 
@@ -85,6 +89,7 @@ export class Deathmatch {
     this.record.clear();
     this.won = -1;
     this.dirty = true;
+    for (const p of this.g.players.values()) if (p.bot?.role) this.deal(p);
     this.g.timeLeft = this.rules.TIME;
     this.g.globalDirty = true;
   }
@@ -112,9 +117,27 @@ export class Deathmatch {
     this.casts(p, HAND.find((r) => (have[r] = (have[r] || 0) - 1) < 0) || HAND[Math.floor(this.g.rng() * HAND.length)]);
   }
   casts(p, role) {
-    const pick = (l) => l[Math.floor(this.g.rng() * l.length)];
     p.bot.role = role;
-    p.wish = { round: pick([0, 0, 0, 1, 2]), gun: role === 'sniper' ? (pvpInfo(p.pvp).level >= GUNS[5].level ? 5 : 10) : role === 'rusher' ? pick([2, 2, 3, 7]) : role === 'flanker' ? pick([1, 2]) : role === 'support' ? pick([0, 1]) : role === 'camper' ? pick([0, 1, 3]) : pick([0, 0, 1, 2]), side: 0, camo: pick([0, 0, 0, 1, 2]), perk: role === 'support' || (role === 'assault' && this.g.rng() < 0.35) ? 1 : 0 };
+    this.deal(p);
+  }
+  // what a bot carries: a gun that suits how it plays, and the rest by chance - camo, what is on it, sidearm, what it swings. What the fewest others
+  // have comes first, so that no two on the field look alike
+  deal(p) {
+    const g = this.g, role = p.bot.role, any = (l) => l[Math.floor(g.rng() * l.length)], all = (l, from = 0) => l.map((_, k) => k).slice(from);
+    const others = [...g.players.values()].filter((q) => q !== p && q.bot && q.wish);
+    const rare = (key, l) => {
+      const n = l.map((k) => others.filter((q) => q.wish[key] === k).length), least = Math.min(...n);
+      return any(l.filter((_, i) => n[i] === least));
+    };
+    const parts = (o) => packParts(Object.fromEntries(PART_SLOTS.map((slot) => {
+      const l = PARTS[slot].map((_, k) => k).filter((k) => k && goesOn(o.gun, slot, k));
+      return [slot, l.length && g.rng() < 0.75 ? any(l) : 0];
+    })));
+    const gun = rare('gun', GUNS_OF[role] || GUNS_OF.assault), side = rare('side', all(SIDEARMS));
+    p.wish = {
+      gun, side, melee: rare('melee', all(MELEES)), camo: rare('camo', all(CAMOS, 1)), camo2: rare('camo2', all(CAMOS, 1)), round: any([0, 0, 0, 1, 2]), round2: any([0, 0, 0, 1, 2]),
+      parts: parts(GUNS[gun]), parts2: parts(SIDEARMS[side]), light: any(all(LIGHTS)), perk: role === 'support' || (role === 'assault' && g.rng() < 0.35) ? 1 : 0,
+    };
   }
   // who somebody may look out of the eyes of: their own side, up and playing (alone: anybody)
   mates(p) {
@@ -149,6 +172,8 @@ export class Deathmatch {
     if (vest) [p.armorItem, p.armor, p.armorMax] = [vest, VEST_LASTS[vest], VEST_LASTS[vest]];
     p.inv = createInventory();
     p.inv[0] = { item: ITEM.GRENADE, count: 2 };
+    // (now and then one comes back with something else)
+    if (p.bot && p.tdm.deaths && g.rng() < 0.25) this.deal(p);
     this.equip(p);
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
@@ -170,7 +195,7 @@ export class Deathmatch {
   // what is in their hands: what they asked for, as far as their level goes
   equip(p) {
     const s = p.state;
-    const kit = (p.kit = allowed(p.wish, pvpInfo(p.pvp).level, doneOf(p)));
+    const kit = (p.kit = kitFor(p));
     const c = GUNS[kit.gun];
     const side = SIDEARMS[kit.side].gun;
     p.klass = kit.gun;
@@ -180,7 +205,7 @@ export class Deathmatch {
     const extras = SLOTS.map((_, i) => EXTRAS[extraIn(kit.extra, i)] || EXTRAS[0]);
     this.pockets(p, extras);
     const more = extras.reduce((n, o) => n * (o.ammo || 1), PERKS[kit.perk].ammo || 1);
-    s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
+    s.weapons = [c.gun, side, MELEES[kit.melee].gun, 0, 0];
     s.parts = kit.parts | (kit.parts2 << 8);
     s.mags = [magOf(WEAPONS[c.gun], kit.parts), magOf(WEAPONS[side], kit.parts2)];
     s.ammo = AMMO_ITEMS.map(() => 0);

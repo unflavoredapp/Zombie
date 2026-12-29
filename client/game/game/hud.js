@@ -174,7 +174,7 @@ export const methods = {
   sendKit() {
     const k = (this.kitNow = kit());
     this.kitSent = true;
-    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border, k.camo2, k.round2, k.parts, k.parts2, k.light, k.lcamo, k.extra & 255, (k.extra >> 8) & 255, k.extra >> 16, ...k.arms.flatMap((q) => (q ? [q.camo, q.round, q.parts] : [0, 0, 0])));
+    this.conn.action(ACT.CLASS, k.gun, k.side, k.camo, k.perk, k.card, k.round, k.pic, k.border, k.camo2, k.round2, k.parts, k.parts2, k.light, k.lcamo, k.extra & 255, (k.extra >> 8) & 255, k.extra >> 16, ...k.arms.flatMap((q) => (q ? [q.camo, q.round, q.parts] : [0, 0, 0])), k.melee);
   },
   // just come in: looking the way that place looks, onto the field and not at whatever we last looked at
   faceField() {

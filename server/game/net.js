@@ -291,7 +291,7 @@ export const methods = {
   // with the same id had one, that the id's look is gone. A game of roster survivors sends nothing.
   // How everybody's gear looks (S2C.STYLE): all of them to somebody new (p), else whoever's has changed to everyone
   tellStyles(p = null) {
-    const list = [...this.players.values()].filter((q) => (p ? !q.bot || q.backpackItem : q.styleDirty));
+    const list = [...this.players.values()].filter((q) => (p ? !q.bot || q.backpackItem || this.match : q.styleDirty));
     if (!list.length) return;
     const w = new Writer(8 + 12 * list.length);
     w.u8(S2C.STYLE);

@@ -1,7 +1,7 @@
 // Game: the shader warm-up behind the splash.
 import * as THREE from 'three';
 import { ITEM, PROJ } from '../../../shared/defs.js';
-import { GUNS, SIDEARMS, EXTRAS } from '../../../shared/pvp.js';
+import { GUNS, SIDEARMS, MELEES, EXTRAS } from '../../../shared/pvp.js';
 import { CHARACTER_COUNT } from '../../../shared/characters.js';
 import { createSurvivor, warmSurvivor } from '../../render/models/characters.js';
 import { soldiersReady } from '../../render/models/soldiers.js';
@@ -10,7 +10,7 @@ import { createProjectile } from '../../render/models/misc.js';
 
 const _v = new THREE.Vector3();
 // what a match puts in anybody's hands, or on the ground
-const HELD = [...GUNS, ...SIDEARMS].map((o) => o.gun).concat(ITEM.KNIFE, ITEM.DEFIB);
+const HELD = [...GUNS, ...SIDEARMS, ...MELEES].map((o) => o.gun).concat(ITEM.DEFIB);
 const THROWN = [ITEM.GRENADE, ...EXTRAS.map((o) => o.item)].filter((it, i, all) => [ITEM.GRENADE, ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.CLAYMORE, ITEM.BETTY].includes(it) && all.indexOf(it) === i);
 const FLYING = [PROJ.MOLOTOV, PROJ.PIPEBOMB, PROJ.GRENADE, PROJ.ROCKET, PROJ.CLAYMORE, PROJ.BETTY];
 
