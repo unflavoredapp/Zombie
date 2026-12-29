@@ -10,7 +10,7 @@
 // Names on it are the names players play under, as the leaderboard shows them; no game codes but those of the public
 // games running now (which /api/games lists anyway), no account ids, no guest keys.
 import { ITEM, ITEM_DEFS, ZTYPE, ZOMBIE_DEFS } from '../shared/defs.js';
-import { PVP_CAP, pvpInfo, pvpNeed, rankOf } from '../shared/pvp.js';
+import { PVP_CAP, pvpInfo, pvpNeed, rankOf, rankFrom } from '../shared/pvp.js';
 import { DIFFICULTIES } from '../shared/difficulty.js';
 
 export const RANGES = { '7d': 7, '30d': 30, '90d': 90, all: null };
@@ -228,7 +228,7 @@ export class PublicStats {
   }
 
   // One person's own record, for the lobby's Profile page. who: { userId } or { guestKey }; xp: their PvP XP. Beside it, the same three
-  // ratios for everybody of their rank (its five levels). null: nobody to look up
+  // ratios for everybody of their rank (all its levels). null: nobody to look up
   async profile(who, xp = 0) {
     const col = who.userId ? 'user_id' : 'guest_key', id = who.userId || who.guestKey;
     if (!id) return null;
@@ -265,7 +265,7 @@ export class PublicStats {
 
   // a rank's kills a death, % of matches won and % of kills to the head, over everybody who holds it now
   rankAverage(rank) {
-    const from = xpAt(rank * 5 + 1), to = rank * 5 + 6 > PVP_CAP ? 2147483647 : xpAt(rank * 5 + 6);
+    const next = rankFrom(rank + 1), from = xpAt(rankFrom(rank)), to = next > PVP_CAP ? 2147483647 : xpAt(next);
     return this.cached(`rank:${rank}`, TTL_MS, async () => {
       const r = (
         await this.q(

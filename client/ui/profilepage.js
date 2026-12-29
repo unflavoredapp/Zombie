@@ -21,7 +21,7 @@ import { playerCard } from './playercard.js';
 import { choice, mark, tip, takesFor, pvpXp } from './unlocks.js';
 import { fetchRecord } from '../net/pvprecord.js';
 
-const TABS = [['card', 'Player Card'], ['info', 'Battle Info'], ['guns', 'Weapon Record'], ['ranked', 'Weapon Rank'], ['best', 'Personal Record']];
+const TABS = [['card', 'Player Card'], ['info', 'Battle Info'], ['guns', 'Weapon Record'], ['ranked', 'Weapon Rank'], ['best', 'Personal Record'], ['ranks', 'Ranks']];
 const LINES = ['#ffcb2e', '#5fb4ff', '#ff7a4d']; // (the three guns of the graph)
 const iconOf = (key) => itemIcon(ITEM[key.toUpperCase()] ?? ITEM.GRENADE);
 const pct = (a, b) => (b ? (100 * a) / b : 0);
@@ -110,8 +110,6 @@ export class ProfilePage {
       return [id, b];
     });
     this.body = el('div', 'pp-body', right);
-    // the ladder: every rank, yours lit
-    this.ladder = el('div', 'pp-ladder', right);
     this.makeCard();
     for (const on of [onProgress, onAchievements, onKit]) on(() => this.root.offsetParent && this.tab === 'card' && this.syncCard());
   }
@@ -138,13 +136,17 @@ export class ProfilePage {
     this.xp.textContent = at.need ? `${num(at.into)} / ${num(at.need)} XP to ${rankName(at.level + 1)}` : 'The highest rank there is';
     const n = nextOpen(at.level);
     this.next.textContent = n ? `From level ${n} in the shop: ${opensAt(n).join(', ')}` : '';
-    const mine = rankOf(at.level).rank;
-    this.ladder.innerHTML = '';
-    RANKS.forEach((name, k) => {
-      const r = el('div', 'pp-step' + (k === mine ? ' on' : k < mine ? ' got' : ''), this.ladder);
-      el('i', '', r).innerHTML = rankIcon(k === mine ? at.level : k * 5 + 1);
-      el('span', '', r, name);
-    });
+  }
+  // all of the ranks there are, ours lit
+  ranks() {
+    const now = pvpInfo(lastProgress()?.pvp?.xp || 0).level;
+    el('div', 'pp-h', this.body, `All ${PVP_CAP} ranks`);
+    const wall = el('div', 'pp-wall', this.body);
+    for (let l = 1; l <= PVP_CAP; l++) {
+      const r = el('i', l === now ? 'on' : l < now ? 'got' : '', wall);
+      r.innerHTML = rankIcon(l);
+      r.title = `${l}: ${rankName(l)}`;
+    }
   }
 
   render() {
@@ -160,14 +162,15 @@ export class ProfilePage {
       this.body.append(this.cardBox);
       this.syncCard();
     }
-    if (!t && this.tab !== 'card') return void el('p', 'pp-none', this.body, this.err || 'Loading your record…');
+    if (this.tab === 'ranks') this.ranks();
+    if (!t && this.tab !== 'card' && this.tab !== 'ranks') return void el('p', 'pp-none', this.body, this.err || 'Loading your record…');
     if (!t) return;
     fact(this.facts, 'Matches', num(t.matches));
     fact(this.facts, 'Time played', duration(t.seconds));
     fact(this.facts, 'MVP', num(t.mvps));
     fact(this.facts, 'Teammates revived', num(t.revives));
     fact(this.facts, 'Bombs armed or cut', num(t.flags));
-    if (this.tab === 'card') return;
+    if (this.tab === 'card' || this.tab === 'ranks') return;
     if (!t.matches) return void el('p', 'pp-none', this.body, 'Play a match to its end and your record starts here.');
     this[this.tab](d, t);
   }

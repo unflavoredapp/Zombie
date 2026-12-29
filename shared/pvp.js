@@ -17,13 +17,16 @@ export const PAID = ['Kill', 'Headshot', 'Multi-kill', 'Teammate revived', 'Flag
 export const WHY = { KILL: 0, HEAD: 1, MULTI: 2, REVIVE: 3, TAKE: 4, HELP: 5, WIN: 6, MATCH: 7, MVP: 8, CHALLENGE: 9, ASSIST: 10, SPOT: 11, HELPED: 12, PLAYED: 13, ROUND: 14, ARM: 15, CUT: 16, HOT: 17 };
 export const MULTI_S = 4; // s between two kills that still make a double, and so on up
 export const multiXp = (n) => (n < 2 ? 0 : PVP_XP.MULTI * Math.min(6, n)); // on top, for the nth of them
-export const PVP_CAP = 50;
+export const PVP_CAP = 119; // (as many as there are ranks: SETS)
 // how somebody played, all in all, paid as the match ends: where they came of everybody in it (place: 0 the best), how often they won their
 // fights, and what they did for the team
 export const playedXp = ({ place, kills, deaths, assists = 0, revives = 0, takes = 0 }) =>
   ([3000, 2000, 1000][place] || 0) + (kills >= 5 ? Math.min(2000, 500 * Math.floor(kills / Math.max(1, deaths))) : 0) + Math.min(3000, 400 * (takes + revives) + 150 * assists);
-// XP from this level to the next: a couple of good matches for the first, ten for the tenth, and a hundred for the last ones
-export const pvpNeed = (level) => 15000 + 9000 * level + 500 * level * level;
+// XP from this level to the next: a couple of good matches for the first, ten for the tenth, a hundred for the fiftieth and each one after it
+export const pvpNeed = (level) => {
+  const l = Math.min(50, level);
+  return 15000 + 9000 * l + 500 * l * l;
+};
 export function pvpInfo(xp) {
   let into = Math.max(0, Math.floor(xp || 0));
   let level = 1;
@@ -278,8 +281,10 @@ export const ownedAt = (level) => [...SHOP.values()].filter(({ key, kind, o }) =
 export const opensAt = (level) => [...GUNS, ...SIDEARMS, ...CAMOS.map((c) => ({ ...c, name: `${c.name} camo` })), ...ROUNDS.map((c) => ({ ...c, name: `${c.name} rounds` }))].filter((o) => o.level === level && level > 1).map((o) => o.name);
 // the next level that opens something, or 0
 export const nextOpen = (level) => Math.min(...[...GUNS, ...SIDEARMS, ...CAMOS, ...ROUNDS].map((o) => o.level).filter((l) => l > level), 999) % 999;
-// ---------------------------------------------------------------- ranks: ten of them, five steps in each (their badges: client/ui/ranks.js)
-export const RANKS = ['Recruit', 'Rifleman', 'Sergeant', 'Master Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'General', 'Warlord'];
+// ---------------------------------------------------------------- ranks: one a level (their badges: client/ui/ranks.js). A rank's steps are the
+// colors its badge goes through
+export const SETS = [['Recruit', 1], ['Private', 3], ['Corporal', 3], ['Sergeant', 5], ['Staff Sergeant', 5], ['Master Sergeant', 5], ['Sergeant Major', 6], ['Second Lieutenant', 6], ['First Lieutenant', 6], ['Captain', 7], ['Major', 7], ['Lieutenant Colonel', 7], ['Colonel', 8], ['Brigadier General', 8], ['Major General', 8], ['Lieutenant General', 8], ['General', 8], ['General of the Army', 3], ['Marshal', 3], ['Field Marshal', 3], ['Warlord', 3], ['High Warlord', 3], ['Supreme Warlord', 3]];
+export const RANKS = SETS.map(([name]) => name);
 // under a badge: six dashes, a sixth of the way to the next each. (The way gets longer with every level: pvpNeed)
 export const DASHES = 6;
 export function dashesOf(xp) {
@@ -287,10 +292,13 @@ export function dashesOf(xp) {
   return need ? Math.floor(frac * DASHES) : DASHES;
 }
 export const rankOf = (level) => {
-  const k = Math.max(0, Math.min(PVP_CAP, level | 0) - 1);
-  return { rank: Math.floor(k / 5), step: (k % 5) + 1 };
+  let k = Math.max(0, Math.min(PVP_CAP, level | 0) - 1), rank = 0;
+  while (k >= SETS[rank][1]) k -= SETS[rank++][1];
+  return { rank, step: k + 1 };
 };
+// the first level of a rank
+export const rankFrom = (rank) => 1 + SETS.slice(0, rank).reduce((n, [, of]) => n + of, 0);
 export const rankName = (level) => {
   const { rank, step } = rankOf(level);
-  return `${RANKS[rank]} ${['I', 'II', 'III', 'IV', 'V'][step - 1]}`;
+  return SETS[rank][1] < 2 ? RANKS[rank] : `${RANKS[rank]} ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][step - 1]}`;
 };

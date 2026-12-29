@@ -237,7 +237,7 @@ export const methods = {
     const cam = this.camera;
     // ADS zoom
     // (out of somebody else's eyes: what they do with theirs)
-    const seen = (this.seenNow = this.killcam.on && !this.killcam.third ? this.killcam.seen : null);
+    const seen = (this.seenNow = this.killcam.on && !this.killcam.third && !this.killcam.away ? this.killcam.seen : null);
     const aiming = seen ? seen.aim : self.alive && !!(buttons & BTN.ALT) && wdef && !wdef.melee && s.reloadT <= 0 && !this.handcar.handsOn && !this.ropes.handsOn && !this.bombs.busy && !this.vehicles.handsOn && !swim && !s.pet; // (hands on a handcar's lever or a vehicle's controls, swimming, or the cat in our arms: no sights)
     const baseFov = (this.debugCam && this.debugCam.fov) || this.settings.fov || 75; // (a debug camera may bring its own lens)
     const targetFov = aiming ? baseFov * (partIn(seen ? seen.fit >> 8 : partsInHand(s), 'optic') === 3 ? ADS_ZOOM_SCOPE : ADS_ZOOM[seen ? this.killcam.item : currentWeapon(s)] ?? ADS_ZOOM_ANY) : seen ? baseFov * (seen.slide ? 1.1 : seen.sprint ? 1.06 : 1) : s.slideT > 0 ? baseFov * 1.1 : s.sprinting ? baseFov * 1.06 : baseFov;
@@ -282,7 +282,7 @@ export const methods = {
     }
     const stroking = this.cat.holding && !!(buttons & BTN.ATTACK) && !this.ui.inventoryOpen && !this.ui.mapOpen; // (the cat in our arms, the fire button held)
     this.cat.update(dt, stroking);
-    this.vm.setVisible((again && !this.killcam.third) || (!again && self.alive && !this.bombs.busy && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
+    this.vm.setVisible((again && !this.killcam.third && !this.killcam.away && !this.bombs.busy) || (!again && self.alive && !this.bombs.busy && !this.inventory.spectate && !cine && !this.ui.inventoryOpen && !this.ui.mapOpen && !this.ui.boardOpen && !this.ui.bestiaryOpen && !this.ui.cardsOpen && !this.debugCam && !this.gun.manning && !s.hmg && !this.handcar.handsOn && !this.ropes.handsOn && !this.vehicles.handsOn && !swim));
     const wallDist = self.alive ? this.weaponClearance(cam) : 99; // (the viewmodel tucks back off a wall in front)
     const vmState = { speed: again ? this.killcam.speed || 0 : hspeed, sprint: !again && !!s.sprinting, onGround: again || !!s.onGround, crouch: !!s.crouch, prone: s.crouch === 2, aiming, lookDX, lookDY, time, loaded: s.mags[s.slot] === undefined || s.mags[s.slot] > 0, talk: this.radio.keyed, wallDist, pinned: !!s.pinned && !!self.alive, ears: s.ears > 0 && !!self.alive, shove: s.shove, pet: stroking };
     const seen = this.seenNow;

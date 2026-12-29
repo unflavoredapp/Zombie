@@ -58,7 +58,8 @@
 //   85: the claymore and the bouncing betty (items 149, 150; PROJ 11, 12; which way a claymore looks, a byte after its owner)
 //   87: a weapon in one of the places that are bought: ACT.ARM, S2C.RACK, the last twelve bytes of ACT.CLASS
 //   88: what is in the third place (shared/pvp.js MELEES), the last byte of ACT.CLASS
-export const PROTOCOL_VERSION = 88;
+//   89: what lay about and flew, in the replays at a match's end (S2C.REPLAY)
+export const PROTOCOL_VERSION = 89;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

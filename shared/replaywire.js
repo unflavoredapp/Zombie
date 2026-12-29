@@ -6,13 +6,14 @@ export const CLIP = { FINAL: 0, MVP: 1 };
 export const REV = { SHOT: 1, WOUND: 2, KILL: 3, BLAST: 4 };
 export const HOW = { CROUCH: 1, PRONE: 2, DEAD: 4, RELOAD: 8, AIM: 16, GONE: 32, SLIDE: 64, AIR: 128 }; // (how somebody was)
 export const STEP = 2; // ticks between two samples of anybody but the star, whose every tick is there
+export const THINGS = 24; // the most that lay about or flew in one
 export const CARD_S = 3.4; // s the MVP's card stands before the play
 
 // clips: [{ kind, star, team, ticks, kills, heads, best: { pts, kills, deaths, revives, takes }, actors: [{ id, team, at: [[x, y, z, yaw, pitch, item, how], ...] }], evs }]
 // (at of the star is by the tick, of the rest by STEP; ev: { k, t, ... })
 export function writeReplay(op, clips) {
   let size = 8;
-  for (const c of clips) size += 40 + c.evs.length * 24 + c.actors.reduce((n, a) => n + 8 + a.at.length * 12, 0);
+  for (const c of clips) size += 41 + c.things.reduce((n, q) => n + 9 + q.at.length * 6, 0) + c.evs.length * 24 + c.actors.reduce((n, a) => n + 8 + a.at.length * 12, 0);
   const w = new Writer(size);
   w.u8(op);
   w.u8(clips.length);
@@ -41,6 +42,16 @@ export function writeReplay(op, clips) {
         w.u8(item);
         w.u8(how);
       }
+    }
+    // things: { type, face, from, to (ticks), at: [[x, y, z], ...] by STEP, or one place for all of it }
+    w.u8(c.things.length);
+    for (const q of c.things) {
+      w.u8(q.type);
+      w.u16(qangle16(q.face));
+      w.u16(q.from);
+      w.u16(q.to);
+      w.u16(q.at.length);
+      for (const p of q.at) for (const v of p) w.i16(qpos(v));
     }
     w.u16(c.evs.length);
     for (const e of c.evs) {
@@ -89,6 +100,11 @@ export function readReplay(r) {
       for (let j = r.u16(); j > 0; j--) a.at.push([dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16()), dqangle16(r.u16()), dqpitch(r.i16()), r.u8(), r.u8()]);
       c.actors.push(a);
     }
+    c.things = Array.from({ length: r.u8() }, () => {
+      const q = { type: r.u8(), face: dqangle16(r.u16()), from: r.u16(), to: r.u16() };
+      q.at = Array.from({ length: r.u16() }, () => [dqpos(r.i16()), dqpos(r.i16()), dqpos(r.i16())]);
+      return q;
+    });
     for (let k = r.u16(); k > 0; k--) {
       const e = { k: r.u8(), t: r.u16() };
       if (e.k === REV.KILL) Object.assign(e, { by: r.u16(), id: r.u16(), weapon: r.u8(), head: r.u8() === 1 });

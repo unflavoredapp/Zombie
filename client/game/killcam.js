@@ -8,7 +8,7 @@ import { PFLAG, PSTAT } from '../../shared/protocol.js';
 import { currentWeapon } from '../../shared/playersim.js';
 import { WEAPONS, ITEM } from '../../shared/defs.js';
 import { ENT } from '../../shared/protocol.js';
-import { createProjectile } from '../render/models/misc.js';
+import { LEFT, overMine, seeMine, madeAgain, put } from './minecam.js';
 import { doubleOf, arm } from './doubles.js';
 import { ACT } from '../../shared/protocol.js';
 import { AT, HOLD_MAX } from '../../shared/comeback.js';
@@ -41,7 +41,7 @@ export class KillCam {
     this.stop();
     this.me = new Samples(KEEP);
     this.how = []; // [tick, how we were: { crouch, item, air, aim, load, fired, hp }]
-    this.thrown = new Map(); // what flew about: id -> { type, at: [[tick, x, y, z]] }
+    this.thrown = new Map(); // what flew about, or lay there: id -> { type, owner, face, at: [[tick, x, y, z]] }
     this.log = []; // [tick, what, args]
     this.wait = null;
     this.last = null; // what was shown last: [R] shows it again
@@ -84,8 +84,8 @@ export class KillCam {
     this.how.push([t, { crouch: s.crouch, item: currentWeapon(s), air: !s.onGround, load: s.reloadT > 0, fired: this.shots | 0, hp: g.self.hp }]);
     if (this.how.length > KEEP) this.how.shift();
   }
-  // we are dead, by this one (0: by nobody)
-  died(killer) {
+  // we are dead, by this one (0: by nobody), with this
+  died(killer, gun = 0) {
     const g = this.g;
     this.stop();
     this.last = null;
@@ -93,8 +93,24 @@ export class KillCam {
     if (!g.match || g.match.over || !killer || killer === g.myId || g.settings.killCam === false) return;
     if (!g.entities.ents.get(killer)?.samples || this.me.n < 8) return;
     this.hits = null;
-    this.wait = { killer, tick: g.latestTick, t: g.time + FALL };
-    this.last = { killer, tick: g.latestTick, t: 0, till: g.time + HOLD_MAX - LEAD - TAIL };
+    // (by something they had left there: that is what it is seen from)
+    const mine = LEFT[gun] ? this.mineAt(LEFT[gun], killer) : null;
+    this.wait = { killer, mine, tick: g.latestTick, t: g.time + FALL };
+    this.last = { killer, mine, tick: g.latestTick, t: 0, till: g.time + HOLD_MAX - LEAD - TAIL };
+  }
+  // the one that had us: theirs before anybody else's, the nearest that was there till just now
+  mineAt(type, killer) {
+    const g = this.g, p = g.renderPos;
+    let best = null, near = 9;
+    for (const f of this.thrown.values()) {
+      const [t, x, , z] = f.at[f.at.length - 1], d = Math.hypot(x - p.x, z - p.z) + (f.owner === killer ? 0 : 3);
+      if (f.type === type && t > g.renderTick - 12 && d < near) [near, best] = [d, { x, y: f.at[0][2], z }];
+    }
+    return best;
+  }
+  // seen from over it, not out of anybody's eyes
+  get away() {
+    return this.replaying && !!this.mine;
   }
   // a shot, a swing or a throw of our own (localevents.js): our body does it too
   fired(ev) {
@@ -113,8 +129,12 @@ export class KillCam {
     for (const e of g.entities.ents.values()) {
       if (e.kind !== ENT.PROJECTILE || !e.obj) continue;
       let f = this.thrown.get(e.id);
-      if (!f) this.thrown.set(e.id, (f = { type: e.ptype, at: [] }));
-      if (!(t <= f.at[f.at.length - 1]?.[0])) f.at.push([t, e.rx, e.ry, e.rz]);
+      if (!f) this.thrown.set(e.id, (f = { type: e.ptype, owner: e.owner, face: e.face, at: [] }));
+      const l = f.at, a = l[l.length - 1], b = l[l.length - 2];
+      if (t <= a?.[0]) continue;
+      // (what lies still is one stretch of time, however long it lies)
+      if (b && a[1] === e.rx && a[2] === e.ry && a[3] === e.rz && b[1] === e.rx && b[2] === e.ry && b[3] === e.rz) a[0] = t;
+      else l.push([t, e.rx, e.ry, e.rz]);
     }
     for (const [id, f] of this.thrown) if (f.at[f.at.length - 1][0] < t - KEPT) this.thrown.delete(id);
   }
@@ -154,7 +174,7 @@ export class KillCam {
       _v.project(this.g.camera);
       if (_v.z < 1 && Math.abs(_v.x) < 0.97 && Math.abs(_v.y) < 0.95) you = [(_v.x + 1) / 2, (1 - _v.y) / 2];
     }
-    return { left: (this.end - this.at) / SERVER_TICK_RATE, done: Math.min(1, (this.at - from) / Math.max(1, this.end - from)), fell: (this.fell - from) / Math.max(1, this.end - from), you, hp: this.at >= this.fell ? 0 : (this.was?.hp ?? 100), aim: !!this.aims, still: this.at >= this.end, hits: this.hits };
+    return { left: (this.end - this.at) / SERVER_TICK_RATE, done: Math.min(1, (this.at - from) / Math.max(1, this.end - from)), fell: (this.fell - from) / Math.max(1, this.end - from), you, hp: this.at >= this.fell ? 0 : (this.was?.hp ?? 100), aim: !!this.aims && !this.mine, away: !!this.mine, still: this.at >= this.end, hits: this.hits };
   }
   get tick() {
     return this.at;
@@ -196,6 +216,8 @@ export class KillCam {
     this.wait = null;
     this.live = 0;
     this.killer = w.killer;
+    this.mine = w.mine || null;
+    this.over = null;
     this.gunItem = -1;
     // (all of the fight, if there was one: from before the first round of theirs that struck us)
     const all = this.found(w.killer, w.tick - LEAD * SERVER_TICK_RATE - 40, w.tick + 6), ours = all.filter(([, id]) => id === g.myId);
@@ -246,7 +268,8 @@ export class KillCam {
     const g = this.g;
     if (what === 'shot') {
       const by = a[0].shooter;
-      if (by === this.killer) g.remoteShot(a[0], null, true), g.vm.fire(false);
+      if (by === this.killer && this.away) g.remoteShot(a[0]);
+      else if (by === this.killer) g.remoteShot(a[0], null, true), g.vm.fire(false);
       else if (by === g.myId) this.body && g.remoteShot(a[0], this.body);
       else g.remoteShot(a[0]);
     } else if (what === 'impact') g.effects.impact(...a.slice(0, 7));
@@ -260,6 +283,10 @@ export class KillCam {
   }
   // the camera: the killer's eyes
   look(cam) {
+    if (this.away) {
+      this.me.sample(this.fell, _me);
+      return seeMine(cam, (this.over ||= overMine(this.g.world, this.mine, _me)));
+    }
     const g = this.g, e = g.entities.ents.get(this.killer);
     e.samples.sample(this.at, _at);
     const q = this.pastOf(e) || e.q;
@@ -299,7 +326,7 @@ export class KillCam {
     const g = this.g;
     if (!this.on) return;
     const e = g.entities.ents.get(this.killer);
-    if (e?.view) e.view.object.visible = false;
+    if (e?.view && !this.away) e.view.object.visible = false;
     {
       // (how fast they go, for the hands: view.js)
       const d = e ? Math.hypot(e.rx - (this.lx ?? e.rx), e.rz - (this.lz ?? e.rz)) / Math.max(dt, 1e-3) : 0;
@@ -342,7 +369,7 @@ export class KillCam {
       const was = this.fires.get(e.id);
       this.fires.set(e.id, q[8]);
       if (was === undefined || was === q[8]) continue;
-      if (e !== killer) act(e.view || {}, q[6]);
+      if (e !== killer || this.away) act(e.view || {}, q[6]);
       else if (WEAPONS[q[6]]?.melee) g.vm.melee(false);
       else if (THROWN.has(q[6])) g.vm.throwItem();
     }
@@ -353,19 +380,17 @@ export class KillCam {
     this.flown ||= new Map();
     for (const e of g.entities.ents.values()) if (e.kind === ENT.PROJECTILE && e.obj) e.obj.visible = false;
     for (const [id, f] of this.thrown) {
-      const l = f.at, on = l.length > 1 && l[0][0] <= this.at && l[l.length - 1][0] >= this.at - 1;
+      const l = f.at, on = l.length > 1 && l[0][0] <= this.at && l[l.length - 1][0] >= this.at - 4; // (what is seen is that much behind what is told: it is there till its blast)
       let o = this.flown.get(id);
       if (!on) {
         if (o) o.visible = false;
         continue;
       }
-      if (!o) this.flown.set(id, (o = createProjectile(f.type))), g.scene.add(o);
-      o.visible = true;
+      if (!o) this.flown.set(id, (o = madeAgain(g, f.type)));
       let k = l.length - 1;
       while (k > 0 && l[k][0] > this.at) k--;
       const a = l[k], b = l[Math.min(k + 1, l.length - 1)], u = b[0] > a[0] ? Math.min(1, (this.at - a[0]) / (b[0] - a[0])) : 0;
-      o.position.set(a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u);
-      if (Math.hypot(b[1] - a[1], b[2] - a[2], b[3] - a[3]) > 0.01) o.rotation.set(this.at * 0.45, 0, this.at * 0.25);
+      put(g, o, f.type, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u, f.face, Math.hypot(b[1] - a[1], b[2] - a[2], b[3] - a[3]) > 0.01, this.at);
     }
   }
 }

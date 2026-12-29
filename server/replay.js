@@ -3,10 +3,10 @@
 // same two (shared/replaywire.js): the kill that ended it, then the best play of whoever did most.
 // A clip is a slice of the ring's own frames, so keeping one for everybody costs next to nothing; it is only put into bytes at the end.
 import { SERVER_TICK_RATE, BTN } from '../shared/constants.js';
-import { WEAPONS } from '../shared/defs.js';
+import { WEAPONS, PROJ } from '../shared/defs.js';
 import { S2C } from '../shared/protocol.js';
 import { currentWeapon } from '../shared/playersim.js';
-import { writeReplay, CLIP, REV, HOW, STEP, CARD_S } from '../shared/replaywire.js';
+import { writeReplay, CLIP, REV, HOW, STEP, CARD_S, THINGS } from '../shared/replaywire.js';
 
 const RATE = SERVER_TICK_RATE;
 const LEAD = 2.6 * RATE; // ticks before the first of what a clip is about...
@@ -24,7 +24,7 @@ export class Replay {
     this.clear();
   }
   clear() {
-    this.frames = []; // [tick, Map id -> [x, y, z, yaw, pitch, item, how, team]]
+    this.frames = []; // [tick, Map id -> [x, y, z, yaw, pitch, item, how, team], what lies about and flies: [id, type, x, y, z, yaw]]
     this.evs = [];
     this.due = []; // clips whose tail has not been played yet
     this.last = null; // the last kill's
@@ -40,7 +40,7 @@ export class Replay {
       const s = p.state;
       who.set(p.id, [s.x, s.y, s.z, s.yaw, s.pitch, p.alive ? currentWeapon(s) || 0 : 0, (s.crouch === 2 ? HOW.PRONE : s.crouch ? HOW.CROUCH : 0) | (p.alive ? 0 : HOW.DEAD) | (s.reloadT > 0 ? HOW.RELOAD : 0) | (s.lastBtn & BTN.ALT && !(s.reloadT > 0) && !WEAPONS[currentWeapon(s)]?.melee ? HOW.AIM : 0) | (s.slideT > 0 ? HOW.SLIDE : 0) | (s.onGround ? 0 : HOW.AIR), p.team]);
     }
-    this.frames.push([now, who]);
+    this.frames.push([now, who, g.projectiles.filter((e) => e.ptype !== PROJ.SKYFLARE && e.ptype !== PROJ.ROPE).map((e) => [e.id, e.ptype, e.x, e.y, e.z, e.yaw || 0])]);
     while (this.frames[0][0] < now - RING) this.frames.shift();
     while (this.evs.length && this.evs[0].tick < now - RING) this.evs.shift();
     if (!this.due.length) return;
@@ -108,7 +108,7 @@ export class Replay {
   }
   empty(kind, star) {
     const p = this.g.players.get(star), d = p?.tdm || {};
-    return { kind, star, ticks: 0, kills: 0, heads: 0, best: { pts: d.pts || 0, kills: p?.kills || 0, deaths: d.deaths || 0, revives: d.revives || 0, takes: d.takes || 0 }, actors: [], evs: [] };
+    return { kind, star, ticks: 0, kills: 0, heads: 0, best: { pts: d.pts || 0, kills: p?.kills || 0, deaths: d.deaths || 0, revives: d.revives || 0, takes: d.takes || 0 }, actors: [], things: [], evs: [] };
   }
   pack(kind, c, star) {
     const F = c.frames, t0 = F[0]?.[0] || 0;
@@ -132,8 +132,23 @@ export class Replay {
       }
       return { id, team, at };
     });
+    // what lay about and flew near any of it, the nearest to the star first
+    const lay = new Map();
+    F.forEach(([, who, list], k) => {
+      const s = who.get(star);
+      for (const [id, type, x, y, z, yaw] of list) {
+        let q = lay.get(id);
+        if (!q) lay.set(id, (q = { type, face: yaw, from: k, to: k, d: 1e9, at: [] }));
+        q.face = yaw;
+        q.to = k;
+        if ((k - q.from) % STEP === 0) q.at.push([x, y, z]);
+        if (s) q.d = Math.min(q.d, Math.hypot(x - s[0], z - s[2]));
+      }
+    });
+    const things = [...lay.values()].filter((q) => q.d < NEAR * 1.5).sort((a, b) => a.d - b.d).slice(0, THINGS);
+    for (const q of things) if (q.at.every((a) => a.every((v, i) => Math.abs(v - q.at[0][i]) < 0.005))) q.at.length = 1;
     const set = new Set(ids);
     const evs = c.evs.filter((e) => e.k === REV.BLAST || set.has(e.by ?? e.id)).slice(0, 1500).map((e) => ({ ...e, t: Math.max(0, e.tick - t0) }));
-    return { ...this.empty(kind, star), ticks: F.length, kills: c.kills, heads: c.heads, actors, evs };
+    return { ...this.empty(kind, star), ticks: F.length, kills: c.kills, heads: c.heads, actors, things, evs };
   }
 }

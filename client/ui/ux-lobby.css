@@ -317,13 +317,6 @@
 .stn-ui .layer-menu .splash .pp-best b { font-size: 1.9em; font-weight: 600; line-height: 1.1; }
 .stn-ui .layer-menu .splash .pp-best span { color: #b7bcc2; }
 /* every rank, in order */
-.stn-ui .layer-menu .splash .pp-ladder { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); padding: 0.7em 1em; background: rgba(0, 0, 0, 0.35); }
-.stn-ui .layer-menu .splash .pp-step { display: grid; justify-items: center; gap: 0.3em; font-size: 0.8em; text-align: center; color: #939ba5; }
-.stn-ui .layer-menu .splash .pp-step i { display: block; width: 2.6em; opacity: 0.4; }
-.stn-ui .layer-menu .splash .pp-step svg { display: block; width: 100%; }
-.stn-ui .layer-menu .splash .pp-step.got i { opacity: 0.85; }
-.stn-ui .layer-menu .splash .pp-step.on { color: var(--lb-y); }
-.stn-ui .layer-menu .splash .pp-step.on i { opacity: 1; }
 .stn-ui .layer-menu .splash .sp-top { gap: 1.6em; }
 .stn-ui .layer-menu .splash .logo-1, .stn-ui .layer-menu .splash .logo-2 { font-size: 1.45em; }
 .stn-ui .layer-menu .splash .lby-nav { gap: 1.35em; }

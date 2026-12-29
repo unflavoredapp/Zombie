@@ -244,7 +244,7 @@ export const methods = {
       const was = this.entities.ents.get(killerId)?.q;
       this.killedBy = killerId && killerId !== this.myId ? { left: was ? Math.max(1, Math.round((was[7] / 255) * 100)) : 0, id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
       this.owes = killerId !== this.myId ? killerId : 0; // (whom we have a bone to pick with)
-      this.killcam.died(killerId);
+      this.killcam.died(killerId, gun);
       return;
     }
     if (killerId !== this.myId) return;

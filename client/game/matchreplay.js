@@ -5,9 +5,11 @@
 import { SERVER_TICK_RATE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_PRONE } from '../../shared/constants.js';
 import { raycastWorld } from '../../shared/collision.js';
 import { WEAPONS } from '../../shared/defs.js';
+import { ENT } from '../../shared/protocol.js';
 import { readReplay, CLIP, REV, HOW, STEP, CARD_S } from '../../shared/replaywire.js';
 import { doubleOf, arm, gunOf } from './doubles.js';
 import { Samples } from './entities/samples.js';
+import { LEFT, overMine, seeMine, madeAgain, put } from './minecam.js';
 
 const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 const _ray = { t: -1, col: null, terrain: false };
@@ -77,8 +79,43 @@ export class MatchReplay {
       return { id: a.id, a, s, every, view, item: -1, speed: 0, x: a.at[0]?.[0] || 0, z: a.at[0]?.[2] || 0 };
     });
     this.star = this.cast.find((q) => q.id === c.star) || null;
+    // the kills by something left on the ground: each is seen from over it
+    this.mines = c.evs.filter((e) => e.k === REV.KILL && e.by === c.star && LEFT[e.weapon]).map((e) => this.mineOf(e)).filter(Boolean);
+  }
+  mineOf(e) {
+    const q = this.cast.find((o) => o.id === e.id);
+    if (!q) return null;
+    const [x, y, z, yaw] = this.how(q, Math.max(0, e.t - 1));
+    let best = null, near = 9;
+    for (const o of this.clip.things) {
+      const [mx, my, mz] = o.at[0], d = Math.hypot(mx - x, mz - z);
+      if (o.type === LEFT[e.weapon] && Math.abs(o.to - e.t) < 14 && d < near) [near, best] = [d, { x: mx, y: my, z: mz }];
+    }
+    return best && { from: e.t - 2.2 * SERVER_TICK_RATE, to: e.t + 1.3 * SERVER_TICK_RATE, view: overMine(this.g.world, best, { x, y, z, yaw }) };
+  }
+  // the one that is on now, or none
+  get away() {
+    return (!this.third && this.mines?.find((m) => this.at >= m.from && this.at <= m.to)) || null;
+  }
+  things() {
+    this.lay ||= new Map();
+    for (const q of this.clip?.things || []) {
+      const on = !this.third && this.at >= q.from && this.at <= q.to + 1;
+      let o = this.lay.get(q);
+      if (!on) {
+        if (o) o.visible = false;
+        continue;
+      }
+      if (!o) this.lay.set(q, (o = madeAgain(this.g, q.type)));
+      const n = q.at.length - 1, u = Math.min(n, (this.at - q.from) / STEP), k = Math.floor(u), a = q.at[k], b = q.at[Math.min(n, k + 1)], f = u - k;
+      put(this.g, o, q.type, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, q.face, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.01, this.at);
+    }
+    for (const e of this.g.entities.ents.values()) if (e.kind === ENT.PROJECTILE && e.obj) e.obj.visible = false;
   }
   clearCast() {
+    for (const o of this.lay?.values() || []) this.g.scene.remove(o);
+    if (this.lay?.size) for (const e of this.g.entities.ents.values()) if (e.kind === ENT.PROJECTILE && e.obj) e.obj.visible = true;
+    this.lay = null;
     for (const q of this.cast) {
       this.g.scene.remove(q.view.object);
       q.view.dispose?.();
@@ -161,10 +198,10 @@ export class MatchReplay {
   again(e) {
     const g = this.g;
     if (e.k === REV.SHOT) {
-      if (e.by === this.clip.star) g.vm.fire(false);
+      if (e.by === this.clip.star && !this.away) g.vm.fire(false);
       else this.cast.find((q) => q.id === e.by)?.view.fire?.();
       this.shot = e.by === this.clip.star ? e : this.shot;
-      g.replayShot({ ...e, shooter: e.by }, this.cast.find((q) => q.id === e.by)?.view, e.by === this.clip.star);
+      g.replayShot({ ...e, shooter: e.by }, this.cast.find((q) => q.id === e.by)?.view, e.by === this.clip.star && !this.away);
     } else if (e.k === REV.WOUND) {
       const q = this.cast.find((o) => o.id === e.id);
       g.replayWound(q?.view, q ? e.y - this.how(q)[1] : 1, e);
@@ -203,6 +240,8 @@ export class MatchReplay {
       this.g.lights.flashFx(x, _at.y + 0.9, z, 9, 0.2); // (somebody holds a lamp to them)
       return;
     }
+    const mine = this.away;
+    if (mine) return seeMine(cam, mine.view);
     q.s.sample(this.at, _at);
     const how = this.how(q)[6];
     const eye = how & HOW.PRONE ? EYE_HEIGHT_PRONE : how & HOW.CROUCH ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
@@ -220,12 +259,13 @@ export class MatchReplay {
   bodies(dt, time) {
     if (!this.on) return;
     this.g.entities.hidePlayers();
+    this.things();
     for (const q of this.cast) {
       const card = this.third;
       const at = card ? 0 : this.at;
       const [, , , , , item, how] = this.how(q, at);
       q.s.sample(at, _p);
-      q.view.object.visible = !(how & HOW.GONE) && (card ? q === this.star : q !== this.star);
+      q.view.object.visible = !(how & HOW.GONE) && (card ? q === this.star : q !== this.star || !!this.away);
       if (item !== q.item && item) arm(this.g, q.view, q.id, (q.item = item));
       const v = Math.min(9, Math.hypot(_p.x - q.x, _p.z - q.z) / Math.max(dt, 1e-3));
       q.speed += ((card ? 0 : v) - q.speed) * Math.min(1, dt * 10);
@@ -241,7 +281,7 @@ export class MatchReplay {
     if (!this.on || !this.clip) return null;
     if (this.stage === 'card') return { left: Math.max(0, CARD_S - this.t), done: Math.min(1, this.t / CARD_S), you: null };
     const n = Math.max(1, this.clip.ticks - 1);
-    return { left: (n - this.at) / SERVER_TICK_RATE, done: Math.min(1, this.at / n), you: null, aim: this.aims, eyes: true };
+    return { left: (n - this.at) / SERVER_TICK_RATE, done: Math.min(1, this.at / n), you: null, aim: this.aims && !this.away, eyes: true };
   }
   // what the screen says about it (ui/match.js)
   get show() {

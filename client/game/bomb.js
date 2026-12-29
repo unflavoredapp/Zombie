@@ -86,13 +86,31 @@ export class BombGame {
     this.doing = what;
     this.askT = g.time;
     this.held = true;
-    if (!this.hands) {
-      this.hands = new BombHands((name) => g.audio.playLocal(name));
-      g.renderer.vmScene.add(this.hands.group);
-    }
-    this.hands.begin(what);
+    this.handsOn().begin(what);
     g.conn.action(ACT.BOMB, 1);
     return true;
+  }
+  handsOn() {
+    if (!this.hands) {
+      this.hands = new BombHands((name) => this.g.audio.playLocal(name));
+      this.g.renderer.vmScene.add(this.hands.group);
+    }
+    return this.hands;
+  }
+  // out of a teammate's eyes: theirs, as the server has them
+  theirs() {
+    const b = this.on, eyes = this.g.killcam.live || 0, what = eyes && b.hand === eyes && b.phase === PH.LIVE ? b.what : 0;
+    if (!what) {
+      if (this.watched) {
+        this.hands.end();
+        // (let go of, or somebody else's eyes now: then they are not in the picture at all)
+        if (this.watched !== eyes) (this.hands.gone = 1), (this.hands.group.visible = false);
+      }
+      return void (this.watched = 0);
+    }
+    const h = this.handsOn(), t = b.done * (what === DOING.ARM ? SND.ARM : SND.CUT) + (this.g.time - b.at);
+    if (this.watched !== eyes || h.what !== what || Math.abs(h.t - t) > 0.6) h.begin(what, t);
+    this.watched = eyes;
   }
   release() {
     if (this.doing) this.stop(true);
@@ -124,6 +142,8 @@ export class BombGame {
     this.mark();
     this.watch();
     if (this.doing && (!g.self.alive || b.phase !== PH.LIVE || g.ui.pauseOpen)) this.stop(g.self.alive);
+    if (!g.self.alive) this.theirs();
+    else if (this.watched) (this.watched = 0), this.hands.end();
     const left = g.global.timeLeft;
     this.hands?.update(dt, left);
     this.k += ((this.doing ? 1 : 0) - this.k) * Math.min(1, dt * (this.doing ? 7 : 9));
@@ -135,7 +155,7 @@ export class BombGame {
       g.scene.add(this.kit.root);
     }
     if (this.kit) {
-      this.kit.root.visible = lies && !(this.doing === DOING.CUT && this.hands?.group.visible);
+      this.kit.root.visible = lies && !(this.hands?.what === DOING.CUT && this.hands.group.visible);
       if (lies) {
         this.kit.root.position.set(b.x, b.y + 0.01, b.z);
         this.kit.root.rotation.y = b.yaw;
@@ -270,7 +290,7 @@ export class BombGame {
     const cam = g.killcam, eyes = cam.live ? { name: g.name(cam.live), color: TEAMS[this.side].color, hint: this.mates().length > 1 ? 'click: next' : '' } : null;
     const hand = b.hand && b.hand !== g.myId ? g.name(b.hand) : '';
     const look = b.looked && b.phase === PH.LIVE && g.time - (this.lookT ?? -9) < SND.SEEN ? (b.behind === this.side ? 1 : 2) : 0;
-    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing, done: this.hands ? this.hands.t / (this.doing === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by) : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
+    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing || (this.watched ? this.hands.what : 0), done: this.hands ? this.hands.t / (this.hands.what === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by) : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
   }
 
   reset() {

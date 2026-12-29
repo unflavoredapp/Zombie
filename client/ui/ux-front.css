@@ -130,7 +130,7 @@
 /* the room */
 .stn-ui .layer-menu .splash.wr.ft .wt-p { grid-template-columns: calc(24 * var(--p)) calc(44 * var(--p)) minmax(0, 1fr) calc(60 * var(--p)); } .stn-ui .layer-menu .splash.wr.ft .wt-p.me { grid-template-columns: 1fr; border: 1px dashed #2f7ea8; background: rgba(34, 167, 224, 0.1); } .stn-ui .layer-menu .splash.wr.ft .wt-p.me b { text-align: center; color: #53c9f6; } .stn-ui .layer-menu .splash.wr.ft .wt-ready { font-size: calc(24 * var(--p)); }
 /* the profile */
-.stn-ui .layer-menu .splash.wr.ft .lby-page.profile { font-size: 0.82em; } .stn-ui .layer-menu .splash.wr.ft .pp-ladder { display: none; }
+.stn-ui .layer-menu .splash.wr.ft .lby-page.profile { font-size: 0.82em; } .stn-ui .layer-menu .splash.wr.ft .pp-wall { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 0.75em; padding: 0.8em 0.3em; } .stn-ui .layer-menu .splash.wr.ft .pp-wall i { opacity: 0.38; } .stn-ui .layer-menu .splash.wr.ft .pp-wall .got { opacity: 1; } .stn-ui .layer-menu .splash.wr.ft .pp-wall .on { opacity: 1; outline: 2px solid var(--lb-y); outline-offset: 2px; } .stn-ui .layer-menu .splash.wr.ft .pp-wall svg { display: block; width: 100%; }
 
 /* the panels: one header, one kind of tab, one button */
 .stn-ui.splash-on.arcade .dockable:is(.stn-settings, .lbscr) { --bone: #eef3f7; --bone-dim: #9fb2c1; --ux-amber: #ffc52e; }
