@@ -163,6 +163,9 @@ export const methods = {
     }
     if (!this.input.enabled) return;
     const digit = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6'].findIndex(has);
+    // in a match the weapons' places are more than the hands' slots: whatever is at home there comes up (the server hands it over: arm)
+    const spot = this.match ? digit === 0 || digit === 1 ? digit : ['place6', 'place7', 'place8'].findIndex(has) + 5 : -1;
+    if (spot >= 0 && spot !== 4) return void this.takePlace(spot, s);
     if (digit >= 0) {
       // (the mounted gun in their arms: any weapon key reaches for that weapon, and the gun drops where they stand)
       if (digit === SLOT_THROW && s.slot === SLOT_THROW && !s.hmg) {
@@ -223,6 +226,11 @@ export const methods = {
     for (const a of acts) {
       switch (a) {
         case 'lastWeapon': {
+          if (this.match) {
+            const all = this.places(s), at = all.findIndex((o) => o.on), t = this.lastPlace ?? 1;
+            if (at >= 0 && t !== at && all[t]?.item) this.takePlace(t < 4 ? t : t + 1, s);
+            break;
+          }
           const t = this.lastSlot;
           this.lastSlot = s.slot;
           this.prediction.requestSlot(t);
@@ -294,32 +302,44 @@ export const methods = {
     return false;
   },
 
-  // what there is to go through: { slot, item, n, on }
-  carried(s) {
-    const counts = this.invCounts(), out = [];
-    for (const slot of [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE]) if (s.weapons[slot]) out.push({ slot, item: s.weapons[slot], n: 0, on: s.slot === slot });
-    const want = this.time - (this.wantThrowT ?? -9) < 0.6 ? this.wantThrow : s.weapons[SLOT_THROW];
-    for (const item of THROW_ITEMS) if (counts[item] > 0) out.push({ slot: SLOT_THROW, item, n: counts[item], on: s.slot === SLOT_THROW && want === item });
-    return out;
-  },
-  // ...and every place there is, for the list on the screen (ui/duty.js): the four everybody has and the three that are filled in the inventory
+  // every place there is, for the list on the screen (ui/duty.js) and the wheel: the four everybody has and the three that are filled in the
+  // inventory (the fifth is the medic's own): { item, n: how many (-1: not counted), on, k: its number, arm: a weapon, up: can it be taken in hand }
   places(s) {
-    const up = this.carried(s), counts = this.invCounts(), hand = up.find((o) => o.on)?.item;
-    const out = [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE].map((slot) => ({ item: s.weapons[slot] || 0, n: -1, on: s.slot === slot }));
-    out.push({ item: ITEM.GRENADE, n: counts[ITEM.GRENADE] || 0, on: s.slot === SLOT_THROW && hand === ITEM.GRENADE });
+    const counts = this.invCounts(), rack = this.conn.rack || [], W = s.weapons;
+    const want = this.time - (this.wantThrowT ?? -9) < 0.6 ? this.wantThrow : W[SLOT_THROW], thrown = s.slot === SLOT_THROW ? want : 0;
+    const held = this.time - (this.wantArmT ?? -9) < 0.4 ? this.wantArm : s.slot < 2 ? W[s.slot] : 0;
+    const arm = (item) => ({ item: item || 0, n: -1, on: !!item && held === item, arm: true, up: !!item });
+    const out = [arm(rack[0] ?? W[0]), arm(rack[1] ?? W[1]), { item: W[SLOT_MELEE] || 0, n: -1, on: !held && s.slot === SLOT_MELEE, up: true }];
+    const thing = (item) => ({ item, n: counts[item] || 0, on: thrown === item, up: counts[item] > 0 });
+    out.push(thing(ITEM.GRENADE));
     SLOTS.forEach((_, i) => {
+      if (rack[i + 2]) return out.push(arm(rack[i + 2]));
       const o = EXTRAS[extraIn(this.kitNow?.extra, i)], item = o?.item || 0;
-      out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: !!item && item !== ITEM.GRENADE && s.slot === SLOT_THROW && hand === item });
+      if (THROW_ITEMS.includes(item) && item !== ITEM.GRENADE) return out.push(thing(item));
+      out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: false, up: false, use: !!item && !o.vest && !o.ammo && item !== ITEM.GRENADE });
     });
-    // (the fifth is the medic's own)
     return out.map((o, i) => ({ ...o, k: i < 4 ? i + 1 : i + 2 }));
   },
-  takeUp(o, s) {
-    if (o.slot === SLOT_THROW && s.weapons[SLOT_THROW] !== o.item) {
-      (this.wantThrow = o.item), (this.wantThrowT = this.time); // (what the server is asked for: it is a moment before it is so)
+  // the key of a place (0..7): what is in it comes up, or is used
+  takePlace(place, s) {
+    const all = this.places(s), i = place < 4 ? place : place - 1, o = all[i];
+    if (!o?.item || !this.self.alive) return;
+    if (o.use && o.n > 0) return void this.useConsumable(this.inventory.findIndex((q) => q?.item === o.item), o.item);
+    if (o.on || !(o.up || o.item === ITEM.GRENADE)) return;
+    const was = all.findIndex((q) => q.on);
+    if (was >= 0) this.lastPlace = was;
+    if (o.arm) {
+      const slot = s.weapons[0] === o.item ? 0 : s.weapons[1] === o.item ? 1 : -1;
+      if (slot >= 0) return this.prediction.requestSlot(slot);
+      (this.wantArm = o.item), (this.wantArmT = this.time); // (what the server is asked for: it is a moment before it is so)
+      return this.conn.action(ACT.ARM, place);
+    }
+    if (place === 2) return this.prediction.requestSlot(SLOT_MELEE);
+    if (s.weapons[SLOT_THROW] !== o.item) {
+      (this.wantThrow = o.item), (this.wantThrowT = this.time);
       this.conn.action(ACT.SELECT_THROWABLE, o.item);
     }
-    if (s.slot !== o.slot) this.prediction.requestSlot(o.slot);
+    if (s.slot !== SLOT_THROW) this.prediction.requestSlot(SLOT_THROW);
   },
 
   // The mouse wheel: with the hammer out it steps round the structures, or with a piece picked and the fine-rotate key
@@ -330,8 +350,8 @@ export const methods = {
     else if (!s.zombie) {
       if (this.match) {
         // (in a match every kind of thing to throw or set down is a place of its own: ui/duty.js)
-        const all = this.carried(s), at = all.findIndex((o) => o.on), o = all[(at + (wheel > 0 ? 1 : -1) + all.length) % all.length];
-        if (o) this.takeUp(o, s);
+        const all = this.places(s).filter((o) => o.up), at = all.findIndex((o) => o.on), o = all[(at + (wheel > 0 ? 1 : -1) + all.length) % all.length];
+        if (o) this.takePlace(o.k - 1, s);
         return;
       }
       const order = [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, SLOT_THROW];

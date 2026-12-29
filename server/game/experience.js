@@ -56,7 +56,7 @@ export const methods = {
     }
     // something from the shop: theirs from their next life
     if (m.bought) {
-      p.own.add(m.bought);
+      for (const k of [].concat(m.bought)) p.own.add(k);
       p.dinar = Math.max(0, p.dinar - (m.spent | 0));
     }
     if (Array.isArray(m.perks) && !this.match) { // (the campaign's perks do nothing in a match)

@@ -56,7 +56,8 @@
 //   81: oneshotGG: three modes alone (TDM, FFA, Search and Destroy, which is mode 2 now); Conquest, Capture Areas and Commander are gone (80 was Patrol, on its own branch)
 //   84: Search and Destroy's side that is two rounds behind (S2C.BOMB: who it is, what it sees of the others, whether it has had its look)
 //   85: the claymore and the bouncing betty (items 149, 150; PROJ 11, 12; which way a claymore looks, a byte after its owner)
-export const PROTOCOL_VERSION = 86;
+//   87: a weapon in one of the places that are bought: ACT.ARM, S2C.RACK, the last twelve bytes of ACT.CLASS
+export const PROTOCOL_VERSION = 87;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -120,6 +121,7 @@ export const S2C = uniqueIds('S2C', {
   COMMAND: 23, // to who commands a side (server/commandmatch.js told): u8 side, u8 s till the shells are ready, u8 squads, each u8 DO | auto 128, u8 flag (255: open ground), i16 x, i16 z (1/32 m), u8 in a fight, u8 men, each u16 id; u8 seen, each u16 id
   BOMB: 22, // Search and Destroy's round and its bomb (server/bombmatch.js shout): u8 phase, u8 round, u8 the side that attacks, u8 BOMB, u8 site (255: none), u16 who has it (0: not known to you), i16 x, y, z, u8 its yaw (of a turn), u16 ticks left on the clock, u16 whose hands are on it, u8 DOING, u8 how far (255: done), u8 who won the last round (255: nobody), u8 by what (BY)
   REPLAY: 21, // a match is over: its last kill and the MVP's best play (shared/replaywire.js)
+  RACK: 26, // to this player alone, as they are kitted out: 5 x u8, the weapon that is at home in place 1, 2, 6, 7 and 8 (0: none; server/deathmatch.js equip)
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
 });
 export const ROOMF = { INVITE_ONLY: 1 };
@@ -185,6 +187,7 @@ export const ACT = uniqueIds('ACT', {
   COMMAND: 47, // u8 DO, u8 squads (a bit each), i16 x, i16 z (1/32 m): an order (server/commandmatch.js)
   BOMB: 46, // u8 1: hands on it (arming it, or cutting it), 0: let go of (server/bombmatch.js)
   SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)
+  ARM: 48, // u8 place: the weapon that is at home there into the hands (server/deathmatch.js arm)
   LIFT: 45, // u8 stop: where the lift one stands in is to go (server/lifts.js)
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)

@@ -1,4 +1,4 @@
-// The room list of the lobby (splash.js): every public game on the server, a row each, twelve to a page, in the order of the column whose heading was
+// The room list of the lobby (splash.js): every public game on the server, a row each, nine to a page, in the order of the column whose heading was
 // pressed. A click on a row opens the room (waitroom.js), a double click goes in; while the pointer or the focus is on it a card says what is played there and by whom.
 import { PHASE } from '../../shared/constants.js';
 import { GM } from '../../shared/gm.js';
@@ -9,7 +9,7 @@ import townPic from './art/map-harrow.jpg';
 import hallPic from './art/map-meridian.jpg';
 
 const PICS = [townPic, hallPic];
-const ROWS = 12;
+const ROWS = 9;
 const many = (g) => g.stand && mapsOf(g.mode | 0).length > 1;
 const mapName = (g) => (many(g) ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
@@ -19,7 +19,7 @@ const SHIELD = '<svg viewBox="0 0 16 14"><path d="M1 1h14v7l-7 5-7-5z" fill="cur
 const kindOf = (g) => (g.stand ? 'wait' : g.full ? 'full' : g.phase === PHASE.DAY ? 'play' : 'wait');
 const STATE = { play: [PLAY, 'Playing'], wait: [WAIT, 'Waiting'], full: [FULL, 'Full'] };
 // the headings, and what each sorts by (first press; a second turns it round)
-const COLS = [['', null], ['No.', null], ['State', (g) => ['play', 'wait', 'full'].indexOf(kindOf(g))], ['Room', (g) => g.name.toLowerCase()], ['Mode', (g) => MODES[g.mode | 0].name], ['Map', (g) => mapName(g)], ['Players', (g) => -g.players], ['Score', null], ['Level', (g) => -level(g)]];
+const COLS = [['State', (g) => ['play', 'wait', 'full'].indexOf(kindOf(g))], ['Room', (g) => g.name.toLowerCase()], ['Mode', (g) => MODES[g.mode | 0].name], ['Map', (g) => mapName(g)], ['Players', (g) => -g.players], ['Score', null], ['Level', (g) => -level(g)]];
 const KIND = { snd: MODE.BOMB, tdm: MODE.TDM, ffa: MODE.FFA };
 
 export class RoomList {
@@ -101,12 +101,10 @@ export class RoomList {
     this.heads.forEach((b, k) => b && (b.className = `rl-by${k === this.by ? (this.down > 0 ? ' on' : ' on up') : ''}`));
     const had = document.activeElement?.dataset?.room;
     this.body.textContent = '';
-    now.forEach((g, i) => {
+    now.forEach((g) => {
       const kind = kindOf(g), r = button(`rl-tr ${kind}`, this.body);
       r.dataset.room = g.code || g.stand;
       r.disabled = kind === 'full';
-      el('em', `rl-24${g.standing ? ' on' : ''}`, r, '24H');
-      el('span', '', r, String(this.page * ROWS + i).padStart(3, '0'));
       const st = el('span', 'rl-st', r);
       svgEl('i', '', st, STATE[kind][0]);
       st.append(STATE[kind][1]);
@@ -173,7 +171,9 @@ export class RoomList {
     if (!row?.isConnected) return;
     const R = this.root.getBoundingClientRect(), q = row.getBoundingClientRect(), h = c.offsetHeight, last = [...this.body.children].filter((r) => r.dataset.room).at(-1).getBoundingClientRect();
     const low = last.bottom + 6 + h < window.innerHeight - 40 ? last : q;
-    c.style.top = `${low.bottom + 6 + h < window.innerHeight - 40 ? low.bottom - R.top + 6 : Math.max(-R.top + 8, q.top - R.top - 6 - h)}px`;
+    const under = low.bottom - R.top + 6;
+    // (all of it on the page: a page's height is less than the window's)
+    c.style.top = `${under + h < R.height - 8 ? under : q.top - R.top - 6 - h > 8 ? q.top - R.top - 6 - h : R.height - 8 - h}px`;
   }
 }
 // how good they are in there, by and large

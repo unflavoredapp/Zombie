@@ -202,7 +202,7 @@ class CharacterStage {
     const u = this.time % 19, up = (a, b) => Math.max(0, Math.min(1, (u - a) / 0.55, (b - u) / 0.7)), sm = (x) => x * x * (3 - 2 * x);
     const aim = sm(up(8, 11.4)), turn = Math.sin(this.time * 0.31) * 0.6 + Math.sin(this.time * 0.83) * 0.35;
     this.act = { ease: 1 - aim, look: turn * (1 - aim), reloading: u > 14.5 && u < 16.4, pitch: aim * 0.05 };
-    this.pose(sv, Math.PI - 0.32 + 0.06 * Math.sin(this.time * 0.3) + aim * (0.2 + 0.35 * Math.sin((u - 8) * 1.7)), this.act);
+    this.pose(sv, Math.PI - 0.32 + 0.06 * Math.sin(this.time * 0.3) + aim * (0.2 + 0.35 * Math.sin((u - 8) * 1.7)) + (kit.spin || 0), this.act);
     sv.object.updateMatrixWorld(true);
     const c = this.camera;
     c.aspect = w / h;

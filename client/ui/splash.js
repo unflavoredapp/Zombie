@@ -283,7 +283,7 @@ export class Splash {
     this.channel = new Channel(this.front, () => ({ name: this.playerName(), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level }));
     this.front.channel(this.front.at);
     page.append(this.err);
-    this.armory = new Armory(page, undefined, (id) => this.setPage(id)); // the shop and the inventory: two pages of it like the others, in one frame
+    this.armory = new Armory(root); // the shop and the inventory: a window over whichever page is on
     foot.append(kitCard, form);
 
     onAccountChange(() => {
@@ -460,9 +460,9 @@ export class Splash {
 
   setPage(id) {
     if (id === 'back') return this.back();
+    if (id === 'shop' || id === 'inv') return this.armory.show(id);
     if (id === 'profile') this.profile.show();
-    if (id !== 'shop' && id !== 'inv') this.armory?.hide();
-    else if (!this.armory.visible || this.armory.tab !== id) this.armory.show(id);
+    this.armory?.hide();
     this.pageOn = id;
     dropTip();
     this.root.dataset.page = id;

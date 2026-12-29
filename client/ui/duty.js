@@ -72,7 +72,7 @@ export class Duty {
       this.rows.forEach((q, k) => q.r.classList.toggle('on', k === at));
     }
     const id = slot === 3 ? items[3] : W[slot] | 0, w = WEAPONS[id];
-    const cls = classOf(items[0], h.medic).name;
+    const cls = classOf(h.places?.[0]?.item || items[0], h.medic).name;
     if (c.cls !== cls) this.cls.textContent = c.cls = cls;
     const pose = h.prone ? 2 : h.crouch ? 1 : 0;
     if (c.pose !== pose) this.man.innerHTML = MAN[(c.pose = pose)];

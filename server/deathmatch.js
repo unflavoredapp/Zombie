@@ -24,11 +24,11 @@ import { roundOf, biteOf, loadedIn } from '../shared/rounds.js';
 import { magOf, unpackParts } from '../shared/attach.js';
 import { medics, isMedic } from './medic.js';
 import { randomSeed } from './game/run.js';
-import { eyeHeight } from '../shared/playersim.js';
+import { eyeHeight, DRAW_TIME } from '../shared/playersim.js';
 import { createInventory } from './inventory.js';
 
 // what may be done here with the hands: everything else belongs to the campaign
-const MAY = new Set([ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PING, ACT.HOLD_END]);
+const MAY = new Set([ACT.ARM, ACT.USE_ITEM, ACT.SELECT_THROWABLE, ACT.FLASHLIGHT, ACT.PING, ACT.HOLD_END]);
 
 // which vest a bot of each kind wears (none: 0), and how much each stops before it is in rags
 const VEST_OF = { sniper: 0, camper: 0, flanker: ITEM.JACKET, rusher: ITEM.JACKET, support: ITEM.RIOT };
@@ -177,14 +177,14 @@ export class Deathmatch {
     if (p.round !== kit.round || p.round2 !== kit.round2) this.dirty = true;
     p.round = kit.round;
     p.round2 = kit.round2;
-    const extras = SLOTS.map((_, i) => EXTRAS[extraIn(kit.extra, i)]);
+    const extras = SLOTS.map((_, i) => EXTRAS[extraIn(kit.extra, i)] || EXTRAS[0]);
     this.pockets(p, extras);
     const more = extras.reduce((n, o) => n * (o.ammo || 1), PERKS[kit.perk].ammo || 1);
     s.weapons = [c.gun, side, ITEM.KNIFE, 0, 0];
     s.parts = kit.parts | (kit.parts2 << 8);
     s.mags = [magOf(WEAPONS[c.gun], kit.parts), magOf(WEAPONS[side], kit.parts2)];
     s.ammo = AMMO_ITEMS.map(() => 0);
-    for (const w of [c.gun, side]) s.ammo[WEAPONS[w].ammo] += Math.round(Math.max(15, WEAPONS[w].mag * 5) * more);
+    for (const w of [c.gun, side, ...kit.arms.filter(Boolean).map((q) => q.o.gun)]) s.ammo[WEAPONS[w].ammo] += Math.round(Math.max(15, WEAPONS[w].mag * 5) * more);
     const on = [unpackParts(kit.parts), unpackParts(kit.parts2)];
     s.fit = (on[0].optic ? FIT.DOT : 0) | (on[1].optic ? FIT.DOT << 2 : 0);
     s.slot = SLOT_PRIMARY;
@@ -193,7 +193,47 @@ export class Deathmatch {
     p.lampPaint = CAMOS[kit.lcamo].item;
     const own = CAMOS[kit.camo].item, team = CAMO_OF[this.ffa ? 1 : p.team];
     p.paint = [own || (c.plain ? 0 : team), CAMOS[kit.camo2].item || team];
+    // the weapons in the places that are bought, as they hang there; the two in the hands' slots have their own places empty (arm)
+    const hung = kit.arms.map((q) => q && { item: q.o.gun, mag: magOf(WEAPONS[q.o.gun], q.parts), parts: q.parts, round: q.round, paint: CAMOS[q.camo].item || (q.o.plain ? 0 : team) });
+    p.rack = [null, null, null, null, null, ...hung];
+    p.home = [0, 1]; // (which place the weapon in the gun's slot, and the one in the sidearm's, are from)
+    if (!p.bot) {
+      const w = new Writer(8);
+      w.u8(S2C.RACK);
+      for (const item of [c.gun, side, ...hung.map((q) => q?.item)]) w.u8(item || 0);
+      p.session?.conn?.send(w.bytes());
+    }
     p.selfSync = p.invDirty = p.styleDirty = true;
+  }
+  // the weapon that is at home in this place into the hands (ACT.ARM): what was in that slot goes back to its own place as it is, rounds and all
+  arm(p, place) {
+    const s = p.state;
+    if (!p.alive || !p.rack || s.zombie) return;
+    let slot = p.home.indexOf(place);
+    if (slot < 0) {
+      const w = p.rack[place];
+      if (!w) return;
+      slot = WEAPONS[w.item].slot;
+      const sh = slot * 8, bit = 1 << slot, fit = slot * 2, key = slot ? 'round2' : 'round';
+      p.rack[p.home[slot]] = { item: s.weapons[slot], mag: s.mags[slot], parts: (s.parts >> sh) & 255, round: p[key], paint: p.paint[slot] };
+      p.rack[place] = null;
+      p.home[slot] = place;
+      const on = unpackParts(w.parts);
+      s.weapons[slot] = w.item;
+      s.mags[slot] = w.mag;
+      s.parts = (s.parts & ~(255 << sh)) | (w.parts << sh);
+      s.fit = (s.fit & ~(FIT.DOT << fit)) | (on.optic ? FIT.DOT << fit : 0);
+      p.silenced = (p.silenced & ~bit) | (on.muzzle === 1 ? bit : 0);
+      p.paint[slot] = w.paint;
+      if (p[key] !== w.round) (p[key] = w.round), (this.dirty = true);
+      p.styleDirty = true;
+    } else if (s.slot === slot) return;
+    if (p.useItem) this.g.endUse(p);
+    s.slot = slot;
+    s.switchT = DRAW_TIME;
+    s.reloadT = 0;
+    s.recoil = 0;
+    p.selfSync = true;
   }
   // what is in the places somebody has bought (shared/pvp.js EXTRAS), over the two grenades everybody has. Made anew, for a kit may be changed
   // before anything is done with it

@@ -1,5 +1,6 @@
 [
-  ["28.12.2026", "Shop", "A new shop and inventory", "Point at any gun or attachment and see what gets better and what gets worse. In the shop your soldier holds it before you pay, and in the inventory everything that goes on your gun is under it."],
+  ["28.12.2026", "Shop", "Shop and inventory in one window", "Your soldier and your eight slots on the left, the wall of weapons on the right. Press a slot and its item list slides out. Packages cost a fifth less than what is in them."],
+  ["28.12.2026", "Weapons", "A second weapon in slot 6, 7 or 8", "Put any gun or sidearm you own in an extra slot and press its number in a match. It keeps its own magazine and attachments."],
   ["28.12.2026", "Lobby", "The lobby, reworked", "Larger and easier to read. LOBBY takes you back from any page, a room is still there after a look at your guns, and a double click on it takes you straight in."],
   ["28.12.2026", "Speed", "Into the match faster", "The game no longer prepares things no match has, so loading takes a fraction of the time, and there is less to draw in every frame."],
   ["28.12.2026", "Lobby", "A new lobby", "The room list as a proper shooter has it: the map, the score and everybody in a room when you point at it, chat and players along the foot."],

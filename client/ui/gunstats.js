@@ -7,16 +7,16 @@ import { ROUNDS } from '../../shared/rounds.js';
 
 const score = (x, worst) => Math.max(1, Math.min(99, Math.round(100 * (1 - Math.sqrt(x / worst)))));
 const n1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
-// name, what it reads as, and whether less of it is better
+const whole = (v) => String(Math.round(v)), part = (v) => v / 100;
+// name, what it reads as, how full its bar is (0..1), and whether less of it is better
 export const ROWS = [
-  ['Damage', (v) => String(Math.round(v))],
-  ['Shots a minute', (v) => String(Math.round(v))],
-  ['Aimed accuracy', (v) => String(v)],
-  ['Hip accuracy', (v) => String(v)],
-  ['Moving accuracy', (v) => String(v)],
-  ['Recoil control', (v) => String(v)],
-  ['Reload', (v) => `${n1(v)} s`, true],
-  ['Magazine', (v) => String(v)],
+  ['Damage', whole, (v) => Math.sqrt(v / 200)],
+  ['Fire rate', whole, (v) => v / 850],
+  ['Accuracy', whole, part],
+  ['Handling', whole, part], // (from the hip and on the move)
+  ['Recoil control', whole, part],
+  ['Reload', (v) => `${n1(v)} s`, (v) => 1 - v / 5, true],
+  ['Magazine', whole, (v) => v / 40],
 ];
 // o: an entry of GUNS or SIDEARMS; at: what is on it (net/pvpkit.js setOf). One number a row
 export function gunNumbers(o, at) {
@@ -27,8 +27,7 @@ export function gunNumbers(o, at) {
     w.damage * w.pellets * rd.dmg * fx.dmg,
     60 / rate,
     score(shotSpread(s, w, true), 0.04),
-    score(shotSpread(s, w, false), 0.13),
-    score(shotSpread({ ...s, vx: 4 }, w, false), 0.16),
+    (score(shotSpread(s, w, false), 0.13) + score(shotSpread({ ...s, vx: 4 }, w, false), 0.16)) / 2,
     score(shotClimb({ ...s, recoil: 8 }, w, true), 0.12),
     w.reload * fx.reload * (w.reloadEach ? mag : 1),
     mag,

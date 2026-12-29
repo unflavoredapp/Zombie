@@ -28,7 +28,7 @@ A feature that slows the way in, or sells an edge, does not belong in it.
 The **shop** sells guns, attachments, bullets, camos, cards and three more places to carry something in for **Dinar**, which a match pays with its XP
 and no real money buys (shared/pvp.js SHOP). All it takes is the level it is sold from and the price: no achievement stands before anything (one may
 give it for nothing). A gun is something else to play with, not something better, and the five everybody starts with have one for every class. The
-extra places are the one thing here that is simply more; that is the owner's word, and why what goes into them is small.
+extra places are the one thing here that is simply more; that is the owner's word. They take gear or another weapon, and the first is everybody's.
 
 ## Not this game
 

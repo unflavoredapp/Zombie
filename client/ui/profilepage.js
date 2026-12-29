@@ -176,10 +176,12 @@ export class ProfilePage {
   makeCard() {
     const box = (this.cardBox = el('div', 'pp-card'));
     this.own = el('div', 'match-kc-card', el('div', 'pp-own', box));
+    const nav = el('nav', 'pp-kinds', box);
+    const pick = (key) => this.rows.forEach((r) => ((r.grid.hidden = r.key !== key), r.b.classList.toggle('on', r.key === key)));
     this.rows = [['pic', 'Avatar', PICS, picArt], ['border', 'Border', BORDERS, borderArt], ['card', 'Calling card', CARDS, cardArt]].map(([key, title, list, art]) => {
-      el('div', 'pp-h', box, title);
-      const grid = el('div', `pp-picks ${key}`, box);
-      return { key, list, cs: list.map((o, k) => {
+      const b = button('', nav, title), grid = el('div', `pp-picks ${key}`, box);
+      b.addEventListener('click', () => pick(key));
+      return { key, list, b, grid, cs: list.map((o, k) => {
         const c = choice('pp-pick', grid, o.name, '', () => isOpen(o, pvpInfo(pvpXp()).level, challenges()) && setKit({ [key]: k }));
         c.ico.innerHTML = art(k);
         tip(c.b, () => {
@@ -189,6 +191,7 @@ export class ProfilePage {
         return c;
       }) };
     });
+    pick('pic');
   }
   syncCard() {
     const xp = pvpXp(), { level } = pvpInfo(xp), mine = kitAt(xp);

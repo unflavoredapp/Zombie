@@ -2,7 +2,7 @@
 // gun - sets: { gun0: { camo, round, optic, muzzle, grip, mag }, side2: ... }. The server has the last word on what the level opens; what is not open yet
 // is not sent.
 import { lsGet, lsSet } from '../ui/dom.js';
-import { allowed, pvpInfo, isOpen, partOpen, ownParts, withExtra, GUNS, SIDEARMS, CAMOS, ROUNDS, EVERYTHING } from '../../shared/pvp.js';
+import { allowed, pvpInfo, isOpen, partOpen, ownParts, withExtra, extraIn, placed, widened, ARM_GUN, ARM_SIDE, GUNS, SIDEARMS, CAMOS, ROUNDS, EVERYTHING } from '../../shared/pvp.js';
 import { PART_SLOTS, packParts } from '../../shared/attach.js';
 import { ACHIEVEMENTS } from '../../shared/achievements.js';
 import { achievementsView } from './achievements.js';
@@ -13,7 +13,9 @@ const news = listeners();
 export const onKit = news.on;
 function saved() {
   try {
-    return JSON.parse(lsGet('stn.pvpkit', '') || '{}') || {};
+    const k = JSON.parse(lsGet('stn.pvpkit', '') || '{}') || {};
+    // (bag: what is in the places that are bought, a byte each; it was `extra` when it was four bits)
+    return { ...k, extra: k.bag ?? widened(k.extra | 0) };
   } catch {
     return {};
   }
@@ -31,7 +33,12 @@ export function setOf(of, k, level = EVERYTHING, kit = saved()) {
 function kitFor(level, done) {
   const k = saved(), at = allowed(k, level, done);
   const a = setOf('gun', at.gun, level, k), b = setOf('side', at.side, level, k);
-  return { ...at, camo: a.camo, round: a.round, camo2: b.camo, round2: b.round, parts: packParts(a), parts2: packParts(b) };
+  const arms = at.arms.map((q) => {
+    if (!q) return null;
+    const c = setOf(q.of, q.k, level, k);
+    return { ...q, camo: c.camo, round: c.round, parts: packParts(c) };
+  });
+  return { ...at, arms, camo: a.camo, round: a.round, camo2: b.camo, round2: b.round, parts: packParts(a), parts2: packParts(b) };
 }
 export const kit = () => kitFor(EVERYTHING);
 // what this player has unlocked besides their level (the camos a challenge opens)
@@ -52,12 +59,30 @@ export function owned() {
 }
 export const challenges = () => (allOpen() ? EVERY : { ids: achievementsView().unlocked, own: owned() });
 export const kitAt = (xp) => kitFor(pvpInfo(xp).level, challenges());
-function save(k) {
-  lsSet('stn.pvpkit', JSON.stringify(k));
+function save({ extra, ...k }) {
+  lsSet('stn.pvpkit', JSON.stringify({ ...k, bag: extra }));
   news.emit();
 }
 // what goes into the k-th of the places that are bought (shared/pvp.js SLOTS)
 export const setExtra = (k, n) => save({ ...saved(), extra: withExtra(saved().extra, k, n) });
+// one of the eight places filled (place: 0 the gun's, 1 the sidearm's, 5.. the bought ones). A weapon that is in another place already changes with
+// what was here, as far as that may go there. now: the kit as it stands (kitAt)
+export function putIn(place, n, now) {
+  const it = placed(n), s = saved();
+  if (place >= 5) {
+    const i = place - 5, key = it?.arm ? it.of : '';
+    if (key && now[key] === it.k) {
+      // (the one in hand goes into the place: only what is there and fits the hand can come back for it)
+      const back = placed(extraIn(now.extra, i));
+      if (!back?.arm || back.of !== key) return false;
+      save({ ...s, [key]: back.k, extra: withExtra(now.extra, i, n) });
+    } else save({ ...s, extra: withExtra(now.extra, i, n) });
+    return true;
+  }
+  const key = it.of, base = key === 'gun' ? ARM_GUN : ARM_SIDE, i = [0, 1, 2].find((q) => extraIn(now.extra, q) === n);
+  save({ ...s, [key]: it.k, ...(i === undefined ? {} : { extra: withExtra(now.extra, i, base + now[key]) }) });
+  return true;
+}
 export const setKit = (change) => save({ ...saved(), ...change });
 // change: any of { camo, round, optic, muzzle, grip, mag }
 export function setGun(of, k, change) {

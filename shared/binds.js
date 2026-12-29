@@ -44,6 +44,9 @@ export const ACTIONS = [
   { id: 'slot2', label: 'Sidearm', group: 'Combat', keys: ['Digit2', null] },
   { id: 'slot3', label: 'Knife', group: 'Combat', keys: ['Digit3', null] },
   { id: 'slot4', label: 'Grenade', group: 'Combat', keys: ['Digit4', null] },
+  { id: 'place6', label: 'Slot 6', group: 'Combat', keys: ['Digit6', null] },
+  { id: 'place7', label: 'Slot 7', group: 'Combat', keys: ['Digit7', null] },
+  { id: 'place8', label: 'Slot 8', group: 'Combat', keys: ['Digit8', null] },
   { id: 'lastWeapon', label: 'Last weapon', group: 'Combat', keys: ['KeyQ', null], ctx: CTX_HANDS },
   { id: 'drop', label: 'Drop weapon', group: 'Combat', keys: ['KeyG', null], ctx: CTX_HANDS, old: true },
 
@@ -62,7 +65,7 @@ export const ACTIONS = [
 
   { id: 'chat', label: 'Chat', group: 'Communication', keys: ['KeyY', 'Enter'] },
   { id: 'talk', label: 'Push to talk', group: 'Communication', keys: ['KeyV', null] },
-  { id: 'slot6', label: 'Walkie-talkie (fire held: talk to everyone)', group: 'Communication', keys: ['Digit6', null], old: true },
+  { id: 'slot6', label: 'Walkie-talkie (fire held: talk to everyone)', group: 'Communication', keys: [null, null], old: true },
   { id: 'ping', label: 'Ping', group: 'Communication', keys: ['KeyZ', 'Mouse1'] },
 
   { id: 'map', label: 'Big minimap', group: 'Interface', keys: ['KeyM', null], menu: true },

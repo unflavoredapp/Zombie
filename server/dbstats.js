@@ -149,9 +149,9 @@ export class DbStats {
   }
 
   // Something from the shop (checked by the caller: server/progress.js), in one statement: two at once do not spend the same Dinar, nor buy one
-  // thing twice. -> Promise of true when it is theirs
-  async buy(prog, key, price) {
-    const r = await this.db.query('UPDATE player_stats SET dinar = dinar - $3, owned = array_append(owned, $2::text) WHERE key = $1 AND dinar >= $3 AND NOT ($2::text = ANY(owned))', [prog.key, key, price]);
+  // thing twice. keys: one, or all that comes in a pack. -> Promise of true when it is theirs
+  async buy(prog, keys, price) {
+    const r = await this.db.query('UPDATE player_stats SET dinar = dinar - $3, owned = owned || $2::text[] WHERE key = $1 AND dinar >= $3 AND NOT (owned && $2::text[])', [prog.key, keys, price]);
     return r.rowCount === 1;
   }
 

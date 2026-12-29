@@ -254,11 +254,11 @@ export class PlayerStats {
 
   // Something from the shop (checked by the caller: server/progress.js): the price off what they have, the thing theirs. false if they have it
   // already or have not that much
-  buy(prog, key, price) {
+  buy(prog, keys, price) {
     const rec = this.recs.get(prog.key);
-    if (!rec || rec.own.includes(key) || (rec.dinar || 0) < price) return false;
+    if (!rec || keys.some((k) => rec.own.includes(k)) || (rec.dinar || 0) < price) return false;
     rec.dinar -= price;
-    rec.own.push(key);
+    rec.own.push(...keys);
     this.dirty = true;
     return true;
   }

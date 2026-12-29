@@ -32,6 +32,7 @@ export class Connection {
     this.accounts = new Map(); // player id -> the account they are signed in to, for friend requests and the friend star (S2C.FRIENDS; '' = a guest)
     this.looks = new Map(); // player id -> a custom survivor's look, its bytes (S2C.LOOKS; null: none, the player list's character)
     this.styles = new Map(); // player id -> how their gear looks: { lens, dye, pack, paint: [primary, pistol], fit, parts: [primary, pistol], lamp } (S2C.STYLE)
+    this.rack = null; // the weapon at home in place 1, 2, 6, 7 and 8 (S2C.RACK)
     this.breaches = []; // what has been blown open in the match, in order (shared/breach.js)
     this.tagged = null; // where everybody who wears an ankle monitor is, and when it was said (S2C.TAGGED: game/tagged.js)
     this.taggedT = 0;
@@ -185,6 +186,9 @@ export class Connection {
             this.tagged = Array.from({ length: r.u8() }, () => ({ id: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()) }));
             this.taggedT = performance.now();
             break;
+          case S2C.RACK:
+            this.rack = Array.from({ length: 5 }, () => r.u8());
+            break;
           case S2C.BOMB:
             this.h.bomb?.(r);
             break;
@@ -317,6 +321,7 @@ export class Connection {
         w.i16(Math.round(args[2] * 32));
         w.i16(Math.round(args[3] * 32));
         break;
+      case ACT.ARM:
       case ACT.LIFT:
       case ACT.BOMB:
         w.u8(args[0]);

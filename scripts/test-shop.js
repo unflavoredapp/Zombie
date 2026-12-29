@@ -14,7 +14,7 @@ import { Game } from '../server/game.js';
 import { WORLD } from '../shared/acts.js';
 import { ITEM, AREA } from '../shared/defs.js';
 import { C2S, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
-import { SHOP, GUNS, SIDEARMS, ownedAt, pvpNeed, isOpen, allowed, withExtra, PVP_XP } from '../shared/pvp.js';
+import { SHOP, GUNS, SIDEARMS, ownedAt, pvpNeed, isOpen, allowed, withExtra, PVP_XP, PACKS, bundleOf, ARM_GUN, ARM_SIDE, widened } from '../shared/pvp.js';
 
 let bad = 0;
 const check = (name, ok, detail = '') => {
@@ -47,7 +47,7 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
   check(`${name}: nothing above their level`, await no(shop.buy({ guestId }, 'gun5'), 409));
   check(`${name}: nothing that is not sold`, (await no(shop.buy({ guestId }, 'gun0'), 400)) && (await no(shop.buy({ guestId }, { toString: 0 }), 400)));
   v = await shop.buy({ guestId }, 'gun4');
-  check(`${name}: bought: the price off, the thing theirs, the match told`, v.pvp.dinar === 6000 - GUNS[4].price && v.pvp.own.join() === 'gun4' && told.at(-1).bought === 'gun4' && told.at(-1).spent === GUNS[4].price, JSON.stringify(v.pvp));
+  check(`${name}: bought: the price off, the thing theirs, the match told`, v.pvp.dinar === 6000 - GUNS[4].price && v.pvp.own.join() === 'gun4' && [].concat(told.at(-1).bought).join() === 'gun4' && told.at(-1).spent === GUNS[4].price, JSON.stringify(v.pvp));
   check(`${name}: not twice`, await no(shop.buy({ guestId }, 'gun4'), 409));
   const two = await Promise.allSettled([shop.buy({ guestId }, 'round1'), shop.buy({ guestId }, 'round1')]);
   v = await shop.view({ guestId });
@@ -55,6 +55,16 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
   check(`${name}: not without the Dinar`, await no(shop.buy({ guestId }, 'camo1'), 409), JSON.stringify(v.pvp));
   const p = await stats.progress(rec);
   check(`${name}: a match hears of both as they join`, p.dinar === v.pvp.dinar && p.own.includes('gun4'));
+  {
+    // a pack: what of it is theirs is not paid for again
+    const g2 = randomUUID(), r2 = stats.enter(g2, 'Pat'), pk = PACKS[0];
+    stats.bump(r2, 'pvp', xpAt(pk.level));
+    stats.bump(r2, 'dinar', 50000);
+    await shop.buy({ guestId: g2 }, pk.items[0]);
+    const had = (await shop.view({ guestId: g2 })).pvp, cost = bundleOf('pack0', new Set(had.own)).price, got = (await shop.buy({ guestId: g2 }, 'pack0')).pvp;
+    check(`${name}: a pack gives all in it, for what is missing`, pk.items.every((k) => got.own.includes(k)) && new Set(got.own).size === got.own.length && got.dinar === had.dinar - cost && cost < pk.price, JSON.stringify([had, got, cost]));
+    check(`${name}: ...and not twice`, await no(shop.buy({ guestId: g2 }, 'pack0'), 409));
+  }
   if (name === 'database') {
     const user = randomUUID();
     await db.query(`INSERT INTO users (id, email, username, password_hash) VALUES ($1, 'ann@example.com', 'Ann', 'x')`, [user]);
@@ -126,7 +136,27 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
   g.match.pick(bob, { gun: 1, extra: withExtra(0, 0, 3) });
   g.match.spawn(bob);
   check('...a pouch is half again the ammo', bob.state.ammo.reduce((a, b) => a + b, 0) > 1.4 * ammo.split(',').reduce((a, b) => a + +b, 0), `${ammo} ${bob.state.ammo}`);
-  check('one of a kind: in another place, it leaves the one it was in', withExtra(withExtra(0, 0, 3), 2, 3) === 3 << 8);
+  check('one of a kind: in another place, it leaves the one it was in', withExtra(withExtra(0, 0, 3), 2, 3) === 3 << 16);
+  // a weapon in one of them
+  for (const k of ['gun8', 'side3']) bob.own.add(k);
+  const at = [{ camo: 0, round: 0, parts: 0 }, { camo: 0, round: 0, parts: 0 }, null];
+  g.match.pick(bob, { gun: 1, extra: withExtra(withExtra(0, 0, ARM_GUN + 8), 1, ARM_SIDE + 3), arms: at });
+  g.match.spawn(bob);
+  const s = bob.state, hold = () => `${s.weapons[0] === GUNS[1].gun ? 'main' : s.weapons[0] === GUNS[8].gun ? 'other' : '?'} ${s.weapons[1] === SIDEARMS[3].gun ? 'other' : 'main'} ${s.slot}`;
+  s.mags[0] = 7;
+  const full = bob.rack[5].mag;
+  g.match.arm(bob, 5);
+  check('a weapon in a place comes up with its own magazine', hold() === 'other main 0' && s.mags[0] === full && full !== 7, hold());
+  g.match.arm(bob, 6);
+  check('...a sidearm too, into its own slot', hold() === 'other other 1', hold());
+  g.match.arm(bob, 0);
+  check('...and the first goes back as it was left', hold() === 'main other 0' && s.mags[0] === 7, `${hold()} ${s.mags[0]}`);
+  g.match.arm(bob, 7), g.match.arm(bob, 200);
+  check('...an empty place gives nothing', hold() === 'main other 0');
+  check('the gun in hand is not in a place as well, and none that is not theirs', allowed({ gun: 1, extra: ARM_GUN + 1 }, 50).extra === 0 && !bob.own.has('gun6') && allowed({ gun: 1, extra: ARM_GUN + 6 }, 50, { ids: null, own: bob.own }).extra === 0);
+  check('a kit from before reads the same', widened(1 | (6 << 4) | (4 << 8)) === extra);
+  g.match.pick(bob, { gun: 1, extra: 0 });
+  g.match.spawn(bob);
   // fire on the ground
   const foe = [...g.players.values()].find((p) => p.bot && p.alive && g.match.enemies(bob, p)), mate = [...g.players.values()].find((p) => p.bot && p.alive && !g.match.enemies(bob, p));
   if (foe && mate) {

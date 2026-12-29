@@ -189,7 +189,7 @@ export const methods = {
     if (act === ACT.SKIP) return this.skipCrossing(p);
     if (this.phase === PHASE.CROSSING) return; // (nobody acts while the cutscene plays)
     if (this.match) {
-      if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8(), perk: r.u8(), card: r.u8(), round: r.u8(), pic: r.u8(), border: r.u8(), camo2: r.u8(), round2: r.u8(), parts: r.u8(), parts2: r.u8(), light: r.u8(), lcamo: r.u8(), extra: r.left >= 2 ? r.u16() : 0 });
+      if (act === ACT.CLASS) return this.match.pick(p, { gun: r.u8(), side: r.u8(), camo: r.u8(), perk: r.u8(), card: r.u8(), round: r.u8(), pic: r.u8(), border: r.u8(), camo2: r.u8(), round2: r.u8(), parts: r.u8(), parts2: r.u8(), light: r.u8(), lcamo: r.u8(), extra: r.left >= 12 ? r.u8() | (r.u8() << 8) | (r.u8() << 16) : 0, arms: r.left >= 9 ? [0, 1, 2].map(() => ({ camo: r.u8(), round: r.u8(), parts: r.u8() })) : null });
       if (act === ACT.SPAWN_AT) {
         const k = r.u8();
         if (this.match.watches(p, k)) return;
@@ -372,6 +372,8 @@ export const methods = {
         return this.fair.board(p, r.u8());
       case ACT.SPOT:
         return this.match?.spotting?.spot(p, r.u16());
+      case ACT.ARM:
+        return this.match?.arm?.(p, r.u8());
       case ACT.LIFT:
         return this.match?.lifts?.ask(p, r.u8());
       case ACT.ROPE:
