@@ -352,20 +352,6 @@
 .stn-ui.splash-on .lbscr.lb-sheet.dockable .lb-frame, .stn-ui.splash-on .stn-settings.scr-panel.dockable > .scr-frame, .stn-ui.splash-on .stn-settings.scr-panel.dockable > .scr-frame > .set-card { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; left: auto; right: auto; justify-self: stretch; }
 .stn-ui .layer-menu .splash .lby-tiles { flex: 1 1 0; }
 /* ==== the Esc menu in the same clothes */
-.stn-ui.arcade .pause .pause-shade { background: linear-gradient(90deg, rgba(30, 32, 35, 0.94) 0, rgba(30, 32, 35, 0.86) calc(620 * var(--u)), rgba(30, 32, 35, 0.2) calc(960 * var(--u)), rgba(30, 32, 35, 0.05) 100%); }
-.stn-ui.arcade .pause .pm-rail, .stn-ui.arcade .pause .pm-rail * { font-family: var(--lb-f); letter-spacing: 0; text-transform: none; }
-.stn-ui.arcade .pause .pm-title { font-weight: 600; letter-spacing: 0; }
-.stn-ui.arcade .pause .pm-row, .stn-ui.arcade .pause .pm-hint, .stn-ui.arcade .pause .pm-gh, .stn-ui.arcade .pause .pm-sub, .stn-ui.arcade .pause .pm-live, .stn-ui.arcade .pause .pm-copy { font-family: var(--lb-f); letter-spacing: 0; text-transform: none; }
-.stn-ui.arcade .pause .pm-back.on .pm-label { color: #14171b; }
-.stn-ui.arcade .pause .pm-label { font-weight: 500; }
-.stn-ui.arcade .pause .pm-back { border-left-color: var(--lb-y); background: rgba(255, 176, 46, 0.16); }
-.stn-ui.arcade .pause .pm-back.on { border-left-color: var(--lb-y); background: #ffb02e; color: #14171b; }
-.stn-ui.arcade .pause .pm-back.on .pm-ico { color: #14171b; opacity: 1; }
-.stn-ui.arcade .pause .pm-leave, .stn-ui.arcade .pause .pm-ask-q { color: #ff8a78; }
-.stn-ui.arcade .pause .pm-leave.on { border-color: #ff8a78; background: rgba(255, 100, 80, 0.16); color: #ffb0a4; }
-.stn-ui.arcade .pause .pm-go { background: #b23a2a; color: #fff; }
-.stn-ui.arcade .pause .pm-dot { background: #7fd46a; box-shadow: none; }
-.stn-ui.arcade .pause .pm-live-tag { color: #7fd46a; }
 
 /* ==== in a match: the slots there are, and [M] the minimap over the middle of the screen */
 .in-match .stn-ui .slots .slot:nth-child(n + 5) { display: none; }

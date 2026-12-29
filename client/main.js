@@ -240,7 +240,7 @@ addEventListener('pagehide', () => {
 });
 
 // the inventory's and the build menu's hooks, passed on as they are to the game in play (Game.uiCallbacks)
-const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory', 'onPeople', 'onSpawn'];
+const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory', 'onPeople', 'onWhat', 'onSpawn'];
 const callbacks = {
   // code: the game to go into (an invite, a pick from the list, one just made); '' for a quick join. quiet: one try of
   // several at getting back in (rejoin), whose failure is not shown: rejoin says how it ended. back: that is what it
@@ -279,7 +279,7 @@ const callbacks = {
         const link = inviteLink(room.code);
         showCodeInAddress(room.code);
         ui.setRoom(room, link);
-        ui.addChat('', `${room.inviteOnly ? 'Invite only' : 'Public'} game ${room.code}. Invite friends with ${link} (or press Esc, then Invite friends).`, { system: true });
+        if (!window.oneshot) ui.addChat('', `${room.inviteOnly ? 'Invite only' : 'Public'} game ${room.code}. Invite friends with ${link} (or press Esc, then Invite friends).`, { system: true });
       }
     } catch (err) {
       joinCue = false;

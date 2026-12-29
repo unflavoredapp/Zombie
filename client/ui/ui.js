@@ -59,6 +59,7 @@ const CALLBACKS = [
   'onLeave',
   'onUiSound',
   'onSpawn', // the admin menu, from the Esc menu
+  'onWhat', // () -> what is played and where, for the head of the Esc menu (pause.js)
   'onPeople', // () -> who else is in the match, [{ id, name, tag }] (reports.js)
   'onPeers', // () -> { room, players: [{ id, name, account, self }] } while in a game, else null (the friends panel)
   'onAccountName', // (player id) -> the account they are signed in to, '' for a guest

@@ -113,6 +113,8 @@ function load() {
   c.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     if (k.key === 'F11') w.setFullScreen(!w.isFullScreen()), e.preventDefault();
+    // (out of the match's menu: a page may not take the mouse back on an Esc of its own, so it is pressed for it as a click would be)
+    else if (k.key === 'Escape' && !k.isAutoRepeat) c.executeJavaScript('window.oneshotEsc?.()', true).catch(() => {});
     // (keys that would close or zoom the page)
     else if (k.control && /^(w|r|\+|-|=|0)$/i.test(k.key)) e.preventDefault();
   });

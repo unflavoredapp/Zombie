@@ -56,9 +56,17 @@ export const methods = {
       this.faced = false;
       const t = this.conn.match?.teams.get(this.myId)?.team;
       const ffa = !!this.conn.match?.ffa;
-      this.ui.notify(this.world.arena.name.toUpperCase(), 'big', 4);
-      if (this.world.arena.bomb) return; // (its rounds say it: ui/bombhud.js)
-      this.ui.notify(ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[MODE.TDM].goal}`, 'sub', 5);
+      const name = this.world.arena.name;
+      const bomb = this.world.arena.bomb;
+      // (not over the screen where one picks what to come in with)
+      const say = () => {
+        if (this.world?.arena?.name !== name || this.state !== 'playing') return;
+        if (this.deployUp) return void setTimeout(say, 250);
+        this.ui.notify(name.toUpperCase(), 'big', 4);
+        if (!bomb) goal(); // (its rounds say it: ui/bombhud.js)
+      };
+      const goal = () => this.ui.notify(ffa ? `Free-for-all. ${MODES[MODE.FFA].goal}` : t === undefined ? MODES[MODE.TDM].goal : `You are with the ${TEAMS[t].name}. ${MODES[MODE.TDM].goal}`, 'sub', 5);
+      setTimeout(say, 400);
     }
   },
 

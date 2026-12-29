@@ -316,7 +316,7 @@ try {
     [
       "on the rail",
       () => {
-        const r = document.querySelector(".pm-rail .pm-row").getBoundingClientRect();
+        const r = document.querySelector(".pm-win .pm-row").getBoundingClientRect();
         return [r.left + r.width / 2, r.top + r.height / 2];
       },
     ],

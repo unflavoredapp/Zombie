@@ -132,9 +132,6 @@ export class SettingsPanel {
     const card = el('div', 'set-card paper', this.root);
     const head = el('div', 'set-head', card);
     el('h2', 'set-title', head, 'Settings');
-    const sub = el('span', 'set-sub', head, 'Changes apply at once. A ');
-    el('i', 'ux-bar-key', sub);
-    sub.append(' bar marks anything you changed from its default.');
     const close = svgEl('button', 'set-close btn-icon', head, glyph('xmark'));
     close.title = 'Close';
     close.addEventListener('click', () => this.hide());

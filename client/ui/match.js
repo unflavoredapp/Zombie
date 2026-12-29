@@ -50,6 +50,9 @@ export class MatchHud {
     // both teams, best first: held up with the player list's key, and at the end
     this.board = el('div', 'match-board', this.root);
     this.board.hidden = true;
+    const over = el('div', 'match-b-top', this.board);
+    this.bWhat = el('b', '', over, '');
+    this.bGoal = el('span', '', over, '');
     this.halves = [0, 1].map((k) => {
       const h = el('div', `match-half s${k}`, this.board);
       const top = el('div', 'match-row head', h);
@@ -317,6 +320,7 @@ export class MatchHud {
     const key = JSON.stringify([list.map((p) => ({ ...p, ping: Math.round(p.ping / 10) })), m.score]);
     if (key === this.bkey) return;
     this.bkey = key;
+    [this.bWhat.textContent, this.bGoal.textContent] = this.what?.() || ['', ''];
     [mine, 1 - mine].forEach((team, k) => {
       const H = this.halves[k];
       H.h.style.setProperty('--team', TEAMS[team].color);
