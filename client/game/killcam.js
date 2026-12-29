@@ -30,7 +30,7 @@ const _me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
 // what a body does as its gun goes off, it strikes or it throws
 const act = (v, item) => (WEAPONS[item]?.melee ? v.melee?.() : THROWN.has(item) ? v.throwAnim?.() : v.fire?.());
-const THROWN = new Set([ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY]);
+const THROWN = new Set([ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY, ITEM.CLAYMORE, ITEM.BETTY]);
 
 export class KillCam {
   constructor(game) {

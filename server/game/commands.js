@@ -216,6 +216,10 @@ export const methods = {
         // /bots [on|off]: whether the bots move and shoot
         this.bots.still = args[1] === 'on' ? false : args[1] === 'off' ? true : !this.bots.still;
         break;
+      case 'monitor':
+        // /monitor <player's id or name> [on|off]: an ankle monitor on somebody, or off them
+        this.match?.tags.order(p, args[1], args[2]);
+        break;
       case 'wipeout':
         // /wipeout: everybody on the other side falls
         if (this.match) for (const q of [...this.players.values()]) if (q.alive && this.match.enemies(p, q)) this.killPlayer(q, { kind: KILLER.WORLD, force: true });

@@ -2,6 +2,7 @@
 // and the instance that poses it - walking, crouching, seated, swimming, holding and using what it holds, carrying a
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
 import { wearRank, rankSeen } from '../rankpatch.js';
+import { wearMonitor } from '../anklemonitor.js';
 import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
 import { fitWorld, dressPack, tinted, foeOf } from '../fittings.js';
@@ -95,7 +96,7 @@ let STOCK_POCKET = -0.14; // (chest-bone space, z) where a shouldered butt ends:
 let RPG_LIFT = 0.14; // the RPG's grip raised so the tube clears the top of the shoulder instead of running through it
 // the throwables' radius across the palm (m), and where the survivor's fist's palm face is (x, hand-bone space; less a
 // few mm where the fingers wrap)
-const THROW_RADIUS = { [ITEM.GRENADE]: 0.032, [ITEM.MOLOTOV]: 0.0335, [ITEM.PIPEBOMB]: 0.0245, [ITEM.FLARE]: 0.017, [ITEM.DECOY]: 0.044 };
+const THROW_RADIUS = { [ITEM.GRENADE]: 0.032, [ITEM.MOLOTOV]: 0.0335, [ITEM.PIPEBOMB]: 0.0245, [ITEM.CLAYMORE]: 0.0205, [ITEM.BETTY]: 0.0318, [ITEM.FLARE]: 0.017, [ITEM.DECOY]: 0.044 };
 const FIST_PALM_X = -0.025;
 const PACK_HANG = [1, 0.5]; // how much of the chest's bend (and of the spine's, times the chest's share) the pack undoes
 const _mountW = new THREE.Vector3();
@@ -224,6 +225,7 @@ class SurvivorInstance {
     this.proneW = 0; // lying on the ground (0..1)
     this.pulseMelee = 9;
     this.pulseThrow = 9;
+    this.pulseSet = 9;
     this.meleeSide = 0;
     this.deadT = 0;
     this.crouchW = 0;
@@ -320,6 +322,13 @@ class SurvivorInstance {
     this.mesh.material = color ? tinted(this.plainMat, color, 1.15) : this.plainMat;
   }
 
+  // an ankle monitor on their leg (anklemonitor.js)
+  setMonitor(on) {
+    if (on === this.tagged) return;
+    this.tagged = on;
+    wearMonitor(this, on);
+  }
+
   // the badge of their rank on either sleeve (rankpatch.js)
   setRank(level) {
     if (level === this.rank) return;
@@ -381,6 +390,10 @@ class SurvivorInstance {
   }
   nkHit(kind, power = 1) {
     if (this.nk && this.item === ITEM.NUNCHAKU) this.nk.core.hit(kind, 0, 0.1, 1, power);
+  }
+  // down on the ground in front of them: bent over it, the hand to the floor (moves.js body: set)
+  setDown() {
+    this.pulseSet = 0;
   }
   throwAnim() {
     this.pulseThrow = 0;
@@ -446,6 +459,7 @@ class SurvivorInstance {
     }
     this.pulseMelee += dt;
     this.pulseThrow += dt;
+    this.pulseSet += dt;
     if (this.hit > 0) this.hit = Math.max(0, this.hit - dt * 5);
     setFx(this.fx, this.hit, 1);
     const speed = s.speed || 0;
@@ -1110,9 +1124,17 @@ class SurvivorInstance {
       wx = lerp(0.25, 0.1, tk);
       wy = lerp(0.4, 1.0, tk);
     } else if (hold === HOLD_THROW) {
-      _grip.set(0.2, cy - 0.12, -0.2);
+      const clay = this.item === ITEM.CLAYMORE; // (as wide as a chest: out in front of it)
+      _grip.set(clay ? 0.23 : 0.2, cy - 0.12, clay ? -0.31 : -0.2);
       wx = 0.4;
       const tu = this.pulseThrow;
+      if (this.pulseSet < 1) {
+        const k = Math.sin(PI * Math.min(1, this.pulseSet) ** 0.8);
+        _grip.x -= 0.1 * k;
+        _grip.y -= 0.5 * k;
+        _grip.z = Math.min(_grip.z, -0.28) - 0.26 * k;
+        wx = 0.4 - 0.5 * k;
+      }
       if (tu < 0.6) {
         const u = tu / 0.6;
         const wind = u < 0.4 ? smooth(u / 0.4) : 1 - smooth((u - 0.4) / 0.2);
@@ -1339,10 +1361,12 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     nkFlourish: () => !!(sv.nk && sv.item === ITEM.NUNCHAKU && sv.nk.core.flourish()),
     nk: () => (sv.item === ITEM.NUNCHAKU ? sv.nk : null),
     throwAnim: () => sv.throwAnim(),
+    setDown: () => sv.setDown(),
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
     setTeam: (color, foe) => sv.setTeam(color, foe),
     setRank: (level) => sv.setRank(level),
+    setMonitor: (on) => sv.setMonitor(on),
     setStyle: (fit, skin, pack, dye, lamp) => sv.setStyle(fit, skin, pack, dye, lamp),
     setHide: (m) => (sv.hide = m), // 0: all of them; 1: no head; 2: no head, no arms (our own body under our own eyes)
     headWorld: (out) => sv.bones[HEAD].getWorldPosition(out),

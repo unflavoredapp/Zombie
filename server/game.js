@@ -126,6 +126,8 @@ export class Game {
     // starts it again on the island: a run that has got to the mainland stays there. (A game made to start there
     // starts a new run there: startGame.) crossing: the cutscene between the two,
     // while it plays ({ pending: the mainland is still to be built, skip: who has asked to skip it }).
+    this.monitors = opts.monitors || null; // who wears an ankle monitor (monitors.js), and where a report goes
+    this.keepMonitor = opts.keepMonitor || null;
     this.botXp = opts.botXp || null; // what the bots have earned before this game, and where what they earn in it goes (botranks.js)
     this.keepBots = opts.keepBots || null;
     this.bots = new Bots(this, opts.bots, opts.noBots);

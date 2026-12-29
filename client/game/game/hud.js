@@ -70,7 +70,7 @@ export const methods = {
       this.eyesTag.textContent = '';
       if (id) {
         el('span', '', this.eyesTag, 'Watching');
-        el('b', '', this.eyesTag, this.name(id).replace(/ \[BOT\]$/, '')).style.color = this.teamColor(id);
+        el('b', '', this.eyesTag, this.name(id)).style.color = this.teamColor(id);
         el('em', '', this.eyesTag, asked ? 'click: next · type "spectate off" to play' : 'click: next');
       }
     }
@@ -117,9 +117,10 @@ export const methods = {
     let best = null;
     if (m?.over) for (const [id, p] of this.players) if (!best || p.kills > best.kills) best = { name: p.name, kills: p.kills, mine: id === this.myId };
     this.homeward(m, dt);
-    this.matchHud.update(m, { hot: this.hotzone.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
+    this.matchHud.update(m, { hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
     this.bombs.update(dt);
     this.hotzone.update(dt);
+    this.tags.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
     this.watchOn();
     document.body.classList.toggle('snd-hands', this.bombs.busy);
@@ -241,6 +242,7 @@ export const methods = {
       this.streak = this.multi = 0;
       const was = this.entities.ents.get(killerId)?.q;
       this.killedBy = killerId && killerId !== this.myId ? { left: was ? Math.max(1, Math.round((was[7] / 255) * 100)) : 0, id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
+      this.owes = killerId !== this.myId ? killerId : 0; // (whom we have a bone to pick with)
       this.killcam.died(killerId);
       return;
     }
@@ -248,8 +250,27 @@ export const methods = {
     this.multi = this.time - (this.lastKill ?? -99) < MULTI_S ? (this.multi || 0) + 1 : 1;
     this.lastKill = this.time;
     this.streak = (this.streak || 0) + 1;
+    const foe = this.match?.teams.get(victimId), m = this.farFrom(victimId), kind = WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast';
     this.audio.playLocal('kill_ding', { rate: 0.87 + 0.13 * Math.min(7, this.multi) }); // (higher with each)
-    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { gun, head, multi: this.multi, streak: this.streak, kind: WEAPONS[gun]?.melee ? 'blade' : WEAPONS[gun] ? 'gun' : 'blast' });
+    this.matchHud?.kill(this.name(victimId), this.teamColor(victimId), { gun, head, multi: this.multi, streak: this.streak, kind, m, foe, medals: this.medalsOf(victimId, { head, m, kind }) });
+    this.firstDown = true;
+    if (this.owes === victimId) this.owes = 0;
+  },
+  // what there is to be said of a kill of ours besides who and with what (ui/killpop.js)
+  medalsOf(id, { head, m, kind }) {
+    const out = [], s = this.prediction?.state, up = this.match?.bomb ? this.bombs.hud()?.up : null;
+    const all = [...this.players.values()].reduce((n, p) => n + (p.kills || 0), 0);
+    if (!all) this.firstDown = false; // (a match that has just begun)
+    if (!this.firstDown && this.match && all <= 1) out.push('First blood');
+    if (this.owes === id) out.push('Revenge');
+    if (kind === 'gun' && m >= 40) out.push('Long shot');
+    else if (kind === 'gun' && m <= 3) out.push('Point blank');
+    if (this.self.hp > 0 && this.self.hp <= 25) out.push('Close call');
+    if (s && !s.onGround) out.push('In the air');
+    else if (s?.slideT > 0) out.push('Sliding');
+    if (this.hotzone.inside) out.push('Hot zone');
+    if (up && up[0][0] === 1 && up[0][1] > 1) out.push('Last one standing');
+    return out;
   },
 
   updateHud(dt, s, aiming, wdef) {

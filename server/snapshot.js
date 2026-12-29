@@ -42,6 +42,7 @@ export class ClientView {
 }
 
 const q = new Int32Array(SLOTS);
+const TURN = Math.PI * 2;
 const FIELD_COUNT = { [ENT.PLAYER]: 10, [ENT.ZOMBIE]: 9, [ENT.ITEM]: 4, [ENT.STRUCTURE]: 6, [ENT.PROJECTILE]: 3, [ENT.CRATE]: 4, [ENT.AREA]: 3, [ENT.CACHE]: 4, [ENT.CAT]: 6, [ENT.DEER]: 5, [ENT.FAIR]: 9, [ENT.GUN]: 8, [ENT.HANDCAR]: 5, [ENT.VEHICLE]: 10 };
 // mask bit -> slot ranges (first bit is always pos = slots 0..2)
 const BIT_SLOTS = {
@@ -225,6 +226,7 @@ function writeCreate(w, e) {
     case ENT.PROJECTILE:
       w.u8(e.ptype);
       w.u16(e.owner || 0);
+      if (e.ptype === PROJ.CLAYMORE) w.u8(Math.round((((e.yaw % TURN) + TURN) % TURN) / TURN * 256) & 255);
       // a flare gun's flare: the ticks since the shot and when its chute opens (1/20 s), so that a client draws it as
       // far into its burn as it is (shared/skyflare.js)
       if (e.ptype === PROJ.SKYFLARE) {

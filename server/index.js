@@ -24,6 +24,7 @@ import { openDb, describeUrl } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import { DbStats } from './dbstats.js';
 import { BotRanks } from './botranks.js';
+import { Monitors } from './monitors.js';
 import { MatchStore } from './matchstore.js';
 import { Auth, COOKIE } from './auth.js';
 import { Social } from './social.js';
@@ -104,6 +105,8 @@ const stats = db ? new DbStats({ db, log }) : new PlayerStats({ file: STATS_FILE
 const matches = db ? new MatchStore({ db, stats, build: process.env.RAILWAY_GIT_COMMIT_SHA || '', log }) : null;
 await matches?.closeStale().catch((err) => log(`matches: could not close the last run's (${err.message})`));
 const botRanks = new BotRanks({ db, log });
+const monitors = new Monitors({ db, log, changed: (all) => lobby.monitorsChanged(all) });
+await monitors.load().catch((err) => log(`monitors: who wears one could not be read (${err.message})`));
 await botRanks.load().catch((err) => log(`bots: their ranks could not be read (${err.message})`));
 // the accounts' achievements (a guest's are kept by their browser, database or not)
 const achievements = db ? new AchievementStore({ db, log, stats }) : null;
@@ -144,6 +147,7 @@ const lobby = new Lobby({
   bestiary,
   packs,
   botRanks,
+  monitors,
   cards,
   loadouts,
   maxGames: MAX_GAMES,

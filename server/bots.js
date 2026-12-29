@@ -18,7 +18,8 @@ import { BotJobs, longWay } from './botjobs.js';
 import { botsOf } from './botcount.js';
 import { countItem, addItem } from './inventory.js';
 
-export const NAMES = ['Riley', 'Marcus', 'Dana', 'Theo', 'Nina', 'Cole', 'Priya', 'Walt', 'June', 'Hector', 'Mags', 'Otis', 'Lena', 'Boone', 'Sofia', 'Gus', 'Ivan', 'Tess', 'Rook', 'Abel', 'Kira', 'Moss', 'Dale', 'Yuri', 'Faye', 'Bram', 'Cass', 'Dov', 'Esme', 'Finn', 'Greer', 'Hale', 'Iris', 'Jude', 'Kemp', 'Lars', 'Mina', 'Nash', 'Orla', 'Pike', 'Quinn', 'Rhea', 'Saul', 'Tova', 'Vic', 'Wren', 'Xan', 'Yara', 'Zeke', 'Bea'];
+// what they go by, as anybody would call themselves; who is good and who is not goes by it too (bothands.js gift)
+export const NAMES = ['vantagee', 'Kr0na', 'notDaryl', 'sleepyfox', 'Ozzy_77', 'mothballs', 'qwertz', 'HalfPint', 'D3lta_J', 'jaxonn', 'bricktop', 'LilMenace', 'tobi.exe', 'Wraithh', 'coldbrew', 'ch1mera', 'PapaSmoke', 'NovaKane', 'stuntman3r', 'Zer0Chill', 'riverrat', 'Mandem44', 'xo_lena', 'FragDaddy', 'okayRyan', 'grimjaw', 'Tuckk', 'luvbyte', 'SaltMiner', 'vexed', 'JuanTap', 'brokenAC', 'hushh', 'Rooster91', 'cheeseburgr', 'Nyxie', 'dusty_dan', 'TTVmarlo', 'b00mstick', 'offbrand', 'Skarlet', 'iPeek', 'GasStationJoe', 'Kovacs', 'yungmoss', 'ratking', 'Tango_D', 'peachpit', 'Lurkz', 'big_steve', 'Ashfall', 'm1ller', 'drywall', 'ToastR', 'evie_k', 'Hexx', 'uncle_rico', 'JinxTheCat', 'sober.ish', 'Ghostwood', 'nadeplz', 'Raffa', 'TwoTap', 'mild_sauce'];
 const CMDS = CMD_RATE / SERVER_TICK_RATE;
 const THINK = 5; // ticks between two looks round (each bot on its own beat)
 const SIGHT = 34; // how far off one of the dead is shot at...
@@ -139,11 +140,11 @@ export class Bots {
     const g = this.g;
     const taken = new Set([...g.players.values()].map((p) => p.name));
     // (in a match others every time, and the sides made up so that they are about as good as each other)
-    const free = NAMES.map((s) => `${s} [BOT]`).filter((s) => !taken.has(s));
+    const free = NAMES.filter((s) => !taken.has(s));
     let name = free[0] || `Bot ${g.nextId}`;
     if (team !== undefined && free.length) {
       const own = [...g.players.values()].filter((p) => p.bot && p.team === team).map((p) => gift(p.bot.who)), sum = own.reduce((a, b) => a + b, 0);
-      const off = (s) => Math.abs((sum + gift(s.replace(/ \[BOT\]$/, ''))) / (own.length + 1) - 0.55);
+      const off = (s) => Math.abs((sum + gift(s)) / (own.length + 1) - 0.55);
       name = Array.from({ length: 4 }, () => free[Math.floor(g.rng() * free.length)]).sort((a, b) => off(a) - off(b))[0];
     }
     const session = { conn: NOBODY, player: null, ip: '', msgCount: 0, msgWindow: 0 };
@@ -152,7 +153,7 @@ export class Bots {
     session.player = p;
     p.bot = freshBot();
     p.xpLoaded = true;
-    p.bot.who = name.replace(/ \[BOT\]$/, '');
+    p.bot.who = name;
     p.pvp = this.xp.get(p.bot.who) || 0;
     if (team !== undefined) {
       p.team = g.match.ffa ? 0 : team;

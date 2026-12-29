@@ -41,6 +41,19 @@ function getWorldData(itemId) {
   return d;
 }
 
+// what is set down, as it stands there (weapons/claymore.js: its legs apart)
+let setClaymore = null;
+export function createSetClaymore() {
+  if (!setClaymore) {
+    const P = new PartSet(false, false);
+    BUILDERS[ITEM.CLAYMORE](P, true);
+    setClaymore = finishParts(P).body.geometry;
+  }
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(setClaymore, getPropMaterial()));
+  return g;
+}
+
 /**
  * Third-person / pickup weapon model. Grip at origin, barrel/blade along -Z.
  * userData: { itemId, leftHand?: Vector3 (support-hand grip point), tris }
@@ -184,6 +197,7 @@ const TUCK = {
 };
 const TUCK_GAP = 0.06, TUCK_RANGE = 0.32;
 
+const LIGHT_AT = new THREE.Vector3(0.03, 0.076, 0.02), LIGHT_OFF = new THREE.Vector3(-0.2, -0.1, -0.2); // the lighter: under the end of the fuse, and put away
 const THROW_RELEASE = 0.46; // (of the throw animation) the item leaves the hand
 
 const ease = (u, e) => (e === 1 ? u : e === 2 ? 1 - (1 - u) * (1 - u) : e === 3 ? u * u : u * u * (3 - 2 * u));
@@ -760,7 +774,7 @@ export class ViewModel {
 
   throwItem() {
     if (!this.cur || this.cur.cfg.kind !== 'throw') return;
-    this.act = { type: 'throw', t: 0, dur: 1.15 };
+    this.act = { type: 'throw', t: 0, dur: this.cur.cfg.set ? 1.3 : 1.15 };
   }
 
   /** item: what is being used (food shows a tin instead of the medkit) */
@@ -1982,6 +1996,28 @@ export class ViewModel {
   }
 
   _animThrow(u, P6, cur) {
+    const id = cur.itemId;
+    if (cur.cfg.set) return this._animSet(u, P6, cur, id === ITEM.CLAYMORE);
+    // (the other hand first: a grenade's ring pulled out and away, a pipe bomb's fuse lit)
+    if (id === ITEM.GRENADE || id === ITEM.PIPEBOMB) {
+      const st = (this._ts ||= { m: 0, a: new THREE.Vector3(), b: new THREE.Vector3(), qa: new THREE.Quaternion(), qb: new THREE.Quaternion(), aCam: false, bCam: true, pose: 'pinch', poseA: null, poseB: null, poleA: null, poleB: null, arc: null, rPose: null, w: 0 });
+      const pin = id === ITEM.GRENADE, off = smoothstep(pin ? 0.13 : 0.2, pin ? 0.24 : 0.3, u);
+      st.w = win(u, 0, 0.09, 0.26, 0.4);
+      st.m = off;
+      if (pin) st.a.set(-0.062, 0.05, 0.02), st.b.set(-0.3, -0.12, -0.24);
+      else st.a.set(-0.03, 0.07, 0.055), st.b.set(-0.26, -0.12, -0.2);
+      st.qa.copy(handQ(-1, pin ? [0.86, -0.1, -0.5] : [0.8, 0.1, -0.6], pin ? [0.3, -0.7, 0.6] : [0.1, -0.95, 0.2]));
+      st.qb.copy(handQ(-1, [0.4, 0.2, -0.9], [0.9, 0, 0.3]));
+      this._reloadState = st;
+      if (!pin) this._light(cur, st, u);
+      // (held up to the eye for it, a pipe bomb upright and turned)
+      const k = win(u, 0, 0.1, 0.24, 0.34);
+      P6[0] -= k * 0.07;
+      P6[1] += k * 0.05;
+      P6[2] -= k * 0.03;
+      P6[4] += k * (pin ? 0.3 : -0.25);
+      P6[5] += k * (pin ? 0.12 : 0.3);
+    }
     // wind up (0..0.38), throw (0.38..0.5), release at ~0.46, lower (0.5..0.75), re-draw (0.75..1)
     const wind = smoothstep(0.0, 0.38, u) * (1 - smoothstep(0.38, 0.5, u));
     const thr = smoothstep(0.38, 0.5, u) * (1 - smoothstep(0.55, 0.75, u));
@@ -1996,6 +2032,54 @@ export class ViewModel {
       const r = smoothstep(0.8, 1.0, u);
       P6[1] -= (1 - r) * 0.1;
     }
+  }
+
+  // the lighter in the other hand, its flame at the end of the fuse, and the fuse burning from then on
+  _light(cur, st, u) {
+    let L = cur.lighter;
+    if (!L) {
+      L = cur.lighter = new THREE.Group();
+      const steel = new THREE.MeshLambertMaterial({ color: 0xa9adb2 }), fire = new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      L.body = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.036, 0.012), steel);
+      L.top = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.01).translate(0, 0.024, 0), new THREE.MeshLambertMaterial({ color: 0x50545a }));
+      L.flame = new THREE.Mesh(new THREE.ConeGeometry(0.0055, 0.026, 8).translate(0, 0.043, 0), fire);
+      L.spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.007), fire);
+      L.hand = new THREE.Group().add(L.body, L.top, L.flame);
+      L.add(L.hand, L.spark);
+      cur.root.add(L);
+    }
+    L.visible = u < THROW_RELEASE;
+    L.hand.visible = st.w > 0.35 && st.m < 0.6;
+    L.hand.position.lerpVectors(LIGHT_AT, LIGHT_OFF, st.m);
+    L.flame.visible = u > 0.07;
+    L.flame.scale.set(1, 0.85 + Math.random() * 0.4, 1);
+    L.spark.visible = u > 0.15;
+    L.spark.position.copy(cur.meta.flame);
+    L.spark.scale.setScalar(0.6 + Math.random() * 0.9);
+    L.spark.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+  }
+  // Set down, not thrown: out in front and down to the ground with it, a claymore's legs pushed in and its top pressed flat with the other hand, a
+  // betty screwed into the earth with a turn of the wrist; the hands come away and the next one up
+  _animSet(u, P6, cur, clay) {
+    const dn = win(u, 0.02, 0.3, 0.6, 0.78), push = win(u, 0.32, 0.4, 0.48, 0.56), next = 1 - smoothstep(0.8, 1, u);
+    P6[0] -= dn * (clay ? 0.1 : 0.08);
+    P6[1] -= dn * 0.13 + push * 0.03;
+    P6[2] -= dn * 0.2 + push * 0.02;
+    P6[3] -= dn * (clay ? 0.35 : 0.55);
+    P6[4] -= dn * 0.32;
+    if (!clay) P6[4] += Math.sin(smoothstep(0.32, 0.54, u) * PI * 2) * 0.35 * dn;
+    const st = (this._ss ||= { m: 0, a: new THREE.Vector3(), b: new THREE.Vector3(), qa: new THREE.Quaternion(), qb: new THREE.Quaternion(), aCam: false, bCam: true, pose: 'open', poseA: null, poseB: null, poleA: null, poleB: null, arc: null, rPose: null, w: 0 });
+    st.w = win(u, 0.12, 0.3, 0.56, 0.72);
+    st.m = 0;
+    // (flat on the top of it, the fingers over the far edge)
+    if (clay) st.a.set(-0.05, 0.2, 0.05), st.qa.copy(handQ(-1, [0.35, -0.2, -0.9], [0, -1, 0.2]));
+    else st.a.set(-0.095, 0.02, 0.05), st.qa.copy(handQ(-1, [0.5, -0.25, -0.83], [0.85, -0.2, 0.4]));
+    st.b.copy(st.a), st.qb.copy(st.qa);
+    this._reloadState = st;
+    cur.root.visible = u < 0.52 || u > 0.8;
+    if (u >= 0.52 && u < 0.8) st.rPose = 'open';
+    else st.rPose = null;
+    if (u > 0.52) P6[1] -= next * 0.12 * smoothstep(0.7, 0.8, u);
   }
 
   // Pinned by a leaper (s.pinned, s.shove): the weapon goes down, then both hands come up flat against it, further out

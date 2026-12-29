@@ -8,7 +8,7 @@ import { hotZone, inHot, HOT } from '../shared/hotzone.js';
 import { BotChat } from './botchat.js';
 import { STYLES } from './bothands.js';
 import { ACHIEVEMENTS } from '../shared/achievements.js';
-import { ITEM, WEAPONS, FIT, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
+import { ITEM, WEAPONS, isFirearm, FIT, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
 import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../shared/constants.js';
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
@@ -18,6 +18,7 @@ import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
 import { PvpRecord } from './pvprecord.js';
+import { Tagged } from './tagged.js';
 import { roundOf, biteOf, loadedIn } from '../shared/rounds.js';
 import { magOf, unpackParts } from '../shared/attach.js';
 import { medics, isMedic } from './medic.js';
@@ -59,6 +60,7 @@ export class Deathmatch {
     this.dirty = true;
     this.replay = new Replay(game); // (what the match's end is shown from)
     this.record = new PvpRecord(this);
+    this.tags = new Tagged(this); // (who wears an ankle monitor)
     this.chat = new BotChat(this); // (what the bots write)
   }
   // the next match's world
@@ -148,7 +150,7 @@ export class Deathmatch {
     p.tdm.guard = g.time + TDM.GUARD;
     p.tdm.bornT = g.time;
     p.tdm.hurtBy?.clear();
-    if (p.bot) Object.assign(p.bot, { foe: 0, sees: false, fireT: 0, seenT: 0, trId: 0, nades: 2, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
+    if (p.bot) Object.assign(p.bot, { foe: 0, sees: false, fireT: 0, seenT: 0, trId: 0, nades: 2, mines: { camper: 2, sniper: 1, support: 1 }[p.bot.role] || 0, peek: null, hide: null, out: null, shore: null, last: null, via: null, post: null, wk: null, flatT: 0 });
     p.tdm.fellT = undefined;
     p.shock = null;
     p.lit = null;
@@ -314,6 +316,7 @@ export class Deathmatch {
     this.reward(by, PVP_XP.KILL + (head ? PVP_XP.HEAD : 0), head ? WHY.HEAD : WHY.KILL);
     if (k.multi > 1) this.reward(by, multiXp(k.multi), WHY.MULTI);
     this.record.kill(by, p, weapon, head, k.multi);
+    if (isFirearm(weapon)) this.tags.shot(by, head);
     this.lastKill = by;
     this.chat.fell(p, by, head);
     this.tally(by);
@@ -378,6 +381,7 @@ export class Deathmatch {
     const g = this.g;
     if (g.phase !== PHASE.DAY) return;
     this.stages();
+    this.tags.update();
     this.chat.update();
     if (this.over > 0) {
       this.over -= dt;
@@ -483,7 +487,7 @@ export class Deathmatch {
   tell(to = null) {
     const g = this.g;
     const list = [...g.players.values()].filter((p) => p.team !== undefined);
-    const w = new Writer(20 + list.length * 14);
+    const w = new Writer(20 + list.length * 15);
     w.u8(S2C.MATCH);
     w.u8(this.mode);
     w.u16(this.score[0]);
@@ -503,6 +507,7 @@ export class Deathmatch {
       w.u8(has.card | ((p.round | 0) << 4));
       w.u8(has.pic | ((p.bot ? allowed({ border: has.border }, at.level).border : has.border) << 4));
       w.u8(p.round2 | 0);
+      w.u8(this.tags.hours(p));
     }
     if (to) {
       to.session.conn.send(w.bytes());

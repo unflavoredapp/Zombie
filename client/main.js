@@ -239,7 +239,7 @@ addEventListener('pagehide', () => {
 });
 
 // the inventory's and the build menu's hooks, passed on as they are to the game in play (Game.uiCallbacks)
-const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory'];
+const TO_GAME = ['onCraft', 'onCraftRepeat', 'onUseItem', 'onDropItem', 'onSplitItem', 'onDropAmmo', 'onUndoDrop', 'onSalvage', 'onSwapItems', 'onEquipArmor', 'onDropWeapon', 'onUnequip', 'onWorn', 'onSelectStructure', 'onHoverStructure', 'onSelectThrowable', 'onCloseInventory', 'onPeople', 'onSpawn'];
 const callbacks = {
   // code: the game to go into (an invite, a pick from the list, one just made); '' for a quick join. quiet: one try of
   // several at getting back in (rejoin), whose failure is not shown: rejoin says how it ended. back: that is what it

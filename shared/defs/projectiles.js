@@ -14,9 +14,11 @@ export const PROJ = uniqueIds('PROJ', {
   DECOY: 8, // noisemaker: lands and rings, luring the dead
   ROCKET: 9, // an RPG grenade in flight: bursts on impact
   SKYFLARE: 10, // a flare gun's parachute flare: climbs, opens its chute, drifts down burning (shared/skyflare.js)
+  CLAYMORE: 11, // a charge that stands and looks one way
+  BETTY: 12, // a charge in the ground, that jumps
 });
 // the item each thrown projectile is (THROWABLES holds its numbers)
-export const PROJ_ITEM = { [PROJ.MOLOTOV]: ITEM.MOLOTOV, [PROJ.PIPEBOMB]: ITEM.PIPEBOMB, [PROJ.FLARE]: ITEM.FLARE, [PROJ.GRENADE]: ITEM.GRENADE, [PROJ.DECOY]: ITEM.DECOY };
+export const PROJ_ITEM = { [PROJ.MOLOTOV]: ITEM.MOLOTOV, [PROJ.PIPEBOMB]: ITEM.PIPEBOMB, [PROJ.FLARE]: ITEM.FLARE, [PROJ.GRENADE]: ITEM.GRENADE, [PROJ.DECOY]: ITEM.DECOY, [PROJ.CLAYMORE]: ITEM.CLAYMORE, [PROJ.BETTY]: ITEM.BETTY };
 export const AREA = uniqueIds('AREA', {
   ACID: 1,
   FIRE: 2,

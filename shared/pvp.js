@@ -109,6 +109,8 @@ export const EXTRAS = [
   { name: 'Medkit', item: ITEM.MEDKIT, n: 1, level: 7, price: 7000, blurb: 'One, 80 health: [H]' },
   { name: 'Riot vest', item: ITEM.RIOT, vest: true, level: 9, price: 9000, blurb: 'Takes half again what the Kevlar does' },
   { name: 'Pipe bomb', item: ITEM.PIPEBOMB, n: 1, level: 11, price: 10000, blurb: 'Beeps, then a big blast: [4] again to take it in hand' },
+  { name: 'Claymores', item: ITEM.CLAYMORE, n: 2, level: 4, price: 4500, blurb: 'Two: set one at a door, it fires at who walks in front of it' },
+  { name: 'Bouncing betties', item: ITEM.BETTY, n: 2, level: 6, price: 6500, blurb: 'Two: buried, they jump and burst when stepped on. Lying down saves you' },
 ];
 export const extraIn = (extra, k) => ((extra | 0) >> (k * 4)) & 15;
 export const withExtra = (extra, k, n) => {

@@ -294,6 +294,7 @@ export function readEntities(r, store, tick, flags) {
         case ENT.PROJECTILE:
           e.ptype = r.u8();
           e.owner = r.u16();
+          if (e.ptype === PROJ.CLAYMORE) e.face = (r.u8() / 256) * Math.PI * 2;
           if (e.ptype === PROJ.SKYFLARE) {
             e.age = r.u16() * SERVER_DT; // (s since the shot when this was written)
             e.tOpen = r.u8() / 20;

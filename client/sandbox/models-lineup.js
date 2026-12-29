@@ -425,7 +425,8 @@ function frame() {
       if (anim === ZANIM.ATTACK && Math.floor(time * 1.5) !== a.lastF) {
         a.lastF = Math.floor(time * 1.5);
         s.fire();
-        if (a.item === ITEM.MOLOTOV || a.item === ITEM.PIPEBOMB || a.item === ITEM.GRENADE || a.item === ITEM.DECOY) s.throwAnim();
+        if (a.item === ITEM.CLAYMORE || a.item === ITEM.BETTY) s.setDown();
+        else if (a.item === ITEM.MOLOTOV || a.item === ITEM.PIPEBOMB || a.item === ITEM.GRENADE || a.item === ITEM.DECOY) s.throwAnim();
         else s.melee();
       }
       if (fixedT >= 0) {

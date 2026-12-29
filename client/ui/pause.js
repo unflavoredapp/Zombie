@@ -10,6 +10,7 @@ import { el, svgEl, button, replay } from './dom.js';
 import { glyph } from './icons.js';
 import { accountState, onAccountChange } from '../net/account.js';
 import { unreadCount, onSocialChange, socialState } from '../net/friends.js';
+import { Reports } from './reports.js';
 import './ux-pause.css'; // the Esc menu (Pause)
 
 // how long the "You're taking hits" bar stays up after the last hit
@@ -133,14 +134,11 @@ export class Pause {
     });
     this.fr = row(g, 'star', 'Friends', () => this.ui.friends.show());
     g = group('Match');
-    this.kitRow = row(g, 'grid', 'Loadout', () => {
-      this.ui.cb.onResume();
-      this.ui.cb.onLoadout?.();
-    });
-    this.kitRow.hint.textContent = 'Guns · attachments · camos';
     this.spawnRow = row(g, 'hammer', 'Admin menu', () => this.ui.cb.onSpawn?.());
     this.spawnRow.b.hidden = true;
     this.spawnRow.hint.textContent = 'Wallhack · aimbot · guns';
+    this.reportRow = row(g, 'hazard', 'Report a player', () => this.reports.show(this.reports.root.hidden, this.ui.cb.onPeople?.() || [], !this.spawnRow.b.hidden));
+    this.reportRow.hint.textContent = 'Cheating · chat · griefing';
     g = group('Options');
     row(g, 'gear', 'Settings', () => this.ui.settingsPanel.show()).hint.textContent = 'Mouse · sound · video';
     row(g, 'keyboard', 'Keys & controls', () => this.ui.settingsPanel.show('keys')).hint.textContent = 'Every control';
@@ -190,6 +188,8 @@ export class Pause {
     key(askKeys, ['←', '→'], 'Stay or leave');
     key(askKeys, ['Enter'], 'Choose');
 
+    this.reports = new Reports(root, (cmd) => this.ui.cb.onChatSend(cmd));
+
     // the hints on the right of the rows, kept as what they stand for changes
     const sync = () => this._syncHints();
     onSocialChange(sync);
@@ -211,7 +211,7 @@ export class Pause {
     );
     // clicking anywhere off the rail resumes (keeps the user gesture for pointer lock)
     root.addEventListener('click', (e) => {
-      if (e.target.closest('.pm-rail')) return;
+      if (e.target.closest('.pm-rail, .rpt')) return;
       this.ui.sound('ui_click');
       this.ui.cb.onResume();
     });
@@ -430,6 +430,7 @@ export class Pause {
     if (on === !this.root.hidden) return;
     this.root.hidden = !on;
     this.ui.root.classList.toggle('paused', on);
+    this.reports.show(false);
     clearInterval(this._iv);
     clearTimeout(this._hitT);
     this.hitBar.hidden = true;

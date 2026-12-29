@@ -32,6 +32,7 @@
 //                                  opened), 'deck' { owner, deck }, 'xfer' { id, kind, moves } (cards moved: a trade, a
 //                                  bet put up, paid or given back), 'escrows' { ids } (a game carried on from the last
 //                                  server: the bets it holds). Additive: an older build's game simply never sends them
+//   { t: 'monitor', op, target, by, why } a report, or an admin's word on an ankle monitor (monitors.js take)
 //   { t: 'bots', add: { name: XP } }  what the bots in this game have earned since the last time (botranks.js)
 //   { t: 'finished' }              ...the match is ended and its records posted
 //   { t: 'saved', buf }            the game, saved (gzipped: handoff.js), and its match ended as 'handoff'
@@ -144,6 +145,7 @@ try {
     achieve: opts.achievements ? (m) => post({ t: 'ach', ...m }) : undefined,
     bestiary: opts.bestiary ? (m) => post({ t: 'seen', ...m }) : undefined,
     keepBots: (add) => post({ t: 'bots', add }),
+    keepMonitor: (m) => post({ ...m, t: 'monitor' }),
     packs: opts.packs ? (m) => post({ t: 'pack', ...m }) : undefined,
     cards: new RemoteCollection('cards'),
     loadouts: new RemoteCollection('loadout'),
@@ -249,6 +251,10 @@ function onMessage(m) {
     }
     case 'progress':
       game.onProgress(m.tok, m);
+      break;
+    case 'monitors': // who wears an ankle monitor now
+      game.monitors = m.all;
+      game.match?.tags?.set(m.all);
       break;
     case 'achieved':
       game.ach.achieved(m.user, m.ids, m.xp || 0);

@@ -14,8 +14,7 @@ export function playerCard(into, who) {
   el('i', 'match-kc-pic', into).innerHTML = picArt(who.pic || 0) + borderArt(who.border || 0);
   el('div', 'match-kc-art', into).innerHTML = cardArt(who.card || 0);
   const w = el('div', 'match-kc-who', into);
-  el('b', '', w, who.name.replace(/ \[BOT\]$/, ''));
-  if (/ \[BOT\]$/.test(who.name)) el('em', '', w, 'Bot');
+  el('b', '', w, who.name);
   const at = el('div', 'match-kc-at', into);
   at.title = rankName(level);
   el('i', '', at).innerHTML = rankIcon(level);

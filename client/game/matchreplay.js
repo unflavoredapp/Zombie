@@ -180,7 +180,7 @@ export class MatchReplay {
     else if (e.k === REV.KILL && e.by === this.clip.star) {
       const w = WEAPONS[e.weapon];
       this.hits = (this.hits || 0) + 1;
-      g.matchHud?.replayKill(g.name(e.id), g.teamColor(e.id), { gun: e.weapon, head: e.head, kind: w ? (w.melee ? 'blade' : 'gun') : 'blast' });
+      g.matchHud?.replayKill(g.name(e.id), g.teamColor(e.id), { gun: e.weapon, foe: g.match?.teams.get(e.id), head: e.head, kind: w ? (w.melee ? 'blade' : 'gun') : 'blast' });
     }
   }
   look(cam) {

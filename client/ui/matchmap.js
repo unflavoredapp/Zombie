@@ -241,6 +241,18 @@ export class MatchMap {
       eg.stroke();
       eg.fill();
     }
+    // whoever wears an ankle monitor: a red dot with a ring going out from it, held at the edge when they are past it
+    for (const m of d.tagged || []) {
+      const p = on(m.x, m.z), t = (performance.now() % 1200) / 1200;
+      clampEdge(p);
+      eg.strokeStyle = `rgba(255, 59, 42, ${(1 - t).toFixed(2)})`;
+      eg.lineWidth = 2 * u;
+      eg.beginPath(), eg.arc(p[0], p[1], (4 + t * 9) * u, 0, 7), eg.stroke();
+      eg.fillStyle = '#ff3b2a';
+      eg.strokeStyle = '#fff';
+      eg.lineWidth = 1.5 * u;
+      eg.beginPath(), eg.arc(p[0], p[1], 4 * u, 0, 7), eg.fill(), eg.stroke();
+    }
     // your side
     for (const m of d.mates) {
       const p = on(m.x, m.z);

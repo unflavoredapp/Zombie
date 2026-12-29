@@ -253,6 +253,7 @@ export class BombMatch extends Deathmatch {
     if (g.phase !== PHASE.DAY) return;
     if (this.over > 0) return super.update(dt);
     this.stages();
+    this.tags.update();
     this.chat.update();
     if (this.bomb.is !== this.wasIs) this.chat.bomb(this.bomb.is, this.wasIs), (this.wasIs = this.bomb.is);
     this.replay.record();

@@ -14,6 +14,8 @@ export const methods = {
     // (in a match anybody may look on: "spectate", with or without the stroke, and a name, next or off after it)
     const look = this.match && /^\/?(?:spectate|spec|watch)(?:\s+(.{1,24}))?$/i.exec(text);
     if (look && (!p.admin || !look[1] || this.match.mates(p).length)) return this.lookOn(p, (look[1] || '').trim());
+    const rep = this.match && /^\/report\s+(\d{1,5})(?:\s+(\w{1,12}))?$/i.exec(text);
+    if (rep) return this.match.tags.report(p, rep[1], (rep[2] || '').toLowerCase());
     if (p.admin && text.startsWith('/')) {
       const args = text.slice(1).split(/\s+/);
       this.track.event('admin', p, { command: args.join(' ').slice(0, 60) }); // (a match with these in it is no ordinary one)

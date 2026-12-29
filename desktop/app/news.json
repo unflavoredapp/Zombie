@@ -1,9 +1,9 @@
 [
+  ["28.12.2026", "Items", "Claymore and bouncing betty", "The claymore stands on two legs with two laser beams: an enemy who walks through one sets it off. The betty jumps out of the ground, so lie down. The pipe bomb is lit, then thrown."],
+  ["28.12.2026", "Match", "Ankle monitor", "Reported by three players or caught by an admin? You keep playing, but everybody sees where you are for three days. Report from the Esc menu."],
+  ["28.12.2026", "Match", "Kill, card, XP", "The kill first, then the calling card of who it was, then your XP and level bar on their own."],
+  ["28.12.2026", "Match", "Smarter players", "They slide, aim down their sights and peek corners, set charges, and talk trash."],
   ["28.12.2026", "Guns", "Aiming reworked", "Clear sights with thin frames, a proper red dot, and the holo and scope have their reticles back. More zoom, faster to the eye, darker edges, and recoil that wanders the same way each time so you can learn it."],
-  ["28.12.2026", "Match", "Kills and XP", "One display under your crosshair: who, with what, every XP counted up, and how far to the next level."],
   ["28.12.2026", "Match", "The kill cam", "The whole fight out of their eyes: their sights, every hit on you, your health going down, and the last shot slowed down."],
-  ["28.12.2026", "Match", "Hot zone", "Team Deathmatch: a ring that moves every minute. Kills from inside it count double."],
-  ["28.12.2026", "Match", "Two rounds down", "Search and Destroy: a side two rounds behind sees where everybody is once, 12 seconds in."],
-  ["28.12.2026", "Lobby", "A new look", "One plain frame on grey, the shop and inventory in it, nothing that pops up over it. All 12 profile pictures and 10 calling cards are new too."],
-  ["28.12.2026", "Map", "Meridian Hall", "A motor show by night, for Search and Destroy only. Crouch through the air vents to come out behind them."]
+  ["28.12.2026", "Match", "Hot zone", "Team Deathmatch: a ring that moves every minute. Kills from inside it count double."]
 ]

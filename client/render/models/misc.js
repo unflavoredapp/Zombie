@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PROJ, ITEM } from '../../../shared/defs.js';
 import { MeshBuilder, partsToGroup, makeRng } from '../materials.js';
-import { createWorldWeapon } from './weapons.js';
+import { createSetClaymore, createWorldWeapon } from './weapons.js';
 
 const PI = Math.PI;
 let crateParts = null, chuteParts = null;
@@ -221,13 +221,16 @@ function skyFlare() {
 const HELD = {
   [PROJ.GRENADE]: { item: ITEM.GRENADE, y: 0.033, rot: [0, 0, PI / 2 - 0.12] }, // on its side, rocked onto the spoon
   [PROJ.DECOY]: { item: ITEM.DECOY, y: 0.052, rot: [0, 0, 0] }, // standing on its feet
+  // (set down: how far its middle is from the floor. A claymore stands on its legs, a betty is in the ground to its lid)
+  [PROJ.CLAYMORE]: { item: ITEM.CLAYMORE, y: 0.045, rot: [0, 0, 0], set: true },
+  [PROJ.BETTY]: { item: ITEM.BETTY, y: -0.026, rot: [0, 0, 0], set: true },
 };
 function heldProjectile(projType) {
   const h = HELD[projType];
   const g = new THREE.Group();
   g.name = `proj_${projType}`;
   g.userData.projType = projType;
-  const m = createWorldWeapon(h.item);
+  const m = projType === PROJ.CLAYMORE ? createSetClaymore() : createWorldWeapon(h.item);
   g.add(m);
   g.userData.model = m;
   g.userData.rest = h;

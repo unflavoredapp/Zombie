@@ -357,7 +357,7 @@ export const methods = {
       const wp = p.waypoint;
       w.u8((p.onAir ? PLF.ON_AIR : 0) | (wp ? PLF.WAYPOINT : 0));
       w.u16(p.kills + p.zkills);
-      w.u16(Math.min(9999, Math.round(p.ping)));
+      w.u16(Math.min(9999, Math.round(p.bot ? 16 + ((p.id * 7717) % 53) + ((Math.floor(this.time / 4) * (p.id + 3)) % 9) : p.ping)));
       w.u16(this.match ? pvpInfo(p.pvp).level : this.levelOf(p)); // (in a match, the rank of the matches)
       if (wp) {
         w.i16(qpos(wp.x));

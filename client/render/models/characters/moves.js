@@ -7,7 +7,7 @@ import { HIPS, SPINE, CHEST, NECK, HEAD, CLAV_L, CLAV_R, THIGH_L, THIGH_R } from
 import { A } from './posekit.js';
 
 export const MOVES = ['breathe', 'stance', 'glance', 'gun check', 'set off', 'stop', 'turn on the spot', 'walk', 'run', 'side step', 'back off', 'take off', 'in the air', 'land',
-  'crouch and rise', 'crouch walk', 'recoil', 'burst', 'low ready', 'draw', 'up from a run', 'reload'];
+  'crouch and rise', 'crouch walk', 'recoil', 'burst', 'low ready', 'draw', 'up from a run', 'reload', 'set down'];
 
 const { PI, sin, cos, abs, min, max, exp } = Math;
 const clamp = (x, a, b) => max(a, min(b, x)), smooth = (x) => x * x * (3 - 2 * x);
@@ -96,6 +96,12 @@ export class Moves {
     const leg = (th, dt, dk, splay = 0, flat = 0.9) => (A(p, th, dt, 0, th === THIGH_L ? -splay : splay), A(p, th + 1, dk, 0, 0), A(p, th + 2, -(dt + dk) * flat, 0, 0));
     const before = reach();
 
+    // set down: over what is put on the ground, a knee well bent, and up again
+    const sd1 = v.pulseSet < 1 ? smooth(clamp(sin(PI * v.pulseSet ** 0.8), 0, 1)) * up : 0;
+    if (sd1 > 0) {
+      A(p, SPINE, -0.5 * sd1, -0.1 * sd1, 0), A(p, CHEST, -0.22 * sd1, 0, 0);
+      leg(THIGH_L, 1.15 * sd1 * (1 - cr * 0.6), -1.5 * sd1 * (1 - cr * 0.6)), leg(THIGH_R, 0.25 * sd1 * (1 - cr * 0.6), -1.35 * sd1 * (1 - cr * 0.6), 0, 0.5);
+    }
     // breathe
     const br = sin(t * 1.7) * (1 - mv * 0.6) * u;
     A(p, CHEST, 0.018 * br, 0, 0);

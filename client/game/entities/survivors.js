@@ -79,6 +79,7 @@ export const methods = {
     const def = WEAPONS[w];
     if (e.q[5] & PFLAG.ZOMBIE || def?.melee) e.view?.melee();
     else if (w === ITEM.MOLOTOV || w === ITEM.PIPEBOMB || w === ITEM.GRENADE || w === ITEM.DECOY) e.view?.throwAnim();
+    else if (w === ITEM.CLAYMORE || w === ITEM.BETTY) e.view?.setDown();
     else e.view?.fire();
   },
 
@@ -151,6 +152,7 @@ export const methods = {
       v.setTeam?.(tint, foe);
     }
     v.setRank?.(g.match?.teams.get(e.id)?.level || 0); // (on their sleeves)
+    v.setMonitor?.(!!g.match?.teams.get(e.id)?.tag);
     const grips = g.gun.gunner === e.id; // at the mounted gun: both hands on it, their own weapon put away
     // afloat in the lake or a pond (shared/swim.js): swimming, the weapon put away; in with a splash from a jump
     const afloat = !dead && !zombie && !carted && e.seatK === 0 && afloatAt(g.world, e.rx, e.ry, e.rz);

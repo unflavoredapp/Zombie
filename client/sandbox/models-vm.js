@@ -240,7 +240,7 @@ if (params.get('vm') === 'hands') {
   const lines = [];
   const place = (id, x, z) => {
     const w = createWorldWeapon(id);
-    if (id === ITEM.MOLOTOV || id === ITEM.PIPEBOMB || id === ITEM.FLARE || id === ITEM.GRENADE || id === ITEM.DECOY) {
+    if (id === ITEM.MOLOTOV || id === ITEM.PIPEBOMB || id === ITEM.FLARE || id === ITEM.GRENADE || id === ITEM.DECOY || id === ITEM.CLAYMORE || id === ITEM.BETTY) {
       w.rotation.set(-PI2, 0, 0); // lie down, top toward -Z
       w.position.set(x, 0.035, z);
     } else {

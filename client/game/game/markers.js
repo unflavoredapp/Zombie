@@ -3,7 +3,7 @@ import { HOT } from '../../../shared/hotzone.js';
 import { rankIcon } from '../../ui/ranks.js';
 import { MEDIC } from '../../../shared/pvp.js';
 import * as THREE from 'three';
-import { ZOMBIE_DEFS, ZTYPE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
+import { ITEM, PROJ, ZOMBIE_DEFS, ZTYPE, ZONE, ZONE_NAMES } from '../../../shared/defs.js';
 import { ACT, ENT, PING_KIND, PFLAG, ZSTATUS } from '../../../shared/protocol.js';
 import { SUPPLIES, SUPPLY_NEED, W, supplyOfHint } from '../act.js';
 import { SUPPLY_HELP, narrowedAt } from '../../../shared/supplyhelp.js';
@@ -255,6 +255,13 @@ export const methods = {
       const d = dist(e.rx, e.rz);
       if (d < 40 && Math.abs(e.ry - rp.y) < 3 && this.project(e.rx, e.ry + 0.9, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: glyph('downed'), name: this.name(id), sub: `${Math.ceil(left)}s · ${Math.round(d)}m`, bar: left / MEDIC.WINDOW, cls: 'downed', scale: 1 });
     }
+    // the charges of one's own side, so that nobody walks into them
+    if (this.match) for (const e of this.entities.ents.values()) {
+      if (e.kind !== ENT.PROJECTILE || (e.ptype !== PROJ.CLAYMORE && e.ptype !== PROJ.BETTY) || (e.owner !== this.myId && this.isEnemy(e.owner))) continue;
+      const d = dist(e.rx, e.rz);
+      if (d < 25 && this.project(e.rx, e.ry + 0.45, e.rz, sc)) wm.push({ kind: 'flag', x: sc.x, y: sc.y, icon: itemIcon(e.ptype === PROJ.CLAYMORE ? ITEM.CLAYMORE : ITEM.BETTY), name: '', sub: '', cls: 'charge', scale: Math.max(0.55, 0.9 - d / 60) });
+    }
+    if (this.match) this.tags.marks((m) => wm.push(m), this.killcam.live ? this.camera.position : rp, sc);
     const hot = this.hotzone.now;
     if (hot && this.self.alive) {
       const d = dist(hot.x, hot.z), y = this.world.arena.level + 3.2;
@@ -338,6 +345,7 @@ export const methods = {
       car: this.world.car,
       arena: !!this.world.arena,
       hot: this.hotzone.now,
+      tagged: this.match ? this.tags.dots() : null,
       sites: this.world.arena?.bomb?.sites,
       bomb: this.bombs.live && this.bombs.on.is !== 0 && (this.bombs.attacking || this.bombs.on.is === 2) ? this.bombs.on : null,
       pings: this.pings,

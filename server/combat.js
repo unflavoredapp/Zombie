@@ -28,6 +28,7 @@ import {
   BURN,
   greenBlood,
 } from '../shared/defs.js';
+import { charges } from './charges.js';
 import { ENT, qpos, qangle16, qpitch } from '../shared/protocol.js';
 import { shotDirections, eyeHeight } from '../shared/playersim.js';
 import { loadoutCombatEffect, playerMods } from './loadouts.js';
@@ -73,6 +74,8 @@ const FLIGHTS = {
   [PROJ.PIPEBOMB]: 'flyThrown',
   [PROJ.GRENADE]: 'flyThrown',
   [PROJ.DECOY]: 'flyThrown',
+  [PROJ.CLAYMORE]: 'flyCharge',
+  [PROJ.BETTY]: 'flyCharge',
 };
 const SETTLED = 2; // (a flight's answer: it put itself where it is)
 const _flight = { ox: 0, oy: 0, oz: 0, nx: 0, ny: 0, nz: 0, dx: 0, dy: 0, dz: 0, len: 0, hitWorld: false, hx: 0, hy: 0, hz: 0 };
@@ -227,6 +230,7 @@ export class Combat {
       let wallCol = _ray.col;
       let wallTerrain = _ray.terrain;
       this.pelletHits(p, t, ox, oy, oz, dx, dy, dz, wallT, tmp);
+      if (g.match) this.shotAtCharge(p, ox, oy, oz, dx, dy, dz, _hits.length ? Math.min(wallT, _hits[0].t) : wallT);
       // (in a match: on through a thin or a soft wall that stopped it, with what is left of it. Who is behind is struck from the
       // same line, so as if from here: only as far as the next thing in the way)
       let through = 1;
@@ -818,6 +822,7 @@ export class Combat {
     );
     g.sound(SOUND.EXPLOSION, x, y, z, 260);
     if (g.breaches) g.breaches.blast(x, y, z, opts.weapon === ITEM.RPG ? POWER.ROCKET : POWER.GRENADE, opts.owner);
+    this.setOff(x, y, z, radius);
     g.blastWrecks(x, y, z, radius);
     g.blastTrees(x, y, z, radius);
     if (g.vehicles.list.length) g.vehicles.blast(x, y, z, radius, (opts.structures || opts.zombies || 0) * (g.match ? 3 : 1), opts.owner);
@@ -849,8 +854,9 @@ export class Combat {
         if (!h.alive || !opts.owner || (g.match ? !g.match.enemies(opts.owner, h) : !h.zombie)) continue;
         const d = Math.hypot(h.state.x - x, h.state.z - z);
         if (g.match && !g.zm.clearLine(x, y + 0.4, z, h.state.x, h.state.y + 1, h.state.z)) continue; // (a wall is cover from it)
-        if (d < radius) {
-          g.damagePlayer(h, opts.zombies * (1 - d / radius), { kind: KILLER.PLAYER, id: opts.owner.id, weapon: opts.weapon || 0, x, z });
+        const share = opts.share ? opts.share(h) : 1; // (a charge that looks one way, or bursts over whoever is flat on the ground)
+        if (d < radius && share > 0) {
+          g.damagePlayer(h, opts.zombies * share * (1 - d / radius), { kind: KILLER.PLAYER, id: opts.owner.id, weapon: opts.weapon || 0, x, z });
           marks |= 8 | (h.alive ? 0 : 2);
         }
       }
@@ -894,6 +900,7 @@ export class Combat {
   throwProjectile(p, item) {
     const s = p.state;
     const def = THROWABLES[item];
+    if (def.plant) return this.setCharge(p, item);
     const pitch = s.pitch + 0.12;
     const cp = Math.cos(pitch);
     const dx = -Math.sin(s.yaw) * cp;
@@ -1325,4 +1332,4 @@ export class Combat {
     }
   }
 }
-
+Object.assign(Combat.prototype, charges);

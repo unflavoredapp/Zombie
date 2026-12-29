@@ -153,7 +153,7 @@ const COUNT = {
   ksnipe: [ITEM.HUNTING_RIFLE, ITEM.CROSSBOW, ITEM.H6],
   kpistol: [ITEM.PISTOL, ITEM.REVOLVER, ITEM.DEAGLE, ITEM.G34],
   kknife: [ITEM.KNIFE],
-  kblast: [ITEM.GRENADE, ITEM.PIPEBOMB, ITEM.RPG],
+  kblast: [ITEM.GRENADE, ITEM.PIPEBOMB, ITEM.RPG, ITEM.CLAYMORE, ITEM.BETTY],
 };
 export const GUN_COUNT = Object.fromEntries([...GUNS, ...SIDEARMS].map((o) => [o.gun, gunStat(o.gun)]));
 export const KILL_COUNT = Object.fromEntries(Object.entries(COUNT).flatMap(([stat, list]) => list.map((w) => [w, stat])));

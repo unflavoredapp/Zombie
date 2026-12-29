@@ -73,6 +73,8 @@ export const ITEM_DEFS = {
   [ITEM.PIPEBOMB]: { name: 'Pipe Bomb', cat: 'throw', stack: 3, color: 0x566573, desc: 'Beeps, lures the horde, then a big boom.' },
   [ITEM.FLARE]: { name: 'Road Flare', cat: 'throw', stack: 4, color: 0xe04a2a, desc: 'Burns bright red for 40s. Lights the area, pinning Shades.' },
   [ITEM.GRENADE]: { name: 'Frag Grenade', cat: 'throw', stack: 3, color: 0x4b5a32, desc: 'Bounces, rolls, and bursts two seconds after the throw. No beeping: the dead never see it coming.' },
+  [ITEM.CLAYMORE]: { name: 'Claymore', cat: 'throw', stack: 3, color: 0x55603a, desc: 'Stands on two legs with two laser beams out in front. Goes off when an enemy walks through one: jump over, or shoot it.' },
+  [ITEM.BETTY]: { name: 'Bouncing Betty', cat: 'throw', stack: 3, color: 0x4a4f45, desc: 'Buried in the ground. Stepped on, it jumps to chest height and bursts: lie down under it.' },
   [ITEM.DECOY]: { name: 'Noisemaker', cat: 'throw', stack: 3, color: 0xb8402c, desc: 'A wound-up alarm clock. Rings for 15s where it lands, and the dead for 45 m around go to it. Hurts nothing.' },
 
   [ITEM.JACKET]: { name: 'Padded Jacket', cat: 'armor', stack: 1, color: 0x5d4e37, armor: 60, absorb: 0.3, desc: 'Absorbs 30% damage.' },
@@ -222,9 +224,14 @@ export const THROWABLES = {
   // the frag: thrown further and faster, bursts on a short fuse wherever it has rolled to, gives itself away to nothing
   [ITEM.GRENADE]: { fuse: 2.2, radius: 5, damage: 260, speed: 19, noise: 130, bounce: 0.35, roll: 7 },
   // the noisemaker: hurts nothing, pulls the dead off a place for a quarter of a minute
+  // set at one's feet, not thrown (server/charges.js): arm: s till they are live; near: m to who sets them off; fuse: s from then to the blast
+  [ITEM.CLAYMORE]: { plant: true, arm: 1.4, near: 3.4, fuse: 0.18, radius: 6.5, damage: 240, speed: 0, noise: 130 },
+  [ITEM.BETTY]: { plant: true, arm: 1.4, near: 1.9, fuse: 0.42, radius: 5.5, damage: 240, speed: 0, noise: 130 },
   [ITEM.DECOY]: { fuse: 0, radius: 0, damage: 0, speed: 15, lure: 45, lureTime: 15 },
 };
-export const THROW_ITEMS = [ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY, ITEM.FLARE];
+// a claymore's two beams: how long, how far either side of straight ahead (rad), and how near one's middle comes to it that is in it
+export const BEAM = 3.4, BEAM_A = 0.5, BEAM_R = 0.36;
+export const THROW_ITEMS = [ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY, ITEM.FLARE, ITEM.CLAYMORE, ITEM.BETTY];
 
 export const CONSUMABLES = {
   [ITEM.BANDAGE]: { heal: 25, time: 2.2 },

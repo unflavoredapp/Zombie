@@ -267,10 +267,10 @@ export class BombGame {
       up[k][1]++;
       if (p.status !== PSTATUS.DEAD) up[k][0]++;
     }
-    const cam = g.killcam, eyes = cam.live ? { name: g.name(cam.live).replace(/ \[BOT\]$/, ''), color: TEAMS[this.side].color, hint: this.mates().length > 1 ? 'click: next' : '' } : null;
-    const hand = b.hand && b.hand !== g.myId ? g.name(b.hand).replace(/ \[BOT\]$/, '') : '';
+    const cam = g.killcam, eyes = cam.live ? { name: g.name(cam.live), color: TEAMS[this.side].color, hint: this.mates().length > 1 ? 'click: next' : '' } : null;
+    const hand = b.hand && b.hand !== g.myId ? g.name(b.hand) : '';
     const look = b.looked && b.phase === PH.LIVE && g.time - (this.lookT ?? -9) < SND.SEEN ? (b.behind === this.side ? 1 : 2) : 0;
-    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing, done: this.hands ? this.hands.t / (this.doing === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by).replace(/ \[BOT\]$/, '') : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
+    return { look, b, side: this.side, up, could: this.doing ? 0 : this.could(), doing: this.doing, done: this.hands ? this.hands.t / (this.doing === DOING.ARM ? SND.ARM : SND.CUT) : 0, me: g.myId, carrier: b.by && b.by !== g.myId ? g.name(b.by) : '', eyes, bind: bindLabel('interact'), score: g.match.score, left: g.global.timeLeft, other: hand && this.could() === 0 ? `${hand} is ${b.what === DOING.ARM ? 'arming the bomb' : 'cutting the wires'}` : '' };
   }
 
   reset() {

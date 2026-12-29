@@ -9,6 +9,7 @@ export function doubleOf(g, id) {
   const v = createSurvivor(id * 31 + 7, g.lookOf(id) ?? undefined);
   if (!g.match?.ffa) v.setTeam?.(TEAMS[g.sideOf(id)]?.tint || 0, id !== g.myId && g.isEnemy(id));
   v.setRank?.(g.match?.teams.get(id)?.level || 0);
+  v.setMonitor?.(!!g.match?.teams.get(id)?.tag);
   g.scene.add(v.object);
   return v;
 }

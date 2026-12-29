@@ -57,5 +57,5 @@ export function rankIcon(level, dashes = -1) {
   const { rank, step } = rankOf(level);
   const marks = DRAW[rank](step).map(([c, d]) => `<g fill="${INK}" stroke="${INK}" stroke-width="4.4" stroke-linejoin="round">${d}</g><g fill="${c}">${d}</g>`).join('');
   const under = dashes < 0 ? '' : Array.from({ length: DASHES }, (_, i) => `<rect x="${n1(2 + i * 10.2)}" y="68" width="8.6" height="4.6" fill="${i < dashes ? LIT : '#565b63'}" stroke="${INK}" stroke-width="1"/>`).join('');
-  return `<svg viewBox="${dashes < 0 ? '-1 -1 66 66' : '-1 -1 66 76'}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${marks}${under}</svg>`;
+  return `<svg viewBox="${dashes < 0 ? '-3 -3 70 70' : '-3 -3 70 79'}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${marks}${under}</svg>`;
 }

@@ -70,7 +70,7 @@ async function frames() {
   const fp = (item, state, q) => out.push({ section: 'fp', item: NAME[item] || 'hands', state, name: `${NAME[item] || 'hands'}-${state}`, path: `${sb}vm=${item}&${q}&clip=1` });
   const guns = Object.keys(WEAPONS).map(Number).filter((id) => !WEAPONS[id].melee);
   const melee = Object.keys(WEAPONS).map(Number).filter((id) => WEAPONS[id].melee);
-  const throws = [ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.FLARE, ITEM.GRENADE, ITEM.DECOY].filter(Boolean);
+  const throws = [ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.FLARE, ITEM.GRENADE, ITEM.DECOY, ITEM.CLAYMORE, ITEM.BETTY].filter(Boolean);
   if (sections.includes('fp')) {
     for (const id of guns) {
       const w = WEAPONS[id];

@@ -1,6 +1,6 @@
 // Game: what the events of our own predicted simulation (playersim.js) look and sound like here.
 import { WATER_LEVEL } from '../../../shared/constants.js';
-import { ITEM } from '../../../shared/defs.js';
+import { ITEM, THROWABLES } from '../../../shared/defs.js';
 import { currentWeapon } from '../../../shared/playersim.js';
 import { nkStrike } from '../nunchaku.js';
 import { perkMods } from '../../../shared/progress.js';
@@ -56,7 +56,8 @@ export const methods = {
         case 'throw':
           this.killcam.fired?.();
           this.vm.throwItem();
-          a.playLocal('throw');
+          if (THROWABLES[ev.item]?.plant) this.landVel += 0.09 * 8 * Math.E, a.playLocal('switch', { volume: 0.7 }); // (down to it, and up)
+          else a.playLocal('throw');
           break;
         case 'switch':
           a.playLocal('switch', { volume: 0.6 });

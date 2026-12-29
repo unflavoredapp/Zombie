@@ -2,8 +2,15 @@
 // noisemaker, an RPG grenade, acid, a roper's rope. Drawn at its samples, tumbling while it flies, lying as it lies
 // once it stops. Laid onto Entities as methods (addMethods), so they are called on it as this.name(...).
 import * as THREE from 'three';
-import { PROJ } from '../../../shared/defs.js';
+import { PROJ, IMPACT, ITEM, THROWABLES } from '../../../shared/defs.js';
+import { BEAM, BEAM_A } from '../../../shared/defs/itemdefs.js';
+import { raycastWorld } from '../../../shared/collision.js';
+import { EYE } from '../../render/models/weapons/claymore.js';
 import { createProjectile } from '../../render/models/misc.js';
+
+const EYE_Y = 0.154; // (weapons/claymore.js: the middle of an eye)
+const _hit = { t: -1, col: null, terrain: false };
+let beamMat = null;
 
 export const methods = {
   // Entities.onCreate
@@ -42,6 +49,41 @@ export const methods = {
   // The frag grenade and the noisemaker (models/misc.js heldProjectile): tumbling while they fly or roll, then settling
   // into how each lies still (userData.rest) - and the noisemaker, once down, rings: it rattles on its feet, and its
   // bells are heard (the 'alarm' loop) until the server takes it away.
+  // a claymore's two beams, once it is live: a red line out of either eye as far as it is looked along (charges.js BEAM), or to the first thing in the way
+  beams(e) {
+    e.beams = true;
+    beamMat ||= new THREE.MeshBasicMaterial({ color: 0xff2414, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+    const y0 = e.ry + e.obj.userData.rest.y + EYE_Y, yaw = e.face || 0;
+    for (const k of [-1, 1]) {
+      const a = yaw - k * BEAM_A, x = e.rx + Math.cos(yaw) * k * EYE[0], z = e.rz - Math.sin(yaw) * k * EYE[0];
+      raycastWorld(this.g.world, x, y0, z, -Math.sin(a), 0, -Math.cos(a), BEAM, _hit);
+      const l = _hit.t < 0 ? BEAM : Math.min(BEAM, _hit.t);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, l, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, -l / 2), beamMat);
+      m.position.set(k * EYE[0], EYE_Y, -0.01);
+      m.rotation.y = -k * BEAM_A;
+      m.renderOrder = 3;
+      e.obj.add(m);
+    }
+  },
+  // A claymore or a betty (server/charges.js): where it was set and as it was turned, there once the hands have put it down; a betty that has been
+  // trodden on comes up out of the ground, turning
+  updateCharge(e, dt) {
+    const o = e.obj, g = this.g;
+    e.setT = (e.setT ?? 0) + dt;
+    e.foot ??= e.ry;
+    o.visible = e.setT > (e.owner === g.myId ? 0.62 : 0.4);
+    if (e.ptype === PROJ.CLAYMORE) o.rotation.y = e.face || 0;
+    if (e.ptype === PROJ.CLAYMORE && e.setT > THROWABLES[ITEM.CLAYMORE].arm && !e.beams) this.beams(e);
+    const up = e.ry - e.foot;
+    if (up > 0.03) {
+      if (!e.popped) {
+        e.popped = true;
+        for (const a of [-0.1, 0, 0.1]) g.effects.impact(IMPACT.DIRT, e.rx + a, e.foot + 0.04, e.rz + a, 0, 1, 0);
+      }
+      o.rotation.y += dt * 22;
+    }
+    o.position.set(e.rx, e.ry + o.userData.rest.y, e.rz);
+  },
   updateThrowable(e, moved, dt, time) {
     const o = e.obj;
     const r = o.userData.rest;
@@ -92,7 +134,8 @@ export const methods = {
         e.tz = e.rz;
       }
       e.obj.position.set(e.rx, e.ry, e.rz);
-    } else if (e.obj?.userData.rest) this.updateThrowable(e, moved, dt, time);
+    } else if (e.obj?.userData.rest?.set) this.updateCharge(e, dt);
+    else if (e.obj?.userData.rest) this.updateThrowable(e, moved, dt, time);
     else if (e.obj) {
       e.obj.position.set(e.rx, e.ry, e.rz);
       if (moved) {

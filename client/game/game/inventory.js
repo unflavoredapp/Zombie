@@ -172,6 +172,8 @@ export const methods = {
       onHoverStructure: (t) => this.pointBuildMenu(t),
       onSelectThrowable: (item) => this.conn.action(ACT.SELECT_THROWABLE, item),
       onCloseInventory: () => this.state === 'playing' && this.toggleInventory(false),
+      // who else is in the match, to report
+      onPeople: () => [...(this.match?.teams || [])].filter(([id]) => id !== this.myId && this.players.has(id)).map(([id, t]) => ({ id, name: this.name(id), tag: t.tag || 0 })),
       onSpawn: () => {
         if (!this.admin) return;
         this.ui.showPause(false);

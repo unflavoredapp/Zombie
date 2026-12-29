@@ -95,7 +95,7 @@ export class Room {
 
     // (analytics: the game records its matches - only worth it with a database to write them to. achievements and the
     // bestiary: an account's go to the database too, and a guest's to their browser either way)
-    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, firstMap, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all() };
+    const opts = { ...lobby.gameOpts, maxPlayers, inviteOnly, difficulty: this.difficulty, startAct: this.startAct, mode: this.mode, firstMap, bots: this.bots, analytics: !!lobby.matches, achievements: !!lobby.achievements, bestiary: !!lobby.bestiary, packs: !!lobby.packs, botXp: lobby.botRanks?.all(), monitors: lobby.monitors?.all() };
     this.builtAhead = !pin && !!prepared && this.congestion === prepared.congestion;
     if (this.builtAhead) {
       this.worker = prepared.worker;
@@ -353,6 +353,8 @@ export class Room {
         return this.lobby.achievements?.add(m.user, m.add, m.feats, m.strangers, this);
       case 'bots':
         return this.lobby.botRanks?.add(m.add);
+      case 'monitor':
+        return this.lobby.monitors?.take(m);
       case 'seen':
         return this.lobby.bestiary?.add(m.user, m.mask);
       case 'pack': {
@@ -458,6 +460,10 @@ export class Room {
     } else if (m.op === 'bump') stats.bump(this.recs.get(m.tok), m.stat, m.n);
     else if (m.op === 'best') stats.best?.(this.recs.get(m.tok), m.day);
     else if (m.op === 'ach') Promise.resolve(stats.achKeep?.(this.recs.get(m.tok), m.stats, m.paid, m.day)).catch((err) => this.lobby.log(`achievement progress could not be kept (${err.message})`));
+  }
+
+  monitorsChanged(all) {
+    if (!this.closed) this.worker.postMessage({ t: 'monitors', all });
   }
 
   // a player's picks changed (/api/progress/pick): whoever plays on that record in this game gets them

@@ -57,6 +57,51 @@ function view(g, s) {
   return _view.t < 0;
 }
 
+// Somebody was there a moment ago and has gone behind something. b.peek: which side of it is open (dir), how many looks are left (n), and whether it is
+// on the way out or back. The way its feet go now, or null: it does not, or is done with it. Good ones do it oftener, and quicker
+function peek(bots, p, t) {
+  const g = bots.g, b = p.bot, s = p.state, l = b.last;
+  let k = b.peek;
+  if (!l || t - l.t < 0.25 || t - l.t > 6 || t < (b.peekN || 0)) return (b.peek = null);
+  const dx = l.x - s.x, dz = l.z - s.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+  if (!k) {
+    if (d < 5 || d > 40 || g.rng() > 0.05 + b.skill * 0.12) return null;
+    const eye = s.y + 1.5, at = (o) => [s.x - uz * o, s.z + ux * o], see = (o) => bots.clear(...((q) => [q[0], eye, q[1]])(at(o)), l.x, (l.y ?? s.y) + 1.2, l.z);
+    if (see(0)) return null; // (nothing in the way from here: there is no corner)
+    const dir = [1, -1].find((o) => g.nav.segClear(s.x, s.z, ...at(o * 1.3)) && see(o * 1.3));
+    if (!dir) return void (b.peekN = t + 0.6), null;
+    k = b.peek = { dir, n: 1 + Math.floor(g.rng() * 2.6), out: true, x: s.x, z: s.z, till: t + 1.1 };
+  }
+  const off = (-(s.x - k.x) * uz + (s.z - k.z) * ux) * k.dir;
+  if (k.out ? off > 1.05 || t > k.till : off < 0.12 || t > k.till) {
+    if (!k.out && --k.n <= 0) return (b.peekN = t + 3 + g.rng() * 4), (b.peek = null); // (seen enough: it goes)
+    (k.out = !k.out), (k.till = t + (k.out ? 0.9 : 0.55)), (k.rest = !k.out ? 0 : t + 0.1 + g.rng() * 0.35 * (1.3 - b.skill));
+  }
+  if (k.rest > t) return { x: 0, z: 0 };
+  const w = (k.out ? 1 : -1) * k.dir;
+  return { x: -uz * w, z: ux * w };
+}
+// is there a corner on its way within a few strides, and which way does it look so as to have who is behind it on the sights? (b.bendAt)
+function bend(g, p, want) {
+  const b = p.bot, s = p.state;
+  if (g.tick % 3 !== p.id % 3) return b.bentT > g.time - 0.2 && (b.bentT = g.time), b.bentT === g.time;
+  b.bent = false;
+  raycastWorld(g.world, s.x, s.y + 1.5, s.z, want.x, 0, want.z, 9, _view);
+  const ahead = _view.t < 0 ? 9 : _view.t;
+  // (to the side that opens up: far to see on that one, and a wall on it nearer by)
+  let best = 0, at = 0;
+  for (const a of [0.55, -0.55, 0.95, -0.95]) {
+    const c = Math.cos(a), q = Math.sin(a), x = want.x * c - want.z * q, z = want.x * q + want.z * c;
+    raycastWorld(g.world, s.x + want.x * 2, s.y + 1.5, s.z + want.z * 2, x, 0, z, 14, _view);
+    const far = _view.t < 0 ? 14 : _view.t;
+    raycastWorld(g.world, s.x, s.y + 1.5, s.z, x, 0, z, 14, _view);
+    const now = _view.t < 0 ? 14 : _view.t;
+    if (ahead > 2.2 && now < 6 && far - now > 5 && far > best) (best = far), (at = Math.atan2(-x, -z));
+  }
+  if (best) (b.bendAt = at), (b.bentT = g.time);
+  return !!best;
+}
+
 export function playMatch(bots, p) {
   const g = bots.g;
   const b = p.bot;
@@ -70,6 +115,9 @@ export function playMatch(bots, p) {
   const spotted = foe;
   const gun = WEAPONS[s.weapons[s.slot]];
   const seated = !!s.pass;
+
+  // ---- round a corner somebody has gone behind: out to look and back in, once or twice, and then round it (peek, below)
+  const corner = !foe && !seated && !b.hide && !b.nest ? peek(bots, p, t) : (b.peek = null);
 
   // ---- where it looks
   const away = seated ? null : ashore(g, p) || duckOut(g, p); // (out of the water, off from a grenade: before anything else)
@@ -126,6 +174,11 @@ export function playMatch(bots, p) {
     yaw = Math.atan2(-dx, -dz) + Math.sin(t * 2.4 + b.phase) * 0.05;
     pitch = Math.atan2((b.last.y ?? s.y) + 1.1 - eye, d);
     fast = 0.8;
+  } else if (!bolts && want && !corner && bend(g, p, want)) {
+    // (a corner coming up on its way: the sights are on where somebody would come out of it, before it is round it)
+    yaw = b.bendAt + Math.sin(t * 2 + b.phase) * 0.04;
+    pitch = 0;
+    fast = 0.75;
   } else {
     // nobody: along the way, with a look to one side or the other every so often; holding a spot, over what it watches
     if (t > (b.lookT || 0)) {
@@ -150,6 +203,7 @@ export function playMatch(bots, p) {
   let mx = want ? want.x : 0;
   let mz = want ? want.z : 0;
   if (b.nest?.in && !away && !b.go) mx = mz = 0; // (behind something, over which it shoots: botsense.js nests)
+  else if (corner) (mx = corner.x), (mz = corner.z);
   else if (sees && !seated && !b.hide && !b.nest && !away && style.strafe > 0.1) {
     // side to side, never for as long twice; in or out as it likes it
     if (t > (b.strT || 0)) {
@@ -176,7 +230,7 @@ export function playMatch(bots, p) {
     }
   }
   // (a window, a rail, a low wall it would be quicker over)
-  const hop = !seated && !away && !(sees && d < 25) ? hopFor(g, p) : (b.hop = null);
+  const hop = !seated && !away && !corner && !(sees && d < 25) ? hopFor(g, p) : (b.hop = null);
   if (hop) (mx = hop.x), (mz = hop.z);
   if (hop && !hop.walk) (face = wrapAngle(s.yaw + Math.max(-0.5, Math.min(0.5, wrapAngle(Math.atan2(-hop.x, -hop.z) - s.yaw)))));
   if (!seated && !hop) {
@@ -199,7 +253,7 @@ export function playMatch(bots, p) {
     // (it runs, gets its breath back at a walk, and runs again)
     if (s.stamina < 12) b.puff = true;
     else if (s.stamina > 45 + 40 * (1 - style.run)) b.puff = false;
-    if ((bolts || (b.run && (!sees || b.nest))) && f > 0.6 && !b.puff && !b.shore) btn |= BTN.SPRINT;
+    if ((bolts || (b.run && (!sees || b.nest))) && !corner && f > 0.6 && !b.puff && !b.shore) btn |= BTN.SPRINT;
     const moved = Math.hypot(s.x - b.lx, s.z - b.lz);
     if (moved > 0.5) {
       b.still = t;
@@ -212,10 +266,13 @@ export function playMatch(bots, p) {
     }
     if (g.tick % 6 === 0 && s.onGround && [g.world.structGrid, g.world.staticGrid].some((grid) => grid.query(s.x + (mx / ml) * 0.65, s.z + (mz / ml) * 0.65, 0.15, _near).some((c) => !(c.flags & (COL.NOBLOCK | COL.HUMANPASS)) && c.y0 < s.y + 0.6 && c.y1 > s.y + 0.5 && c.y1 < s.y + 1.4))) btn |= BTN.JUMP | BTN.FWD;
     // (caught at a run by somebody near: into a slide. And now and then on the way, because it can)
-    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 30 && g.rng() < 0.4 * (1 + style.close)) || (b.hide && !b.slid && Math.hypot(b.tx - s.x, b.tz - s.z) < 3.5) || (!foe && g.rng() < (0.002 + b.skill * 0.006) * (1 + style.close)))) {
+    if (s.sprinting && s.slideT === 0 && ((foe && !b.slid && d < 34 && g.rng() < 0.75 * (1 + style.close)) || (b.hide && !b.slid && Math.hypot(b.tx - s.x, b.tz - s.z) < 3.5) || (!foe && b.last && t - b.last.t < 5 && b.bentT === t && g.rng() < 0.3 + b.skill * 0.4) || (!foe && t > (b.slideN || 0) && g.rng() < (0.01 + b.skill * 0.02) * (1 + style.close)))) {
       b.slid = true;
       b.duckT = t + 0.7;
+      b.slideN = t + 3.5 + g.rng() * 6;
     }
+    // (a hop or two on a long run)
+    if (s.sprinting && s.onGround && !foe && t > (b.skipT || 0) && g.rng() < 0.015 * (style.hop * 6 + b.skill)) (b.skipT = t + 5 + g.rng() * 9), (btn |= BTN.JUMP);
     if (!foe) b.slid = false;
     if (hop && !hop.walk) {
       b.still = t;
@@ -262,7 +319,7 @@ export function playMatch(bots, p) {
   const best = pri && !(dry && foe && d < 14 && s.mags[SLOT_PISTOL] > 0) ? SLOT_PRIMARY : SLOT_PISTOL;
   if (s.slot !== best) slot = best;
   else if (gun && !gun.melee) {
-    const ads = (foe || (b.last && t - b.last.t < 1.5)) && d > style.ads && s.reloadT <= 0;
+    const ads = ((foe || (b.last && t - b.last.t < 1.5)) && d > style.ads * 0.75 && s.reloadT <= 0) || ((corner || (b.bentT === t && !s.sprinting && b.last && t - b.last.t < 8)) && s.reloadT <= 0);
     // (and holding a corner, most have the sights up already)
     if (ads || (b.low && ml < 0.2 && s.reloadT <= 0 && (b.role === 'sniper' || p.id % 3 !== 0))) btn |= BTN.ALT;
     if (sees && on && t > (b.restT2 || 0) && !(t < b.fireT)) {
@@ -306,6 +363,13 @@ export function playMatch(bots, p) {
       s.yaw = y0;
       s.pitch = p0;
     }
+  }
+
+  // ---- a charge, where it waits: looking the way somebody would come from
+  if (!seated && !foe && b.mines > 0 && b.low && ml < 0.2 && s.onGround && !g.match.over && !(b.last && t - b.last.t < 4) && t > (b.mineT || 0)) {
+    b.mineT = t + 6;
+    const item = b.role === 'camper' || b.role === 'sniper' ? ITEM.CLAYMORE : ITEM.BETTY;
+    if (g.rng() < 0.4 + b.wits * 0.5 && g.combat.throwProjectile(p, item)) b.mines--;
   }
 
   // the tick's commands, the look moving through them

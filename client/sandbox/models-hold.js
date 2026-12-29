@@ -91,7 +91,7 @@ if (pose === 'downed') {
 if (pose === 'seated') o.position.y = 0.45;
 // (Entities puts the weapon away in the water)
 if (pose === 'swim') sv.setWeapon(0);
-const pulse = { fire: () => sv.fire(), melee: () => sv.melee(), throw: () => sv.throwAnim() }[pose];
+const pulse = { fire: () => sv.fire(), melee: () => sv.melee(), throw: () => (/^(149|150)$/.test(new URLSearchParams(location.search).get('hold')) ? sv.setDown() : sv.throwAnim()) }[pose];
 const nk = q.has('nk') ? nkScript(q.get('nk'), q.get('hit') || '') : null;
 if (nk && nk.crouch) st.crouch = true;
 const inst = sv._inst;

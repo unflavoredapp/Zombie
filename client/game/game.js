@@ -2,6 +2,7 @@
 // (update). Its methods for each responsibility live in game/ (game/index.js lays them onto it).
 import { KillCam } from './killcam.js';
 import { HotGame } from './hotzone.js';
+import { TagGame } from './tagged.js';
 import { BombGame, readBomb } from './bomb.js';
 import { MatchReplay } from './matchreplay.js';
 import * as THREE from 'three';
@@ -176,6 +177,7 @@ export class Game {
     this.discoverT = 0;
     this.debugCam = null;
     this.killcam = new KillCam(this);
+    this.tags = new TagGame(this); // (the ankle monitors)
     this.hotzone = new HotGame(this); // (Team deathmatch)
     this.bombs = new BombGame(this); // (Search and Destroy)
     this.endReplay = new MatchReplay(this); // (at a match's end it takes the kill cam's place)

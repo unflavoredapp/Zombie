@@ -137,4 +137,7 @@ export const BASE_ITEM = {
   SKIN_CONTOUR: 146,
   SKIN_PLASMA: 147,
   SKIN_OBSIDIAN: 148,
+  // set down and left for somebody (server/charges.js)
+  CLAYMORE: 149,
+  BETTY: 150,
 };

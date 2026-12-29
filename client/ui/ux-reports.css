@@ -1,0 +1,16 @@
+/* the report list, beside the Esc menu (reports.js) */
+.stn-ui .rpt { position: absolute; left: calc(720 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(520 * var(--u)); max-height: 80vh; overflow: auto; padding: calc(18 * var(--u)); background: rgba(24, 26, 29, 0.96); border-top: 3px solid #ffc65a; color: #e9ebee; font-size: calc(16 * var(--u)); }
+.stn-ui .rpt[hidden] { display: none; }
+.stn-ui .rpt-t { display: block; font-size: calc(24 * var(--u)); }
+.stn-ui .rpt-p { margin: calc(6 * var(--u)) 0 calc(14 * var(--u)); color: #aeb4bc; line-height: 1.4; }
+.stn-ui .rpt-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--u)); padding: calc(7 * var(--u)) calc(6 * var(--u)); border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.stn-ui .rpt-row.open { background: rgba(255, 198, 90, 0.08); }
+.stn-ui .rpt-n { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: calc(7 * var(--u)); }
+.stn-ui .rpt-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stn-ui .rpt-n i { flex: 0 0 auto; width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.stn-ui .rpt-n svg { display: block; width: 100%; height: 100%; }
+.stn-ui .rpt-b { padding: calc(5 * var(--u)) calc(12 * var(--u)); background: #3a3e44; color: #fff; font: inherit; font-size: calc(14 * var(--u)); border: 0; cursor: pointer; }
+.stn-ui .rpt-b:hover { background: #ffc65a; color: #14171b; }
+.stn-ui .rpt-b.mon { background: #5a2420; }
+.stn-ui .rpt-b:disabled { background: none; color: #8d949c; cursor: default; }
+.stn-ui .rpt-why { flex: 1 0 100%; display: flex; gap: calc(8 * var(--u)); padding-bottom: calc(4 * var(--u)); }

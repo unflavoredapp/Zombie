@@ -42,6 +42,8 @@ import bat from './bat.js';
 import crossbow from './crossbow.js';
 import dbShotgun from './db-shotgun.js';
 import deagle from './deagle.js';
+import betty from './betty.js';
+import claymore from './claymore.js';
 import decoy from './decoy.js';
 import flamethrower from './flamethrower.js';
 import flareGun from './flare-gun.js';
@@ -75,6 +77,8 @@ const HELD_ITEMS = [
   crossbow,
   dbShotgun,
   deagle,
+  betty,
+  claymore,
   decoy,
   flamethrower,
   flareGun,
