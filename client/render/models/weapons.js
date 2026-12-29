@@ -11,8 +11,8 @@ import { NunchakuFP, FP_SHOULDER_L, FP_SHOULDER_R } from './nunchaku.js';
 import { catBackY } from './cat.js';
 import { WR } from './charTextures.js';
 import { MeshBuilder, getPropMaterial, getViewWeaponMaterial, ikTwoBone } from './skinning.js';
-import { PI, PartSet, finishParts, handQ } from './weapons/parts.js';
-import { HAND_POSES, HAND_MAT, FINGERS, PHALANX_R, THUMB_MCP, getHandGeo, VMArm, ARM_L1, ARM_L2 } from './weapons/hands.js';
+import { PI, GRIPS, M, profile, guardStrap, trigger, PartSet, finishParts, handQ } from './weapons/parts.js';
+import { HAND_POSES, HAND_MAT, FINGERS, PHALANX_R, THUMB_MCP, getHandGeo, wrapCurls, VMArm, ARM_L1, ARM_L2 } from './weapons/hands.js';
 import { BUILDERS, VM } from './weapons/index.js';
 import { MuzzleFlash } from './muzzleflash.js';
 import { atHold } from './weapons/at-rifle.js';
@@ -410,25 +410,95 @@ function makeKit() {
   return mb.build().geometry;
 }
 
-// a shot (the "use" prop of ITEM.HP_SHOT, SP_SHOT): weapon space, the glass through the fist along Z, its needle to -Z, the plunger behind the thumb
-const SHOT = { TIP: 0.152, PUSH: 0.024 };
-function makeShot(color, part) {
+// a shot (the "use" prop of ITEM.HP_SHOT, SP_SHOT): a steel injector gun, weapon space, with a pistol's grip, guard and trigger
+// (weapons/parts.js GRIPS.pistol, so the hand and its finger sit on it as on the pistol) under a steel cylinder at Y: the nozzle at -Z,
+// and near the front a well with the glass bottle down in it, in a guard of bent wire
+const SHOT = { Y: 0.063, TIP: 0.158, PUSH: 0.0035, NECK: [0, 0.081, -0.088], TOP: [0, 0.175, -0.0995], BOTTLE: 0.0205, RED: 0xc80808, BLUE: 0x0c55ea };
+const SHOT_TINT = [SHOT.RED, SHOT.BLUE];
+function makeShot(part) {
   const mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });
-  const seg = (z0, z1, r0, r1, c) => mb.seg(0, [0, 0, z0], [0, 0, z1], r0, r1, { region: WR.PLAIN, color: c, rs: 14, hs: 1, caps: 1, capScale: 0.02 });
+  const STEEL = 0xffffff, DARK = 0x23272b, WIRE = 0x34383c, Y = SHOT.Y;
   if (part) {
-    seg(0.05, 0.078, 0.004, 0.004, 0xc9d2d6);
-    seg(0.078, 0.083, 0.0125, 0.0125, 0x2a3034);
+    trigger(mb, GRIPS.pistol.trigger, 0.0034, 0.0026, M.steel);
     return mb.build().geometry;
   }
-  seg(0.046, 0.05, 0.017, 0.017, 0x2a3034);
-  seg(-0.1, 0.046, 0.0122, 0.0122, 0xe9eef0);
-  seg(-0.094, -0.05, 0.0129, 0.0129, color);
-  seg(-0.112, -0.1, 0.005, 0.0122, 0x2a3034);
-  seg(-SHOT.TIP, -0.112, 0.0007, 0.0012, 0xdfe6ea);
+  const seg = (z0, z1, r0, r1, c) => mb.seg(0, [0, Y, z0], [0, Y, z1], r0, r1, { region: c === STEEL ? WR.STEEL : WR.PLAIN, color: c, rs: 20, hs: 1, caps: 1, capScale: 0.04 });
+  seg(0.05, 0.042, 0.0125, 0.0135, 0x8f8b88);
+  seg(0.043, 0.036, 0.0195, 0.0226, STEEL);
+  seg(0.0365, 0.033, 0.0205, 0.0205, DARK);
+  seg(0.0335, 0.02, 0.0226, 0.0226, STEEL);
+  seg(0.0205, 0.012, 0.0226, 0.0205, STEEL);
+  seg(0.013, -0.052, 0.0205, 0.0205, STEEL);
+  seg(-0.051, -0.06, 0.0205, 0.0238, STEEL);
+  seg(-0.059, -0.114, 0.0238, 0.0238, STEEL);
+  seg(-0.113, -0.131, 0.0238, 0.0145, STEEL);
+  seg(-0.13, -0.146, 0.0118, 0.0118, DARK);
+  seg(-0.145, -SHOT.TIP, 0.0098, 0.0085, 0xa9a5a2);
+  // the frame under it, the grip, the guard
+  const frame = { region: WR.PLAIN, color: 0x4a4f54 };
+  profile(mb, [[-0.0215, 0.0445], [-0.013, 0.037], [-0.007, 0.03], [0.034, 0.0285], [0.101, 0.0305], [0.108, 0.036], [0.106, 0.05], [-0.0165, 0.05]], 0.022, { ...frame, bevel: 0.0022, bevelSegs: 2 });
+  profile(mb, GRIPS.pistol.grip, 0.029, { region: WR.PLAIN, color: 0x24282c, bevel: 0.0045, bevelSegs: 3 });
+  guardStrap(mb, [[0.036, 0.031], [0.04, 0.004], [0.047, -0.0035], [0.088, -0.0045], [0.0965, -0.001], [0.1025, 0.012], [0.106, 0.032], [0.099, 0.032], [0.0965, 0.014], [0.0915, 0.0035], [0.085, 0.0005], [0.0505, 0.0012], [0.045, 0.0062], [0.0425, 0.031]], 0.0095, frame);
+  // the well in the body that the bottle goes down into
+  const [, ny, nz] = SHOT.NECK;
+  const lean = (SHOT.TOP[2] - nz) / (SHOT.TOP[1] - ny), at = (y) => [0, y, nz + (y - ny) * lean];
+  mb.seg(0, at(Y + 0.002), at(ny), 0.0225, 0.0245, { region: WR.STEEL, color: STEEL, rs: 20, hs: 1, caps: 1, capScale: 0.04 });
+  const wall = (y0, y1, r0, r1, region, color) => mb.seg(0, at(y0), at(y1), r0, r1, { region, color, rs: 20, hs: 1, caps: 0 });
+  wall(ny - 0.001, ny + 0.025, 0.0245, 0.0245, WR.STEEL, STEEL);
+  wall(ny + 0.025, ny + 0.0285, 0.0245, 0.0212, WR.PLAIN, DARK);
+  wall(ny + 0.0285, ny + 0.001, 0.0212, 0.0212, WR.PLAIN, DARK); // (its inside, seen when it is empty)
+  // the guard: up both sides of the bottle, bent out and in, and across behind it
+  const wire = (pts) => pts.slice(1).forEach((p, i) => mb.seg(0, pts[i], p, 0.0017, 0.0017, { region: WR.PLAIN, color: WIRE, rs: 6, hs: 1, caps: 1, capScale: 0.6 }));
+  for (const x of [-1, 1]) wire([[x * 0.021, Y + 0.008, -0.121], [x * 0.029, Y + 0.013, -0.113], [x * 0.0295, Y + 0.016, -0.099], [x * 0.033, Y + 0.055, -0.081], [x * 0.027, Y + 0.088, -0.067], [0, Y + 0.09, -0.066]]);
   return mb.build().geometry;
 }
-const SHOT_ARM = handQ(-1, [0.82, 0.1, -0.56], [0.1, 0.94, 0.32]), SHOT_WRIST = new THREE.Vector3(0.085, -0.145, -0.43), SHOT_POLE = new THREE.Vector3(-0.9, -0.5, 0.2);
-const NO_CENTER = new THREE.Vector3(), SHOT_FIST = handQ(1, [0, -Math.cos(0.52), -Math.sin(0.52)], [-1, 0, 0]); // (the fist that holds the knife: weapons/knife.js)
+// its bottle: the glass, what is in it (which sinks to the neck as it goes in) and the bubbles that rise through it
+function makeBottle() {
+  const g = new THREE.Group(), R = SHOT.BOTTLE;
+  const up = new THREE.Vector3(...SHOT.TOP).sub(_v1.set(...SHOT.NECK)), H = up.length();
+  const glass = new THREE.MeshLambertMaterial({ color: 0xdcecf2, emissive: 0x3a4a50, transparent: true, opacity: 0.2, depthWrite: false });
+  const wet = new THREE.MeshLambertMaterial();
+  const turned = (pts, m, order) => {
+    const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 20), m);
+    o.renderOrder = order;
+    o.frustumCulled = false;
+    g.add(o);
+    return o;
+  };
+  turned([[0, 0.001], [R * 0.7, 0.001], [R, 0.007], [R, H - 0.006], [R * 0.8, H - 0.001], [0, H]], glass, 3);
+  // (its thick shoulder, and the light along one side of it)
+  turned([[R * 0.86, H - 0.0035], [R * 1.015, H - 0.009], [R * 1.015, H - 0.005], [R * 0.86, H + 0.0005]], new THREE.MeshLambertMaterial({ color: 0xe6f2f6, emissive: 0x4a5a60, transparent: true, opacity: 0.6, depthWrite: false }), 4);
+  const shine = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.01, R * 1.01, H * 0.78, 5, 1, true, 4.35, 0.32).translate(0, H * 0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
+  shine.renderOrder = 4;
+  shine.frustumCulled = false;
+  g.add(shine);
+  g.wet = turned([[0, 0], [R * 0.66, 0], [R * 0.9, 0.006], [R * 0.9, H * 0.86], [0, H * 0.86]], wet, 2);
+  g.wet.position.y = 0.002;
+  g.air = [0, 1, 2, 3, 4, 5, 6].map((k) => {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(0.0012 + (k % 3) * 0.0005, 7, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+    o.renderOrder = 2;
+    o.frustumCulled = false;
+    g.add(o);
+    return o;
+  });
+  g.h = H * 0.86;
+  g.position.set(...SHOT.NECK);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up.normalize());
+  g.up1 = up.clone();
+  g.at = g.position.clone();
+  g.turn = g.quaternion.clone();
+  g.top = H;
+  return g;
+}
+const SHOT_ARM = handQ(-1, [0.82, 0.1, -0.56], [0.1, 0.94, 0.32]), SHOT_WRIST = new THREE.Vector3(0.085, -0.088, -0.38), SHOT_POLE = new THREE.Vector3(-0.9, -0.5, 0.2);
+const NO_CENTER = new THREE.Vector3();
+// on the arm: how far along it, how far off its middle the skin is, the way back along the injector, and the way its bottle stands
+const SHOT_ON = { at: 0.5, skin: 0.04, z: [0.8, 0.22, 0.56], bottle: [-0.2, 1, 0] };
+// carried in the hand: where, and the same two ways. The hand is on it as on the pistol
+const SHOT_CARRY = { p: [0.115, -0.165, -0.3], z: [0.33, -0.09, 0.94], bottle: [-0.1, 1, 0.1] }, SHOT_GRIP = VM[ITEM.PISTOL].rGrip;
+// the other hand on a bottle: round its top end, thumb up, and the way it comes in with it from below on the left
+const VIAL_HAND = [-0.0355, -0.08, 0], VIAL_FIST = handQ(-1, [0.5, 0.12, -0.86], [0.86, 0, 0.5]), VIAL_FROM = new THREE.Vector3(-0.2, -0.3, 0.1);
+HAND_POSES.vial = { curl: wrapCurls(VIAL_HAND[0], VIAL_HAND[1], SHOT.BOTTLE, SHOT.BOTTLE, 0.0007), spread: 0, thumb: [[-0.4, -0.88, -0.22], [-0.45, -0.84, -0.3]], center: VIAL_HAND };
 
 // opened tin of tuna (food "use" prop): held upright between the palms, lid peeled back off the far rim
 function makeCan() {
@@ -807,13 +877,109 @@ export class ViewModel {
     // the hand poses fitted to each prop's sides (left, right)
     this.usePose = meat ? ['meatL', 'meatR'] : food ? ['tinHold', 'tinHold'] : this.drinking ? ['drinkHold', 'drinkHold'] : ['kitHold', 'kitHold'];
     const shot = (this.shooting = CONSUMABLES[item]?.shot || 0);
-    if (shot) {
-      this.shotGeo ||= [0xd8342c, 0x2bb8cc].map((c) => makeShot(c));
-      this.kit.geometry = this.shotGeo[shot - 1];
-      if (!this.plunger) this.kit.add((this.plunger = new THREE.Mesh(makeShot(0, true), this.kit.material)));
-    }
-    if (this.plunger) this.plunger.visible = !!shot;
+    this.fromHand = shot && this.holding === shot;
+    if (shot) this._shotKit(shot);
+    if (this.plunger) this.plunger.visible = this.bottle.visible = !!shot;
     this.act = { type: 'use', t: 0, dur: Math.max(0.6, duration) + 0.35 };
+  }
+
+  // the kit made an injector with this in its bottle (1: red, 2: blue), full
+  _shotKit(shot) {
+    this.kit.geometry = this.shotGeo ||= makeShot();
+    if (!this.plunger) this.kit.add((this.plunger = new THREE.Mesh(makeShot(true), this.kit.material)), (this.bottle = makeBottle()));
+    this.plunger.visible = this.bottle.visible = true;
+    this.plunger.position.z = 0;
+    this.bottle.wet.material.color.setHex(SHOT_TINT[shot - 1]);
+    this.bottle.wet.material.emissive.setHex(SHOT_TINT[shot - 1]).multiplyScalar(0.28);
+    this.bottle.wet.scale.y = 1;
+    this.bottle.wet.visible = true;
+    for (const o of this.bottle.air) o.visible = false;
+    this._bottleAt(0);
+  }
+
+  /** an injector carried in the hand in place of the weapon, until it is used (useItem) or put away: 0, or CONSUMABLES' shot */
+  holdShot(shot) {
+    if (shot === (this.holding || 0)) return;
+    const was = this.holding;
+    this.holding = shot;
+    this.vial = null;
+    if (this.act?.type === 'use') return void (this.wantVial = shot); // (once the empty one is out: _animHold)
+    this.wantVial = 0;
+    if (shot && was) this.vial = { t: 0, dur: 1.15, out: true, shot };
+    else if (shot) {
+      this._shotKit(shot);
+      this.act = null;
+      this.holdT = 0;
+      this.scoped = false;
+      this.scopeOverlay.visible = false;
+      this.group.userData.scoped = false;
+    } else {
+      this.kit.visible = false;
+      this.drawT = 0;
+      if (this.cur) this.cur.root.visible = true;
+    }
+  }
+  _shotBasis(q, zd, up) {
+    const z = _v6.set(...zd).normalize(), y = _v7.set(...up);
+    y.addScaledVector(z, -y.dot(z)).normalize();
+    return q.setFromRotationMatrix(_m1.makeBasis(_v8.crossVectors(y, z), y, z));
+  }
+  _animHold(dt) {
+    if (this.cur) this.cur.root.visible = false;
+    if (this.nk && this.itemId === ITEM.NUNCHAKU) (this.nk.meshes.trail.visible = false), (this._nkUse = true);
+    this.holdT = Math.min(1, this.holdT + dt / 0.32);
+    const away = 1 - ease(this.holdT, 2), run = this.sprintT;
+    this.kit.visible = true;
+    this._shotBasis(this.kit.quaternion, SHOT_CARRY.z, SHOT_CARRY.bottle);
+    this.kit.position.set(...SHOT_CARRY.p);
+    this.kit.position.y -= away * 0.3 + run * 0.045;
+    this.kit.quaternion.premultiply(_q2.setFromAxisAngle(X_AXIS, -away * 0.5 - run * 0.25));
+    this._shotFist();
+    if (this.wantVial) (this.vial = { t: 0, dur: 0.72, out: false, shot: this.wantVial }), (this.wantVial = 0), this._bottleAt(9);
+    const v = this.vial;
+    if (!v) return void this.armL.setVisible(false);
+    // the other hand: (out) draws the one that is in it, then brings the next and pushes it home
+    v.t += dt;
+    let w = v.t / v.dur;
+    if (v.out) w = w < 0.42 ? 1 - w / 0.42 : (w - 0.42) / 0.58;
+    if (!v.out || v.t / v.dur >= 0.42) {
+      if (!v.full) (v.full = true), this._shotKit(v.shot);
+    }
+    if (w >= 1) {
+      this.vial = null;
+      this._bottleAt(0);
+      return void this.armL.setVisible(false);
+    }
+    const lift = 0.1 * (1 - smoothstep(0.46, 0.66, w)), far = 1 - smoothstep(0, 0.46, w), off = smoothstep(0.74, 1, w);
+    if (w > 0.62 && !v.in && v.full) (v.in = true), (this.cue = 'vial_in');
+    const push = win(w, 0.6, 0.66, 0.67, 0.78) * 0.008; // (the injector gives under the push)
+    this.kit.position.y -= push;
+    this._shotFist();
+    const b = this.bottle;
+    this._bottleAt(lift, _v4.copy(VIAL_FROM).multiplyScalar(far));
+    const up = _v5.copy(b.up1).applyQuaternion(this.kit.quaternion);
+    _v2.copy(b.position).applyQuaternion(this.kit.quaternion).add(this.kit.position).addScaledVector(up, b.top - 0.012);
+    _v2.addScaledVector(VIAL_FROM, off);
+    this.armL.setVisible(true);
+    this.armL.setPose('vial');
+    this._solveArm(this.armL, _v2, _q1.setFromUnitVectors(_v7.set(0, 1, 0), up).multiply(VIAL_FIST), SHOULDER_L, POLE_L);
+  }
+  // the bottle this far up out of its well, and off to (view space) from there; spin: end over end. Out of sight at 9
+  _bottleAt(lift, from = null, spin = 0) {
+    const b = this.bottle;
+    b.visible = lift < 9;
+    b.position.copy(b.at).addScaledVector(b.up1, lift < 9 ? lift : 0);
+    if (from) b.position.add(from.applyQuaternion(_q2.copy(this.kit.quaternion).invert()));
+    b.quaternion.copy(b.turn);
+    if (spin) b.quaternion.multiply(_q2.setFromAxisAngle(X_AXIS, spin));
+  }
+  // the right hand round the injector, wherever that is
+  _shotFist() {
+    this.armR.setVisible(true);
+    this.armR.setPose('trigger');
+    const q = this.kit.quaternion;
+    _v2.copy(SHOT_GRIP.p instanceof THREE.Vector3 ? SHOT_GRIP.p : _v2.set(...SHOT_GRIP.p)).applyQuaternion(q).add(this.kit.position);
+    this._solveArm(this.armR, _v2, _q1.copy(q).multiply(SHOT_GRIP.q), SHOULDER_R, VM[ITEM.PISTOL].poleR);
   }
 
   /** The stray cat in both arms: a view of it for this scene (createCat(coat, seed, true)), drawn across the arms in
@@ -1009,6 +1175,7 @@ export class ViewModel {
       this.cat.object.visible = !using;
       if (!using) return this._animCat(dt, s, t);
     }
+    if (this.holding && !this.claws && this.act?.type !== 'use') return this._animHold(dt);
     if (this.claws) {
       this._updateClaws(dt, t);
       return;
@@ -2206,30 +2373,60 @@ export class ViewModel {
     return true;
   }
 
-  // a shot: the left forearm comes up across the view, the right fist drives the needle into it, the plunger goes down, and both are away
+  // a shot: the injector comes up beside the left forearm and is turned so that what is in it is seen, goes down on the arm and
+  // fires (the button in, a kick, the bottle emptying through bubbles), and is lifted off again
   _animShot(u) {
-    const up = win(u, 0.0, 0.2, 0.76, 0.98), low = (1 - up) * 0.34;
+    const up = win(u, 0.0, 0.2, 0.8, 1), low = (1 - up) * 0.36;
     this.kit.visible = up > 0.02;
-    for (const arm of [this.armL, this.armR]) arm.setVisible(up > 0.02);
+    const upL = this.holding ? win(u, 0, 0.2, 0.66, 0.8) : up; // (kept in the hand after it, the arm is out of its way first)
+    this.armL.setVisible(upL > 0.02);
     this.armL.setPose('grip');
-    this.armR.setPose('knife');
-    const hit = smoothstep(0.34, 0.41, u) * (1 - smoothstep(0.62, 0.72, u)); // (in the arm)
-    const give = win(u, 0.39, 0.43, 0.46, 0.6); // (which gives under it)
+    const on = smoothstep(0.2, 0.3, u) * (1 - smoothstep(0.66, 0.78, u)); // (on the arm)
+    const fire = u < 0.33 ? 0 : Math.exp(-(u - 0.33) * 26); // (the kick of it)
+    const buzz = win(u, 0.33, 0.35, 0.5, 0.6) * Math.sin(this.time * 95) * 0.0006;
+    const give = on * 0.006 + fire * 0.012; // (the arm gives under it)
     _v2.copy(SHOT_WRIST);
-    _v2.y -= low + give * 0.008;
+    _v2.y -= (1 - upL) * 0.36 + give;
     this._solveArm(this.armL, _v2, SHOT_ARM, SHOULDER_L, SHOT_POLE, NO_CENTER);
-    // where in the forearm: past the wrist toward the elbow, on the side the eye sees
+    // where on the forearm: past the wrist toward the elbow, on the side the eye sees
     const elbow = _v4.set(0, -ARM_L1, 0).applyQuaternion(_qU).add(SHOULDER_L);
-    const at = _v5.copy(SHOT_WRIST).setY(SHOT_WRIST.y - low - give * 0.008).lerp(elbow, 0.58);
-    const z = _v6.set(0.7, 0.7, 0.12).normalize(); // (from the needle's point back along it)
-    const y = _v7.set(0.42, -0.5, 0.76).addScaledVector(z, -(0.42 * z.x - 0.5 * z.y + 0.76 * z.z)).normalize();
-    _m1.makeBasis(_v8.crossVectors(y, z), y, z);
-    const q = this.kit.quaternion.setFromRotationMatrix(_m1);
-    this.kit.position.copy(at).addScaledVector(z, SHOT.TIP + 0.022 + (1 - hit) * 0.085);
-    this.plunger.position.z = -SHOT.PUSH * smoothstep(0.42, 0.56, u);
-    _q1.copy(q).multiply(SHOT_FIST);
-    _v2.copy(this.kit.position);
-    this._solveArm(this.armR, _v2, _q1, SHOULDER_R, POLE_R);
+    const at = _v5.copy(SHOT_WRIST).setY(SHOT_WRIST.y - low - give).lerp(elbow, SHOT_ON.at);
+    if (this.holding && u > 0.65 && this.shotAt) at.copy(this.shotAt); // (the arm goes down from under it)
+    else (this.shotAt ||= new THREE.Vector3()).copy(at);
+    const q = this._shotBasis(this.kit.quaternion, SHOT_ON.z, SHOT_ON.bottle), z = _v6; // (z: from the nozzle back along it)
+    // off the arm it is held more upright, its side to the eye
+    _q2.setFromAxisAngle(_v8.set(0.2, 0.3, 1).normalize(), (1 - on) * 0.2);
+    q.premultiply(_q2);
+    z.applyQuaternion(_q2);
+    this.kit.position.copy(at).addScaledVector(z, SHOT.TIP + SHOT_ON.skin + (1 - on) * 0.06 + fire * 0.008 + buzz).addScaledVector(_v7.set(0, 1, 0).applyQuaternion(q), -SHOT.Y);
+    this.kit.position.y += (1 - on) * 0.02;
+    const from = Math.max(this.fromHand ? 1 - smoothstep(0, 0.22, u) : 0, this.holding ? smoothstep(0.7, 0.92, u) : 0); // (and back to it, if there is another to load)
+    if (from > 0) {
+      // (out of the hand that carried it)
+      this.kit.position.y += low;
+      this.kit.position.lerp(_v7.set(...SHOT_CARRY.p), from);
+      q.slerp(this._shotBasis(_q1, SHOT_CARRY.z, SHOT_CARRY.bottle), from);
+      this.kit.visible = true;
+    }
+    this.plunger.position.z = SHOT.PUSH * win(u, 0.31, 0.335, 0.58, 0.66);
+    // what is in the bottle
+    const b = this.bottle, left = 1 - 0.95 * smoothstep(0.33, 0.6, u), run = win(u, 0.33, 0.36, 0.56, 0.62);
+    b.wet.scale.y = left;
+    b.wet.visible = left > 0.06;
+    b.air.forEach((o, k) => {
+      const f = (this.time * (2.1 + k * 0.37) + k * 0.31) % 1, top = b.h * left - 0.003;
+      o.visible = run > 0.05 && top > 0.008;
+      o.position.set(Math.cos(k * 1.3 + f) * SHOT.BOTTLE * 0.89, 0.004 + f * (top - 0.004), Math.sin(k * 1.3 + f) * SHOT.BOTTLE * 0.89);
+    });
+    // empty: it is thrown out, up and over to the left
+    const s = (u - 0.63) * this.act.dur;
+    if (s > 0) {
+      if (b.visible && s < 0.1 && !this.thrown) (this.thrown = true), (this.cue = 'vial_out');
+      const f = Math.max(0, s - 0.05);
+      this._bottleAt(s < 0.5 ? Math.min(s, 0.05) * 1.5 + f * 0.9 : 9, _v7.set(-0.5 * f, 0.35 * f - 4.6 * f * f, 0.1 * f), -f * 13);
+    } else this.thrown = false;
+    this.armR.setVisible(this.kit.visible);
+    if (this.kit.visible) this._shotFist();
   }
 
   _animUse(u, t) {

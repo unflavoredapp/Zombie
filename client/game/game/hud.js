@@ -336,7 +336,7 @@ export const methods = {
       h.useLabel = ring.label;
     } else {
       // (put away by a click, it is gone at once: the server's word on it is a round trip off)
-      h.useProgress = self.useItem && this.prediction.state.using ? self.useProgress : -1;
+      h.useProgress = self.useItem && !CONSUMABLES[self.useItem]?.shot && this.prediction.state.using ? self.useProgress : -1;
       const c = CONSUMABLES[self.useItem];
       h.useLabel = self.useItem ? `${c?.food ? 'Eating' : c?.drink ? 'Drinking' : 'Using'} ${ITEM_DEFS[self.useItem]?.name || ''}` : '';
       // ([E] held meanwhile: the hold is next, the moment the hands are free)

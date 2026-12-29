@@ -32,7 +32,7 @@
 //   eight, smash, lunge, sweep, retreat, heavy1..3, combo, combo2, flourish, carry); &hit=flesh|bone|wood|metal|dirt
 //   lands every blow on that (default: they miss). &t / &ts are seconds after the script starts, as for an &act.
 import * as THREE from 'three';
-import { ITEM, ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
+import { ITEM, CONSUMABLES, ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
 import { ViewModel, createWorldWeapon, worldWeaponTris, viewModelTris, handTris, VM_DEBUG } from '../render/models/weapons.js';
 import { createCat } from '../render/models/cat.js';
 import { nkScript } from './nk-script.js';
@@ -400,7 +400,12 @@ if (params.get('vm') === 'hands') {
         v.vm.throwItem();
         break;
       case 'use':
-        v.vm.useItem(2.0, +(params.get('use') || 0));
+        if (params.has('carry')) v.vm.holdShot(CONSUMABLES[+params.get('use')].shot);
+        v.vm.useItem(CONSUMABLES[+params.get('use')]?.shot ? 1.05 : 2.0, +(params.get('use') || 0));
+        if (params.has('carry')) v.vm.holdShot(+params.get('carry'));
+        break;
+      case 'carry':
+        v.vm.holdShot(+params.get('carry') || 1);
         break;
     }
   }

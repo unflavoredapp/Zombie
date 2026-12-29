@@ -247,6 +247,13 @@ export const methods = {
     const u = p.useItem;
     this.endUse(p);
     p.state.switchT = DRAW_TIME; // the weapon comes back out
+    if (!u.done) this.takeUse(p, u);
+  },
+
+  // what an item does to who uses it, and one of it gone: as the use ends, or `at` that far into it (an injector: the
+  // shot is in the arm before it is put away)
+  takeUse(p, u) {
+    u.done = true;
     if (countItem(p.inv, u.item) <= 0) return;
     const c = CONSUMABLES[u.item];
     // a teammate got them up while the defibrillator was in their hands: it stays in the pack
@@ -269,6 +276,7 @@ export const methods = {
       p.state.exhausted = 0;
     }
     if (c.flashlight) p.battery = FLASHLIGHT_MAX;
-    if (!c.drink) this.sound(c.food ? SOUND.EAT : SOUND.HEAL, p.state.x, p.state.y + 1, p.state.z, 12);
+    if (c.shot) this.sound(SOUND.INJECT, p.state.x, p.state.y + 1.2, p.state.z, 14, p.id);
+    else if (!c.drink) this.sound(c.food ? SOUND.EAT : SOUND.HEAL, p.state.x, p.state.y + 1, p.state.z, 12);
   },
 };

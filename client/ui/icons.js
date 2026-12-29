@@ -9,9 +9,9 @@ import { HELD_ICONS } from './icons/index.js';
 
 // ---------------------------------------------------------------- item silhouettes
 // Each entry: [viewBox width, viewBox height, inner markup]. The held items' own are in icons/ (one file each).
-// a needle: the ring it is pressed by, the glass with what is in it, the point (the shots: ITEM.HP_SHOT, SP_SHOT)
-const SYRINGE = '<path fill="currentColor" fill-rule="evenodd" d="M27.500 2.500L41.500 16.500L39 19L35.500 15.500L32 19L35 22L32.500 24.500L30.700 22.700L17.500 35.900L9.500 36.500L3 43L1 41L7.500 34.500L8.100 26.500L21.300 13.300L19.500 11.500L22 9L25 12L28.500 8.500L25 5ZM23.500 15.900L11 28.400L10.700 33.300L15.600 33L28.100 20.500Z"/><path fill="currentColor" opacity="0.6" d="M17.500 22.300L25.400 23.100L15.300 32.700L11 33L11.300 28.700Z"/>';
-const SHOT_WORD = (t) => `<text x="43" y="42" text-anchor="end" fill="currentColor" font-family="Arial, sans-serif" font-weight="900" font-size="15">${t}</text>`;
+// an injector gun (the shots: ITEM.HP_SHOT, SP_SHOT): its steel body, grip and trigger, and the bottle standing in it in its wire
+const injector = (c) => `<path fill="currentColor" d="M1 20.500H4V18.500H7L9.500 16.500H31L32 17.500H36V15.800H39.500V29.200H36V27.500H35L38.500 40.500H29L26.800 32.500H25V28.500H9.500L7 26.500H4V24.500H1ZM40.500 18.500H43V26.500H40.500Z"/><path fill="none" stroke="currentColor" stroke-width="1.700" d="M17 28.500L18.200 34.500H27M23.500 28.500Q24.300 31 22.800 32.800"/><path fill="${c}" d="M11.300 13.500V4H19.700V13.500Z"/><path fill="none" stroke="currentColor" stroke-width="1.300" d="M10.600 13.500V3Q10.600 1.200 12.400 1.200H18.600Q20.400 1.200 20.400 3V13.500"/><path fill="currentColor" d="M9.300 13.500H21.700V17H9.300Z"/><path fill="none" stroke="currentColor" stroke-width="1.200" opacity="0.75" d="M23.300 16.500L26 9.500L22.300 4"/>`;
+const SHOT_WORD = (t) => `<text x="1" y="43" text-anchor="start" fill="currentColor" font-family="Arial, sans-serif" font-weight="900" font-size="14">${t}</text>`;
 const nail = (tr) => `<path transform="${tr}" d="M-4 0H4V2.2H1.2V21.5L0 26L-1.2 21.5V2.2H-4Z"/>`;
 
 const round9 = (x) =>
@@ -134,8 +134,8 @@ const ITEM_ICONS = {
     E('M4 10H28Q32 10 34 14Q32 18 28 18H4Q2 18 2 14Q2 10 4 10Z' + rct(8, 12, 1.2, 4) + rct(14, 12, 1.2, 4) + rct(20, 12, 1.2, 4)),
   ],
   // a needle, and what it gives
-  [ITEM.HP_SHOT]: [44, 44, SYRINGE + SHOT_WORD('HP')],
-  [ITEM.SP_SHOT]: [44, 44, SYRINGE + SHOT_WORD('SP')],
+  [ITEM.HP_SHOT]: [44, 44, injector('#ff3a30') + SHOT_WORD('HP')],
+  [ITEM.SP_SHOT]: [44, 44, injector('#2f8cff') + SHOT_WORD('SP')],
   [ITEM.DEFIB]: [
     36,
     32,

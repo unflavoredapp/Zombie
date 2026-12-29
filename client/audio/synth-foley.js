@@ -49,6 +49,35 @@ export function bandageSnd(sr, rng) {
   addNorm(out, rip, sr, 1.05, 0.5);
   return finish(out, sr);
 }
+// an injector: (lead) picked up, then `lead` s in its valve opens, the gas drives the shot home and the bottle gurgles empty
+export function injectSnd(sr, rng, lead = 0) {
+  const out = alloc(sr, lead + 0.75);
+  if (lead) {
+    addNorm(out, rustle(sr, rng, 0.16, 2000), sr, 0.02, 0.3);
+    addNorm(out, metalClick(sr, rng, 2300, 0.03), sr, 0.1, 0.22);
+    addNorm(out, metalClick(sr, rng, 1500, 0.02), sr, lead - 0.05, 0.3);
+  }
+  addNorm(out, thump(sr, 210, 80, 0.03, 0.03), sr, lead, 0.7);
+  addNorm(out, metalClick(sr, rng, 2700, 0.018), sr, lead, 0.5);
+  addNorm(out, noise(sr, rng, 0.36, { hp: 2600, env: (u) => Math.min(1, u * 30) * Math.pow(1 - u, 2.2) }), sr, lead + 0.006, 0.75);
+  addNorm(out, bubbles(sr, rng, 0.38, 34, 420, 1300), sr, lead + 0.05, 0.3);
+  addNorm(out, metalClick(sr, rng, 1900, 0.02), sr, lead + 0.44, 0.22);
+  return finish(out, sr);
+}
+// an injector's bottle: sprung out of it, and the next one pushed home
+export function vialSnd(sr, rng, out) {
+  const x = alloc(sr, 0.4), ting = (f, d) => modal(sr, rng, [{ f, d, a: 1 }, { f: f * 2.71, d: d * 0.6, a: 0.5 }, { f: f * 4.9, d: d * 0.35, a: 0.25 }]);
+  if (out) {
+    addNorm(x, metalClick(sr, rng, 2100, 0.02), sr, 0, 0.7);
+    addNorm(x, noise(sr, rng, 0.07, { hp: 1800, env: (u) => (1 - u) ** 2 }), sr, 0.005, 0.4);
+    addNorm(x, ting(2350, 0.05), sr, 0.03, 0.3);
+  } else {
+    addNorm(x, ting(1850, 0.03), sr, 0, 0.35);
+    addNorm(x, thump(sr, 260, 120, 0.02, 0.02), sr, 0.045, 0.5);
+    addNorm(x, metalClick(sr, rng, 1700, 0.025), sr, 0.05, 0.8);
+  }
+  return finish(x, sr);
+}
 export function healChime(sr, rng) {
   const out = alloc(sr, 1.3);
   const freqs = [293.66, 440, 587.33, 739.99];

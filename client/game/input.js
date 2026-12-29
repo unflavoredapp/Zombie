@@ -60,6 +60,7 @@ export class Input {
     this.wheel = 0;
     this.handlers = {}; // onKey(code, actions) for discrete actions, onKeyUp(code, actions, cancelled)
     this.buildMode = false;
+    this.handsFull = false; // (an injector in the hand: Game.tendShot)
     this.cursor = null; // { x, y, r }: a menu has the mouse (the build ring), its moves point there and the view stays put
 
     this.touchWant = false; // touch mode: the lock asked for (touchLock)
@@ -338,7 +339,7 @@ export class Input {
     }
     let b = this.buttons | this.latched;
     // build mode: fire places and aim turns the piece (Game.onKey), and reload's key steps through the structures
-    if (this.buildMode) b &= ~(BTN.ATTACK | BTN.ALT | BTN.RELOAD);
+    if (this.buildMode || this.handsFull) b &= ~(BTN.ATTACK | BTN.ALT | BTN.RELOAD);
     return b;
   }
 

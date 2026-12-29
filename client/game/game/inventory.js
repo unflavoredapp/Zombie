@@ -72,8 +72,17 @@ export const methods = {
   shoot(item) {
     const idx = smallestStack(this.inventory.slots, item), name = ITEM_DEFS[item].name;
     if (idx < 0) return void this.ui.notify(`No ${name} left`, 'warning', 1.5);
-    if (this.prediction.state.using || this.self.useItem) return;
-    if (this.useConsumable(idx, item)) this.audio.playLocal('heal', { rate: item === ITEM.SP_SHOT ? 1.25 : 1 });
+    if (this.prediction.state.using || this.self.useItem || this.vm.vial || this.vm.wantVial) return;
+    if (!this.useConsumable(idx, item)) return;
+    this.shotEnd = this.time + 1.1;
+    // out of the hand that carried it, it is loaded again with what there is: a blue one if there is any, else a red. With none the weapon comes back
+    const has = this.invCounts(), left = (k) => (has[k] || 0) - (k === item ? 1 : 0);
+    if (this.shotUp) {
+      const next = [ITEM.SP_SHOT, ITEM.HP_SHOT].find((k) => left(k) > 0) || 0;
+      if (next === item) this.vm.wantVial = CONSUMABLES[item].shot;
+      this.holdShot(next);
+    }
+    this.audio.playLocal('injector', { rate: item === ITEM.SP_SHOT ? 1.06 : 1 });
   },
 
   quickHeal() {

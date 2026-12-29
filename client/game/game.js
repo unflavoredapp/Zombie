@@ -291,6 +291,7 @@ export class Game {
       else if (!inp.enabled) inp.enabled = true;
     }
     inp.buildMode = s.slot === SLOT_BUILD && !s.zombie;
+    this.tendShot(s);
     // prediction
     let buttons = cine ? 0 : this.vehicles.shape(this.gun.shape(self.alive ? inp.sample() | this.fair.press | this.handcar.press : 0)); // (manning the mounted gun: its trigger, not the weapon's. fair.press, handcar.press: [E] getting out of a seat, off a handcar)
     if (!self.alive || !inp.enabled) this.inputBuffer.clear(); // an early press must not outlive a death or a menu

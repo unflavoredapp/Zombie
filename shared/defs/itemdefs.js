@@ -169,8 +169,8 @@ export const ITEM_DEFS = {
   [ITEM.CARD_PACK]: { name: 'Card Pack', cat: 'card', stack: 1, color: 0x8e2a24, desc: 'A pack of Dead Hand cards. Opened as you pick it up: three cards for your collection, which you keep from run to run [K].' },
   [ITEM.SEALED_PACK]: { name: 'Sealed Pack', cat: 'card', stack: 1, color: 0xb0863a, desc: 'A sealed pack of Dead Hand cards, still in its foil: three cards, at least one of them rare, for your collection [K].' },
   [ITEM.ENERGY_DRINK]: { name: 'Energy Drink', cat: 'cons', stack: 5, color: 0x6fc23a, desc: 'A can of something fizzy and very sweet. Refills your stamina in one go, even on the run. Quick drink [B].' },
-  [ITEM.HP_SHOT]: { name: 'HP Shot', cat: 'cons', stack: 4, color: 0xd8342c, desc: 'Shot into yourself: all of your health back at once.' },
-  [ITEM.SP_SHOT]: { name: 'SP Shot', cat: 'cons', stack: 4, color: 0x2bb8cc, desc: 'Shot into yourself: you can sprint again at once.' },
+  [ITEM.HP_SHOT]: { name: 'HP Shot', cat: 'cons', stack: 4, color: 0xd8342c, desc: 'An injector with a red bottle, for your own arm: all of your health back at once.' },
+  [ITEM.SP_SHOT]: { name: 'SP Shot', cat: 'cons', stack: 4, color: 0x1f7dff, desc: 'An injector with a blue bottle, for your own arm: you can sprint again at once.' },
   [ITEM.DEFIB]: { name: 'Defibrillator', cat: 'cons', stack: 2, color: 0xd35400, desc: 'While you are down, use this to get back up. Found scavenging.' },
   // the weapons: `def` in each one's file (shared/weapons/)
   ...Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.def])),
@@ -247,8 +247,8 @@ export const CONSUMABLES = {
   // drink: a can, cracked and downed (own sounds, first-person can tipped to the mouth); quick, to be had mid-chase
   [ITEM.ENERGY_DRINK]: { stamina: 100, time: 0.8, drink: true },
   // shot: a needle into the arm (first-person: 1 the red one, 2 the blue)
-  [ITEM.HP_SHOT]: { heal: 200, time: 0.5, shot: 1 },
-  [ITEM.SP_SHOT]: { stamina: 100, time: 0.5, shot: 2 },
+  [ITEM.HP_SHOT]: { heal: 200, time: 1.05, at: 0.45, shot: 1 },
+  [ITEM.SP_SHOT]: { stamina: 100, time: 1.05, at: 0.45, shot: 2 },
   [ITEM.DEFIB]: { revive: true, time: 2.4 },
 };
 

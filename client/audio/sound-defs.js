@@ -224,6 +224,7 @@ def(S.DRY_FIRE, 'dry', 'fx', 0.55, 0.05, 0.15, R_DRY);
 def(S.PLAYER_HURT, 'hurt', 'fx', 0.8, 0.06, 0.15, R_P_HURT);
 def(S.PLAYER_DEATH, 'pdeath', 'fxfar', 1, 0.04, 0.15, R_P_DEATH);
 def(S.HEAL, 'bandage', 'fx', 0.5, 0.05, 0.15, R_BANDAGE);
+def(S.INJECT, 'inject', 'fx', 0.55, 0.05);
 def(S.CAR_PART, 'car_part', 'fx', 0.9, 0.03);
 def(S.HORDE_HORN, 'horde_horn', '2d', 0.8, 0, 0.35, R_HORN);
 def(S.DAWN, 'dawn', '2d', 0.7, 0, 0.3);
@@ -360,6 +361,9 @@ export const LOCAL = {
   kill_ding: { bank: 'bike_bell', vol: 0.34, bus: 'ui', jit: 0, send: 0.04 }, // (a second kill in a row, and each after it: a match)
   headshot: { bank: 'headshot_w', vol: 0.36, bus: 'ui', jit: 0.05, send: 0, rec: R_HEAD_CONFIRM },
   hurt: { bank: 'hurt', vol: 0.65, jit: 0.05, send: 0.05, rec: R_P_HURT },
+  vial_out: { bank: 'vial_out', vol: 0.4, jit: 0.04, send: 0.04 },
+  vial_in: { bank: 'vial_in', vol: 0.45, jit: 0.04, send: 0.04 },
+  injector: { bank: 'injector', vol: 0.55, jit: 0.02, send: 0.04 },
   heal: { bank: 'heal', vol: 0.35, bus: 'ui', jit: 0, send: 0 },
   bandage: { bank: 'bandage', vol: 0.5, rec: R_BANDAGE },
   ui_click: { bank: 'ui_click', vol: 0.35, bus: 'ui', jit: 0.02, send: 0 },

@@ -124,5 +124,6 @@ export const SOUND = uniqueIds('SOUND', {
   BIKE_BELL: 140, // a bicycle's bell
   VEH_MOUNT: 141, // somebody swinging a leg over a moped or a bicycle
   VEH_SKID: 142, // tyres letting go (client-side, from the vehicle's replicated state)
+  INJECT: 149, // a shot (ITEM.HP_SHOT, SP_SHOT) going into an arm
   CRAWLER_CHITTER: 150, // a crawler springing at a face, and chittering on it once it has it
 });

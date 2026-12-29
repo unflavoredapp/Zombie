@@ -1,6 +1,6 @@
 // Game: the keys and buttons - what a key going down or up does in play (binds.js says which action it is).
 import { zoomMap } from '../../ui/matchmap.js';
-import { SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
+import { BTN, SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, THROW_ITEMS, CONSUMABLES } from '../../../shared/defs.js';
 import { SLOTS, EXTRAS, extraIn } from '../../../shared/pvp.js';
 import { ACT, ENT } from '../../../shared/protocol.js';
@@ -162,6 +162,7 @@ export const methods = {
       return;
     }
     if (!this.input.enabled) return;
+    if (this.shotUp && has('fire')) return void this.shoot(this.shotUp);
     const digit = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6'].findIndex(has);
     // in a match the weapons' places are more than the hands' slots: whatever is at home there comes up (the server hands it over: arm)
     const spot = this.match ? digit === 0 || digit === 1 ? digit : ['place6', 'place7', 'place8'].findIndex(has) + 5 : -1;
@@ -229,7 +230,7 @@ export const methods = {
         case 'lastWeapon': {
           if (this.match) {
             const all = this.places(s), at = all.findIndex((o) => o.on), t = this.lastPlace ?? 1;
-            if (at >= 0 && t !== at && all[t]?.item) this.takePlace(t < 4 ? t : t + 1, s);
+            if (at >= 0 && t !== at && all[t]?.item) this.takePlace(t, s);
             break;
           }
           const t = this.lastSlot;
@@ -303,8 +304,24 @@ export const methods = {
     return false;
   },
 
-  // every place there is, for the list on the screen (ui/duty.js) and the wheel: the four everybody has and the three that are filled in the
+  // (places) every place there is, for the list on the screen (ui/duty.js) and the wheel: the four everybody has and the three that are filled in the
   // inventory (the fifth is the medic's own): { item, n: how many (-1: not counted), on, k: its number, arm: a weapon, up: can it be taken in hand }
+  // An injector in the hand (this.shotUp: ITEM.HP_SHOT, SP_SHOT, or 0): taken out like a weapon, fired into one's own arm with the fire button.
+  // Only our own hands know of it: the weapon is put aside, and its buttons are dead until the click that fired it is let go
+  holdShot(item) {
+    if (item === (this.shotUp || 0)) return;
+    this.shotUp = item;
+    this.vm.holdShot(CONSUMABLES[item]?.shot || 0);
+    this.input.clearToggle('aim');
+    if (item && !this.self.useItem && !(this.time < (this.shotEnd || 0))) this.audio.playLocal('switch');
+  },
+  tendShot(s) {
+    if (this.vm.cue) this.audio.playLocal(this.vm.cue), (this.vm.cue = '');
+    if (this.shotUp && (!this.match || !this.self.alive || s.downed || s.zombie || (this.self.useItem && !CONSUMABLES[this.self.useItem]?.shot) || !this.invCounts()[this.shotUp])) this.holdShot(0);
+    if (this.shotUp || this.time < (this.shotEnd || 0)) this.shotLock = true;
+    else if (this.shotLock && !(this.input.buttons & BTN.ATTACK)) this.shotLock = false;
+    this.input.handsFull = !!this.shotLock && this.self.alive;
+  },
   places(s) {
     const counts = this.invCounts(), rack = this.conn.rack || [], W = s.weapons;
     const want = this.time - (this.wantThrowT ?? -9) < 0.6 ? this.wantThrow : W[SLOT_THROW], thrown = s.slot === SLOT_THROW ? want : 0;
@@ -313,20 +330,35 @@ export const methods = {
     const out = [arm(rack[0] ?? W[0]), arm(rack[1] ?? W[1]), { item: W[SLOT_MELEE] || 0, n: -1, on: !held && s.slot === SLOT_MELEE, up: true }];
     const thing = (item) => ({ item, n: counts[item] || 0, on: thrown === item, up: counts[item] > 0 });
     out.push(thing(ITEM.GRENADE));
-    out.push(this.medic ? { item: ITEM.HP_SHOT, n: counts[ITEM.HP_SHOT] || 0, on: false, up: false, use: true } : { item: 0, n: -1, on: false, up: false });
+    out.push(this.medic ? { item: ITEM.HP_SHOT, n: counts[ITEM.HP_SHOT] || 0, on: false, up: counts[ITEM.HP_SHOT] > 0, use: true } : { item: 0, n: -1, on: false, up: false });
     SLOTS.forEach((_, i) => {
       if (rack[i + 2]) return out.push(arm(rack[i + 2]));
       const o = EXTRAS[extraIn(this.kitNow?.extra, i)], item = o?.item || 0;
       if (THROW_ITEMS.includes(item) && item !== ITEM.GRENADE) return out.push(thing(item));
-      out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: false, up: false, use: !!item && !o.vest && !o.ammo && item !== ITEM.GRENADE });
+      out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: false, up: !!CONSUMABLES[item]?.shot && counts[item] > 0, use: !!item && !o.vest && !o.ammo && item !== ITEM.GRENADE });
     });
-    return out.map((o, i) => ({ ...o, k: i + 1 }));
+    const shot = this.shotUp;
+    return out.map((o, i) => ({ ...o, on: shot ? o.item === shot : o.on, k: i + 1 }));
   },
   // the key of a place (0..7): what is in it comes up, or is used
   takePlace(place, s) {
-    const all = this.places(s), o = all[place];
+    let all = this.places(s), o = all[place];
     if (!o?.item || !this.self.alive) return;
-    if (o.use && CONSUMABLES[o.item]?.shot) return void this.shoot(o.item);
+    if (o.use && CONSUMABLES[o.item]?.shot) {
+      if (o.on || s.using || this.self.useItem) return;
+      if (!(o.n > 0)) return void this.ui.notify(`No ${ITEM_DEFS[o.item].name} left`, 'warning', 1.5);
+      const now = all.findIndex((q) => q.on);
+      if (now >= 0) this.lastPlace = now;
+      return void this.holdShot(o.item);
+    }
+    if (this.shotUp && (o.up || o.item === ITEM.GRENADE)) {
+      const now = all.findIndex((q) => q.on);
+      this.holdShot(0);
+      all = this.places(s);
+      o = all[place];
+      this.lastPlace = now;
+      if (o.on) return;
+    }
     if (o.use && o.n > 0) return void this.useConsumable(this.inventory.findIndex((q) => q?.item === o.item), o.item);
     if (o.on || !(o.up || o.item === ITEM.GRENADE)) return;
     const was = all.findIndex((q) => q.on);

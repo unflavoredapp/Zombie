@@ -84,7 +84,8 @@ export class Duty {
     const pose = h.prone ? 2 : h.crouch ? 1 : 0;
     if (c.pose !== pose) this.man.innerHTML = MAN[(c.pose = pose)];
     const gun = w && !w.melee && slot < 3 && h.mag != null, three = (n) => String(Math.max(0, n)).padStart(3, '0');
-    const mag = gun ? three(h.mag | 0) : slot === 3 ? three(h.throwCount | 0) : '- - -', res = gun ? `/ ${h.reserve == null || h.reserve < 0 ? '∞' : String(h.reserve | 0).padStart(2, '0')}` : '';
+    const inj = shots.find((o) => o.on);
+    const mag = inj ? three(inj.n) : gun ? three(h.mag | 0) : slot === 3 ? three(h.throwCount | 0) : '- - -', res = gun && !inj ? `/ ${h.reserve == null || h.reserve < 0 ? '∞' : String(h.reserve | 0).padStart(2, '0')}` : '';
     if (c.mag !== mag) this.mag.textContent = c.mag = mag;
     if (c.res !== res) this.res.textContent = c.res = res;
     const full = h.magFull || w?.mag || 0, low = gun ? ((h.mag | 0) === 0 ? 2 : full > 2 && h.mag <= Math.ceil(full * 0.25) ? 1 : 0) : 0, rl = gun && h.reloading >= 0 ? Math.round(h.reloading * 100) : -1;

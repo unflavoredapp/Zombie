@@ -4,7 +4,7 @@
 // (updatePlayers: rising after a death, drowning, burning, bleeding out, healing, the flashlight, an item in use).
 import { POWERS } from './commands.js';
 import { HISTORY_TICKS, PHASE, PLAYER_MAX_HP, ZOMBIE_PLAYER_MAX_HP, HEAL_DELAY, HEAL_RATE, HEAL_RATE_CAMPFIRE, FLASHLIGHT_MAX, FLASHLIGHT_DRAIN, FLASHLIGHT_RECHARGE, PLAYER_RADIUS, PLAYER_HEIGHT, WATER_LEVEL, TALK_CLEAR, TALK_RANGE } from '../../shared/constants.js';
-import { ITEM, WEAPONS, AMMO, AMMO_MAX, AMMO_ITEMS, SOUND, NOTIFY, KILLER } from '../../shared/defs.js';
+import { ITEM, WEAPONS, AMMO, AMMO_MAX, AMMO_ITEMS, SOUND, NOTIFY, KILLER, CONSUMABLES } from '../../shared/defs.js';
 import { createPlayerState } from '../../shared/playersim.js';
 import { groundAt, resolveBody } from '../../shared/collision.js';
 import { swimming, inRiver, DROWN_DPS, RIVER_DPS } from '../../shared/swim.js';
@@ -294,6 +294,8 @@ export const methods = {
       // item use
       if (p.useItem && s.using) {
         p.useItem.t += dt;
+        const at = CONSUMABLES[p.useItem.item].at;
+        if (at && !p.useItem.done && p.useItem.t >= at) this.takeUse(p, p.useItem);
         if (p.useItem.t >= p.useItem.total) this.finishUse(p);
       }
       this.updateHold(p, dt);
