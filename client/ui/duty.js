@@ -4,7 +4,6 @@
 import { WEAPONS, ITEM } from '../../shared/defs.js';
 import { el, svgEl, clamp } from './dom.js';
 import { itemIcon } from './icons.js';
-import { roundIcon } from './roundicon.js';
 import { classOf } from './classes.js';
 import standPic from './art/man-stand.png';
 import crouchPic from './art/man-crouch.png';
@@ -33,9 +32,8 @@ export class Duty {
       return { r, f: el('i', '', el('div', 'du-bar', r)) };
     };
     this.hp = bar('hp', 'HP');
-    this.ar = el('i', 'du-ar', this.hp.r.querySelector('.du-bar')); // (the plate, over the health it covers)
     this.sp = bar('sp', 'SP'); // (breath: what sprinting takes)
-    this.tiles = el('div', 'du-tiles', root); // (what one has on oneself: the rounds, a medic's kit)
+    el('div', 'du-tiles', root).innerHTML = '<i class="beta"><em>CLOSED</em>BETA</i><i class="vip"><svg viewBox="0 0 24 14"><path fill="currentColor" d="M2 3L7.500 7L12 1L16.500 7L22 3L20 13H4Z"/></svg>VIP</i>'; // (the badges beside the panel)
     this.list = el('div', 'du-list', root);
     this.rows = Array.from({ length: N }, (_, k) => {
       const r = el('div', 'du-item', this.list);
@@ -76,11 +74,6 @@ export class Duty {
     const cls = classOf(h.places?.[0]?.item || items[0], h.medic).name;
     if (c.cls !== cls) this.cls.textContent = c.cls = cls;
     const shots = all.filter((o) => o.item === ITEM.HP_SHOT || o.item === ITEM.SP_SHOT);
-    const kit = `${h.round | 0}|${shots.map((o) => `${o.item}:${o.n}`)}`;
-    if (c.kit !== kit) {
-      c.kit = kit;
-      this.tiles.innerHTML = `${shots.map((o) => `<i class="${o.item === ITEM.HP_SHOT ? 'hp' : 'sp'}${o.n > 0 ? '' : ' out'}">${itemIcon(o.item)}<b>${o.n}</b></i>`).join('')}<i>${roundIcon(h.round | 0)}</i>`;
-    }
     const pose = h.prone ? 2 : h.crouch ? 1 : 0;
     if (c.pose !== pose) this.man.innerHTML = MAN[(c.pose = pose)];
     const gun = w && !w.melee && slot < 3 && h.mag != null, three = (n) => String(Math.max(0, n)).padStart(3, '0');
@@ -104,7 +97,5 @@ export class Duty {
     };
     put(this.hp, 'hp', h.hp || 0, h.maxHp || 100);
     put(this.sp, 'sp', h.stamina || 0, 100);
-    const ar = h.armorMax > 0 ? Math.round((clamp(h.armor / h.armorMax, 0, 1)) * 100) : 0;
-    if (c.ar !== ar) this.ar.style.width = `${(c.ar = ar)}%`;
   }
 }
