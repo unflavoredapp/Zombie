@@ -191,6 +191,13 @@ export class Room {
     }
   }
 
+  // on: it may go slowly, since only bots are in it and somebody plays elsewhere (Rooms.hush)
+  quiet(on) {
+    if (this.hushed === on || this.closed) return;
+    this.hushed = on;
+    this.worker.postMessage({ t: 'quiet', on });
+  }
+
   // code: the socket's close code (LEFT_CODE: the player left on purpose; anything else is a drop the game holds them through)
   detach(slot, code = 0) {
     if (this.socks[slot] === null) return;

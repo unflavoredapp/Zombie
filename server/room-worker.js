@@ -225,6 +225,7 @@ function drop(slot, why) {
   post({ t: 'kick', slot, code: ENDED_CODE, why: why ? `An admin removed you from the game: ${why}` : 'An admin removed you from the game.' });
 }
 
+let quiet = false;
 function onMessage(m) {
   switch (m.t) {
     case 'open': {
@@ -239,6 +240,9 @@ function onMessage(m) {
         const s = sessions[slot];
         if (s) game.onMessage(s, bytes);
       });
+      break;
+    case 'quiet': // (nobody here, and somebody is playing elsewhere: loop below)
+      quiet = m.on;
       break;
     case 'close': {
       const s = sessions[m.slot];
@@ -396,7 +400,10 @@ setInterval(() => {
 }, 10000).unref();
 
 // ---------------------------------------------------------------- fixed-rate tick loop
-const TICK_MS = 1000 / SERVER_TICK_RATE;
+// A match that only bots are in goes on slowly while somebody plays another one: on a computer that is the server as well, theirs has the processor.
+// Its time runs as slowly with it, so that nothing in it plays out differently. A socket opening here is the full rate from the next tick on
+const TICK_MS = 1000 / SERVER_TICK_RATE, QUIET = 5;
+const rate = () => (quiet && !sessions.some(Boolean) ? TICK_MS * QUIET : TICK_MS);
 let next = performance.now();
 let due = next; // when the timer that wakes the loop was due
 let timer = 0;
@@ -429,7 +436,7 @@ function loop() {
     } catch (err) {
       tickError(err);
     }
-    next += TICK_MS;
+    next += rate();
     steps++;
   }
   if (now - next > 1000) next = now; // way behind (debugger / sleep): resync
@@ -438,7 +445,8 @@ function loop() {
     if (game.humanSeats() !== lastPlayers) status();
   }
   const armed = performance.now();
-  const wait = Math.max(0, next - armed);
+  if (next - armed > TICK_MS && rate() === TICK_MS) next = armed; // (somebody came in while it was going slowly)
+  const wait = Math.min(TICK_MS, Math.max(0, next - armed));
   due = armed + wait;
   timer = setTimeout(loop, wait > 2 ? wait - 1 : 0);
 }

@@ -117,6 +117,7 @@ export class Lobby {
       this.toFlush.clear();
     };
     setInterval(() => this.reap(), Math.min(5000, idleMs / 2)).unref();
+    setInterval(() => this.hush(), 1000).unref();
   }
 
   // The matches that are always on, whether anybody comes or not: bots play them, and a person takes a bot's place. list: [{ name, mode, map }].
@@ -276,6 +277,12 @@ export class Lobby {
     for (const room of this.rooms.values()) if (!room.inviteOnly && !room.closed && !room.pin) out.push(room.info());
     out.sort((a, b) => b.seats - a.seats || a.ageS - b.ageS);
     return out;
+  }
+
+  // While somebody is in a match, those that only bots are in go on slowly (room-worker.js loop): the desktop game has its server on the same computer
+  hush() {
+    const rooms = [...this.rooms.values()].filter((r) => !r.closed), busy = rooms.some((r) => r.open);
+    for (const r of rooms) r.quiet(busy && !r.open);
   }
 
   // Shuts the games that have been empty too long, and forgets allowances that have worn off.

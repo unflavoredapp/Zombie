@@ -1,4 +1,6 @@
 [
+  ["28.12.2026", "Speed", "Lighter far away", "Soldiers, their guns and the cars are drawn with fewer triangles the further off they are, and their shadows too. Matches that only bots are in go slowly while you play."],
+  ["28.12.2026", "Menus", "New Esc menu, settings and scoreboard", "In the look of the lobby. Esc opens the menu and closes it again, and the name of the map no longer lies over the spawn screen."],
   ["28.12.2026", "Mode", "Demolition", "Eight a side, two missiles. Attackers arm a charge on each and hold it until it blows; defenders cut it. You are back in under three seconds, the first explosion adds time, sides swap each round, first to two."],
   ["28.12.2026", "Map", "Kestrel Depot", "A missile depot in the desert: an open yard, a covered yard, and a two-storey assembly hall between them. Made for Demolition."],
   ["28.12.2026", "Ranks", "119 ranks", "Every level has its own badge now, from one bar to three crowns, with the six dashes under it as before. All of them are in your profile, under Ranks."],
