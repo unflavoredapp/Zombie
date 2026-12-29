@@ -11,7 +11,7 @@ import pronePic from './art/man-prone.png';
 import './ux-duty.css';
 
 const STAY = 1700; // ms the row stays after the last change
-const N = 4;
+const N = 7; // the gun, the sidearm, the knife, the grenades, and the three places filled in the inventory (shared/pvp.js SLOTS), empty ones too
 // the soldier as he is, standing, down on a knee, lying (made from the model itself: scripts/bake-art.mjs)
 const MAN = [standPic, crouchPic, pronePic].map((src) => `<img src="${src}" alt="" draggable="false">`);
 
@@ -38,7 +38,7 @@ export class Duty {
     this.list = el('div', 'du-list', root);
     this.rows = Array.from({ length: N }, (_, k) => {
       const r = el('div', 'du-item', this.list);
-      el('span', '', r, `0${k + 1}`);
+      el('span', '', r, `0${k < 4 ? k + 1 : k + 2}`);
       return { r, i: el('i', '', r), n: el('b', '', r, ''), item: -1 };
     });
     this.c = {};
@@ -54,18 +54,22 @@ export class Duty {
   update(h) {
     const c = this.c, W = h.weapons || [], slot = h.slot | 0;
     const items = [W[0] | 0, W[1] | 0, W[2] | 0, h.throwItem || W[3] || 0];
-    items.forEach((id, k) => {
-      const q = this.rows[k], n = k === 3 ? h.throwCount | 0 : 0;
+    // (what is where: game/controls.js places)
+    const all = h.places || items.map((item, k) => ({ item, n: k === 3 ? h.throwCount | 0 : -1, on: k === slot }));
+    all.forEach(({ item: id, n }, k) => {
+      const q = this.rows[k];
       if (q.item === id && q.count === n) return;
       (q.item = id), (q.count = n);
       q.r.classList.toggle('none', !id);
+      q.r.classList.toggle('out', !!id && n === 0);
       q.i.innerHTML = id ? itemIcon(id) : '';
-      q.n.textContent = id ? `${ITEM_DEFS[id]?.name || ''}${n > 1 ? ` ×${n}` : ''}` : '';
+      q.n.textContent = id ? `${ITEM_DEFS[id]?.name || ''}${n > 1 ? ` ×${n}` : ''}` : 'Empty';
     });
-    if (c.slot !== slot) {
-      if (c.slot !== undefined && slot < N) this.show();
-      c.slot = slot;
-      this.rows.forEach((q, k) => q.r.classList.toggle('on', k === slot));
+    const at = all.findIndex((o) => o.on);
+    if (c.at !== at) {
+      if (c.at !== undefined && at >= 0) this.show();
+      c.at = at;
+      this.rows.forEach((q, k) => q.r.classList.toggle('on', k === at));
     }
     const id = slot === 3 ? items[3] : W[slot] | 0, w = WEAPONS[id];
     const cls = classOf(items[0], h.medic).name;

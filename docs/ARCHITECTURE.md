@@ -783,10 +783,16 @@ The game's first mode (docs/design.md), and apart from the campaign: no zombies,
 - **Search and Destroy** (`shared/bomb.js`, `server/bombmatch.js`, `server/bombbots.js`, `client/game/bomb.js`, `client/ui/bombhud.js`): rounds laid over the deathmatch. Its two sites are the town's (`shared/harrow.js`). `scripts/test-bomb.js` holds the rules and the distances.
 - **Commander** (`shared/command.js`, `server/commandmatch.js`, `client/game/commander.js`, `client/ui/commandhud.js`): Conquest on the big valley with every bot in one of its side's four squads. `CommandMatch extends Conquest`: a squad's order narrows `aim` to one flag, or, for open ground, gives it a way of its own (`Routes.spread`, found a little each tick). The person who commands is dead for the whole match and is sent S2C.COMMAND; the camera is over the field or, through `KillCam.watch`, in a soldier's eyes. Its bots fight from cover found in the colliders (`botsense.js` `parapet`, `nests`). `scripts/test-command.js`.
 - **Meridian Hall** (`shared/meridian.js`): the second map of Search and Destroy, by turns with the town (`shared/deathmatch.js` `mapOf`). All indoors: lit by `Environment.hall`, its ceilings cast no shadow, and its air ducts (`world.arena.lowAt`) keep whoever is in them crouched.
+- **Upstairs.** Both maps have a second storey at one height (`world.arena.up`: its floor, flights, lifts, spots to hold). The bots find their way there by
+  `server/floornav.js` (half-metre cells, with the flights and lifts as portals; `nav.js` keeps the ground); `server/lifts.js` and `client/game/lifts.js` are the lifts.
+  A place in a map's `plan` with a fifth number is upstairs. `scripts/test-floors.js` holds it all.
+- **Glass and bullets.** A window's pane has no collider but is one of `shared/breach.js`'s walls: a round, a body or a grenade through it takes it out, and marks who did it for the
+  other side (`server/breach.js` `heard`). Bullets wear a wall till a piece falls out (`chipped`); a round that goes through leaves a hole one sees through (`client/game/breaches.js` `punch`:
+  a mask over that bit of wall). Every wall inside a map comes down; those within 0.9 m of its border never do.
 - **The plan** (`client/ui/plan2d.js`): the map from above, drawn from the world's parts and colliders; the deploy screen, the corner map and [M] show it.
 - **The movements** (`client/render/models/characters/moves.js`): twenty-two small ones laid over a soldier's walk. `client/sandbox/moves-test.html` acts them out.
 - **Pictures from models** (`scripts/bake-art.mjs`): the flags and the panel's soldier, made again from the models when those change.
-- **The map** (`shared/harrow.js`, made a world by `shared/arena.js`): Harrow Cross, a town of 96 m by 80 on one level, for every mode. It is written as
+- **The map** (`shared/harrow.js`, made a world by `shared/arena.js`): Harrow Cross, a town of 96 m by 80, for every mode. It is written as
   streets, houses that are only an outside (`house`), houses one goes through (`shell`), shelled walls (`ruin`) and what stands about. `plan` and
   `posts` say where the bots go; `scripts/test-bomb.js` and `test-deathmatch.js` walk it.
 - **Dinar and the shop** (`shared/pvp.js` SHOP, `server/progress.js` `buy`, `client/ui/armory.js`): every point of XP pays one Dinar, kept in

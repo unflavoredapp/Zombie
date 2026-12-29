@@ -189,7 +189,7 @@ export function createKit({ rng, heightAt, half }) {
       const z = this.wz(lx, lz);
       const y = this.y0 + ly;
       const ry = this.ry + (o.ry || 0);
-      parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: o.rx || 0, ry, rz: o.rz || 0, mat });
+      parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: o.rx || 0, ry, rz: o.rz || 0, mat, skin: o.collide === false }); // (skin: drawn, and stops nothing)
       if (o.collide !== false && !o.rx && !o.rz) {
         const col = makeBox(x, z, y, y + sy, sx, sz, ry, o.flags || COL.STATIC);
         col.tag = mat;

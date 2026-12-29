@@ -12,7 +12,6 @@ import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { glyphLeg } from './monitoricon.js';
 import { killMark } from './killmark.js';
-import { WeaponStrip } from './weaponstrip.js';
 import { roundIcon } from './roundicon.js';
 import { loadedIn } from '../../shared/rounds.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
@@ -47,7 +46,6 @@ export class MatchHud {
     this.hot = el('div', 'match-hot', this.root); // (the hot zone: where, and for how long)
     // what a kill of ours says and pays, under the crosshair
     this.pops = new KillPop(this.root);
-    this.strip = new WeaponStrip(this.root);
     // both teams, best first: held up with the player list's key, and at the end
     this.board = el('div', 'match-board', this.root);
     this.board.hidden = true;

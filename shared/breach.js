@@ -2,6 +2,9 @@
 // left of it (pierce). A blast knocks a hole a body fits through in a wall (hole), or takes a crate, a bench, a tyre pile with
 // it (smash). Only on the maps of matches (world.arena): the campaign's walls stand.
 //
+// A window's pane is one of them too (a bullet through it is enough, or a body): nothing stands in its way, so it stops nothing and hides
+// nobody, but it goes, and is heard (server/breach.js).
+//
 // Both ends hold the same world and do the same to it in the same order. A wall that is holed is gone from it, and what stands to
 // either side of the hole, over it and under it is in its place, as walls of their own that can be holed again. Everything done is
 // kept in order (log): somebody who joins is told it and does it all at once; a new match undoes it (mend).
@@ -12,6 +15,7 @@ import { surfaceOf, surfaceOfProp, SURF, LIGHT_PROPS } from './surfaces.js';
 // share of a rifle round lost to each metre of it, by surface: a plank or a sheet of tin hardly slows one, a brick wall takes
 // two thirds, a foot of concrete all of it
 const LOSS = { [SURF.WOOD]: 1.9, [SURF.STONE]: 2.9, [SURF.METAL]: 4.2, [SURF.GLASS]: 0.5, [SURF.CLOTH]: 0.9, [SURF.RUBBER]: 1.4, [SURF.EARTH]: 9 };
+const SOFT = 1.2;
 const HOLLOW = 0.5; // (furniture and crates are mostly air)
 const MOST = 1.3; // m of anything
 const LEAST = 0.18; // less than this left of it, and it stays in there
@@ -29,7 +33,9 @@ export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def, push = 1) {
   const thick = MOST - back;
   const prop = col.tag && typeof col.tag === 'object' ? col.tag : null;
   const surf = prop ? surfaceOfProp(prop.type) : surfaceOf(col, false, '');
-  const keep = 1 - (thick * LOSS[surf] * (prop ? HOLLOW : 1)) / (drive(def) * push);
+  // (a wall that comes down is no bunker: rifles go through it, and mostly a pistol)
+  const loss = !prop && breachOf(world).indexOf.has(col) ? Math.min(LOSS[surf], SOFT) : LOSS[surf];
+  const keep = 1 - (thick * loss * (prop ? HOLLOW : 1)) / (drive(def) * push);
   if (!(keep >= LEAST)) return null;
   _out.t = t + thick + 0.01;
   _out.keep = keep;
@@ -38,11 +44,12 @@ export function pierce(world, ox, oy, oz, dx, dy, dz, t, col, def, push = 1) {
 
 // ---------------------------------------------------------------- blasts
 export const POWER = { GRENADE: 1, ROCKET: 2 };
-const NEED = { planks: 1, clapboard: 1, barn: 1, wood: 1, plaster: 1, plaster_a: 1, plaster_b: 1, rubble: 1, tin: 1, tin_rust: 1, brick: 1, aircraft: 1, concrete: 2, concrete_pale: 2, metal: 2 };
+const NEED = { planks: 1, clapboard: 1, barn: 1, wood: 1, plaster: 1, plaster_a: 1, plaster_b: 1, rubble: 1, tin: 1, tin_rust: 1, brick: 1, aircraft: 1, duct: 1, hall_white: 1, hall_block: 1, hall_panel: 1, hall_dark: 1, town_sand: 1, town_clay: 1, town_pale: 1, town_ochre: 1, town_brick: 1, concrete: 2, concrete_pale: 2, metal: 2 };
 export const HOLE_H = 2.35; // m: how tall a hole at the foot of a wall is
 export const REACH = { [POWER.GRENADE]: 2.3, [POWER.ROCKET]: 2.8 };
 export const HALF = { [POWER.GRENADE]: 1.05, [POWER.ROCKET]: 1.45 };
 const WIDE = 28; // (e.r)
+export const CHIP = 16; // (e.r under this: chipped out by bullets)
 const SCRAP = 0.28; // a strip narrower than this does not stay up
 export const PROP = 0x8000; // (an entry of the log that is a prop: its place in world.props, with this bit)
 const LOOSE = 4.6; // m: a heap of rubble comes down for a blast from further off, any blast
@@ -54,7 +61,7 @@ const keyOf = (tag, x, z, y0) => `${tag}|${x.toFixed(3)}|${z.toFixed(3)}|${y0.to
 // the walls of a world that can be holed, in an order both ends have, and what has been done so far
 export function breachOf(world) {
   if (world.breach) return world.breach;
-  const B = (world.breach = { walls: [], log: [], done: [], indexOf: new Map(), props: null, gone: new Set() });
+  const B = (world.breach = { walls: [], log: [], done: [], indexOf: new Map(), props: null, gone: new Set(), panes: [] });
   const cols = new Map();
   const seen = new Set();
   for (const cell of world.staticGrid.cells) for (const c of cell) {
@@ -64,14 +71,49 @@ export function breachOf(world) {
   }
   const { hx, hz } = world.arena;
   for (const p of world.parts) {
-    if (p.shape !== 'box' || p.rx || p.rz || !NEED[p.mat] || Math.min(p.sx, p.sz) > 0.45 || Math.max(p.sx, p.sz) < 0.8 || p.sy < 0.8) continue;
+    if (p.shape !== 'box' || p.rx || p.rz || !NEED[p.mat] || Math.min(p.sx, p.sz) > 0.6 || Math.max(p.sx, p.sz) < 0.8 || p.sy < 0.8) continue;
     if (Math.abs(p.x) > hx - 0.9 || Math.abs(p.z) > hz - 0.9) continue; // (what fences the map in stands)
     const col = cols.get(keyOf(p.mat, p.x, p.z, p.y - p.sy / 2));
     if (!col || col.flags & COL.NOBLOCK) continue;
     B.indexOf.set(col, B.walls.length);
     B.walls.push({ part: p, col });
   }
+  for (const p of world.parts) {
+    if (p.mat !== 'glass' || p.shape !== 'box' || p.rx || p.rz || p.sy < 0.5) continue;
+    B.panes.push({ i: B.walls.length, w: { part: p, glass: true }, x: p.x, y: p.y, z: p.z, hw: p.sx / 2, hh: p.sy / 2, nx: Math.sin(p.ry || 0), nz: Math.cos(p.ry || 0) });
+    B.walls.push(B.panes[B.panes.length - 1].w);
+  }
   return B;
+}
+// the panes still in that a line from o along d crosses within far: each(pane, how far on)
+export function panesOn(world, ox, oy, oz, dx, dy, dz, far, each) {
+  for (const p of breachOf(world).panes) {
+    if (p.w.gone) continue;
+    const dn = dx * p.nx + dz * p.nz;
+    if (Math.abs(dn) < 0.02) continue;
+    const t = ((p.x - ox) * p.nx + (p.z - oz) * p.nz) / dn;
+    if (t < 0 || t > far || Math.abs(oy + dy * t - p.y) > p.hh || Math.abs((ox + dx * t - p.x) * p.nz - (oz + dz * t - p.z) * p.nx) > p.hw) continue;
+    each(p, t);
+  }
+}
+// ...and the entry of the log for one of them gone
+export const paneGone = (p) => ({ i: p.i, along: 0, y: 0, r: 0 });
+
+// Bullets wear a wall: how much more of it this one, of damage dmg at (x, y, z), has taken there, and once it is enough the entry of the log
+// for the piece that falls out of it, else null. worn: a Map the server keeps
+const WEAR = 330, SPOT = 0.45; // (damage a piece takes, a patch so many m across)
+export function chipped(world, worn, col, x, y, z, dmg) {
+  const B = breachOf(world), i = B.indexOf.get(col);
+  if (i === undefined || B.walls[i].glass || NEED[B.walls[i].part.mat] > 1) return null;
+  const p = B.walls[i].part, { ux, uz, half } = lineOf(p), at = (x - p.x) * ux + (z - p.z) * uz;
+  const list = worn.get(i) || [];
+  worn.set(i, list);
+  let q = list.find((o) => Math.hypot(o.at - at, o.y - y) < SPOT);
+  if (!q) list.push((q = { at, y, n: 0 }));
+  q.n += dmg;
+  if (q.n < WEAR) return null;
+  worn.delete(i);
+  return { i, along: Math.round(Math.max(-half, Math.min(half, q.at)) * 100), y: Math.round(q.y * 100), r: 7 };
 }
 // a wall's own line along the ground: a unit vector, half its length, its thickness
 function lineOf(p) {
@@ -110,7 +152,8 @@ export function broken(world, x, y, z, power) {
     walls.push({ i, along: Math.round(along * 100), y: Math.round(Math.max(c.y0, Math.min(c.y1, y)) * 100), r: Math.round(HALF[power] * 20), d });
   }
   walls.sort((a, b) => a.d - b.d);
-  return { walls: walls.slice(0, 3), props: [...props].sort((a, b) => a[1] - b[1]).slice(0, 8).map(([k]) => ({ i: k | PROP })) };
+  const panes = B.panes.filter((p) => !p.w.gone && Math.hypot(p.x - x, p.y - y, p.z - z) < reach * 2.6).map(paneGone);
+  return { walls: [...walls.slice(0, 3), ...panes], props: [...props].sort((a, b) => a[1] - b[1]).slice(0, 8).map(([k]) => ({ i: k | PROP })) };
 }
 
 // What a car going v m/s that has struck col at (x, y, z) goes through: an entry for the log, or null (it is too slow for it, or
@@ -148,7 +191,13 @@ export function breach(world, e) {
     }
   } else {
     const w = B.walls[e.i];
-    if (w && !w.gone) {
+    if (w?.glass) {
+      if (!w.gone) {
+        w.gone = true;
+        const p = w.part;
+        done = { gone: [], added: [], part: p, parts: [], n: 0, w, glass: true, hole: { x: p.x, y: p.y, z: p.z, hw: p.sx / 2, hh: p.sy / 2, nx: Math.sin(p.ry || 0), nz: Math.cos(p.ry || 0) } };
+      }
+    } else if (w && !w.gone) {
       const p = w.part;
       const { ux, uz, half, thick } = lineOf(p);
       const y0 = p.y - p.sy / 2, y1 = p.y + p.sy / 2;
@@ -156,9 +205,10 @@ export function breach(world, e) {
       let a = Math.max(-half, e.along / 100 - r), b = Math.min(half, e.along / 100 + r);
       if (a + half < SCRAP) a = -half;
       if (half - b < SCRAP) b = half;
-      let lo = e.y / 100 - HOLE_H / 2;
-      if (lo - y0 < (e.r >= WIDE ? 2.2 : 0.75)) lo = y0; // (a rocket's, or a car's, is one to walk through)
-      let hi = Math.min(y1, Math.max(lo + HOLE_H, e.y / 100 + 0.8));
+      const chip = e.r < CHIP; // (a piece of it that bullets have knocked out: as high as it is wide)
+      let lo = e.y / 100 - (chip ? r : HOLE_H / 2);
+      if (lo - y0 < (chip ? SCRAP : e.r >= WIDE ? 2.2 : 0.75)) lo = y0; // (a rocket's, or a car's, is one to walk through)
+      let hi = Math.min(y1, chip ? e.y / 100 + r : Math.max(lo + HOLE_H, e.y / 100 + 0.8));
       if (y1 - hi < SCRAP) hi = y1;
       const added = [];
       const parts = [];

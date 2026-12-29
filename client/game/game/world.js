@@ -2,6 +2,7 @@
 // down - and the trees in it chopped, shot apart and grown back.
 import { Parked } from '../../render/parked.js';
 import { Breaches } from '../breaches.js';
+import { LiftsView } from '../lifts.js';
 import { SOUND } from '../../../shared/defs.js';
 import { worldFor } from '../../../shared/worlds.js';
 import { WORLD, isPlaneAct } from '../../../shared/acts.js';
@@ -208,6 +209,8 @@ export const methods = {
     this.breaches ||= new Breaches(this); // (a match's walls blown open)
     this.breaches.clear();
     this.breaches.world = null;
+    this.liftsView?.dispose();
+    this.liftsView = this.world.arena?.up?.lifts?.length ? new LiftsView(this.scene, this.world.arena.up.lifts) : null;
     if (!this.flyover) this.flyover = new Flyover(this.scene, this.effects.atlas);
     (this.crows ||= new Crows(this.scene)).setWorld(this.world); // over every hiding place still holding a car supply
     (this.graves ||= new Graves(this)).setWorld(this.world); // the earth of St. Agnes Cemetery, when it breaks open

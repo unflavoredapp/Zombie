@@ -5,6 +5,8 @@
 // server/game/ whose methods are laid onto Game (PARTS below), and the systems with state of their own (zombies,
 // combat, vehicles, the fair, cards...) are objects it makes and owns.
 import { Breaches } from './breach.js';
+import { FloorNav } from './floornav.js';
+import { Lifts } from './lifts.js';
 import {
   SERVER_TICK_RATE,
   HISTORY_TICKS,
@@ -239,6 +241,8 @@ export class Game {
     this.cards = new Cards(this, opts.cards);
     this.loadouts = new Loadouts(this, opts.loadouts);
     this.match = this.startAct === WORLD.BOMB ? new BombMatch(this) : new Deathmatch(this, opts.mode); // the deathmatch, in a game made for it (and nothing of the campaign's then)
+    this.floors = new FloorNav(this); // the second storey of a match's map, for the bots (floornav.js)
+    this.lifts = new Lifts(this);
     this.breaches = this.match ? new Breaches(this) : null; // what a match's blasts do to its walls (breach.js)
     this.pledges = new Pledges(this); // the pledge window as a run begins: Skulls spent on what the group starts with
     if (restore) this.load(restore.game);
@@ -609,6 +613,7 @@ export class Game {
     this.combat.updateProjectiles(dt);
     this.combat.updateAreas(dt);
     this.breaches?.update();
+    this.lifts.update(dt);
     ts.mark(T_COMBAT);
     this.updateStructures(dt);
     this.updateItems(dt);

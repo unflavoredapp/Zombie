@@ -275,10 +275,10 @@ export const methods = {
     // nothing in the way but the world: the hole every pellet leaves in what it struck, the dust or the sparks off
     // it (Impacts.shot: by what that is made of), and the window it went through on its way. The server's word of
     // the same impact, a round trip later, is dropped (sameAsOwn).
-    this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range); // (a round with no weapon named is the mounted gun's)
-    if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
     // (in a match, on through a thin or a soft wall, as the server has it: out of its other side in a puff, and on to what is behind)
     const o = !past && this.match && wall >= 0 && !terrain ? passThrough(this.world, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, def, roundOf(loadedIn(this.match.teams.get(own ? this.myId : ev.shooter), ev.weapon)).wall) : null;
+    this.impacts.shot(ev.weapon ?? MOUNTED_GUN, ev.x, ev.y, ev.z, dx, dy, dz, wall, col, terrain, def.range, o ? o.t : 0); // (a round with no weapon named is the mounted gun's)
+    if (wall >= 0) this.rememberOwnImpact(ev.x + dx * wall, ev.y + dy * wall, ev.z + dz * wall);
     if (o) {
       const from = o.t;
       const x = ev.x + dx * from, y = ev.y + dy * from, z = ev.z + dz * from;

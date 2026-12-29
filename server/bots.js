@@ -221,6 +221,11 @@ export class Bots {
     return people.length ? people[k % people.length] : null;
   }
 
+  // the map of the floor that feet at y are on
+  nav(y) {
+    const { floors, nav } = this.g;
+    return floors?.isUp(y) ? floors : nav;
+  }
   clear(ax, ay, az, bx, by, bz) {
     const d = Math.hypot(bx - ax, by - ay, bz - az);
     if (d < 0.6) return true;
@@ -529,8 +534,10 @@ export class Bots {
     let dx = tx - s.x;
     let dz = tz - s.z;
     let d = Math.hypot(dx, dz);
-    const known = d >= 0.4 || g.match?.towers?.length ? g.match?.way?.(p) : null; // (Conquest: the ways to its flags are worked out already)
+    const known = d >= 0.4 ? g.match?.way?.(p) : null; // (Conquest: the ways to its flags are worked out already)
     if (known) return known;
+    const floor = d >= 0.4 || Math.abs((ty ?? s.y) - s.y) > 1.5 ? g.floors?.way(p, tx, tz, ty, this) : undefined; // (a map with an upstairs)
+    if (floor !== undefined) return floor;
     if (d < 0.4) return null;
     // (the cave: along its passages, and only as far as it can go dry. Past water it follows by catching up: catchUp)
     const cave = g.world.cave;

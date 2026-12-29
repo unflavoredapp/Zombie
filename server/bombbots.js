@@ -55,10 +55,12 @@ export const bombBots = {
     if (this.bomb.is !== BOMB.SET) b.face = p.state.yaw;
   },
   // on to a spot; there: down behind it, looking at [lx, lz]. True once there
-  hold(p, x, z, lx, lz, low = true) {
+  // (up: on the second storey)
+  hold(p, x, z, lx, lz, up = 0) {
     const b = p.bot, s = p.state;
-    b.ty = s.y;
-    if (Math.hypot(x - s.x, z - s.z) > 1.1) {
+    const { level, up: over } = this.g.world.arena;
+    b.ty = up && over ? over.y : level;
+    if (Math.hypot(x - s.x, z - s.z) > 1.1 || Math.abs(s.y - b.ty) > 1.5) {
       b.go = true;
       b.tx = x;
       b.tz = z;
@@ -66,25 +68,25 @@ export const bombBots = {
       return false;
     }
     b.go = b.run = false;
-    b.low = low;
+    b.low = !up;
     if (!b.foe) b.face = Math.atan2(-(lx - s.x), -(lz - s.z)) + Math.sin(this.g.time * 0.5 + p.id) * 0.16;
     return true;
   },
-  walk(p, x, z, run = true) {
+  walk(p, x, z, run = true, y = this.g.world.arena.level) {
     const b = p.bot;
     b.go = true;
     b.run = run && !b.foe;
     b.low = false;
     b.tx = x;
     b.tz = z;
-    b.ty = p.state.y;
+    b.ty = y;
   },
   // somebody it has just lost sight of, near enough to go after
   chase(p, far) {
     const b = p.bot, l = b.last;
     if (!l || this.g.time - l.t > 3.5 || near(l, p.state) > far) return false;
-    if (near(l, p.state) < 1.6) return void (b.last = null), false;
-    this.walk(p, l.x, l.z);
+    if (near(l, p.state) < 1.6 && Math.abs((l.y ?? p.state.y) - p.state.y) < 2) return void (b.last = null), false;
+    this.walk(p, l.x, l.z, true, l.y);
     return true;
   },
 
@@ -133,7 +135,7 @@ export const bombBots = {
       // (each a place of their own about it)
       const [x, z] = way[last - 1], a = sd.keep * 2.4, r = 0.9 + (sd.keep % 3) * 0.5, ox = x + Math.cos(a) * r, oz = z + Math.sin(a) * r;
       const free = !g.nav.isBlocked(ox, oz) && g.nav.segClear(x, z, ox, oz);
-      return void this.hold(p, free ? ox : x, free ? oz : z, ...way[last]);
+      return void this.hold(p, free ? ox : x, free ? oz : z, ...way[last].slice(0, 2));
     }
     if (sd.step <= last) {
       const [x, z] = way[sd.step];

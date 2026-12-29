@@ -251,6 +251,7 @@ export class Combat {
           this.pelletHits(p, t, ox, oy, oz, dx, dy, dz, wallT, tmp);
         }
       }
+      g.breaches?.glass(p, ox, oy, oz, dx, dy, dz, _hits.length ? _hits[_hits.length - 1].t : wallT);
       const maxPierce = Math.max(1, (def.pierce || 1) + (le.pierce || 0));
       let pierced = 0;
       let dmg = def.damage * le.damage * through * rd.dmg * partsFx(partsInHand(p.state)).dmg;
@@ -380,7 +381,7 @@ export class Combat {
         const sd = STRUCT_DEFS[g.ents[col.id]?.stype];
         kind = sd?.metal ? IMPACT.METAL : sd?.stone ? IMPACT.SPARK : IMPACT.WOOD;
       } else kind = IMPACT.SPARK;
-      if (g.breaches && col.tag?.type) g.breaches.shot(col, def.damage, p);
+      if (g.breaches && col.tag) g.breaches.shot(col, def.damage * (def.pellets > 1 ? pelletFalloff(wallT) * 1.4 : 1), p, hx, hy, hz);
       if (col.flags & COL_VEHICLE) g.vehicles.shot(col, def.damage, p); // a vehicle standing empty takes the round
     }
     // only a few impacts for shotgun spreads to save bandwidth
@@ -622,6 +623,7 @@ export class Combat {
     const g = this.g;
     const heavy = ev.heavy;
     raycastWorld(g.world, ox, oy, oz, fx, fy, fz, range + 0.3, _ray);
+    g.breaches?.glass(p, ox, oy, oz, fx, fy, fz, _ray.t >= 0 ? _ray.t : range);
     if (_ray.t >= 0) {
       const col = wreckUnit(_ray.col); // (whichever box of a wreck was struck, it is the one wreck)
       const hx = ox + fx * _ray.t;

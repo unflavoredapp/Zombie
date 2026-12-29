@@ -302,7 +302,7 @@ export const methods = {
     for (const item of THROW_ITEMS) if (counts[item] > 0) out.push({ slot: SLOT_THROW, item, n: counts[item], on: s.slot === SLOT_THROW && want === item });
     return out;
   },
-  // ...and every place there is, for the row on the screen: the four everybody has and the three that are filled in the inventory
+  // ...and every place there is, for the list on the screen (ui/duty.js): the four everybody has and the three that are filled in the inventory
   places(s) {
     const up = this.carried(s), counts = this.invCounts(), hand = up.find((o) => o.on)?.item;
     const out = [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE].map((slot) => ({ item: s.weapons[slot] || 0, n: -1, on: s.slot === slot }));
@@ -329,7 +329,7 @@ export const methods = {
     else if (s.slot === SLOT_BUILD) this.cycleBuild(wheel > 0 ? 1 : -1);
     else if (!s.zombie) {
       if (this.match) {
-        // (in a match every kind of thing to throw or set down is a place of its own: weaponstrip.js)
+        // (in a match every kind of thing to throw or set down is a place of its own: ui/duty.js)
         const all = this.carried(s), at = all.findIndex((o) => o.on), o = all[(at + (wheel > 0 ? 1 : -1) + all.length) % all.length];
         if (o) this.takeUp(o, s);
         return;

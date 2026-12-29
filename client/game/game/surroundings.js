@@ -295,6 +295,7 @@ export const methods = {
     this.effects.setAmbient(Math.max(this.env.night, this.under)); // (down the mine it is night at noon)
     this.effects.update(dt, cam, this.renderer.renderer.domElement.height);
     this.impacts.update(dt);
+    this.breaches?.draw();
     this.flyover.update(dt, time, cam, this.env, weather);
     this.crows.update(time, this.crowSpots());
     this.graves.update(dt);

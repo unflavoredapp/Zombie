@@ -652,7 +652,7 @@ export class Deathmatch {
         b.go = true;
         b.tx = b.via.x;
         b.tz = b.via.z;
-        b.ty = s.y;
+        b.ty = b.via.y ?? s.y;
         return;
       }
     }
@@ -660,8 +660,9 @@ export class Deathmatch {
       b.go = true;
       b.tx = b.last.x;
       b.tz = b.last.z;
+      b.ty = b.last.y ?? s.y;
       const d = Math.hypot(b.tx - s.x, b.tz - s.z);
-      if (d < 2) b.last = null;
+      if (d < 2 && Math.abs(b.ty - s.y) < 2) b.last = null;
       else if (d > 9 && !b.last.seenBy && g.rng() < ({ flanker: 0.8, rusher: 0.3, assault: 0.3, support: 0.15 }[b.role] || 0) * (b.wits ?? 0.5)) {
         const ux = (b.tx - s.x) / d, uz = (b.tz - s.z) / d;
         let bv = 0.45;
@@ -672,7 +673,7 @@ export class Deathmatch {
         b.viaT = g.time + 6;
       }
       if (b.last) b.last.seenBy = true;
-    } else if (!b.post || Math.hypot(b.post.x - s.x, b.post.z - s.z) < 2.2 || g.time > b.postT) {
+    } else if (!b.post || (Math.hypot(b.post.x - s.x, b.post.z - s.z) < 2.2 && Math.abs((b.post.y ?? s.y) - s.y) < 2) || g.time > b.postT) {
       // the next spot: rather toward the other end than back to its own, and not the one it came from
       const { posts, spawns } = g.world.arena, [own, far] = p.team ? [spawns[1][3], spawns[0][3]] : [spawns[0][3], spawns[1][3]], way = Math.hypot(far.x - own.x, far.z - own.z);
       let bv = -Infinity;
@@ -692,8 +693,8 @@ export class Deathmatch {
       b.go = true;
       b.tx = b.post.x;
       b.tz = b.post.z;
+      b.ty = b.post.y ?? s.y;
     }
-    b.ty = s.y;
   }
 }
 Object.assign(Deathmatch.prototype, medics);

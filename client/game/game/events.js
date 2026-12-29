@@ -82,7 +82,7 @@ export const methods = {
         (g.spots ||= new Map()).set(id, g.time + s);
       },
       lift(k, shut) {
-        
+        g.liftsView?.set(k, shut);
       },
       breach(seq, e) {
         if (seq !== g.conn.breaches.length) return; // (told already, with all the rest)

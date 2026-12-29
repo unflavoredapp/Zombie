@@ -30,7 +30,7 @@ for (const seed of [5]) {
     const c = q.pop();
     for (const m of [c - 1, c + 1, c - S, c + S]) if (!seen[m] && !nav.blocked[m]) seen[m] = 1, q.push(m);
   }
-  const lost = [...w.arena.spawns.flat(), ...w.arena.posts].filter((p) => !seen[cell(p.x, p.z)]);
+  const lost = [...w.arena.spawns.flat(), ...w.arena.posts.filter((p) => p.y < w.arena.level + 1)].filter((p) => !seen[cell(p.x, p.z)]);
   check('every way in and every post can be walked to from the others', !lost.length, JSON.stringify(lost));
   let out = 0;
   for (let k = 0; k < S * S; k++) if (seen[k]) {

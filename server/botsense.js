@@ -94,7 +94,7 @@ export function cover(g, p, fx, fy, fz) {
       const toward = sx * ux + sz * uz;
       if (toward > 0.75 && r > 3) continue;
       const y = groundAt(w, x, z, s.y + 0.6, 0.2);
-      if (Math.abs(y - s.y) > 1 || y < WATER_LEVEL - 0.4) continue;
+      if (Math.abs(y - s.y) > 1 || (g.floors?.isUp(s.y) && g.floors.isBlocked(x, z)) || y < WATER_LEVEL - 0.4) continue;
       raycastWorld(w, s.x, s.y + 0.62, s.z, sx, 0, sz, r + 0.35, _ray);
       if (_ray.t >= 0) continue;
       const ex = x - fx, ey = y + 1.05 - fy, ez = z - fz, l = Math.hypot(ex, ey, ez) || 1;
@@ -148,14 +148,14 @@ export function hides(g, p, foe) {
 // that is, for it is the shapes that are asked - or else a corner, a trunk or a wreck's end, and a step to the side of it (sx, sz) that is not
 // covered. foe at (fx, fy, fz): { x, y, z, sx, sz }, or null
 export function parapet(g, p, fx, fy, fz) {
-  const s = p.state, w = g.world;
+  const s = p.state, w = g.world, nav = g.bots.nav(s.y);
   let best = null, bv = Infinity;
   const a0 = g.rng() * 6.283;
   for (const r of [0, 1.6, 3.2, 5.2, 7.6, 10.5, 14]) {
     if (bv < r) break;
     for (let k = 0; k < (r ? 12 : 1); k++) {
       const a = a0 + r + k * 0.5236, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
-      if (r && (g.nav.isBlocked(x, z) || !g.nav.segClear(s.x, s.z, x, z))) continue;
+      if (r && (nav.isBlocked(x, z) || !nav.segClear(s.x, s.z, x, z))) continue;
       const y = groundAt(w, x, z, s.y + 0.6, 0.2);
       if (Math.abs(y - s.y) > 1.2 || y < WATER_LEVEL - 0.2) continue;
       const dx = fx - x, dz = fz - z, d = Math.hypot(dx, dz) || 1, low = fy - (y + 0.75), l = Math.hypot(dx, low, dz);
@@ -168,7 +168,7 @@ export function parapet(g, p, fx, fy, fz) {
         const way = g.rng() < 0.5 ? 1 : -1;
         for (const side of [way, -way]) {
           const qx = x + (dz / d) * side, qz = z - (dx / d) * side, ex = fx - qx, ez = fz - qz, n = Math.hypot(ex, up, ez);
-          if (g.nav.isBlocked(qx, qz) || !g.nav.segClear(x, z, qx, qz)) continue;
+          if (nav.isBlocked(qx, qz) || !nav.segClear(x, z, qx, qz)) continue;
           raycastWorld(w, qx, y + 1.55, qz, ex / n, up / n, ez / n, n - 0.4, _ray);
           if (_ray.t < 0) {
             [sx, sz, worse] = [qx, qz, 1.2];

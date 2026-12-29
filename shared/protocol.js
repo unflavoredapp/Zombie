@@ -56,7 +56,7 @@
 //   81: oneshotGG: three modes alone (TDM, FFA, Search and Destroy, which is mode 2 now); Conquest, Capture Areas and Commander are gone (80 was Patrol, on its own branch)
 //   84: Search and Destroy's side that is two rounds behind (S2C.BOMB: who it is, what it sees of the others, whether it has had its look)
 //   85: the claymore and the bouncing betty (items 149, 150; PROJ 11, 12; which way a claymore looks, a byte after its owner)
-export const PROTOCOL_VERSION = 85;
+export const PROTOCOL_VERSION = 86;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.

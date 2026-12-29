@@ -170,8 +170,8 @@ export class BombMatch extends Deathmatch {
   could(p) {
     const b = this.bomb, s = p.state;
     if (this.phase !== PH.LIVE || !p.alive || !s.onGround) return DOING.NONE;
-    if (b.is === BOMB.CARRIED && b.by === p.id) return this.sites.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < SND.SITE) ? DOING.ARM : DOING.NONE;
-    if (b.is === BOMB.SET && p.team !== this.atk) return Math.hypot(b.x - s.x, b.z - s.z) < SND.REACH && ![...this.g.players.values()].some((q) => q !== p && q.alive && q.tdm?.arm?.what === DOING.CUT) ? DOING.CUT : DOING.NONE;
+    if (b.is === BOMB.CARRIED && b.by === p.id) return this.sites.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < SND.SITE) && s.y < this.g.world.arena.level + 1.6 ? DOING.ARM : DOING.NONE;
+    if (b.is === BOMB.SET && p.team !== this.atk) return Math.hypot(b.x - s.x, b.z - s.z) < SND.REACH && Math.abs(b.y - s.y) < 1.8 && ![...this.g.players.values()].some((q) => q !== p && q.alive && q.tdm?.arm?.what === DOING.CUT) ? DOING.CUT : DOING.NONE;
     return DOING.NONE;
   }
   // [E] down on it, or let go of (ACT.BOMB)

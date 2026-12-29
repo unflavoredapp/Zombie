@@ -304,9 +304,29 @@ export class Impacts {
     h.t = best;
     return p;
   }
+  // a match's panes go when the server says so (shared/breach.js), and are in again for the next
+  paneOut(part, quiet) {
+    const p = this.panes.find((q) => q.part === part), eye = this.g.camera.position;
+    if (!p || p.out) return;
+    if (quiet) {
+      p.out = true;
+      this.g.staticWorld.lift(part);
+      return;
+    }
+    const s = (p.x - eye.x) * p.nx + (p.z - eye.z) * p.nz > 0 ? 1 : -1;
+    p.shots = PANE_SHOTS;
+    this.paneHit(p, null, 1, p.nx * s, 0, p.nz * s, true);
+  }
+  paneIn(part) {
+    const p = this.panes.find((q) => q.part === part);
+    if (!p) return;
+    p.out = false;
+    p.shots = 0;
+  }
   // a pane struck: starred, and after enough of it, out
-  paneHit(p, m, n, dx, dy, dz) {
+  paneHit(p, m, n, dx, dy, dz, told = false) {
     const h = _hit;
+    if (this.g.world.arena && !told) return m && this.mark(h, m, dx, dy, dz, hash(h.x, h.y, h.z));
     p.shots += n;
     if (p.shots < PANE_SHOTS) {
       h.fit = 9; // (a star may run to the frame and past it: the casing hides the ends)
@@ -369,7 +389,8 @@ export class Impacts {
    * terrain: what did (raycastWorld's answer). The hole, the kick of dust, the tick of it - and a window it went
    * through on the way.
    */
-  shot(weapon, ox, oy, oz, dx, dy, dz, t, col, terrain, range) {
+  // (out: how far on it came out of the other side again, in a match: a hole right through, breaches.js)
+  shot(weapon, ox, oy, oz, dx, dy, dz, t, col, terrain, range, out = 0) {
     const g = this.g;
     const end = t >= 0 ? t : Math.min(range, 120);
     const pane = this.paneAt(ox, oy, oz, dx, dy, dz, end);
@@ -382,7 +403,8 @@ export class Impacts {
     if (!h) return;
     const r = hash(h.x, h.y, h.z);
     const cos = Math.abs(dx * h.nx + dy * h.ny + dz * h.nz);
-    this.mark(h, shotMark(h.surf, weapon, cos, r), dx, dy, dz, r);
+    const bored = out > t && g.breaches?.punch(col, { x: ox + dx * t, y: oy + dy * t, z: oz + dz * t }, { x: ox + dx * out, y: oy + dy * out, z: oz + dz * out }, Math.min(2.2, Math.sqrt(shotScale(weapon))));
+    if (!bored) this.mark(h, shotMark(h.surf, weapon, cos, r), dx, dy, dz, r);
     this.fx.strike(h.surf, BLOW.SHOT, h.x, h.y, h.z, h.nx, h.ny, h.nz, dx, dy, dz, 0.2 * shotScale(weapon));
     // (not every round of a burst is heard landing)
     if (g.time - this.soundT > 0.07) {

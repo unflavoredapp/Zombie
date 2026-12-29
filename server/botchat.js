@@ -72,7 +72,10 @@ export class BotChat {
   // where that is, as they would say it; '' where nothing has a name
   place(x, z, y = 0) {
     const w = this.g.world, at = { x, z };
-    if (w.arena) return (w.arena.map ? HALL : TOWN).find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
+    if (w.arena) {
+      const at = (w.arena.map ? HALL : TOWN).find(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)?.[4] || '';
+      return at && this.g.floors?.up && y > this.g.floors.y - 0.5 ? `upstairs ${at}` : at;
+    }
     const flags = this.m.flags || w.front?.flags;
     if (flags) {
       let best = null, d = 45;

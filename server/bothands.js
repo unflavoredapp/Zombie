@@ -68,7 +68,7 @@ function peek(bots, p, t) {
     if (d < 5 || d > 40 || g.rng() > 0.05 + b.skill * 0.12) return null;
     const eye = s.y + 1.5, at = (o) => [s.x - uz * o, s.z + ux * o], see = (o) => bots.clear(...((q) => [q[0], eye, q[1]])(at(o)), l.x, (l.y ?? s.y) + 1.2, l.z);
     if (see(0)) return null; // (nothing in the way from here: there is no corner)
-    const dir = [1, -1].find((o) => g.nav.segClear(s.x, s.z, ...at(o * 1.3)) && see(o * 1.3));
+    const dir = [1, -1].find((o) => bots.nav(s.y).segClear(s.x, s.z, ...at(o * 1.3)) && see(o * 1.3));
     if (!dir) return void (b.peekN = t + 0.6), null;
     k = b.peek = { dir, n: 1 + Math.floor(g.rng() * 2.6), out: true, x: s.x, z: s.z, till: t + 1.1 };
   }
@@ -224,7 +224,7 @@ export function playMatch(bots, p) {
     // (its own line, not everybody's)
     const o = (b.lane / 9) * (0.6 + 0.4 * Math.sin(t * 0.6 + b.phase));
     const nx = mx - mz * o, nz = mz + mx * o;
-    if (g.nav.segClear(s.x, s.z, s.x + nx * 2.5, s.z + nz * 2.5) && Math.hypot(b.tx - s.x, b.tz - s.z) > 4) {
+    if (bots.nav(s.y).segClear(s.x, s.z, s.x + nx * 2.5, s.z + nz * 2.5) && Math.hypot(b.tx - s.x, b.tz - s.z) > 4) {
       mx = nx;
       mz = nz;
     }

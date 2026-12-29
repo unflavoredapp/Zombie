@@ -255,7 +255,7 @@ export class StaticWorld {
     const up = new THREE.Vector3(0, 1, 0);
     // window and door joinery: boxes [x, y, z, sx, sy, sz] in the frame m (most openings share their sizes)
     const trimTpls = new Map();
-    const addTrim = (x, z, mat, m, [lx, ly, lz, sx, sy, sz]) => {
+    const addTrim = (x, z, mat, m, [lx, ly, lz, sx, sy, sz], lift = null) => {
       const key = `${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)}`;
       let tpl = trimTpls.get(key);
       if (!tpl) {
@@ -263,7 +263,7 @@ export class StaticWorld {
         trimTpls.set(key, (tpl = makeTpl(tg, false)));
         tg.dispose();
       }
-      add(x, z, mat, tpl, new THREE.Matrix4().makeTranslation(lx, ly, lz).premultiply(m));
+      add(x, z, mat, tpl, new THREE.Matrix4().makeTranslation(lx, ly, lz).premultiply(m), null, null, null, 0, lift);
     };
     const holed = new Set(world.arena ? breachOf(world).walls.map((w) => w.part) : []); // (a match's walls can be blown open: game/breaches.js)
     for (let pi = 0; pi < world.parts.length; pi++) {
@@ -284,11 +284,11 @@ export class StaticWorld {
       const mat = staticSurface(getMaterial(part.mat) || getMaterial('planks'));
       const upright = part.shape === 'box' && !glass && !part.rx && !part.rz;
       const h = Math.abs(Math.sin(part.x * 12.9898 + part.z * 78.233 + part.y * 37.719) * 43758.5453);
-      add(part.x, part.z, mat, makeTpl(g, !!mat.vertexColors), m, paint.get(pi), upright ? [Math.cos(part.ry || 0), -Math.sin(part.ry || 0)] : null, glass ? [(h % 1) * 2, ((h * 7.13) % 1) * 2] : null, 0, glass || holed.has(part) ? part : null);
+      add(part.x, part.z, mat, makeTpl(g, !!mat.vertexColors), m, paint.get(pi), upright ? [Math.cos(part.ry || 0), -Math.sin(part.ry || 0)] : null, glass ? [(h % 1) * 2, ((h * 7.13) % 1) * 2] : null, 0, glass || (part.skin && world.arena) || holed.has(part) ? part : null);
       g.dispose();
       if (glass) {
         const trimMat = getMaterial(world.parts[pi - 1]?.mat === 'clapboard' ? 'sash' : 'trim');
-        for (const b of windowTrim(part.sx, part.sy, part.sz)) addTrim(part.x, part.z, trimMat, m, b);
+        for (const b of windowTrim(part.sx, part.sy, part.sz)) addTrim(part.x, part.z, trimMat, m, b, world.arena ? (part.sash ||= {}) : null);
       }
       yield;
     }
