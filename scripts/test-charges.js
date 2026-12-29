@@ -55,11 +55,11 @@ const set = (item) => {
   put(foe, post.x, e.z + 1.6), run(0.6);
   check('...and whoever is behind it', !e.gone && foe.alive);
   const was = ann.kills;
-  put(foe, post.x, e.z - 2.6), run(0.6);
+  put(foe, post.x, e.z - 1.35), run(0.6);
   check('...and whoever is between its two beams, for as long as they stay out of them', foe.alive && !e.gone);
-  put(foe, post.x + 1.05, e.z - 1.7), Object.assign(foe.state, { y: foe.state.y + 0.6 }), g.combat.flyCharge(e, null, 0.05);
+  put(foe, post.x + 0.6, e.z - 1), Object.assign(foe.state, { y: foe.state.y + 0.6 }), g.combat.flyCharge(e, null, 0.05);
   check('...and whoever is over them in a jump', !(e.goT > 0));
-  put(foe, post.x + 1.05, e.z - 1.7), run(0.6);
+  put(foe, post.x + 0.6, e.z - 1), run(0.6);
   check('...and kills one of the others in front of it, for whoever set it', !foe.alive && ann.kills === was + 1);
   e = set(ITEM.BETTY);
   run(THROWABLES[ITEM.BETTY].arm + 0.2);

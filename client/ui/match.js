@@ -11,6 +11,8 @@ import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opens
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { glyphLeg } from './monitoricon.js';
+import { killMark } from './killmark.js';
+import { WeaponStrip } from './weaponstrip.js';
 import { roundIcon } from './roundicon.js';
 import { loadedIn } from '../../shared/rounds.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
@@ -45,6 +47,7 @@ export class MatchHud {
     this.hot = el('div', 'match-hot', this.root); // (the hot zone: where, and for how long)
     // what a kill of ours says and pays, under the crosshair
     this.pops = new KillPop(this.root);
+    this.strip = new WeaponStrip(this.root);
     // both teams, best first: held up with the player list's key, and at the end
     this.board = el('div', 'match-board', this.root);
     this.board.hidden = true;
@@ -76,7 +79,9 @@ export class MatchHud {
     this.kcYou = el('span', 'kc-you', this.kc);
     el('b', '', this.kcYou, 'You');
     this.kcHp = el('i', '', el('u', '', this.kcYou));
-    this.kcGun = el('div', 'kc-gun', this.kc);
+    this.kcVic = el('span', 'kc-vic', frame, '');
+    this.kcGun = el('div', 'kc-gun', this.kc); // (what with, at the left; at the right how: how far, how many hits, to the head, what was loaded)
+    this.kcHow = el('div', 'kc-how', this.kc);
     this.kc.hidden = true;
     // the end of a match: whose replay it is, and the MVP's own card
     this.mvp = el('div', 'match-mvp', this.root);
@@ -174,12 +179,23 @@ export class MatchHud {
     this.kcGun.hidden = !gun;
     if (gun) {
       this.kcGun.textContent = '';
-      el('b', '', this.kcGun, ITEM_DEFS[gun]?.name || '');
-      if (!replay && killer?.m > 1) el('em', '', el('strong', '', this.kcGun, String(killer.m)), ' m');
-      const hits = !replay && tape?.hits, n = hits?.n || 0;
-      if (!replay && (killer?.head || n)) el('span', '', this.kcGun, [n > 1 && `${n} hits`, killer?.head ? 'Headshot' : n === 1 && '1 hit'].filter(Boolean).join(' · '));
+      el('span', '', this.kcGun, `${replay ? 'With' : 'Killed with'}: ${ITEM_DEFS[gun]?.name || ''}`);
       el('i', 'match-ico', this.kcGun).innerHTML = itemIcon(gun);
     }
+    this.kcHow.textContent = '';
+    if (cam && killer && !replay) {
+      const hits = tape?.hits?.n || 0, load = loadedIn(killer, killer.gun), tile = (cls, t, text, art = '') => {
+        const d = el('div', cls, this.kcHow);
+        if (art) el('i', '', d).innerHTML = art;
+        else el('b', '', d, t);
+        el('span', '', d, text);
+      };
+      if (killer.m > 1) tile('', `${killer.m} m`, 'Distance');
+      if (hits) tile('', String(hits), hits === 1 ? 'Hit' : 'Hits');
+      if (killer.head) tile('head', '', 'Headshot', killMark('head').replace('viewBox="0 0 160 92"', 'viewBox="46 0 68 76"'));
+      if (load && WEAPONS[killer.gun] && !WEAPONS[killer.gun].melee) tile('', '', ROUNDS[load].name, roundIcon(load));
+    }
+    this.kcVic.textContent = cam && !replay ? `Victim: ${players.get(me)?.name || 'you'}` : '';
     this.pops.hidden = replay ? replay.stage === 'card' : !alive || m.over;
     this.by.hidden = !killer;
     this.kc.hidden = !cam && !replay;

@@ -230,7 +230,7 @@ export const THROWABLES = {
   [ITEM.DECOY]: { fuse: 0, radius: 0, damage: 0, speed: 15, lure: 45, lureTime: 15 },
 };
 // a claymore's two beams: how long, how far either side of straight ahead (rad), and how near one's middle comes to it that is in it
-export const BEAM = 3.4, BEAM_A = 0.5, BEAM_R = 0.36;
+export const BEAM = 1.7, BEAM_A = 0.5, BEAM_R = 0.36;
 export const THROW_ITEMS = [ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY, ITEM.FLARE, ITEM.CLAYMORE, ITEM.BETTY];
 
 export const CONSUMABLES = {

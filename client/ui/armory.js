@@ -247,6 +247,7 @@ export class Armory {
     if (PARTS[kind]) return this.photo(into, '', (m) => m.partPic(kind, k));
     into.className = `${into.className.split(' ')[0]} is-${kind}`;
     if (kind === 'slot') return void (into.innerHTML = `<span class="arm-num">${k + EX + 1}</span>`);
+    if (kind === 'extra' && [ITEM.CLAYMORE, ITEM.BETTY, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.MOLOTOV].includes(LISTS.extra[k].item)) return this.photo(into, itemIcon(LISTS.extra[k].item), (m) => m.thingPic(LISTS.extra[k].item));
     if (kind === 'extra') return void (into.innerHTML = LISTS.extra[k].item ? itemIcon(LISTS.extra[k].item) : '');
     into.innerHTML = kind === 'round' ? roundIcon(k) : kind === 'light' ? dot(k) : kind === 'pic' ? picArt(k) : kind === 'border' ? picArt(mine.pic) + borderArt(k) : cardArt(k);
   }
@@ -425,7 +426,7 @@ export class Armory {
     });
     this.listN.textContent = '';
     this.listName.textContent = K === 1 ? (this.slot >= EX ? `Slot ${this.slot + 1}` : `On the ${t.o.name}`) : K ? KIND[this.sub.inv[K]] : this.klass < 0 ? 'All' : CLASSES[this.klass].name;
-    this.picker(K ? [] : [['0', 'All'], ['1', '1 Slot'], ['2', '2 Slot']], this.slotOnly);
+    this.picker(K ? [] : [['0', 'All'], ['1', '1 Slot'], ['2', '2 Slot'], ['6', 'Explosives & gear']], this.slotOnly);
     if (!K) {
       const c = this.klass < 0 ? null : CLASSES[this.klass];
       const list = (kind, n) => (this.slotOnly && this.slotOnly !== n) || LISTS[kind].forEach((o, k) => {
@@ -438,6 +439,17 @@ export class Armory {
       });
       list('gun', 1);
       list('side', 2);
+      // (what is owned for the places past the five: into the first of ours that is empty, else the last)
+      const mine = SLOTS.map((o, i) => (this.open(o) ? i : -1)).filter((i) => i >= 0);
+      if (!c && mine.length && (!this.slotOnly || this.slotOnly === 6)) EXTRAS.forEach((o, k) => {
+        if (!k || !this.open(o)) return;
+        const in_ = mine.find((i) => extraIn(now.extra, i) === k);
+        this.card({ name: o.name, slot: in_ === undefined ? 'Gear' : `${EX + in_ + 1} Slot`, note: o.blurb, on: in_ !== undefined, art: (into) => this.art(into, 'extra', k), use: () => {
+          const i = mine.find((q) => !extraIn(now.extra, q)) ?? mine[mine.length - 1];
+          this.slot = EX + i;
+          setExtra(i, k);
+        } });
+      });
       return;
     }
     if (K === 2) {

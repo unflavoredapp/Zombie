@@ -243,7 +243,7 @@ export const methods = {
   updateTalking() {
     this.voice.sampleMouths(performance.now());
     if (this.frame % 6 === 0) {
-      const talking = this.voice.poll();
+      const talking = [...this.voice.poll(), ...this.botVoices.talking()];
       const key = talking.map((id) => (this.voice.overRadio(id) ? 'r' : '') + id).join();
       if (key !== this.talkKey) {
         this.talkKey = key;

@@ -6,7 +6,7 @@ import { ITEM } from '../../shared/defs.js';
 const INK = '#0b0c0e';
 const KIND = {
   gun: { plate: '#d8322a', mark: '#ffffff', art: () => glyph('skull') },
-  head: { plate: '#ffc21f', mark: '#16130a', art: () => glyph('headshot') },
+  head: { plate: '#ffc21f', mark: '#16130a', art: () => glyph('skull') },
   blade: { plate: '#2f7fe0', mark: '#ffffff', art: () => itemIcon(ITEM.KNIFE) },
   blast: { plate: '#ff7a1a', mark: '#ffffff', art: () => itemIcon(ITEM.GRENADE) },
 };

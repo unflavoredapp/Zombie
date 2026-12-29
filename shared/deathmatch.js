@@ -3,7 +3,7 @@
 import { WORLD } from './acts.js';
 import { ITEM } from './defs/itemdefs.js';
 
-export const TDM = { SIDE: 8, KILLS: 75, BOT_HIT: 0.75 /* what a bot's shot does, of what a person's does */, TIME: 480, RESPAWN: 3, GUARD: 1.6, BREAK: 10, REGEN_AFTER: 4, REGEN: 30,
+export const TDM = { SIDE: 8, KILLS: 75, BOT_HIT: 0.9 /* what a bot's shot does, of what a person's does */, TIME: 480, RESPAWN: 3, GUARD: 3, BREAK: 10, REGEN_AFTER: 4, REGEN: 30,
   FFA_SIDE: 10 /* how many a free-for-all is made up to with bots */, FFA_MAX: 12, FFA_KILLS: 25 };
 export const MODE = { TDM: 0, FFA: 1, BOMB: 2 };
 // ...and the map each is on (acts.js WORLD)

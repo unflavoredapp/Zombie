@@ -17,6 +17,7 @@ import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
 import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, botOwns, SLOTS, EXTRAS, extraIn } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
+import { raycastWorld } from '../shared/collision.js';
 import { PvpRecord } from './pvprecord.js';
 import { Tagged } from './tagged.js';
 import { roundOf, biteOf, loadedIn } from '../shared/rounds.js';
@@ -47,6 +48,8 @@ const EVERY = { ids: ALL, own: { has: () => true } };
 const doneOf = (p) => (p.allOpen && p.admin ? EVERY : { ids: (p.account ? p.achDone : p.achPaid) || null, own: p.bot ? botOwns(pvpInfo(p.pvp).level) : p.own });
 
 const STAGE_MAX = 40; // s
+
+const _look = { t: -1, col: null, terrain: false };
 
 export class Deathmatch {
   constructor(game, mode = MODE.TDM) {
@@ -213,30 +216,72 @@ export class Deathmatch {
   fresh(p, first = false) {
     if (p.alive && p.tdm && (first || this.g.time - (p.tdm.bornT ?? -99) < 6) && !((p.tdm.shotT ?? -99) >= p.tdm.bornT)) this.equip(p);
   }
-  place(p) {
-    const g = this.g;
-    const { spawns, posts } = g.world.arena;
-    const ways = this.ffa ? [...spawns, posts.map((q) => ({ ...q, yaw: Math.atan2(q.x, q.z) }))] : spawns; // (alone: anywhere, looking to the middle)
-    let best = null;
-    let bs = -Infinity;
-    for (const [end, list] of ways.entries()) for (const at of list) {
-      let near = 60, seen = 0;
-      let mates = 0;
-      for (const q of g.players.values()) {
-        if (q === p || !q.alive) continue;
-        const d = Math.hypot(q.state.x - at.x, q.state.z - at.z);
-        if (this.enemies(p, q)) {
-          near = Math.min(near, d);
-          // (nor in anybody's sight)
-          if (!seen && d < 60 && g.bots.clear(q.state.x, q.state.y + 1.6, q.state.z, at.x, (at.y ?? g.world.arena.level) + 1.2, at.z)) seen = 14;
+  // everywhere that can be walked to from either end, a point every few strides: { x, y, z, yaw (the longest way to look), shut: how closed in it is, 0..1 }
+  ground() {
+    const g = this.g, { spawns, level } = g.world.arena, STEP = 3, out = [], seen = new Set(), todo = [spawns[0][3], spawns[1][3]].map((s) => [s.x, s.z]);
+    const key = (x, z) => `${Math.round(x / STEP)},${Math.round(z / STEP)}`;
+    while (todo.length && out.length < 1200) {
+      const [x, z] = todo.pop();
+      if (seen.has(key(x, z))) continue;
+      seen.add(key(x, z));
+      const y = g.world.floorAt(x, z, level + 1);
+      if (Math.abs(y - level) < 0.6) {
+        let shut = 0, far = 0, yaw = 0;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          raycastWorld(g.world, x, y + 1.4, z, -Math.sin(a), 0, -Math.cos(a), 40, _look);
+          const d = _look.t < 0 ? 40 : _look.t;
+          if (d < 9) shut += 1 / 12;
+          if (d > far) [far, yaw] = [d, a];
         }
-        else if (d < 1.6) mates++;
+        out.push({ x, y, z, yaw, shut });
       }
-      // (their own end, unless somebody is waiting in it)
-      const v = Math.min(near, 24) + (!this.ffa && end === p.team ? 9 : 0) - mates * 6 - seen + g.rng() * 2;
-      if (v > bs) [bs, best] = [v, at];
+      for (const [a, b] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]]) if (!seen.has(key(x + a, z + b)) && !g.nav.isBlocked(x + a, z + b) && g.nav.segClear(x, z, x + a, z + b)) todo.push([x + a, z + b]);
     }
-    return best;
+    return out;
+  }
+  // where to come back in: out of everybody's sight, and of where they will be able to see from in a stride or two; far from them; not where somebody
+  // has just been killed, nor where the last ones came in. A side's own end first, but any corner of its own half rather than one that is watched
+  place(p) {
+    const g = this.g, { spawns, level } = g.world.arena, t = g.time;
+    const mid = (l) => l.reduce((a, q) => [a[0] + q.x / l.length, a[1] + q.z / l.length], [0, 0]);
+    const [ox, oz] = mid(spawns[p.team ? 1 : 0]), [fx, fz] = mid(spawns[p.team ? 0 : 1]);
+    const open = (this.backs ||= this.ground());
+    const own = this.ffa ? open : open.filter((q) => Math.hypot(q.x - ox, q.z - oz) < Math.hypot(q.x - fx, q.z - fz) * 0.8);
+    const foes = [...g.players.values()].filter((q) => q !== p && q.alive && this.enemies(p, q)), mates = [...g.players.values()].filter((q) => q !== p && q.alive && !this.enemies(p, q));
+    this.falls = (this.falls || []).filter((f) => t - f.t < 12);
+    this.used = (this.used || []).filter((f) => t - f.t < 8);
+    const sees = (q, x, z, y) => g.bots.clear(q.state.x, q.state.y + 1.6, q.state.z, x, y + 1.2, z);
+    const all = [];
+    const first = (at, bonus) => {
+      let v = bonus + g.rng() * 3, near = 60;
+      for (const q of foes) near = Math.min(near, Math.hypot(q.state.x - at.x, q.state.z - at.z));
+      v += Math.min(near, 40) * 0.7;
+      for (const q of mates) if (Math.hypot(q.state.x - at.x, q.state.z - at.z) < 1.6) v -= 8;
+      for (const f of this.falls) if (Math.hypot(f.x - at.x, f.z - at.z) < 12) v -= 3;
+      for (const f of this.used) if (Math.hypot(f.x - at.x, f.z - at.z) < 3) v -= this.ffa ? 8 : 2;
+      all.push({ at, v });
+    };
+    for (const [end, list] of spawns.entries()) if (this.ffa || end === p.team) for (const at of list) first(at, this.ffa ? 0 : 14);
+    for (const at of own) first(at, at.shut * (this.ffa ? 12 : 7));
+    // (the looking is dear: only at the best of them, and no more once one is good)
+    all.sort((l, r) => r.v - l.v);
+    let best = all[0];
+    let bv = -Infinity;
+    for (const c of all) {
+      if (c.v <= bv) break;
+      const { x, z } = c.at, y = c.at.y ?? level;
+      for (const q of foes) {
+        const dx = q.state.x - x, dz = q.state.z - z, d = Math.hypot(dx, dz) || 1;
+        if (d > 65) continue;
+        if (sees(q, x, z, y)) c.v -= d < 40 ? 40 : 24;
+        // (a stride or two to either side of them)
+        else if (d < 45) for (const k of [-3.5, 3.5]) if (g.bots.clear(q.state.x - (dz / d) * k, q.state.y + 1.6, q.state.z + (dx / d) * k, x, y + 1.2, z)) c.v -= 7;
+      }
+      if (c.v > bv) [bv, best] = [c.v, c];
+    }
+    this.used.push({ x: best.at.x, z: best.at.z, t });
+    return best.at;
   }
 
   // q has been hurt by the player with this id: an assist, if one of theirs finishes it
@@ -302,6 +347,7 @@ export class Deathmatch {
     p.tdm.fellT = this.g.time;
     p.tdm.holdT = 0;
     if (p.bot) p.bot.heal = 0;
+    (this.falls ||= []).push({ x: p.state.x, z: p.state.z, t: this.g.time });
     this.fell(p);
     if (this.over) return;
     this.dirty = true;
@@ -398,6 +444,7 @@ export class Deathmatch {
       if (this.over <= 0) {
         for (const p of g.players.values()) p.tdm = { deaths: 0, guard: 0 };
         this.replay.clear();
+        this.backs = null;
         g.startGame(); // (on the other map: nextSeed. It begins this, and everybody is back on their feet)
         return;
       }

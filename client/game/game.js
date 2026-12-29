@@ -3,6 +3,7 @@
 import { KillCam } from './killcam.js';
 import { HotGame } from './hotzone.js';
 import { TagGame } from './tagged.js';
+import { BotVoices } from './botvoice.js';
 import { BombGame, readBomb } from './bomb.js';
 import { MatchReplay } from './matchreplay.js';
 import * as THREE from 'three';
@@ -177,6 +178,7 @@ export class Game {
     this.discoverT = 0;
     this.debugCam = null;
     this.killcam = new KillCam(this);
+    this.botVoices = new BotVoices(this);
     this.tags = new TagGame(this); // (the ankle monitors)
     this.hotzone = new HotGame(this); // (Team deathmatch)
     this.bombs = new BombGame(this); // (Search and Destroy)
@@ -210,6 +212,7 @@ export class Game {
       looks: (ids) => this.onLooks(ids),
       breaches: () => this.breaches?.sync(),
       replay: (r) => this.endReplay.begin(r), // (a match is over: its last kill, and the MVP)
+      botVoice: (id, v, clip) => void this.botVoices.play(id, v, clip),
       bomb: (r) => this.bombs.tell(readBomb(r)),
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),

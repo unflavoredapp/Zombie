@@ -62,7 +62,7 @@ run(MEDIC.CHARGE + 0.15, () => {
   put(ann, F.x, F.z);
 });
 check('...and she is up where she lay', bea.alive && Math.hypot(bea.state.x - F.x - 1.6, bea.state.z - F.z) < 0.6 && bea.hp >= MEDIC.HP && bea.hp < 70, `${bea.hp} hp`);
-check('...and the medic is paid 200 for it', ann.pvp === paid + PVP_XP.REVIVE && PVP_XP.REVIVE === 200, ann.pvp - paid);
+check('...and the medic is paid 2,000 for it', ann.pvp === paid + PVP_XP.REVIVE && PVP_XP.REVIVE === 2000, ann.pvp - paid);
 run(MEDIC.AGAIN + 0.2);
 put(ann, F.x + 6, F.z);
 fall();

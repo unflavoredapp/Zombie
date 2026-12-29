@@ -178,6 +178,9 @@ export class Connection {
             this.match = m;
             break;
           }
+          case S2C.BOT_VOICE:
+            this.h.botVoice?.(r.u16(), r.u8(), r.u16());
+            break;
           case S2C.TAGGED: // where everybody who wears an ankle monitor is
             this.tagged = Array.from({ length: r.u8() }, () => ({ id: r.u16(), x: dqpos(r.i16()), y: dqpos(r.i16()), z: dqpos(r.i16()) }));
             this.taggedT = performance.now();

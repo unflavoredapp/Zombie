@@ -7,6 +7,7 @@ import { PLACES as HALL } from '../shared/meridian.js';
 import { S2C, Writer } from '../shared/protocol.js';
 import { ITEM_DEFS, WEAPONS } from '../shared/defs.js';
 import { BOMB, PH } from '../shared/bomb.js';
+import { BotVoice } from './botvoice.js';
 
 const GAP = 3.4, OWN_GAP = 16; // s between two lines of any of them, and of one
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -61,6 +62,7 @@ export class BotChat {
   constructor(match) {
     this.m = match;
     this.g = match.g;
+    this.voice = new BotVoice(match); // (and what they say aloud)
     this.said = 0;
     this.queue = [];
     this.nemesis = new Map(); // `${dead}:${by}` -> times
@@ -93,6 +95,7 @@ export class BotChat {
     // (how much of a talker it is: always the same one, by its name)
     b.talks ??= 0.25 + (((p.id * 7919) % 97) / 97) * 1.1;
     if (g.rng() > odds * b.talks) return false;
+    if (this.voice.speak(p, what)) return (b.talkT = g.time + OWN_GAP * 0.6), true;
     const lines = LINES[what].filter((l) => !(l.includes('{p}') && !v.p) && l !== b.lastLine);
     if (!lines.length) return false;
     const line = lines[Math.floor(g.rng() * lines.length)];
@@ -125,6 +128,7 @@ export class BotChat {
   // ---------------------------------------------------------------- once a tick
   update() {
     const g = this.g;
+    this.voice.update();
     while (this.queue.length && this.queue[0].at <= g.time) {
       const q = this.queue.shift();
       if (!g.players.has(q.p.id) || (q.still && !q.still())) continue;
@@ -179,6 +183,7 @@ export class BotChat {
     v.p = this.place(by.state.x, by.state.z, by.state.y);
     const key = `${p.id}:${by.id}`, times = (this.nemesis.get(key) || 0) + 1;
     this.nemesis.set(key, times);
+    if (this.voice.fell(p, by)) return;
     const sat = g.time - (this.stood.get(by.id)?.t ?? g.time), blast = !WEAPONS[p.lastSrc?.weapon];
     const sore = this.sore(p);
     if (g.time - (p.tdm?.bornT ?? -99) < 5 && this.say(p, 'spawned', v, 0.55 + sore)) this.answer(by, p);
@@ -209,6 +214,7 @@ export class BotChat {
   }
   // a person has written something: whoever is not busy may answer
   hear(from, text) {
+    if (this.voice.hear(from, text)) return;
     const g = this.g, said = text.toLowerCase();
     const what = /^(hi|hey|yo|hello|sup)\b/.test(said) ? 'hello' : /\b(nice|good shot|ns|gj|good job|wp)\b/.test(said) ? 'well' : /^(gg)\b/.test(said) ? 'over' : /\b(fuck|shit|bitch|ass|trash|noob|suck|camper?|ez)\b/.test(said) ? 'back' : null;
     if (!what) return;

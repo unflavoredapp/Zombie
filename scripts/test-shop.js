@@ -74,8 +74,8 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
 // ---- from before the shop
 {
   const sql = readFileSync(new URL('../server/db/migrations/031_dinar.sql', import.meta.url), 'utf8');
-  const old = [1, 2, 6, 12, 50];
-  for (const l of old) await db.query(`INSERT INTO player_stats (key, name, pvp_xp) VALUES ($1, 'Old', $2)`, [`g:old${l}`, xpAt(l) + 1]);
+  const old = [1, 2, 6, 12, 50], then = (level) => Array.from({ length: level - 1 }, (_, i) => 1000 + 450 * (i + 1) + 10 * (i + 1) ** 2).reduce((a, b) => a + b, 0); // (what a level took then)
+  for (const l of old) await db.query(`INSERT INTO player_stats (key, name, pvp_xp) VALUES ($1, 'Old', $2)`, [`g:old${l}`, then(l) + 1]);
   await db.query(sql.slice(sql.indexOf('UPDATE')));
   const rows = (await db.query(`SELECT key, owned FROM player_stats WHERE key LIKE 'g:old%'`)).rows;
   check('what a level had opened stays theirs (the migration, by level)', old.every((l) => rows.find((r) => r.key === `g:old${l}`).owned.sort().join() === ownedAt(l).sort().join()));
@@ -105,7 +105,7 @@ for (const [name, stats] of [['file', new PlayerStats({ file: join(dir, 'a.json'
   check('in a match: nobody carries a gun they have not bought', !holds(7) && !holds(4) && holds(10) && holds(1));
   const was = bob.dinar;
   g.match.reward(bob, PVP_XP.KILL, 0);
-  check('...a kill pays Dinar with its XP, kept with it', bob.dinar === was + PVP_XP.KILL && kept.dinar === PVP_XP.KILL && kept.pvp === PVP_XP.KILL);
+  check('...a kill pays Dinar with its XP, kept with it', bob.dinar === was + PVP_XP.KILL / 10 && kept.dinar === PVP_XP.KILL / 10 && kept.pvp === PVP_XP.KILL);
   bob.dinar = 20000;
   g.setProgress(bob, { bought: 'gun7', spent: 15000 });
   check('...and what is bought while it is on is theirs from the next life', bob.dinar === 5000 && holds(7));

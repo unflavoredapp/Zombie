@@ -1,7 +1,8 @@
 // Game: the keys and buttons - what a key going down or up does in play (binds.js says which action it is).
 import { zoomMap } from '../../ui/matchmap.js';
 import { SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
-import { ITEM_DEFS, THROW_ITEMS } from '../../../shared/defs.js';
+import { ITEM, ITEM_DEFS, THROW_ITEMS } from '../../../shared/defs.js';
+import { SLOTS, EXTRAS, extraIn } from '../../../shared/pvp.js';
 import { ACT, ENT } from '../../../shared/protocol.js';
 import { SPAWN_KEY } from '../../ui/spawnmenu.js';
 import { actionsOf, bindTag, bindLabel } from '../binds.js';
@@ -293,12 +294,46 @@ export const methods = {
     return false;
   },
 
+  // what there is to go through: { slot, item, n, on }
+  carried(s) {
+    const counts = this.invCounts(), out = [];
+    for (const slot of [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE]) if (s.weapons[slot]) out.push({ slot, item: s.weapons[slot], n: 0, on: s.slot === slot });
+    const want = this.time - (this.wantThrowT ?? -9) < 0.6 ? this.wantThrow : s.weapons[SLOT_THROW];
+    for (const item of THROW_ITEMS) if (counts[item] > 0) out.push({ slot: SLOT_THROW, item, n: counts[item], on: s.slot === SLOT_THROW && want === item });
+    return out;
+  },
+  // ...and every place there is, for the row on the screen: the four everybody has and the three that are filled in the inventory
+  places(s) {
+    const up = this.carried(s), counts = this.invCounts(), hand = up.find((o) => o.on)?.item;
+    const out = [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE].map((slot) => ({ item: s.weapons[slot] || 0, n: -1, on: s.slot === slot }));
+    out.push({ item: ITEM.GRENADE, n: counts[ITEM.GRENADE] || 0, on: s.slot === SLOT_THROW && hand === ITEM.GRENADE });
+    SLOTS.forEach((_, i) => {
+      const o = EXTRAS[extraIn(this.kitNow?.extra, i)], item = o?.item || 0;
+      out.push({ item, n: item ? (o.vest || o.ammo ? -1 : counts[item] || 0) : -1, on: !!item && item !== ITEM.GRENADE && s.slot === SLOT_THROW && hand === item });
+    });
+    // (the fifth is the medic's own)
+    return out.map((o, i) => ({ ...o, k: i < 4 ? i + 1 : i + 2 }));
+  },
+  takeUp(o, s) {
+    if (o.slot === SLOT_THROW && s.weapons[SLOT_THROW] !== o.item) {
+      (this.wantThrow = o.item), (this.wantThrowT = this.time); // (what the server is asked for: it is a moment before it is so)
+      this.conn.action(ACT.SELECT_THROWABLE, o.item);
+    }
+    if (s.slot !== o.slot) this.prediction.requestSlot(o.slot);
+  },
+
   // The mouse wheel: with the hammer out it steps round the structures, or with a piece picked and the fine-rotate key
   // held it turns the piece (down clockwise, as a right click does); otherwise it cycles the weapons carried
   onWheel(wheel, s) {
     if (s.slot === SLOT_BUILD && !s.zombie && this.buildPicked && !this.buildMenu && this.input.held('buildFine')) this.buildRot = (this.buildRot - wheel * BUILD_ROT_WHEEL) & 255;
     else if (s.slot === SLOT_BUILD) this.cycleBuild(wheel > 0 ? 1 : -1);
     else if (!s.zombie) {
+      if (this.match) {
+        // (in a match every kind of thing to throw or set down is a place of its own: weaponstrip.js)
+        const all = this.carried(s), at = all.findIndex((o) => o.on), o = all[(at + (wheel > 0 ? 1 : -1) + all.length) % all.length];
+        if (o) this.takeUp(o, s);
+        return;
+      }
       const order = [SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, SLOT_THROW];
       let i = order.indexOf(s.slot);
       for (let k = 0; k < 4; k++) {

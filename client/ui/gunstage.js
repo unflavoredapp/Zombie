@@ -2,7 +2,8 @@
 // gunOnShow), with what is on it, from the side. Each is drawn once and kept as an image, by a small renderer that is let go of when a
 // match begins (dropGunStage).
 import * as THREE from 'three';
-import { gunOnShow } from '../render/models/weapons.js';
+import { gunOnShow, createWorldWeapon, createSetClaymore } from '../render/models/weapons.js';
+import { ITEM } from '../../shared/defs.js';
 import { fitView, loose } from '../render/models/fittings.js';
 
 const W = 460, H = 170;
@@ -59,6 +60,18 @@ class Studio {
     this.scene.remove(turn);
     return url;
   }
+  // something to throw or to set down
+  thing(item) {
+    const g = new THREE.Group(), m = item === ITEM.CLAYMORE ? createSetClaymore() : createWorldWeapon(item);
+    g.add(m);
+    g.rotation.set(0.24, item === ITEM.CLAYMORE ? Math.PI - 0.45 : 0.5, 0, 'XYZ');
+    this.scene.add(g);
+    g.updateMatrixWorld(true);
+    _b.setFromObject(g);
+    const url = this.shoot(_b.getSize(_s), _b.getCenter(_m), 240, 130, 'z');
+    this.scene.remove(g);
+    return url;
+  }
   part(slot, k) {
     const g = loose(slot, k);
     g.rotation.set(0.28, slot === 'optic' ? 2.45 : 0.75, 0, 'XYZ');
@@ -78,6 +91,7 @@ const once = (key, make) => {
 };
 // fit: FIT bits | CAN | parts << 8; skin: a camo's item, or 0 for its own finish
 export const gunPic = (item, fit, skin, round = 0) => once(['gun', item, fit, skin, round].join(), (s) => s.gun(item, fit, skin, round));
+export const thingPic = (item) => once(`thing${item}`, (s) => s.thing(item));
 export const partPic = (slot, k) => once(slot + k, (s) => s.part(slot, k));
 export function dropGunStage() {
   if (!studio) return;

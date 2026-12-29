@@ -82,7 +82,10 @@ const _flight = { ox: 0, oy: 0, oz: 0, nx: 0, ny: 0, nz: 0, dx: 0, dy: 0, dz: 0,
 
 // buckshot loses its punch with distance
 // In a match: a head is worth more to a gun that kicks like the AK, legs are worth less, and a small round tires on the way
-const HEAD_OF = { [ITEM.AK47]: 2.8, [ITEM.SHOTGUN]: 1.5, [ITEM.DB_SHOTGUN]: 1.5, [ITEM.AA12]: 1.5 };
+const HEAD_OF = { [ITEM.HUNTING_RIFLE]: 2.6, [ITEM.CROSSBOW]: 2.2, [ITEM.H6]: 1.7 }, HEAD = 1.08;
+// how much of what a gun does to the dead it does to one of the other side: a fight is five to eight rounds of anything that fires fast, by where they
+// land and what is worn. One that takes a second between shots needs fewer (scripts/test-damage.js has it by the gun)
+export const PVP_HIT = { [ITEM.AK47]: 0.63, [ITEM.M4A1]: 0.72, [ITEM.MP5]: 0.8, [ITEM.SAK21]: 0.65, [ITEM.HONEY_BADGER]: 0.67, [ITEM.PISTOL]: 0.72, [ITEM.G34]: 0.76, [ITEM.REVOLVER]: 0.42, [ITEM.DEAGLE]: 0.32, [ITEM.H6]: 0.5, [ITEM.HUNTING_RIFLE]: 0.42, [ITEM.CROSSBOW]: 0.42, [ITEM.SHOTGUN]: 0.28, [ITEM.DB_SHOTGUN]: 0.34, [ITEM.AA12]: 0.235 };
 const LEG_LINE = 0.72, LEG_MUL = 0.8; // m over the feet, standing
 const TIRES = new Set([ITEM.MP5, ITEM.PISTOL, ITEM.G34, ITEM.REVOLVER, ITEM.DEAGLE, ITEM.HONEY_BADGER]);
 const tired = (weapon, t) => (TIRES.has(weapon) ? 1 - 0.3 * Math.max(0, Math.min(1, (t - 20) / 25)) : 1);
@@ -255,7 +258,7 @@ export class Combat {
         if (pierced >= maxPierce) break;
         let d = dmg;
         if (def.pellets > 1) d *= pelletFalloff(h.t);
-        const headMul = h.head ? (h.isPlayer ? HEAD_OF[ev.weapon] ?? 2 : (h.e.boss ? 1.6 : def.headMul) * deadeye * le.headshot) : 1;
+        const headMul = h.head ? (h.isPlayer ? HEAD_OF[ev.weapon] ?? HEAD : (h.e.boss ? 1.6 : def.headMul) * deadeye * le.headshot) : 1;
         d *= headMul;
         // the anti-tank rifle: made for the big ones
         if (def.bossMul && !h.isPlayer && h.e.kind === ENT.ZOMBIE && bigOne(h.e)) d *= def.bossMul;
@@ -264,7 +267,7 @@ export class Combat {
         const hy = oy + dy * h.t;
         const hz = oz + dz * h.t;
         if (h.isPlayer && g.match) {
-          d *= tired(ev.weapon, h.t);
+          d *= tired(ev.weapon, h.t) * (PVP_HIT[ev.weapon] ?? 1);
           if (!h.head && !h.e.state.crouch && hy - h.e.state.y < LEG_LINE) d *= LEG_MUL;
           // (nobody can be hurt yet who has only just come in: it is said so, and no blood drawn)
           if (g.match.safe(h.e)) {

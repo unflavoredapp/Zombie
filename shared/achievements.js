@@ -39,7 +39,7 @@ export const ACHF = { ACCOUNT: 1 };
 export const ACH_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'majestic', 'legendary', 'mythic'];
 
 // what one pays, in the matches' XP (shared/pvp.js): a bronze one is two kills' worth, a mythic one a level or more
-export const ACH_XP = { bronze: 100, silver: 300, gold: 750, platinum: 1500, majestic: 2500, legendary: 4000, mythic: 6000 };
+export const ACH_XP = { bronze: 1000, silver: 3000, gold: 7500, platinum: 15000, majestic: 25000, legendary: 40000, mythic: 60000 };
 export const ACH_GROUPS = [
   ['progress', 'Career'],
   ['guns', 'Gun challenges'],

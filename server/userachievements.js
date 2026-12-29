@@ -13,6 +13,7 @@
 // merge is taken on trust - a browser can say anything - so it only ever reaches these two tables, never the board.
 import { ACH_STATS, ACH_STAT_MAX, ACHIEVEMENTS, ACH_BY_ID, isFeat, sanitizeProgress } from '../shared/achievements.js';
 import { HttpError } from './http.js';
+import { dinarFor } from '../shared/pvp.js';
 import { Allowance } from './allowance.js';
 
 const FLUSH_MS = 2000;
@@ -218,8 +219,8 @@ export class AchievementStore {
     if (!xp) return 0;
     const key = `u:${userId}`;
     const held = rec || this.stats.recs?.get(key);
-    if (held) for (const k of ['pvp', 'dinar']) this.stats.bump(held, k, xp);
-    else await this.db.query('UPDATE player_stats SET pvp_xp = LEAST(2147483647, pvp_xp::bigint + $2)::int, dinar = LEAST(2147483647, dinar::bigint + $2)::int WHERE key = $1', [key, xp]);
+    if (held) this.stats.bump(held, 'pvp', xp), this.stats.bump(held, 'dinar', dinarFor(xp));
+    else await this.db.query('UPDATE player_stats SET pvp_xp = LEAST(2147483647, pvp_xp::bigint + $2)::int, dinar = LEAST(2147483647, dinar::bigint + $3)::int WHERE key = $1', [key, xp, dinarFor(xp)]);
     return xp;
   }
 

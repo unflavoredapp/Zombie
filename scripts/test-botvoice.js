@@ -1,0 +1,40 @@
+// The bots' voices (shared/botvoice.js, server/botvoice.js): every line has its clip in every voice's pack, one speaks at a time, an argument is had
+// turn about, and whoever leaves is made up for.
+import { readFileSync } from 'node:fs';
+import { Game } from '../server/game.js';
+import { WORLD } from '../shared/acts.js';
+import { MODE } from '../shared/deathmatch.js';
+import { C2S, S2C, PROTOCOL_VERSION, Writer } from '../shared/protocol.js';
+import { LINES, VOICES, SAID, FIGHTS, clipOf, voiceOf } from '../shared/botvoice.js';
+import { VOX } from '../shared/voxindex.js';
+let bad = 0;
+const check = (name, ok, info = '') => (console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${info}`), ok || bad++);
+VOICES.forEach((v, i) => {
+  const b = readFileSync(new URL(`../client/public/voice/${i}.bin`, import.meta.url)), l = VOX[i] || [];
+  const off = l.findIndex(([at, n, s]) => b.toString('latin1', at, at + 4) !== 'OggS' || at + n > b.length || !(s > 0.15 && s < 9));
+  check(`voice ${i} (${v.from}) has a clip for every line`, l.length === LINES.length && off < 0, `${l.length} of ${LINES.length}, ${(b.length / 1e6).toFixed(2)} MB${off < 0 ? '' : `; bad: ${LINES[off]?.text}`}`);
+});
+check('every line said has a clip', [...Object.values(SAID).flat(), ...FIGHTS.flatMap((f) => f.say)].every((t) => clipOf(t) >= 0));
+const heard = [];
+const g = new Game({ seed: 76, startAct: WORLD.ARENA, mode: MODE.TDM, bots: 0, maxPlayers: 16, log: () => {} });
+const s = g.onOpen({ send: (b) => b[0] === S2C.BOT_VOICE && heard.push({ t: g.time, id: b[1] | (b[2] << 8), v: b[3], c: b[4] | (b[5] << 8) }), close() {}, end() {} }), w = new Writer(96);
+w.u8(C2S.JOIN), w.u8(PROTOCOL_VERSION), w.str('Ann');
+g.onMessage(s, w.bytes().slice());
+const run = (t) => { for (let i = 0; i < t * 20; i++) g.update(); };
+run(60);
+check('they are heard in a match', heard.length > 2, `${heard.length} in a minute`);
+check('each in the voice that is theirs', heard.every((h) => !g.players.has(h.id) || voiceOf(g.players.get(h.id).name) === h.v));
+let over = 0;
+heard.forEach((h, i) => { const n = heard[i + 1]; if (n) over = Math.max(over, h.t + VOX[h.v][h.c][2] - n.t); });
+check('nobody talks over anybody by more than they would in an argument', over < 0.6, `${over.toFixed(2)} s`);
+const bots = [...g.players.values()].filter((p) => p.bot), V = g.match.chat.voice;
+V.quit(bots[0]);
+run(3);
+check('whoever has left is made up for by somebody else', g.players.size === 16 && !g.players.has(bots[0].id));
+const n = g.match.chat.voice.duels.length;
+V.line = [], V.till = 0;
+g.handleChat([...g.players.values()].find((p) => !p.bot), '1v1 me');
+run(8);
+check('asked for a one on one, somebody comes', V.duels.length > n || heard.some((h) => SAID.duel.some((t) => clipOf(t) === h.c)));
+console.log(bad ? `${bad} FAILED` : 'all passed');
+process.exit(bad ? 1 : 0);

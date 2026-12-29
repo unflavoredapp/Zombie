@@ -264,3 +264,42 @@ body.in-front .stn-ui .match-half { max-height: 80vh; }
 @keyframes cc-sheen { 0%, 55% { transform: translateX(-160%) skewX(-20deg); } 85%, 100% { transform: translateX(860%) skewX(-20deg); } }
 .pf-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 @media (prefers-reduced-motion: reduce) { .cc::after { animation: none; } }
+/* what is carried, and what is empty (weaponstrip.js) */
+.stn-ui .wstrip { position: absolute; right: calc(28 * var(--u)); bottom: calc(34 * var(--u)); display: flex; gap: calc(6 * var(--u)); }
+.stn-ui .wstrip[hidden] { display: none; }
+.stn-ui .wstrip div { position: relative; width: calc(92 * var(--u)); height: calc(54 * var(--u)); display: grid; place-items: center; background: rgba(12, 14, 17, 0.72); border-bottom: 3px solid transparent; opacity: 0.75; color: #fff; }
+.stn-ui .wstrip div.on { background: rgba(60, 64, 70, 0.9); border-bottom-color: #ffc65a; opacity: 1; }
+.stn-ui .wstrip i { position: absolute; inset: 14% 11%; }
+.stn-ui .wstrip svg { display: block; width: 100%; height: 100%; }
+.stn-ui .wstrip b { position: absolute; right: calc(5 * var(--u)); top: calc(1 * var(--u)); font-size: calc(14 * var(--u)); font-weight: 600; }
+/* the kill cam as it is laid out: what with at the left, by whom in the middle, how at the right */
+.stn-ui .match-kc .kc-t { font-size: calc(54 * var(--u)); top: calc(32 * var(--u)); font-weight: 400; }
+.stn-ui .match-kc .kc-bar { height: calc(9 * var(--u)); -webkit-mask: linear-gradient(90deg, #000 1.4%, transparent 1.4% 1.65%, #000 1.65% 4.4%, transparent 4.4% 4.65%, #000 4.65% 10%, transparent 10% 10.25%, #000 10.25%); mask: linear-gradient(90deg, #000 1.4%, transparent 1.4% 1.65%, #000 1.65% 4.4%, transparent 4.4% 4.65%, #000 4.65% 10%, transparent 10% 10.25%, #000 10.25%); }
+.stn-ui .match-kc .kc-rec { color: #ff4a3a; text-shadow: 0 0 calc(10 * var(--u)) rgba(255, 60, 40, 0.8); }
+.stn-ui .match-kc .kc-vic { position: absolute; right: calc(22 * var(--u)); top: calc(18 * var(--u)); font-size: calc(19 * var(--u)); text-shadow: 0 1px 4px #000; }
+.stn-ui .match-kc .kc-gun { left: calc(98 * var(--u)); right: auto; bottom: calc(30 * var(--u)); display: grid; grid-template: auto auto / auto; justify-items: center; gap: calc(14 * var(--u)); padding: 0; min-width: calc(330 * var(--u)); }
+.stn-ui .match-kc .kc-gun::before { content: none; }
+.stn-ui .match-kc .kc-gun span { position: static; color: #eef1f2; font-size: calc(19 * var(--u)); text-transform: none; }
+.stn-ui .match-kc .kc-gun .match-ico { grid-area: auto; width: calc(280 * var(--u)); height: calc(92 * var(--u)); }
+.stn-ui .match-kc .kc-how { position: absolute; right: calc(98 * var(--u)); bottom: calc(30 * var(--u)); display: flex; gap: calc(12 * var(--u)); }
+.stn-ui .match-kc .kc-how div { display: grid; grid-template-rows: calc(66 * var(--u)) auto; place-items: center; width: calc(96 * var(--u)); background: linear-gradient(180deg, #59616b, #353a41); }
+.stn-ui .match-kc .kc-how div.head { background: linear-gradient(180deg, #d99a24, #7d5410); }
+.stn-ui .match-kc .kc-how b { font-size: calc(30 * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stn-ui .match-kc .kc-how i { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
+.stn-ui .match-kc .kc-how i svg { display: block; width: 100%; height: 100%; }
+.stn-ui .match-kc .kc-how span { width: 100%; padding: calc(3 * var(--u)) 0; text-align: center; font-size: calc(14 * var(--u)); background: rgba(8, 10, 12, 0.72); white-space: nowrap; overflow: hidden; }
+.stn-ui .match-dead.cam .match-by > :not(:first-child) { display: none; }
+.stn-ui .match-dead.cam .match-by { display: flex; justify-content: center; background: none; font-size: calc(26 * var(--u)); text-shadow: 0 1px 4px #000; }
+.stn-ui .match-dead.cam .match-by[hidden] { display: none; }
+.stn-ui .match-dead.cam .match-kc-card { grid-template: auto calc(92 * var(--u)) / calc(92 * var(--u)) calc(400 * var(--u)) calc(78 * var(--u)); width: auto; height: auto; margin: 0 auto; gap: calc(4 * var(--u)) calc(8 * var(--u)); background: none; border: 0; box-shadow: none; }
+.stn-ui .match-dead.cam .match-kc-who { grid-area: 1 / 1 / 2 / 4; height: auto; padding: 0; font-size: calc(22 * var(--u)); text-shadow: 0 1px 4px #000; }
+.stn-ui .match-dead.cam .match-kc-pic { grid-area: 2 / 1; width: 100%; height: 100%; border: 0; }
+.stn-ui .match-dead.cam .match-kc-art { grid-area: 2 / 2; }
+.stn-ui .match-dead.cam .match-kc-at { position: static; grid-area: 2 / 3; height: 100%; flex-direction: column; justify-content: center; gap: calc(2 * var(--u)); }
+.stn-ui .match-dead.cam .match-kc-at i { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
+.stn-ui .match-dead.cam .kc-keys { position: absolute; left: 0; right: 0; bottom: 34vh; }
+.stn-ui .wstrip u { position: absolute; left: calc(5 * var(--u)); top: calc(1 * var(--u)); font-size: calc(13 * var(--u)); color: #ffc65a; text-decoration: none; }
+.stn-ui .wstrip div.none { background: rgba(12, 14, 17, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.stn-ui .wstrip span { font-size: calc(13 * var(--u)); color: #aab0b8; }
+.stn-ui .wstrip div.out i { opacity: 0.3; }
+body.in-killcam .stn-ui .wstrip, body.in-match .stn-ui:has(.match.tally) .wstrip { visibility: hidden; }

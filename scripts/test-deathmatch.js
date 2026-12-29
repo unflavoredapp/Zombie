@@ -97,7 +97,7 @@ for (let i = 0; i < 90 && (i < 5 || !ann.alive); i++) run(0.1); // (a medic near
 check('she comes back as the class she picked', ann.state.weapons[0] === GUNS[3].gun);
 check('...without what her level has not opened', ann.kit.side === 0 && ann.kit.camo === 0);
 check('her kill earned PvP XP and nothing of the campaign\'s', ann.pvp === PVP_XP.KILL && !ann.xpRun.some((n) => n), ann.pvp);
-ann.pvp = 1e5;
+ann.pvp = 3e7;
 for (const k of ['gun5', 'side2', 'camo6']) ann.own.add(k); // (bought: shared/pvp.js SHOP)
 g.match.pick(ann, { gun: 5, side: 2, camo: 6 });
 ann.tdm.guard = 0;
@@ -172,7 +172,7 @@ console.log(`tick ${g.stats.tickMs.toFixed(2)} ms`);
 }
 // ---- ranks: six dashes to each, and the next after the sixth
 {
-  check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 100 && multiXp(4) === 200 && multiXp(20) === multiXp(6));
+  check('kills in a row pay more, up to a point', multiXp(1) === 0 && multiXp(2) === 1000 && multiXp(4) === 2000 && multiXp(20) === multiXp(6));
   const need = pvpInfo(0).need;
   check('six dashes under a rank, then the next rank with none', dashesOf(0) === 0 && dashesOf(need / 2) === 3 && dashesOf(need - 1) === 5 && dashesOf(need) === 0 && pvpInfo(need).level === 2);
 }

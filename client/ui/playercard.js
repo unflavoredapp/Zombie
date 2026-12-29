@@ -6,7 +6,7 @@ import { picArt, borderArt } from './avatars.js';
 import { rankIcon } from './ranks.js';
 import { rankName } from '../../shared/pvp.js';
 
-// who: { name, color, level, card, pic, border }
+// who: { name, color, level, dashes (of the six under the badge), card, pic, border }
 export function playerCard(into, who) {
   into.textContent = '';
   into.style.setProperty('--team', who.color || '#ddd');
@@ -17,6 +17,6 @@ export function playerCard(into, who) {
   el('b', '', w, who.name);
   const at = el('div', 'match-kc-at', into);
   at.title = rankName(level);
-  el('i', '', at).innerHTML = rankIcon(level);
+  el('i', '', at).innerHTML = rankIcon(level, who.dashes ?? -1);
   el('b', '', at, String(level));
 }

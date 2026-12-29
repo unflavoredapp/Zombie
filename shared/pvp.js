@@ -10,7 +10,7 @@ import { WEAPON_LIST } from './weapons/index.js';
 export { ROUNDS };
 
 // a kill is worth 50, one to the head 75 in all; a second within MULTI_S pays 100 more, a third 150 more, and so on up
-export const PVP_XP = { KILL: 50, HEAD: 25, MULTI: 50, REVIVE: 200, TAKE: 250, HELP: 120, WIN: 500, MATCH: 150, MVP: 250, ASSIST: 25, SPOT: 20, AGAIN: 5, HELPED: 75, ROUND: 60, ARM: 200, CUT: 300, HOT: 25 };
+export const PVP_XP = { KILL: 500, HEAD: 500, MULTI: 500, REVIVE: 2000, TAKE: 2500, HELP: 1200, WIN: 5000, MATCH: 1500, MVP: 2500, ASSIST: 250, SPOT: 200, AGAIN: 50, HELPED: 750, ROUND: 600, ARM: 2000, CUT: 3000, HOT: 250 };
 export const ASSIST_S = 8; // s after hurting somebody that their fall to one of ours is an assist
 // what it was for, on the wire (EVT.PAID) and on the screen
 export const PAID = ['Kill', 'Headshot', 'Multi-kill', 'Teammate revived', 'Flag taken', 'Flag pulled down', 'Victory', 'Match played', 'MVP', 'Challenge', 'Assist', 'Spotted', 'Spot assist', 'Performance', 'Round won', 'Bomb armed', 'Bomb defused', 'Hot zone'];
@@ -21,9 +21,9 @@ export const PVP_CAP = 50;
 // how somebody played, all in all, paid as the match ends: where they came of everybody in it (place: 0 the best), how often they won their
 // fights, and what they did for the team
 export const playedXp = ({ place, kills, deaths, assists = 0, revives = 0, takes = 0 }) =>
-  ([300, 200, 100][place] || 0) + (kills >= 5 ? Math.min(200, 50 * Math.floor(kills / Math.max(1, deaths))) : 0) + Math.min(300, 40 * (takes + revives) + 15 * assists);
-// XP from this level to the next: a good match for the first of them, a few for each later on, and the last ones a long way
-export const pvpNeed = (level) => 1000 + 450 * level + 10 * level * level;
+  ([3000, 2000, 1000][place] || 0) + (kills >= 5 ? Math.min(2000, 500 * Math.floor(kills / Math.max(1, deaths))) : 0) + Math.min(3000, 400 * (takes + revives) + 150 * assists);
+// XP from this level to the next: a couple of good matches for the first, ten for the tenth, and a hundred for the last ones
+export const pvpNeed = (level) => 15000 + 9000 * level + 500 * level * level;
 export function pvpInfo(xp) {
   let into = Math.max(0, Math.floor(xp || 0));
   let level = 1;
@@ -96,7 +96,7 @@ const partsFor = (o, bits, level, done) => {
 // and what goes into them, as many of it every life. In a kit: `extra`, four bits a place, an index into EXTRAS
 //   item, n   what goes into the backpack; vest: worn in place of the Kevlar; ammo: x what is carried for both guns
 export const SLOTS = [
-  { name: 'Slot 6', level: 3, price: 3000 },
+  { name: 'Slot 6', level: 1 },
   { name: 'Slot 7', level: 8, price: 9000 },
   { name: 'Slot 8', level: 15, price: 20000 },
 ];
@@ -109,8 +109,8 @@ export const EXTRAS = [
   { name: 'Medkit', item: ITEM.MEDKIT, n: 1, level: 7, price: 7000, blurb: 'One, 80 health: [H]' },
   { name: 'Riot vest', item: ITEM.RIOT, vest: true, level: 9, price: 9000, blurb: 'Takes half again what the Kevlar does' },
   { name: 'Pipe bomb', item: ITEM.PIPEBOMB, n: 1, level: 11, price: 10000, blurb: 'Beeps, then a big blast: [4] again to take it in hand' },
-  { name: 'Claymores', item: ITEM.CLAYMORE, n: 2, level: 4, price: 4500, blurb: 'Two: set one at a door, it fires at who walks in front of it' },
-  { name: 'Bouncing betties', item: ITEM.BETTY, n: 2, level: 6, price: 6500, blurb: 'Two: buried, they jump and burst when stepped on. Lying down saves you' },
+  { name: 'Claymores', item: ITEM.CLAYMORE, n: 2, level: 4, price: 4500, blurb: 'Two: an enemy in its lasers sets it off' },
+  { name: 'Bouncing betties', item: ITEM.BETTY, n: 2, level: 6, price: 6500, blurb: 'Two: stepped on, they jump. Lie down' },
 ];
 export const extraIn = (extra, k) => ((extra | 0) >> (k * 4)) & 15;
 export const withExtra = (extra, k, n) => {
@@ -198,7 +198,7 @@ export function allowed(kit, level, done = null) {
 }
 // ---------------------------------------------------------------- the shop
 // Dinar: what the shop takes. It is earned by playing and by nothing else, one with every point of XP, and spent; no real money buys any.
-export const dinarFor = (xp) => Math.max(0, Math.floor(xp));
+export const dinarFor = (xp) => Math.max(0, Math.floor(xp / 10));
 // What is sold: all with a price, by key ('gun5'). A key is kept on people's records: the lists only ever grow at their ends.
 //   kind: gun, side, slot, extra, optic, muzzle, grip, mag, round, camo, light, pic, border, card
 export const LISTS = { gun: GUNS, side: SIDEARMS, slot: SLOTS, extra: EXTRAS, ...PARTS, round: ROUNDS, camo: CAMOS, light: LIGHTS, pic: PICS, border: BORDERS, card: CARDS };

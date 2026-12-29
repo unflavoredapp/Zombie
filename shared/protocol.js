@@ -112,6 +112,7 @@ export const S2C = uniqueIds('S2C', {
   //           again whenever a ping changes; a game of roster survivors sends none. An older client ignores it.
   CARDS: 15, // Dead Hand, to this player alone: u8 CARDMSG, str json (see writeCards)
   STYLE: 17, // u8 count, then per player u16 id, u8 lens, dye, pack worn, paint on the primary, on the pistol (items, 0: none), u8 s.fit | silencers on those two << 4
+  BOT_VOICE: 25, // u16 who, u8 voice, u16 clip: a bot on its microphone (server/botvoice.js; shared/botvoice.js LINES)
   TAGGED: 24, // u8 count, then per player u16 id, i16 x, y, z (qpos): where everybody who wears an ankle monitor is (server/tagged.js)
   MATCH: 18, // the deathmatch (server/deathmatch.js): u8 mode, u16 score, u16 score, u8 over, u16 won (65535: nobody), u8 count, then per player u16 id, u8 team | class << 1, u16 deaths
   BREACHES: 20, // a match's walls holed and cover blown away so far, in order (shared/breach.js): u16 count, then of each u16 what (PROP bit: a prop) and, of a wall, i16 along it (cm), i16 height (cm), u8 half the hole (1/20 m)

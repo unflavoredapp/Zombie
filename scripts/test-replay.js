@@ -47,8 +47,8 @@ run(0.5);
 down(ann, F[1], true);
 run(0.5);
 down(ann, F[2], false);
-check('a kill is 50, one to the head 75, a double 100 more and a triple 150 more', ann.pvp - had === 50 + 75 + multiXp(2) + 50 + multiXp(3) && multiXp(2) === 100 && multiXp(3) === 150 && multiXp(1) === 0, ann.pvp - had);
-check('a teammate brought back is 200', PVP_XP.REVIVE === 200);
+check('a kill is 500, one to the head 1,000, a double 1,000 more and a triple 1,500 more', ann.pvp - had === 500 + 1000 + multiXp(2) + 500 + multiXp(3) && multiXp(2) === 1000 && multiXp(3) === 1500 && multiXp(1) === 0, ann.pvp - had);
+check('a teammate brought back is 2,000', PVP_XP.REVIVE === 2000);
 check('it counts towards the MVP', ann.tdm.pts - pts === ann.pvp - had);
 // whoever is dead and watches the kill cam again is not put back until they are done, and not for ever
 {

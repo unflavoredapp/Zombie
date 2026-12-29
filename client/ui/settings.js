@@ -73,6 +73,7 @@ const TABS = [
       { head: 'Music' },
       { head: 'Voice chat' },
       { k: 'pushToTalk', label: 'Push to talk', type: 'toggle', hint: 'Off = open mic' },
+      { k: 'botVoices', label: 'Trash talk from bots', type: 'toggle', hint: 'Bots talk on the mic: swearing, arguments and momma jokes' },
       { k: 'voiceDuck', label: 'Lower game for voices', type: 'toggle', hint: 'Music and effects step back while someone you can hear is talking' },
     ],
   },

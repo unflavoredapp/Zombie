@@ -100,7 +100,7 @@ check('...and they come back not burning', bob.alive && !bob.lit);
 {
   // ---- the bots go up as anybody does
   let kept = null;
-  const m = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, botXp: Object.fromEntries(NAMES.filter((_, k) => k % 2).map((n) => [n, 5000])), keepBots: (a) => (kept = a) });
+  const m = new Game({ seed: 5, startAct: WORLD.ARENA, bots: 0, maxPlayers: 12, log: () => {}, botXp: Object.fromEntries(NAMES.filter((_, k) => k % 2).map((n) => [n, 50000])), keepBots: (a) => (kept = a) });
   m.onOpen({ send() {}, close() {}, end() {} });
   const w = new Writer(96);
   w.u8(C2S.JOIN);
@@ -110,7 +110,7 @@ check('...and they come back not burning', bob.alive && !bob.lit);
   m.onMessage(ses, w.bytes().slice());
   for (let i = 0; i < 40; i++) m.update();
   const bots = [...m.players.values()].filter((p) => p.bot), riley = bots.find((p) => NAMES.indexOf(p.bot.who) % 2), dana = bots.find((p) => !(NAMES.indexOf(p.bot.who) % 2)); // (whoever of the known has come, and of the others)
-  check('a bot starts at level 1, or where it got to', pvpInfo(dana.pvp).level === 1 && riley.pvp === 5000 && pvpInfo(riley.pvp).level > 1, `${dana.pvp} ${riley.pvp}`);
+  check('a bot starts at level 1, or where it got to', pvpInfo(dana.pvp).level === 1 && riley.pvp === 50000 && pvpInfo(riley.pvp).level > 1, `${dana.pvp} ${riley.pvp}`);
   m.match.reward(dana, 300, 0);
   m.bots.bank();
   check('...earns as a person does, and it is kept', dana.pvp === 300 && kept?.[dana.bot.who] === 300 && !kept[riley.bot.who], JSON.stringify(kept));

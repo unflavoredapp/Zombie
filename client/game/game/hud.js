@@ -119,6 +119,7 @@ export const methods = {
     this.homeward(m, dt);
     this.matchHud.update(m, { hot: this.hotzone.hud(), tagged: this.tags.hud(), tape: this.killcam.tape || null, home: Math.ceil(this.homeT || 0), me: this.myId, alive: this.self.alive, left: this.global.timeLeft, dead: this.deadFor, replay: this.endReplay.show, talking: (id) => !!this.talkPeers?.includes(id), deploy: this.deployUp ? this.deployData(m) : null, again: m?.over ? this.endReplay.more : this.killcam.more, best, killer: this.self.alive ? null : this.killedBy, players: this.players, board: this.ui.rosterOpen, xp: this.pvpXp || 0, kit: this.kitNow, medic: this.medicBy(), cam: this.killcam.on && !this.killcam.live, eyes: !!this.killcam.live && !!m?.bomb });
     this.bombs.update(dt);
+    if (this.match && this.prediction?.state) this.matchHud.strip.update(this.self.alive && !this.match.over ? this.places(this.prediction.state) : []);
     this.hotzone.update(dt);
     this.tags.update(dt);
     (this.bombHud ||= new BombHud(this.ui.hud.root)).update(this.bombs.hud());
