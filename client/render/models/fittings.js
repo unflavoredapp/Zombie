@@ -1,6 +1,7 @@
 // What a survivor makes to go on a gun, seen (shared/defs/mods.js): its paint, a red dot sight on top and a laser under
 // the barrel, on the gun in our own hands (fitView) and in anyone's (fitWorld); and the colour of a pack on a back.
 import * as THREE from 'three';
+import { atLevel, wholeOf } from '../lighter.js';
 import { FIT, SKINS, DYES, LENSES, ITEM, WEAPONS, isFirearm } from '../../../shared/defs.js';
 import { camoMaterial, wear } from './camo.js';
 import { ROUNDS } from '../../../shared/rounds.js';
@@ -385,7 +386,7 @@ function dressTorch(t, lamp) {
 // one on sixteen guns they were more draw calls than the whole map. Its colours are the corners'; what shines by itself is only lighter
 let oneMat = null;
 const sets = new Map(); // item, fit and lamp -> { gun: the gun's own geometry under it, on: the rest or null }
-const GEAR_FAR = 40; // m past which nobody sees a sight on a gun
+const GEAR_FAR = 30; // m past which nobody sees a sight on a gun
 const _c = new THREE.Color(), _m = new THREE.Matrix4();
 function setOf(w, plain, fit, lamp) {
   const u = w.userData, key = `${u.itemId}|${fit}|${fit & TORCH ? lamp?.lens || 0 : 0}`;
@@ -431,7 +432,7 @@ export function fitWorld(w, fit, skin, lamp = null) {
   if (!mesh || !isFirearm(w.userData.itemId)) return;
   const u = w.userData;
   u.paintBase ||= mesh.material;
-  u.plainGeo ||= mesh.geometry;
+  u.plainGeo ||= wholeOf(mesh.geometry);
   wear(mesh, paintOf(u.paintBase, skin), u.paintBase);
   const s = setOf(w, u.plainGeo, fit, lamp);
   mesh.geometry = s.gun;
@@ -446,8 +447,10 @@ export function fitWorld(w, fit, skin, lamp = null) {
     u.geared = !!s.on;
   }
 }
-/** d: how far they are, m */
+/** d: how far they look to be, m */
 export function gearSeen(w, d) {
+  const mesh = w && (w.userData.worldMesh ||= w.getObjectByName('weaponMesh'));
+  if (mesh) atLevel(mesh, d < 9 ? 0 : d < 24 ? 1 : 2);
   if (w?.userData.geared) w.userData.gear.visible = d < GEAR_FAR;
 }
 
@@ -455,7 +458,7 @@ const worldCut = new Map(); // item -> { geometry, y }: the gun in the world wit
 function dressWorld(w, fit, lamp) {
   const mesh = w.getObjectByName('weaponMesh');
   const u = w.userData;
-  u.plainGeo ||= mesh.geometry;
+  u.plainGeo ||= wholeOf(mesh.geometry);
   const muzzle = w.getObjectByName('muzzle');
   const o = OPTIC[u.itemId];
   const dot = !!(fit & FIT.DOT && o);

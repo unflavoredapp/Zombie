@@ -40,6 +40,7 @@ class Chips {
     m.castShadow = false;
     m.receiveShadow = true;
     m.visible = false;
+    m.count = 0; // (up to the last one there is)
     this._m = new THREE.Matrix4().makeScale(0, 0, 0);
     this._c = new THREE.Color();
     for (let i = 0; i < CHIP_MAX; i++) {
@@ -71,8 +72,9 @@ class Chips {
   add(kind, x, y, z, vx, vy, vz, k = 1, tint = 1, home = false, color = null) {
     const d = KINDS[kind];
     if (!d) return;
-    const i = this.next;
-    this.next = (i + 1) % CHIP_MAX;
+    let i = this.state.indexOf(0); // (the first free place, so that few are drawn; or the oldest's)
+    if (i < 0) (i = this.next), (this.next = (i + 1) % CHIP_MAX);
+    this.mesh.count = Math.max(this.mesh.count, i + 1);
     if (!this.state[i]) this.busy++;
     const o = i * 3;
     this.state[i] = home ? 3 : 1;
@@ -160,7 +162,12 @@ class Chips {
       this.mesh.setMatrixAt(i, this._m.compose(this._p, this._q, this._s));
       dirty = true;
     }
-    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+    if (dirty) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+      let n = this.mesh.count;
+      while (n && !this.state[n - 1]) n--;
+      this.mesh.count = n;
+    }
     if (!this.busy) this.mesh.visible = false;
   }
 

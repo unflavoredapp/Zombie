@@ -25,7 +25,7 @@ const paint = (col, o, r, g, b) => {
 
 // a ragged lump of meat, flatter than it is wide
 export function lumpGeometry() {
-  let g = new THREE.IcosahedronGeometry(1, 2);
+  let g = new THREE.IcosahedronGeometry(1, 1);
   g.deleteAttribute('normal');
   g.deleteAttribute('uv');
   g = mergeVertices(g);
@@ -88,6 +88,7 @@ export class GibPool {
     this.mesh = new THREE.InstancedMesh(geo, material, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
+    this.mesh.count = 0; // (up to the last one there is)
     this.max = max;
     this.next = 0;
     this.state = new Uint8Array(max); // 0 free, 1 flying, 2 landed
@@ -119,8 +120,8 @@ export class GibPool {
 
   // a piece at (x,y,z) thrown with velocity v: sx = length, sy/sz = thickness, (r,g,b) its hue (sRGB)
   add(x, y, z, vx, vy, vz, sx, sy, sz, r, g, b, green) {
-    const i = this.next;
-    this.next = (i + 1) % this.max;
+    let i = this.state.indexOf(0); // (the first free place, so that few are drawn; or the oldest's)
+    if (i < 0) (i = this.next), (this.next = (i + 1) % this.max);
     const k = i * 3;
     this.state[i] = 1;
     this.pos[k] = x;
@@ -240,6 +241,10 @@ export class GibPool {
       this.mesh.setMatrixAt(i, this._m.compose(this._p, this._q, this._s));
       dirty = true;
     }
-    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+    if (!dirty) return;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    let n = this.max;
+    while (n && !this.state[n - 1]) n--;
+    this.mesh.count = n;
   }
 }

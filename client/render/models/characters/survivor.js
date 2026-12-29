@@ -3,7 +3,7 @@
 // cat, talking - or, turned or dead, poses it as the dead are posed (characters/pose.js).
 import { wearRank, rankSeen } from '../rankpatch.js';
 import { wearMonitor } from '../anklemonitor.js';
-import { soldierRig, soldierOf, soldierLod } from '../soldiers.js';
+import { soldierRig, soldierOf, dress } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
 import { fitWorld, gearSeen, dressPack, tinted, foeOf } from '../fittings.js';
 import * as THREE from 'three';
@@ -246,16 +246,15 @@ class SurvivorInstance {
     this.deadDir = this.seed & 1 ? 1 : -1;
     this._seen = true;
     this.mesh.updateMorphTargets(); // (soldiers.js: the left hand)
-    this.mesh.onBeforeRender = (_r, _s, camera) => {
+    const body = () => (this.soldier && !this.zombie ? this.soldier : null);
+    dress(this.mesh, body, (d) => {
       this._seen = true;
-      if (this.soldier && !this.zombie && camera.isPerspectiveCamera) {
-        const d = _S.setFromMatrixPosition(camera.matrixWorld).distanceTo(_T.setFromMatrixPosition(this.mesh.matrixWorld));
-        this.mesh.geometry = soldierLod(this.soldier, d); // (from the next frame on)
-        rankSeen(this, d);
-        gearSeen(this.weapon, d);
-        this.near = d < 20; // (whose fingers are worth working out)
-      }
-    };
+      if (d < 0 || !body()) return;
+      rankSeen(this, d);
+      gearSeen(this.weapon, d);
+      this.near = d < 20; // (whose fingers are worth working out)
+      this.mesh.userData.closeShadow = d < 16;
+    });
   }
 
   setWeapon(item) {
