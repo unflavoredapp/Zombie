@@ -1,7 +1,7 @@
 /* a kill, what it pays, whom, and the level going up (killpop.js) */
 .stn-ui .kp { position: absolute; inset: 0; opacity: 0; transition: opacity 0.24s; font-family: 'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif; color: #fff; text-shadow: 0 0 calc(3 * var(--u)) #000, 0 1px calc(6 * var(--u)) #000; pointer-events: none; }
 .stn-ui .kp-top { position: absolute; left: 50%; bottom: 56%; transform: translateX(-50%); display: grid; justify-items: center; }
-.stn-ui .kp-foot { position: absolute; left: 50%; bottom: calc(112 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
+.stn-ui .kp-foot { position: absolute; left: 50%; bottom: calc(84 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; }
 .stn-ui .kp.on { opacity: 1; transition: opacity 0.05s; }
 .stn-ui .kp[hidden] { display: none; }
 .stn-ui .kp-mark { width: calc(128 * var(--u)); height: calc(74 * var(--u)); }
@@ -13,7 +13,7 @@
 .stn-ui .kp.paid .kp-xp { visibility: visible; }
 .stn-ui .kp-xp.in { animation: kp-bump 0.2s ease-out; }
 @keyframes kp-bump { 35% { transform: scale(1.16); } }
-.stn-ui .kp-lv { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(6 * var(--u)); font-size: calc(17 * var(--u)); white-space: nowrap; visibility: hidden; }
+.stn-ui .kp-lv { display: flex; align-items: center; gap: calc(10 * var(--u)); min-height: calc(43 * var(--u)); margin-top: calc(10 * var(--u)); font-size: calc(17 * var(--u)); white-space: nowrap; visibility: hidden; }
 .stn-ui .kp-left { font-size: calc(14 * var(--u)); color: #dfe4e9; font-variant-numeric: tabular-nums; visibility: hidden; }
 .stn-ui .kp.paid :is(.kp-lv, .kp-left) { visibility: visible; }
 .stn-ui .kp-lv b { font-weight: 600; }
@@ -36,6 +36,6 @@
 .stn-ui .kp-card span { display: flex; align-items: center; gap: calc(6 * var(--u)); padding: 0 calc(12 * var(--u)); font-size: calc(22 * var(--u)); }
 .stn-ui .kp-card span i { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
 .stn-ui .kp-card span b { font-weight: 600; }
-.stn-ui .kp-lv i { width: calc(38 * var(--u)); height: calc(43 * var(--u)); margin: calc(-10 * var(--u)) 0; }
+.stn-ui .kp-lv i { width: calc(38 * var(--u)); height: calc(43 * var(--u)); }
 .stn-ui .kp-lv i svg { display: block; width: 100%; height: 100%; }
 .stn-ui .kp-card span i { width: calc(44 * var(--u)); height: calc(50 * var(--u)); }

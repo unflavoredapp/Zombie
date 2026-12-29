@@ -34,7 +34,7 @@ export const methods = {
     const weather = this.weather.update(dt, null, this.time, cam.position);
     this.env.update(dt, yard ? 0.43 : 0.49, cam.position, this.time, weather);
     this.staticWorld.update(cam.position, this.env.fogVisibility + 40);
-    this.parked?.update(cam.position);
+    this.parked?.update(cam, !!this.renderer.q.shadows);
     this.terrain?.userData.update?.(cam.position, this.env.fogVisibility + 40);
     this.bridge?.update(cam.position, this.env.fogVisibility + 40);
     this.foliage.update(cam.position, this.env.fogVisibility, this.time, weather, cam);

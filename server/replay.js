@@ -6,7 +6,7 @@ import { SERVER_TICK_RATE, BTN } from '../shared/constants.js';
 import { WEAPONS, PROJ } from '../shared/defs.js';
 import { S2C } from '../shared/protocol.js';
 import { currentWeapon } from '../shared/playersim.js';
-import { writeReplay, CLIP, REV, HOW, STEP, CARD_S, THINGS } from '../shared/replaywire.js';
+import { writeReplay, CLIP, REV, HOW, STEP, THINGS } from '../shared/replaywire.js';
 
 const RATE = SERVER_TICK_RATE;
 const LEAD = 2.6 * RATE; // ticks before the first of what a clip is about...
@@ -104,7 +104,7 @@ export class Replay {
     if (!out.length) return 0;
     const bytes = writeReplay(S2C.REPLAY, out);
     for (const p of this.g.players.values()) if (!p.bot) p.session?.conn.send(bytes);
-    return out.reduce((s, c) => s + c.ticks / RATE + (c.kind === CLIP.MVP ? CARD_S : 0.6), 0);
+    return out.reduce((s, c) => s + (c.ticks ? c.ticks / RATE + 0.6 : 0), 0);
   }
   empty(kind, star) {
     const p = this.g.players.get(star), d = p?.tdm || {};

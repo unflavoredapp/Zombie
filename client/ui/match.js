@@ -12,7 +12,6 @@ import { GUNS, SIDEARMS, CAMOS, PERKS, ROUNDS, allowed, pvpInfo, rankName, opens
 import { challenges } from '../net/pvpkit.js';
 import { playerCard } from './playercard.js';
 import { glyphLeg } from './monitoricon.js';
-import { killMark } from './killmark.js';
 import { roundIcon } from './roundicon.js';
 import { loadedIn } from '../../shared/rounds.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs.js';
@@ -63,31 +62,15 @@ export class MatchHud {
     this.dead = el('div', 'match-dead', this.root);
     this.by = el('div', 'match-by', this.dead);
     this.kcCard = el('div', 'match-kc-card', this.dead);
-    this.kcS = el('div', 'kc-keys'); // (what the keys do, under the card: of the kill cam, or of the replays at the end)
     this.deadT = el('div', 'match-dead-t', this.dead);
-    // the kill cam's bars over and under the picture
+    // the kill cam and the replays at a match's end: the picture, what it is and whose eyes, their crosshair, and how to be done with it. Nothing else
     this.kc = el('div', 'match-kc', this.root);
-    // (as a recorder shows it: the title over a bar that runs with the replay, a frame, how long there is of it left, the keys; where we were)
-    el('i', 'kc-lines', this.kc);
-    this.kcT = el('b', 'kc-t', this.kc, 'Kill cam');
-    this.kcBar = el('i', '', el('div', 'kc-bar', this.kc));
-    const frame = el('div', 'kc-frame', this.kc);
-    for (const k of ['a', 'b', 'c', 'd']) el('i', k, frame);
-    this.kcRec = el('span', 'kc-rec', frame, 'Replay');
-    this.kcLeft = el('span', 'kc-left', frame, '');
-    this.kcFell = el('em', '', this.kcBar.parentNode); // (where on it one falls)
+    this.kcT = el('b', 'kc-t', this.kc);
+    this.kcN = el('span', 'kc-n', this.kc);
     this.kcXh = el('div', 'kc-xh', this.kc); // (where they aim, as they had it)
     for (const k of ['t', 'b', 'l', 'r']) el('i', k, this.kcXh);
-    this.kcYou = el('span', 'kc-you', this.kc);
-    el('b', '', this.kcYou, 'You');
-    this.kcHp = el('i', '', el('u', '', this.kcYou));
-    this.kcVic = el('span', 'kc-vic', frame, '');
-    this.kcGun = el('div', 'kc-gun', this.kc); // (what with, at the left; at the right how: how far, how many hits, to the head, what was loaded)
-    this.kcHow = el('div', 'kc-how', this.kc);
+    this.kcS = el('div', 'kc-keys', this.kc);
     this.kc.hidden = true;
-    // the end of a match: whose replay it is, and the MVP's own card
-    this.mvp = el('div', 'match-mvp', this.root);
-    this.mvp.hidden = true;
     this.kit = el('div', 'match-kit');
     const row = el('div', 'match-classes', this.kit);
     this.cards = GUNS.map((c, k) => {
@@ -134,7 +117,7 @@ export class MatchHud {
     this._board(m, me, mine, players, (board || m.over) && !replay && !(m.over && this.waitFor()), talking); // (every frame: it has a key of its own)
     const back = Math.max(0, Math.ceil(TDM.RESPAWN - dead));
     if (!m.over) this.overT = performance.now();
-    this._tape(tape);
+    if (tape) this.kcXh.hidden = tape.aim || tape.away;
     this.tag.hidden = !tagged || m.over;
     if (tagged) {
       const say = `You are wearing an ankle monitor: everybody sees where you are · ${tagged.left}`;
@@ -150,7 +133,7 @@ export class MatchHud {
       el('span', '', this.hot, hot.inside ? 'You are in it: kills count double' : `Hot zone: ${hot.name}`);
       el('em', '', this.hot, clock(hot.left));
     }
-    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, tape?.hits?.n, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
+    const key = [eyes, again, !!deploy, replay?.stage, replay?.id, m.over && this.waitFor(), home, score, rival?.name, m.over, m.won, t, alive, back, has.gun, has.side, has.camo, has.perk, has.round, has.att, medic, cam, killer?.m, xp, mine, best?.name, best?.kills, killer?.name].join();
     if (key === this.key) return;
     this.key = key;
     // (ours on the left, whichever it is)
@@ -172,42 +155,22 @@ export class MatchHud {
     this.time.classList.toggle('low', left < 30);
     this.dead.hidden = alive || m.over || !!deploy || eyes;
     this.kcS.textContent = '';
-    this.kcS.hidden = !cam && !replay;
-    for (const [k, t] of [again && replay?.stage !== 'card' && ['R', 'Watch again'], ['Space', 'Skip']].filter(Boolean)) {
+    for (const [k, t] of [again && ['R', 'Watch again'], ['Space', 'Skip']].filter(Boolean)) {
       const d = el('span', '', this.kcS);
       el('span', 'kbd', d, k);
       el('em', '', d, t);
     }
-    const gun = replay ? replay.stage !== 'card' && replay.gun : cam && killer?.gun;
-    this.kcGun.hidden = !gun;
-    if (gun) {
-      this.kcGun.textContent = '';
-      el('span', '', this.kcGun, `${replay ? 'With' : 'Killed with'}: ${ITEM_DEFS[gun]?.name || ''}`);
-      el('i', 'match-ico', this.kcGun).innerHTML = itemIcon(gun);
-    }
-    this.kcHow.textContent = '';
-    if (cam && killer && !replay) {
-      const hits = tape?.hits?.n || 0, load = loadedIn(killer, killer.gun), tile = (cls, t, text, art = '') => {
-        const d = el('div', cls, this.kcHow);
-        if (art) el('i', '', d).innerHTML = art;
-        else el('b', '', d, t);
-        el('span', '', d, text);
-      };
-      if (killer.m > 1) tile('', `${killer.m} m`, 'Distance');
-      if (hits) tile('', String(hits), hits === 1 ? 'Hit' : 'Hits');
-      if (killer.head) tile('head', '', 'Headshot', killMark('head').replace('viewBox="0 0 160 92"', 'viewBox="46 0 68 76"'));
-      if (load && WEAPONS[killer.gun] && !WEAPONS[killer.gun].melee) tile('', '', ROUNDS[load].name, roundIcon(load));
-    }
-    this.kcVic.textContent = cam && !replay ? `Victim: ${players.get(me)?.name || 'you'}` : '';
-    this.pops.hidden = replay ? replay.stage === 'card' : !alive || m.over;
-    this.by.hidden = !killer;
+    // (a kill of ours is called out to us as it happens, never over a replay)
+    this.pops.hidden = !alive || m.over || !!replay;
+    this.by.hidden = !killer || cam;
     this.kc.hidden = !cam && !replay;
-    this._replay(replay);
-    if (replay) this.mvp.append(this.kcS);
-    else this.dead.insertBefore(this.kcS, this.kcCard.nextSibling);
+    const seen = replay || (cam && killer);
+    this.kcT.textContent = !replay ? 'Kill cam' : replay.stage === 'final' ? 'Final kill' : 'MVP';
+    this.kcN.textContent = seen?.name || '';
+    this.kcN.style.color = seen?.color || '';
     this.dead.classList.toggle('cam', !!cam);
     document.body.classList.toggle('in-killcam', (!!cam && !m.over) || !!replay);
-    this.kcCard.hidden = !killer;
+    this.kcCard.hidden = !killer || cam;
     if (killer) {
       this.by.textContent = '';
       el('span', '', this.by, 'Killed by');
@@ -243,46 +206,6 @@ export class MatchHud {
   // a moment of the result alone before the replays come (server/deathmatch.js HOLD), and no longer than that if none do
   waitFor() {
     return performance.now() - (this.overT || 0) < 2600;
-  }
-
-  // the replays at a match's end (game/matchreplay.js show): the last kill, the MVP, their best play
-  _replay(r) {
-    this.mvp.hidden = !r;
-    this.kcT.textContent = !r ? 'Kill cam' : r.stage === 'final' ? 'Final kill' : r.stage === 'card' ? 'Most valuable player' : 'Best play';
-    if (!r) return;
-    this.mvp.className = `match-mvp ${r.stage}`;
-    this.mvp.textContent = '';
-    if (r.stage === 'card') el('div', 'match-mvp-t', this.mvp, r.mine ? 'You are the MVP' : 'MVP');
-    playerCard(el('div', 'match-kc-card', this.mvp), r);
-    if (r.stage === 'final') return;
-    const row = el('div', 'match-mvp-n', this.mvp);
-    const n = r.stage === 'mvp' ? [[r.kills, r.kills === 1 ? 'kill' : 'kills'], [r.heads, r.heads === 1 ? 'headshot' : 'headshots']] : [[r.best.kills, 'kills'], [r.best.deaths, 'deaths'], [r.best.takes, 'bombs'], [r.best.revives, 'revives'], [r.best.pts, 'XP']];
-    for (const [v, t] of n) {
-      if (!v && t !== 'kills' && t !== 'deaths') continue;
-      const d = el('div', '', row);
-      el('b', '', d, v.toLocaleString('en-US'));
-      el('span', '', d, t);
-    }
-  }
-  // the tape: { left (s), done (0..1), you: [x, y] in the picture as fractions, or null, still }
-  _tape(t) {
-    if (!t) return;
-    const s = Math.max(0, t.left);
-    this.kcLeft.textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}`;
-    this.kcBar.style.transform = `scaleX(${t.done.toFixed(4)})`;
-    this.kcRec.classList.toggle('still', !!t.still);
-    this.kcFell.hidden = t.fell === undefined;
-    if (t.fell !== undefined) this.kcFell.style.left = `${(t.fell * 100).toFixed(2)}%`;
-    this.kcXh.hidden = t.aim || t.still || !(t.eyes || t.hits);
-    if (t.hp !== undefined && t.hp !== this.hpWas) (this.hpWas = t.hp), (this.kcHp.style.width = `${Math.max(0, Math.min(100, t.hp))}%`), this.kcYou.classList.toggle('down', !t.hp);
-    this.kcYou.hidden = !t.you;
-    if (t.you) this.kcYou.style.transform = `translate(${(t.you[0] * 100).toFixed(2)}vw, ${(t.you[1] * 100).toFixed(2)}vh) translate(-50%, -100%)`;
-  }
-  // a kill in a replay, called out as it was to whoever made it
-  replayKill(name, color, how) {
-    this.rk = performance.now() - (this.rkT || 0) < 4000 ? (this.rk || 0) + 1 : 1;
-    this.rkT = performance.now();
-    this.kill(name, color, { ...how, multi: this.rk });
   }
 
   // a kill of ours, and XP that came in (EVT.PAID): killpop.js

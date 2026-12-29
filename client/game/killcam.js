@@ -3,7 +3,7 @@
 // entities/samples.js KEEP), what they looked like then in e.past, where we were in this.me; the shots, the hits and the wounds are kept
 // as they come (note) and played again. While it runs Game.renderTick is a moment of the past, and the world is drawn at it.
 import * as THREE from 'three';
-import { SERVER_TICK_RATE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, EYE_HEIGHT_PRONE } from '../../shared/constants.js';
+import { SERVER_TICK_RATE } from '../../shared/constants.js';
 import { PFLAG, PSTAT } from '../../shared/protocol.js';
 import { currentWeapon } from '../../shared/playersim.js';
 import { WEAPONS, ITEM } from '../../shared/defs.js';
@@ -13,19 +13,16 @@ import { doubleOf, arm } from './doubles.js';
 import { ACT } from '../../shared/protocol.js';
 import { AT, HOLD_MAX } from '../../shared/comeback.js';
 import { Samples, KEEP } from './entities/samples.js';
+import { TheirEyes } from './theireyes.js';
 
 const FALL = 0.85; // s we see ourselves go down first
 const LEAD = 3.4; // s of what led up to it, at the most...
-const TAIL = 0.45; // ...and on past it
+const TAIL = 1.1; // ...and on past it
 const KEPT = (HOLD_MAX + LEAD) * SERVER_TICK_RATE; // (as long as it may be asked for again)
-const LINGER = 2; // s it stands on its last picture, for whoever wants it again ([R])
 const LEAST = 2; // s of it at the least; between the two it begins BEFORE s ahead of the first round of theirs that struck us
 const BEFORE = 1.3;
-const SLOW = 0.3; // how fast it goes past the round that did it, and how many ticks about it
-const SLOW_T = [4, 3];
 const CLOSE = 4; // ticks from a shot of theirs to the wound it makes
 const _v = new THREE.Vector3();
-const _at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 const _me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
 // what a body does as its gun goes off, it strikes or it throws
@@ -35,6 +32,7 @@ const THROWN = new Set([ITEM.MOLOTOV, ITEM.PIPEBOMB, ITEM.GRENADE, ITEM.DECOY, I
 export class KillCam {
   constructor(game) {
     this.g = game;
+    this.eyes = new TheirEyes(game);
     this.reset();
   }
   reset() {
@@ -65,7 +63,7 @@ export class KillCam {
     const g = this.g;
     if (!this.on) this.home = { p: g.camera.position.clone(), r: g.camera.rotation.clone() };
     this.live = this.killer = id;
-    this.eye = this.ly = this.lp = undefined;
+    this.eyes.reset();
     this.on = true;
     this.at = g.renderTick;
     g.vmItem = undefined;
@@ -163,18 +161,9 @@ export class KillCam {
     this.stop(true);
     this.start(this.last);
   }
-  // how far through it is (ui/match.js _tape), and where we stood in the picture
+  // for the crosshair they had (ui/match.js)
   get tape() {
-    if (!this.replaying) return null;
-    const from = this.from ?? this.at;
-    let you = null;
-    if (this.body) {
-      _v.copy(this.body.object.position);
-      _v.y += this.at >= this.fell ? 0.9 : this.was?.crouch ? 1.6 : 2.05;
-      _v.project(this.g.camera);
-      if (_v.z < 1 && Math.abs(_v.x) < 0.97 && Math.abs(_v.y) < 0.95) you = [(_v.x + 1) / 2, (1 - _v.y) / 2];
-    }
-    return { left: (this.end - this.at) / SERVER_TICK_RATE, done: Math.min(1, (this.at - from) / Math.max(1, this.end - from)), fell: (this.fell - from) / Math.max(1, this.end - from), you, hp: this.at >= this.fell ? 0 : (this.was?.hp ?? 100), aim: !!this.aims && !this.mine, away: !!this.mine, still: this.at >= this.end, hits: this.hits };
+    return this.replaying ? { aim: !!this.aims, away: this.away } : null;
   }
   get tick() {
     return this.at;
@@ -193,14 +182,9 @@ export class KillCam {
     const w = this.wait;
     if (w && !this.on && g.time >= w.t) this.start(w);
     if (!this.on) return;
-    // (slowly past the moment it happens)
-    const near = this.at - this.fell;
-    this.at += dt * SERVER_TICK_RATE * (near > -SLOW_T[0] && near < SLOW_T[1] ? SLOW : 1);
+    this.at += dt * SERVER_TICK_RATE; // (as fast as it went)
     if (!g.entities.ents.get(this.killer)) return this.stop();
-    if (this.at >= this.end) {
-      this.at = this.end;
-      if ((this.still = (this.still || 0) + dt) > LINGER) return this.stop();
-    }
+    if (this.at >= this.end) return this.stop();
     g.renderTick = this.at;
     while (this.next < this.log.length && this.log[this.next][0] <= this.at) this.again(this.log[this.next++]);
     // what the one who fired saw of it: the mark at their crosshair for every round that found somebody
@@ -227,8 +211,7 @@ export class KillCam {
     this.from = this.at;
     this.marks = all.filter(([t]) => t > this.at);
     this.mark = 0;
-    this.eye = this.ly = this.lp = this.lx = this.lz = undefined;
-    this.speed = 0;
+    this.eyes.reset();
     this.fires = null;
     this.end = w.tick + TAIL * SERVER_TICK_RATE;
     this.fell = w.tick;
@@ -236,7 +219,6 @@ export class KillCam {
     if (this.next < 0) this.next = this.log.length;
     this.home = { p: g.camera.position.clone(), r: g.camera.rotation.clone() };
     this.on = true;
-    this.still = 0;
     // (nobody puts us back on our feet while it is on)
     if (!this.hold) g.conn.action(ACT.SPAWN_AT, AT.HOLD);
     this.hold = true;
@@ -287,17 +269,14 @@ export class KillCam {
       this.me.sample(this.fell, _me);
       return seeMine(cam, (this.over ||= overMine(this.g.world, this.mine, _me)));
     }
-    const g = this.g, e = g.entities.ents.get(this.killer);
-    e.samples.sample(this.at, _at);
-    const q = this.pastOf(e) || e.q;
-    const eye = q[9] & PSTAT.PRONE ? EYE_HEIGHT_PRONE : q[5] & PFLAG.CROUCH ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
-    this.eye = (this.eye ?? eye) + (eye - (this.eye ?? eye)) * Math.min(1, g.frameDt * 11);
-    cam.position.set(_at.x, _at.y + this.eye, _at.z);
-    // (how the look has turned since the last frame: the hands trail it, as our own do)
-    const turn = Math.atan2(Math.sin(_at.yaw - (this.ly ?? _at.yaw)), Math.cos(_at.yaw - (this.ly ?? _at.yaw))), nod = _at.pitch - (this.lp ?? _at.pitch);
-    this.turned = [-turn, -nod];
-    [this.ly, this.lp] = [_at.yaw, _at.pitch];
-    cam.rotation.set(_at.pitch, _at.yaw, 0);
+    const g = this.g, e = g.entities.ents.get(this.killer), q = this.pastOf(e) || e.q;
+    this.eyes.put(cam, e.samples, this.at, { crouch: q[5] & PFLAG.CROUCH, prone: q[9] & PSTAT.PRONE, aim: !!(q[9] & PSTAT.AIM) }, g.frameDt);
+  }
+  get turned() {
+    return this.eyes.turned;
+  }
+  get speed() {
+    return this.eyes.speed;
   }
   // what the player e was like at the moment shown (their record then), or null
   pastOf(e) {
@@ -327,12 +306,6 @@ export class KillCam {
     if (!this.on) return;
     const e = g.entities.ents.get(this.killer);
     if (e?.view && !this.away) e.view.object.visible = false;
-    {
-      // (how fast they go, for the hands: view.js)
-      const d = e ? Math.hypot(e.rx - (this.lx ?? e.rx), e.rz - (this.lz ?? e.rz)) / Math.max(dt, 1e-3) : 0;
-      this.speed = (this.speed || 0) + (Math.min(8, d) - (this.speed || 0)) * Math.min(1, dt * 8);
-      if (e) [this.lx, this.lz] = [e.rx, e.rz];
-    }
     if (this.live) return;
     this.others(e);
     this.flying();

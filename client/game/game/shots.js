@@ -89,6 +89,7 @@ export const methods = {
     const def = WEAPONS[ev.weapon];
     if (!def) return;
     const from = view === undefined ? this.entities.ents.get(ev.shooter)?.view : view;
+    if (own) this.killcam.eyes?.shot(def, ev, !!this.killcam.aims);
     let mx = ev.x;
     let my = ev.y - 0.15;
     let mz = ev.z;

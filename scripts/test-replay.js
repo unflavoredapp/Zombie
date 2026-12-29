@@ -5,7 +5,7 @@ import { WORLD } from '../shared/acts.js';
 import { ITEM, KILLER } from '../shared/defs.js';
 import { AT, HOLD_MAX } from '../shared/comeback.js';
 import { C2S, S2C, ACT, PROTOCOL_VERSION, Writer, Reader } from '../shared/protocol.js';
-import { readReplay, CLIP, REV, HOW, CARD_S } from '../shared/replaywire.js';
+import { readReplay, CLIP, REV, HOW } from '../shared/replaywire.js';
 import { PVP_XP, multiXp } from '../shared/pvp.js';
 
 let bad = 0;
@@ -102,7 +102,7 @@ for (const [n, c, id] of [['last kill', fin, bob.id], ['best play', mvp, ann.id]
   check(`${n}: whoever fell is in it, up before and down after`, kills.every((k) => { const v = c.actors.find((a) => a.id === k.id); return v && !(v.at[Math.floor(k.t / 2) - 2][6] & HOW.DEAD) && v.at[Math.floor(k.t / 2) + 2][6] & HOW.DEAD; }));
   check(`${n}: the shots are`, c.evs.some((e) => e.k === REV.SHOT && e.by === id));
 }
-check('the break lasts until they have been watched', g.match.over > (fin.ticks + mvp.ticks) / 20 + CARD_S && over < 30, g.match.over);
+check('the break lasts until they have been watched', g.match.over > (fin.ticks + mvp.ticks) / 20 && over < 30, g.match.over);
 run(g.match.over + 1);
 check('then the next match, with nothing kept of this one', g.match.over <= 0 && !(g.match.replay.best.get(ann.id)?.worth > 3) && g.match.replay.last?.star !== bob.id);
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');

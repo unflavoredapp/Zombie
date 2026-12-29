@@ -7,7 +7,6 @@ export const REV = { SHOT: 1, WOUND: 2, KILL: 3, BLAST: 4 };
 export const HOW = { CROUCH: 1, PRONE: 2, DEAD: 4, RELOAD: 8, AIM: 16, GONE: 32, SLIDE: 64, AIR: 128 }; // (how somebody was)
 export const STEP = 2; // ticks between two samples of anybody but the star, whose every tick is there
 export const THINGS = 24; // the most that lay about or flew in one
-export const CARD_S = 3.4; // s the MVP's card stands before the play
 
 // clips: [{ kind, star, team, ticks, kills, heads, best: { pts, kills, deaths, revives, takes }, actors: [{ id, team, at: [[x, y, z, yaw, pitch, item, how], ...] }], evs }]
 // (at of the star is by the tick, of the rest by STEP; ev: { k, t, ... })
