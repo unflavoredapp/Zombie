@@ -288,6 +288,72 @@ static void define() {
     });
     grime(s, 6, 3, {0.75f, 0.7f, 0.62f}, 0.4f, 0.05f);
   });
+  // ---- the ground out in the valley: a meadow nobody mows, what lies under trees, a field after the harvest
+  surface("meadow", [=](Surface& s) {
+    s.size = 2.6f;
+    paint([&](int x, int y, float u, float v) { float a = fbm(u, v, 5, 5, 0.6f, 960), m = fbm(u, v, 24, 3, 0.6f, 961); s.h.row(y)[x] = a * 5 - 10; s.set(x, y, mix(rgb(0x40351f), rgb(0x35401e), 0.5f + 0.5f * m) * (1 + 0.3f * a)); s.rough.row(y)[x] = 0.95f; });
+    strokes(s, 9000, 0.010f, 0.030f, 1.1f, 0, 3.2f, {rgb(0x8a7f4a), rgb(0xa3945a), rgb(0x6f6a3a)}, 7, 962);
+    strokes(s, 30000, 0.014f, 0.046f, 1.25f, 0, 3.2f, {rgb(0x47581f), rgb(0x5c6e2b), rgb(0x74843a), rgb(0x526327), rgb(0x8b8f4a), rgb(0xa59a5c)}, 16, 963);
+    // (clover in it, here and there)
+    Rng r(964);
+    for (int k = 0; k < 520; k++) {
+      float u = r.f(), v = r.f();
+      if (fbm(u, v, 3, 3, 0.5f, 965) < 0.08f) continue;
+      vec3 c = mix(rgb(0x4c6a2a), rgb(0x6d8a3c), r.f());
+      float w = r.f() * TAU, R = r.f(4.5f, 7.5f);
+      for (int l = 0; l < 3; l++) {
+        float a = w + l * TAU / 3, cx = u * N + std::cos(a) * R * 0.95f, cy = v * N + std::sin(a) * R * 0.95f;
+        for (int j = -9; j <= 9; j++) for (int i = -9; i <= 9; i++) { float d = std::sqrt((float)(i * i + j * j)) / R, g = sat((1 - d) * R * 0.8f); if (g <= 0) continue; int X = wrap((int)cx + i, N), Y = wrap((int)cy + j, N); s.set(X, Y, mix(s.get(X, Y), c * (0.78f + 0.30f * (1 - d) + 0.12f * (i * std::cos(a) + j * std::sin(a)) / R), g)); s.h.row(Y)[X] = mixf(s.h.row(Y)[X], 13, g); }
+      }
+    }
+    grime(s, 7, 7, {0.5f, 0.5f, 0.4f}, 0.42f);
+  });
+  surface("woodfloor", [=](Surface& s) {
+    s.size = 2.4f;
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 4, 6, 0.6f, 970), g = fbm(u, v, 200, 2, 0.6f, 971), moss = smooth(0.16f, 0.36f, fbm(u, v, 3, 4, 0.55f, 972));
+      s.h.row(y)[x] = a * 16 + g * 1.5f + moss * 6;
+      s.set(x, y, mix(mix(rgb(0x33261a), rgb(0x4e3b28), 0.5f + 0.5f * a), rgb(0x47571f) * (0.8f + 0.5f * g), moss * 0.85f) * (1 + 0.16f * g));
+      s.rough.row(y)[x] = 0.95f;
+    });
+    // needles, layer on layer; leaves the wind brought; twigs
+    strokes(s, 30000, 0.006f, 0.014f, 0.62f, 0, 3.2f, {rgb(0x5a3c22), rgb(0x7a5530), rgb(0x8f6a3e), rgb(0x4a3220), rgb(0x6d5a34)}, 5, 973);
+    Rng r(974);
+    const std::vector<vec3> L = {rgb(0x7a4a22), rgb(0x9a6a2e), rgb(0xb08a3e), rgb(0x5f3a20), rgb(0x86602c)};
+    for (int k = 0; k < 420; k++) {
+      float cx = r.f() * N, cy = r.f() * N, a = r.f() * TAU, l = r.f(9, 17), w = l * 0.52f, tilt = r.f(-0.3f, 0.3f), top = r.f(4, 11);
+      vec3 c = pickMix(L, r.f()) * r.f(0.75f, 1.1f);
+      int R = (int)l + 1;
+      for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        float p = (i * std::cos(a) + j * std::sin(a)) / l, q = (-i * std::sin(a) + j * std::cos(a)) / w, half = 1 - p * p, g = sat((half - std::fabs(q)) * w * 0.8f);
+        if (g <= 0 || std::fabs(p) > 1) continue;
+        int X = wrap((int)cx + i, N), Y = wrap((int)cy + j, N);
+        float rib = 1 - 0.35f * sat(1 - std::fabs(q) * w * 0.7f);
+        s.set(X, Y, mix(s.get(X, Y), c * ((q > 0 ? 1.06f : 0.9f) * rib), g)); s.h.row(Y)[X] = mixf(s.h.row(Y)[X], top + q * tilt * 8 + 2 * std::fabs(q), g);
+      }
+    }
+    strokes(s, 90, 0.03f, 0.09f, 2.1f, 0, 3.2f, {rgb(0x4a3a2a), rgb(0x6b5842), rgb(0x3a2c20)}, 14, 975);
+    grime(s, 6, 6, {0.5f, 0.45f, 0.38f}, 0.55f, 0.05f);
+  });
+  surface("stubble", [=](Surface& s) {
+    s.size = 2.4f;
+    const int ROWS = 14;
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 5, 6, 0.6f, 980), g = fbm(u, v, 180, 2, 0.6f, 981), row = std::cos((v + 0.006f * fbm(u, v, 4, 2, 0.5f, 982)) * ROWS * TAU);
+      s.h.row(y)[x] = a * 7 + g * 2 + row * 5;
+      s.set(x, y, mix(rgb(0x5e4a32), rgb(0x86704c), 0.5f + 0.4f * a + 0.2f * row) * (1 + 0.16f * g));
+      s.rough.row(y)[x] = 0.95f;
+    });
+    // (straw that lies between the rows, and the stubs that stand in them)
+    strokes(s, 7000, 0.012f, 0.050f, 0.95f, 0, 0.9f, {rgb(0xa58d52), rgb(0xc2aa6a), rgb(0x8d7743), rgb(0xd2bc80)}, 7, 983);
+    Rng r(984);
+    for (int k = 0; k < 8200; k++) {
+      float u = r.f(), v = ((int)(r.f() * ROWS) + r.f(-0.16f, 0.16f)) / ROWS, l = r.f(4, 11), w = r.f(-0.5f, 0.5f);
+      vec3 c = pickMix({rgb(0xb39a5a), rgb(0xd6c184), rgb(0x9a8248), rgb(0xe2d096)}, r.f()) * r.f(0.8f, 1.1f);
+      for (float t = 0; t < 1; t += 0.5f / l) { int X = wrap((int)(u * N + w * l * t), N), Y = wrap((int)(v * N - l * t), N); for (int q = 0; q < 2; q++) { int X2 = wrap(X + q, N); s.set(X2, Y, c * (0.62f + 0.5f * t) * (q ? 0.8f : 1.0f)); s.h.row(Y)[X2] = 9 + 16 * t; } }
+    }
+    grime(s, 6, 8, {0.5f, 0.45f, 0.36f}, 0.5f, 0.06f);
+  });
   // ---------------------------------------------------------------- timber
   auto grainAt = [](float u, float v, int across, u32 id, u32 seed, float& ring) {
     float off = idf(id, 40) * 7, wob = grad2(u + off, v, 6, 2, seed + 1) * 0.02f + grad2(u, v, 24, 6, seed + 2) * 0.004f;

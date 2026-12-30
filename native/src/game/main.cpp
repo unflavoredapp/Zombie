@@ -45,7 +45,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
   if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(GAME_WIDE, GAME_WIDE)) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); } return 0; }
   static Pack p[16];
   static const char* DLLS[] = {"look.dll", "screens.dll", "textures.dll", "models.dll", "sounds.dll"};
-  static const char* PLACES[] = {"harrow", "meridian", "kestrel", "frostpeak", "pelican"};
+  static const char* PLACES[] = {"harrow", "meridian", "kestrel", "frostpeak", "pelican", "valley"};
   int n = 0;
   for (const char* d : DLLS) {
     if (!mount(p[n], d)) { MessageBoxW(nullptr, (wide(d) + L" is missing or damaged. Start " GAME_WIDE L".exe: it says which files are wrong.").c_str(), GAME_WIDE, MB_ICONERROR); return 1; }

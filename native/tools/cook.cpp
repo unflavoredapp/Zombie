@@ -6,6 +6,7 @@
 #include "../src/base/log.h"
 #include "../src/world/map.h"
 #include "../src/world/materials.h"
+#include "../src/world/plants.h"
 #include "../src/world/sky.h"
 #include "../src/world/surfaces.h"
 #include "../src/world/tracer.h"
@@ -27,6 +28,7 @@ static std::vector<Place> places() {
   P.push_back({"kestrel", sky(sunAt(248, 17), 2.2f, 0.52f, 0.25f, 1, {0, 0, 0}, 37), 1, 380, 1, 5, {1, 0.93f, 0.84f}, 1.6f, "dirt"});
   P.push_back({"frostpeak", sky(sunAt(118, 23), 1.1f, 0.3f, 0, 1, {0, 0, 0}, 41), 1, 420, 1, 5, {0.94f, 0.98f, 1.04f}, 1, "snow"});
   P.push_back({"pelican", sky(sunAt(228, 34), 1.5f, 0.46f, 0.1f, 1, {0, 0, 0}, 53), 1, 1300, 1, 2, {1, 0.99f, 0.97f}, 1.2f, "grass_ground"});
+  P.push_back({"valley", sky(sunAt(148, 27), 1.7f, 0.42f, 0.1f, 1, {0, 0, 0}, 67), 1, 900, 1, 2, {0.98f, 0.98f, 1}, 1.3f, "grass_ground"});
   return P;
 }
 
@@ -141,12 +143,18 @@ static bool readRaw(const std::string& path, MapData& m) {
     beams.push_back({d, full, ends, r.get<u32>()});
   }
   r.list(m.trees); r.list(m.rocks); r.list(m.crags); r.list(m.bushes);
+  if (r.end - r.p > 8) {
+    for (auto& c : m.cover) { std::vector<u8> b2; r.list(b2); c.resize(b2.size() / 4); std::memcpy(c.data(), b2.data(), b2.size()); }
+    std::vector<float> f;
+    r.list(f);
+    for (size_t k = 0; k + 2 < f.size(); k += 3) m.beyond.push_back({f[k], f[k + 1], f[k + 2]});
+  }
   return !r.bad;
 }
 
 // ---------------------------------------------------------------- the light
 struct Rect { int w, h; u32 face; };
-static constexpr u32 MODEL = 0x80000000u, CURVE = 0x40000000u, GROUND = 0x20000000u, CAR = 0x10000000u;
+static constexpr u32 MODEL = 0x80000000u, CURVE = 0x40000000u, GROUND = 0x20000000u, CAR = 0x10000000u, PLANT = 0x08000000u;
 struct Curve { u32 face; vec2 st[3]; u16 mat; };        // a triangle of a part that is no box: where it is on its face's picture
 struct ModelTri { u32 a, b, c; u16 mat; vec3 col; };    // ...of a prop: its corners' places in propLight
 
@@ -392,7 +400,8 @@ struct Cook {
     for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) {
       size_t k = texel(g, x, y);
       float px = (float)x / (g.w - 1) * all - m.gridHalf, pz = (float)y / (g.h - 1) * all - m.gridHalf;
-      pos[k] = {px, m.groundAt(px, pz), pz}; nrm[k] = m.groundNormal(px, pz); alb[k] = matAlbedo[m.groundMat]; ok[k] = 1;
+      // (open country: the rays meet a land that is a little coarser than the true one)
+      pos[k] = {px, m.groundAt(px, pz) + (m.country() ? 0.075f : 0.0f), pz}; nrm[k] = m.groundNormal(px, pz); alb[k] = matAlbedo[m.groundMat]; ok[k] = 1;
     }
     // the props' corners
     u32 v = 0;
@@ -445,12 +454,56 @@ struct Cook {
       break;
     }
     int step = m.gridN > 400 ? 2 : 1;
-    for (u32 j = 0; j + step < m.gridN; j += step) for (u32 i = 0; i + step < m.gridN; i += step) {
+    if (m.country()) land();
+    else for (u32 j = 0; j + step < m.gridN; j += step) for (u32 i = 0; i + step < m.gridN; i += step) {
       auto P = [&](u32 a, u32 b) { return vec3(a * m.gridStep - m.gridHalf, m.heights[(size_t)b * m.gridN + a], b * m.gridStep - m.gridHalf); };
       vec3 a = P(i, j), b = P(i + step, j), c = P(i, j + step), d = P(i + step, j + step);
       T.tri(a, c, b, GROUND); T.tri(b, c, d, GROUND);
     }
     T.build();
+  }
+  // open country: the land in squares of eight metres, each as coarse as it may be; the hills beyond; every tree and bush, as something the light gets through a little
+  void land() {
+    auto P = [&](u32 a, u32 b) { return vec3(a * m.gridStep - m.gridHalf, m.heights[(size_t)b * m.gridN + a], b * m.gridStep - m.gridHalf); };
+    auto H = [&](u32 a, u32 b) { return m.heights[(size_t)b * m.gridN + a]; };
+    size_t put = 0;
+    for (u32 y = 0; y + 8 < m.gridN; y += 8) for (u32 x = 0; x + 8 < m.gridN; x += 8) {
+      u32 s = 8;
+      for (; s > 1; s /= 2) {
+        float off = 0;
+        for (u32 j = 0; j <= 8; j++) for (u32 i = 0; i <= 8; i++) {
+          u32 a = std::min(i / s * s, 8 - s), b = std::min(j / s * s, 8 - s);
+          float u = (float)(i - a) / s, v = (float)(j - b) / s, h00 = H(x + a, y + b), h10 = H(x + a + s, y + b), h01 = H(x + a, y + b + s), h11 = H(x + a + s, y + b + s);
+          float h = u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+          off = std::max(off, std::fabs(h - H(x + i, y + j)));
+        }
+        if (off < 0.05f) break;
+      }
+      for (u32 j = 0; j < 8; j += s) for (u32 i = 0; i < 8; i += s) { vec3 a = P(x + i, y + j), b = P(x + i + s, y + j), c = P(x + i, y + j + s), d = P(x + i + s, y + j + s); T.tri(a, c, b, GROUND); T.tri(b, c, d, GROUND); put += 2; }
+    }
+    const int R = 256, rings = (int)m.beyond.size() / R;
+    for (int r = 0; r + 1 < rings; r++) for (int k = 0; k < R; k++) { vec3 a = m.beyond[r * R + k], b = m.beyond[r * R + (k + 1) % R], c = m.beyond[(r + 1) * R + k], d = m.beyond[(r + 1) * R + (k + 1) % R]; T.tri(a, b, c, GROUND); T.tri(b, d, c, GROUND); }
+    for (int bush = 0; bush < 2; bush++) {
+      auto& l = bush ? m.bushes : m.trees;
+      for (size_t k = 0; k + 5 < l.size(); k += 6) {
+        vec3 at{l[k], l[k + 1], l[k + 2]};
+        const float s = l[k + 3];
+        const int kind = (bush ? 6 : 0) + (int)l[k + 5];
+        const vec2 z = plants::sizeOf(kind) * s;
+        auto ring = [&](float y0, float r0, float y1, float r1, int n, float cover) {
+          for (int i = 0; i < n; i++) {
+            float a = TAU * i / n + l[k + 4], b = TAU * (i + 1) / n + l[k + 4];
+            vec3 p0 = at + vec3(std::cos(a) * r0, y0, std::sin(a) * r0), p1 = at + vec3(std::cos(b) * r0, y0, std::sin(b) * r0), q0 = at + vec3(std::cos(a) * r1, y1, std::sin(a) * r1), q1 = at + vec3(std::cos(b) * r1, y1, std::sin(b) * r1);
+            if (r0 > 0) T.tri(p0, p1, q0, PLANT, cover);
+            if (r1 > 0) T.tri(p1, q1, q0, PLANT, cover);
+          }
+        };
+        if (bush) ring(0, z.y * 0.7f, z.x, z.y * 0.35f, 5, 0.6f);
+        else if (kind < 3) { ring(-0.3f, 0.2f * s, z.x * 0.3f, 0.15f * s, 3, 1); ring(z.x * 0.10f, z.y * 0.95f, z.x * 0.45f, z.y * 0.50f, 6, 0.62f); ring(z.x * 0.45f, z.y * 0.62f, z.x, 0, 6, 0.62f); }
+        else { ring(-0.3f, 0.3f * s, z.x * 0.4f, 0.2f * s, 3, 1); ring(z.x * 0.27f, z.y * 0.45f, z.x * 0.52f, z.y * 0.95f, 6, 0.6f); ring(z.x * 0.52f, z.y * 0.95f, z.x * 0.82f, z.y * 0.72f, 6, 0.6f); ring(z.x * 0.82f, z.y * 0.72f, z.x * 0.99f, 0, 6, 0.6f); }
+      }
+    }
+    std::printf("  the land in %zu triangles\n", put);
   }
   // every lamp has a number: a fixture and the light it throws the same one, a strip of light one for each stretch of it, whatever else shines its own
   void number() {
@@ -546,6 +599,7 @@ struct Cook {
     const Share* whose = nullptr;
     if (!T.hit(o, d, 1500, h, &r)) { if (far) *far = 1500; vec3 s = skyIn(d); if (tally) tally->add((u16)0, luma(s)); return s; }
     if (far) *far = h.t;
+    if (T.prim(h.prim).ref & PLANT) { vec3 c = vec3(0.050f, 0.062f, 0.022f) * (m.env.skyUp * 0.18f + m.env.sun * 0.10f) * (flashing ? 0.5f : 1.0f); if (tally) tally->add((u16)0, luma(c)); return c; }
     if (h.back) return {0, 0, 0};
     vec3 b = handed(h, tally ? &whose : nullptr);
     if (b.x < 0) {
@@ -695,8 +749,60 @@ struct Cook {
     probes();
     if (sky.def.storm) flash(few, many / 2, t0);
     run(Vis, 0.25f); fillF(Vis);
+    if (m.country()) growing();
     write();
     std::printf("  light done in %.1f s\n", now() - t0);
+  }
+  void growing() {
+    const std::vector<float>* L[3] = {&m.trees, &m.rocks, &m.bushes};
+    const vec3 S = sky.def.sun;
+    for (int g = 0; g < 3; g++) {
+      auto& l = *L[g];
+      auto& out = m.growSun[g];
+      out.assign(l.size() / 6, 0);
+      jobs().each((int)out.size(), [&](int k) {
+        const float* q = &l[(size_t)k * 6];
+        Rng r(k * 977ull + g);
+        const vec2 z = g == 1 ? vec2(q[3] * 0.9f, q[3]) : plants::sizeOf((g ? 6 : 0) + (int)q[5]) * q[3];
+        // (the middle of what is lit: a little towards the sun, out of its own crown)
+        auto sun = [&](float h) {
+          float s = 0;
+          const int n = quick ? 6 : 16;
+          for (int i = 0; i < n; i++) { float a = r.f() * TAU, o = std::sqrt(r.f()) * z.y * 0.8f; vec3 p{q[0] + std::cos(a) * o + S.x * z.y * 1.1f, q[1] + h + S.y * z.y * 0.7f, q[2] + std::sin(a) * o + S.z * z.y * 1.1f}; p.y = std::max(p.y, m.groundAt(p.x, p.z) + 0.3f); s += !T.blocked(p, S, 1500, &r); }
+          return s / n;
+        };
+        float open = 0;
+        const int n = quick ? 12 : 32;
+        for (int i = 0; i < n; i++) { vec3 d = r.onBall(); d.y = std::fabs(d.y); vec3 p = vec3(q[0], q[1] + z.x * 0.6f, q[2]) + d * vec3(z.y * 1.25f, z.x * 0.5f, z.y * 1.25f); open += !T.blocked(p, d, 200, &r); }
+        const float v[4] = {sun(z.x * 0.12f), sun(z.x * 0.5f), sun(z.x * 0.92f), open / n};
+        u32 o = 0;
+        for (int i = 0; i < 4; i++) o |= (u32)std::lround(sat(v[i]) * 255) << (i * 8);
+        out[k] = o;
+      }, 16);
+    }
+    // ---- the hills alone: rays that only ask the land
+    const int N = 257;
+    m.hillSun.assign((size_t)N * N, 255);
+    const float all = (m.gridN - 1) * m.gridStep;
+    Tracer far_;
+    const int R = 256, rings = (int)m.beyond.size() / R;
+    for (int r = 0; r + 1 < rings; r++) for (int k = 0; k < R; k++) { vec3 a = m.beyond[r * R + k], b = m.beyond[r * R + (k + 1) % R], c = m.beyond[(r + 1) * R + k], d = m.beyond[(r + 1) * R + (k + 1) % R]; far_.tri(a, b, c, 0); far_.tri(b, d, c, 0); }
+    if (rings) far_.build();
+    jobs().each(N, [&](int y) {
+      Rng r(y * 71 + 3);
+      for (int x = 0; x < N; x++) {
+        int open = 0;
+        for (int i = 0; i < 16; i++) {
+          float px = (x + r.f() - 0.5f) * all / (N - 1) - m.gridHalf, pz = (y + r.f() - 0.5f) * all / (N - 1) - m.gridHalf;
+          vec3 p{px, m.groundAt(px, pz) + 1.6f, pz}, d = normalize(S + r.inBall() * 0.012f);
+          bool hid = false;
+          for (float t = 6; t < 900 && !hid; t += 4) { vec3 q = p + d * t; if (std::fabs(q.x) > m.gridHalf || std::fabs(q.z) > m.gridHalf || q.y > 260) break; hid = q.y < m.groundAt(q.x, q.z); }
+          if (!hid && rings) hid = far_.blocked(p, d, 4000);
+          open += !hid;
+        }
+        m.hillSun[(size_t)y * N + x] = (u8)(open * 255 / 16);
+      }
+    }, 2);
   }
   // each face's picture on its own: no light crosses from one to the next
   template <class F> void everyFace(F f) { jobs().each((int)m.faces.size() + 1, [&](int i) { const Face& q = i < (int)m.faces.size() ? m.faces[i] : m.ground; if (q.w && !(q.bits & FB_HID)) f(q); }, 16); }
@@ -834,6 +940,13 @@ struct Cook {
     if (m.id == "pelican") { b.lo.y = -4; b.hi.y = 60; }
     g.from = b.lo;
     g.nx = (u32)std::ceil((b.hi.x - b.lo.x) / g.step) + 1; g.ny = (u32)std::ceil((b.hi.y - b.lo.y) / g.stepY) + 1; g.nz = (u32)std::ceil((b.hi.z - b.lo.z) / g.step) + 1;
+    if (m.country()) {
+      g.step = 4;
+      g.up = {0.9f, 3.2f, 6, 9.5f, 14, 19.5f, 26, 34, 44, 58};
+      g.nx = (u32)std::ceil((b.hi.x - b.lo.x) / g.step) + 1; g.nz = (u32)std::ceil((b.hi.z - b.lo.z) / g.step) + 1; g.ny = (u32)g.up.size();
+      g.base.resize((size_t)g.nx * g.nz);
+      for (u32 z = 0; z < g.nz; z++) for (u32 x = 0; x < g.nx; x++) g.base[(size_t)z * g.nx + x] = m.groundAt(g.from.x + x * g.step, g.from.z + z * g.step);
+    }
     size_t n = (size_t)g.nx * g.ny * g.nz;
     g.v.assign(n * 7, 0);
     std::vector<u8> good(n);
@@ -842,6 +955,7 @@ struct Cook {
     jobs().each((int)n, [&](int i) {
       Rng r(i * 31ull + 5);
       vec3 p = g.from + vec3((i % g.nx) * g.step, ((i / g.nx) % g.ny) * g.stepY, (i / (g.nx * g.ny)) * g.step);
+      if (!g.base.empty()) p.y = g.base[(size_t)(i / (g.nx * g.ny)) * g.nx + i % g.nx] + g.up[(i / g.nx) % g.ny];
       if (T.inside(p, -0.02f) || p.y < m.groundAt(p.x, p.z) + 0.05f) return;
       vec3 sum, ds;
       int far = 0;
@@ -912,7 +1026,7 @@ struct Cook {
   std::vector<std::vector<u8>> sheets;   // (the prints themselves: a screen is seen in the floor before it)
   vec3 shines(const Hit& h) const {
     u32 ref = T.prim(h.prim).ref;
-    if (ref & (MODEL | CURVE | GROUND | CAR)) return {};
+    if (ref & (MODEL | CURVE | GROUND | CAR | PLANT)) return {};
     const Part& p = m.parts[ref];
     const MatDef& d = matDefs()[p.mat];
     if (!(d.glow > 0)) return {};

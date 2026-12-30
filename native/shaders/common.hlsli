@@ -43,6 +43,7 @@ cbuffer Frame : register(b0) {
   float4 dimCol[2];        // ...and what is left of it, colour by colour; w: 1, there is one
   float4 gale;             // which way the wind goes (x, z), how hard it blows this moment
   float4 skySpot[4];       // where a searchlight meets the clouds: x, z, how wide it is there, how bright
+  float4 country;          // open country (land.hlsl): half of it across, 1 / all of it; 1: this is some
 };
 
 SamplerState smpAniso : register(s0);     // round and round
@@ -55,6 +56,7 @@ Texture2DArray<float> shadowMap : register(t8);
 TextureCube<float4> skyCube : register(t9);
 Texture2D<float> aoTex : register(t10);
 Texture2D<float4> noiseTex : register(t11);
+Texture2D<float> hillTex : register(t12);          // open country: how much of the sun the hills let through (the shadow pictures know nothing of them)
 Texture2D<float> rainMap : register(t13);          // the highest thing at each place, as deep as it lies under rainTop.x
 Texture2D<float4> wetMap : register(t14);          // how wet the floor is where the roof has gone, how deep that floor lies; where water has run
 
@@ -141,6 +143,7 @@ float3 fogged(float3 c, float3 wp) {
   return lerp(c, fogCol + sunCol * 0.035 * s, f * f * 0.5 + f * 0.5);
 }
 
+float hillsAt(float3 p) { return lerp(1, hillTex.SampleLevel(smpLinear, saturate((p.xz + country.x) * country.y) * 0.99610895 + 0.00194553, 0), country.z); }
 static const float2 DISC[8] = {float2(-0.326, -0.406), float2(-0.840, -0.074), float2(-0.696, 0.457), float2(-0.203, 0.621), float2(0.962, -0.195), float2(0.473, -0.480), float2(0.519, 0.767), float2(0.185, -0.893)};
 // how much of the sun reaches wp, by the shadow pictures; far: what the map itself knows of it
 float sunAt(float3 wp, float3 n, float2 px, float far) {
@@ -164,6 +167,7 @@ float sunAt(float3 wp, float3 n, float2 px, float far) {
   }
   sum *= 0.125;
 #endif
+  sum *= hillsAt(wp);
   return lerp(sum, far, saturate((d - sunSplit.z * 0.8) / (sunSplit.z * 0.2)));
 }
 

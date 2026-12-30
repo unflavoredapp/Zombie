@@ -50,7 +50,9 @@ struct Cell {
   bool on = false;
 };
 
+class Land;
 class Renderer {
+  friend class Land;
  public:
   Quality q;
   bool open(HWND wnd, int w, int h, const Pack& assets);
@@ -107,6 +109,7 @@ class Renderer {
     vec4 tank, tankMore, floodFrom, floodMore{0, 0, 1, 1};   // the great tank and what has run out of it (game/reef.cpp)
     vec4 dimLo[2], dimHi[2], dimCol[2];   // where the place's own light is down for a while (game/show.cpp)
     vec4 gale, skySpot[4];            // the wind; where the searchlights meet the clouds (game/yard.cpp)
+    vec4 country;                     // open country: half of it across, 1 / all of it; 1: this is some (engine/land.cpp)
   };
   CBuf<FrameData> frame;
   Frustum eyeSees;

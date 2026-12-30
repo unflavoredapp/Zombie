@@ -130,6 +130,12 @@ class PhysWorld {
   struct Way { const vec3* from = nullptr; bool through = false; /* out: */ bool loose = false, inside = false; float top = -1e9f; u32 pane = NOBODY; };   // pane: glass that stops him
   bool push(vec3& p, float r, float h, Way& way) const;
   float ceiling(float x, float z, float from, float r) const;
+  // is there nothing but the ground itself about there (as far as anybody can tell quickly)
+  bool open(float x, float z, float r) const {
+    int x0 = clampv((int)((x - r - gfrom) / GRID), 0, gn - 1), x1 = clampv((int)((x + r - gfrom) / GRID), 0, gn - 1), z0 = clampv((int)((z - r - gfrom) / GRID), 0, gn - 1), z1 = clampv((int)((z + r - gfrom) / GRID), 0, gn - 1);
+    for (int j = z0; j <= z1; j++) for (int i = x0; i <= x1; i++) if (!grid[(size_t)j * gn + i].cols.empty()) return false;
+    return true;
+  }
   bool fits(vec3 p, float r, float h) const { vec3 q = p; push(q, r, h); return std::fabs(q.x - p.x) + std::fabs(q.z - p.z) < 1e-5f; }
   // ---- shooting at it, seeing through it
   bool ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip = COL_NOBULLET | COL_NOBLOCK) const;

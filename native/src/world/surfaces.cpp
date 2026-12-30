@@ -8,6 +8,7 @@ const SurfaceInfo SURFACES[] = {
     {"cardboard", 0.8f}, {"hay", 0.9f}, {"bark", 1.2f}, {"roadpaint", 2}, {"stripes", 1}, {"camo_wood", 3.2f}, {"camo_sand", 3.2f}, {"camo_grey", 3.2f}, {"broken", 1.2f}, {"splinter", 0.8f}, {"plain", 1}, {"bars", 0.9f}, {"mesh", 0.8f}, {"leaves", 1.2f},
     // (from here on: more.tex)
     {"acoustic", 2.4f}, {"blockwork", 1.6f}, {"wallpaint", 2}, {"porcelain", 2.4f}, {"epoxy", 3}, {"battens", 1.2f}, {"print0", 1}, {"print1", 1}, {"print2", 1}, {"print3", 1}, {"print4", 1}, {"print5", 1}, {"print6", 1}, {"print7", 1}, {"print8", 1}, {"treads", 0.4f},
+    {"meadow", 2.6f}, {"woodfloor", 2.4f}, {"stubble", 2.4f},
 };
 const int SURFACE_COUNT = (int)(sizeof SURFACES / sizeof SURFACES[0]);
 int surfaceOf(std::string_view name) {

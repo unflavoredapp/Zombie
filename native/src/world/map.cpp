@@ -64,7 +64,15 @@ bool MapData::load(Reader r) {
   const bool swept = meta["arena"]["storm"].size() > 0;
   for (auto& p : props) p.seed = (p.seed & 0x7fffffffu) | (swept ? 0x80000000u : 0u);
   lampCount = 0; lampParts.clear(); lightShare.clear(); probeShare.clear();
-  if (r.end - r.p > 8 && r.get<u32>() == 0x504d414c) { lampCount = r.get<u32>(); r.list(lampParts); r.list(lightShare); r.list(probeShare); }
+  for (auto& c : cover) c.clear();
+  for (auto& g : growSun) g.clear();
+  beyond.clear(); hillSun.clear(); probes.base.clear(); probes.up.clear();
+  while (r.end - r.p > 8) {
+    u32 tag = r.get<u32>();
+    if (tag == 0x504d414c) { lampCount = r.get<u32>(); r.list(lampParts); r.list(lightShare); r.list(probeShare); }                                                   // 'LAMP'
+    else if (tag == 0x444e414c) { r.list(cover[0]); r.list(cover[1]); r.list(beyond); for (auto& g : growSun) r.list(g); r.list(hillSun); r.list(probes.base); r.list(probes.up); }   // 'LAND'
+    else break;
+  }
   return !r.bad;
 }
 void MapData::save(Writer& w) const {
@@ -76,6 +84,7 @@ void MapData::save(Writer& w) const {
   w.put(env); w.put(lightSize); w.put(lightPages); w.list(light); w.list(lightDir); w.put(ground);
   w.put(probes.from); w.put(probes.step); w.put(probes.stepY); w.put(probes.nx); w.put(probes.ny); w.put(probes.nz); w.list(probes.v);
   if (lampCount) { w.put<u32>(0x504d414c); w.put(lampCount); w.list(lampParts); w.list(lightShare); w.list(probeShare); }  // 'LAMP'
+  if (country()) { w.put<u32>(0x444e414c); w.list(cover[0]); w.list(cover[1]); w.list(beyond); for (auto& g : growSun) w.list(g); w.list(hillSun); w.list(probes.base); w.list(probes.up); }  // 'LAND'
 }
 bool loadModels(Reader r, std::vector<Model>& out) {
   u32 n = r.get<u32>();
@@ -108,6 +117,19 @@ void MapData::openAt(vec3 p, float out[7]) const {
   int i = (int)x, j = (int)y, k = (int)z;
   float a = x - i, b = y - j, c = z - k;
   for (int q = 0; q < 7; q++) out[q] = 0;
+  if (!g.base.empty()) {
+    for (int n = 0; n < 4; n++) {
+      const int col = (k + (n >> 1)) * (int)g.nx + i + (n & 1);
+      const float w = (n & 1 ? a : 1 - a) * (n & 2 ? c : 1 - c), h = p.y - g.base[col];
+      if (w <= 0) continue;
+      int l = 0;
+      while (l + 2 < (int)g.ny && h > g.up[l + 1]) l++;
+      const float f = sat((h - g.up[l]) / (g.up[l + 1] - g.up[l]));
+      const float* v = &g.v[(((size_t)(k + (n >> 1)) * g.ny + l) * g.nx + i + (n & 1)) * 7];
+      for (int q = 0; q < 7; q++) out[q] += (v[q] * (1 - f) + v[(size_t)g.nx * 7 + q] * f) * w;
+    }
+    return;
+  }
   for (int n = 0; n < 8; n++) {
     float w = (n & 1 ? a : 1 - a) * (n & 2 ? b : 1 - b) * (n & 4 ? c : 1 - c);
     if (w <= 0) continue;

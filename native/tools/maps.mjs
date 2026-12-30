@@ -10,6 +10,8 @@ import { Bin, Names } from './bin.mjs';
 // (the maps the native game has of its own, by their numbers)
 const { meridian, MERIDIAN } = await import('../maps/meridian.mjs');
 globalThis.OWN_MAPS = { 1: { size: MERIDIAN, make: meridian } };
+const { valleyWorld, BOULDERS } = await import('../maps/valley.mjs');
+const { mulberry32 } = await import('../../shared/rng.js');
 
 const { worldFor } = await import('../../shared/worlds.js');
 const { mapOf, actOf, MODE, MAPS } = await import('../../shared/deathmatch.js');
@@ -31,9 +33,10 @@ const mats = new Names();
 const models = new Names();
 const modelBin = [];
 function modelOf(type, seed) {
-  const v = propVariant(type, seed), key = `${type}:${v}`;
+  const own = type === 'boulder', v = own ? seed % 12 : propVariant(type, seed), key = `${type}:${v}`;
   if (models.at.has(key)) return models.at.get(key);
   const k = models.of(key);
+  if (own) return (modelBin[k] = boulder(v)), k;
   const root = createProp(type, seed);
   root.updateMatrixWorld(true);
   const subs = [];
@@ -69,16 +72,55 @@ function modelOf(type, seed) {
   return k;
 }
 
-const want = [[MODE.BOMB, 0, 'harrow'], [MODE.BOMB, 1, 'meridian'], [MODE.DEMO, 2, 'kestrel'], [MODE.TAGS, 3, 'frostpeak'], [MODE.ISLE, 4, 'pelican']];
-for (const [mode, map, id] of want) {
+// a boulder: a ball knocked flat on a dozen sides, weathered. v: which of three shapes, of four sizes (BOULDERS: how far it reaches)
+function boulder(v) {
+  const R = BOULDERS[Math.floor(v / 3)], rng = mulberry32(v * 77 + 5), g = new THREE.IcosahedronGeometry(1, R > 1.2 ? 4 : R > 0.7 ? 3 : 2), P = g.attributes.position, V = new THREE.Vector3(), cuts = [];
+  for (let i = 0; i < 17; i++) { const n = new THREE.Vector3(rng() * 2 - 1, rng() * 1.7 - 0.7, rng() * 2 - 1).normalize(); cuts.push([n, 0.62 + rng() * 0.26]); }
+  const at = new Map(), wide = [1, 0.62 + rng() * 0.22, 0.78 + rng() * 0.3];
+  for (let i = 0; i < P.count; i++) {
+    V.fromBufferAttribute(P, i);
+    const key = `${V.x.toFixed(4)},${V.y.toFixed(4)},${V.z.toFixed(4)}`;
+    let q = at.get(key);
+    if (!q) {
+      q = V.clone();
+      const h = Math.sin(V.x * 7 + v) * Math.sin(V.y * 6 + v * 2) * Math.sin(V.z * 8 + v * 3) * 0.10 + Math.sin(V.x * 17 + V.y * 13 + v) * 0.022;
+      q.multiplyScalar(1 + h);
+      for (const [n, d] of cuts) { const over = q.dot(n) - d; if (over > 0) q.addScaledVector(n, -over * 0.93); }
+      q.set(q.x * wide[0], q.y * wide[1], q.z * wide[2]).multiplyScalar(R);
+      q.y += R * 0.24;
+      at.set(key, q);
+    }
+    P.setXYZ(i, q.x, q.y, q.z);
+  }
+  // (its edges sharp, its faces a little round)
+  const smooth = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), face = [];
+  for (let i = 0; i < P.count; i += 3) {
+    A.fromBufferAttribute(P, i); B.fromBufferAttribute(P, i + 1); C.fromBufferAttribute(P, i + 2);
+    N.copy(B).sub(A).cross(V.copy(C).sub(A)); face.push(N.clone());
+    for (const q of [A, B, C]) { const key = `${q.x.toFixed(4)},${q.y.toFixed(4)},${q.z.toFixed(4)}`; if (!smooth.has(key)) smooth.set(key, new THREE.Vector3()); smooth.get(key).add(N); }
+  }
+  const pos = [], nrm = [], uv = [], col = [], ix = [];
+  for (let i = 0; i < P.count; i++) {
+    V.fromBufferAttribute(P, i);
+    const f = face[Math.floor(i / 3)].clone().normalize(), s = smooth.get(`${V.x.toFixed(4)},${V.y.toFixed(4)},${V.z.toFixed(4)}`).clone().normalize(), n = f.lerp(s, 0.45).normalize(), w = face[Math.floor(i / 3)], ax = Math.abs(w.x) > Math.abs(w.y) ? (Math.abs(w.x) > Math.abs(w.z) ? 0 : 2) : Math.abs(w.y) > Math.abs(w.z) ? 1 : 2;
+    pos.push(V.x, V.y, V.z); nrm.push(n.x, n.y, n.z); ix.push(i);
+    uv.push(...(ax === 0 ? [V.z, V.y] : ax === 1 ? [V.x, V.z] : [V.x, V.y]).map((q) => 1 + q / 2.6 + v * 0.13));
+    // (moss on what looks up, in the shade)
+    const k = 0.92 + 0.1 * Math.sin(V.x * 3 + V.z * 5); col.push(k, k, k * 0.98);
+  }
+  return { subs: [{ mat: 'stone_rough', pos, nrm, uv, col, ix }], boxes: [], cyls: [[0, 0, R * 0.84, R * (0.24 + wide[1] * 0.80), 0]] };
+}
+
+const want = [[MODE.BOMB, 0, 'harrow'], [MODE.BOMB, 1, 'meridian'], [MODE.DEMO, 2, 'kestrel'], [MODE.TAGS, 3, 'frostpeak'], [MODE.ISLE, 4, 'pelican'], [0, 5, 'valley', valleyWorld, 'Stonewater']];
+for (const [mode, map, id, own, title] of want) {
   if (only.length && !only.includes(map)) continue;
   let seed = 7;
-  while (mapOf(seed, mode) !== map) seed++;
-  const W = worldFor(seed, actOf(mode));
+  while (!own && mapOf(seed, mode) !== map) seed++;
+  const W = own ? own() : worldFor(seed, actOf(mode));
   const b = new Bin();
   // ---- what it is
   const plain = (o) => JSON.parse(JSON.stringify(o ?? null, (k, v) => (typeof v === 'function' ? undefined : ArrayBuffer.isView(v) ? Array.from(v) : v)));
-  const meta = { id, name: MAPS[map], map, size: W.size, half: W.half, arena: plain(W.arena), cars: plain(W.cars), sea: plain(W.sea), zones: plain(W.zones?.map((z) => ({ ...z, props: undefined }))), chests: plain(W.chests), ladders: plain(W.ladders), rides: plain(W.rides), stations: plain(W.stations), towers: plain(W.towers), ships: plain(W.ships), roads: plain((W.roads || []).map((r) => ({ kind: r.kind, width: r.width, name: r.name, pts: r.pts, hs: r.hs }))), homes: plain(W.homes), tunnels: plain(W.tunnels), landmarks: plain(W.landmarks) };
+  const meta = { id, name: title || MAPS[map], map, size: W.size, half: W.half, arena: plain(W.arena), cars: plain(W.cars), sea: plain(W.sea), zones: plain(W.zones?.map((z) => ({ ...z, props: undefined }))), chests: plain(W.chests), ladders: plain(W.ladders), rides: plain(W.rides), stations: plain(W.stations), towers: plain(W.towers), ships: plain(W.ships), roads: plain((W.roads || []).map((r) => ({ kind: r.kind, width: r.width, name: r.name, pts: r.pts, hs: r.hs }))), homes: plain(W.homes), tunnels: plain(W.tunnels), landmarks: plain(W.landmarks) };
   b.raw(Buffer.from('OGMR')).text(JSON.stringify(meta));
   // ---- the ground
   b.u32(W.gridN).f32(W.size / (W.gridN - 1), W.half).raw(Float32Array.from(W.heights));
@@ -152,6 +194,9 @@ for (const [mode, map, id] of want) {
   for (const l of W.lights) b.str(l.kind || '').f32(l.x, l.y, l.z, ...(l.color || [0, 0, 0]), ...(l.way || [0, 0, 0]), l.full ?? 1, l.ends ?? 0).u32(l.fix || 0);
   // ---- what grows, and the rocks
   for (const k of ['trees', 'rocks', 'crags', 'bushes']) b.list(Float32Array.from(W[k] || []));
+  // ---- what the ground is of, where that differs from place to place: two pictures of four numbers a dot (native/maps/valley.mjs)
+  for (const c of W.cover || []) b.list(c);
+  if (W.far) b.list(W.far);   // (and what lies beyond it)
   writeFileSync(join(out, `${id}.raw`), b.done());
   console.log(id, 'parts', parts.length, 'solids', solids.size, 'props', W.props.length, 'lights', W.lights.length, (b.n / 1e6).toFixed(2) + ' MB', 'unlinked', [...solids].filter((c) => typeof c.tag === 'string' && !(c.part >= 0)).length);
 }

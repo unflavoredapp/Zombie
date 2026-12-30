@@ -1,4 +1,5 @@
 #include "render.h"
+#include "land.h"
 #include "../base/jobs.h"
 #include "../base/rng.h"
 #include "../world/surfaces.h"
@@ -26,6 +27,7 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   for (auto& c : tints) c = t.get<vec3>();
   loadSurfaces(assets.get("surfaces.tex"), assets.get("more.tex"));
   makeNoise();
+  land.open(assets);
   u32 one = 0xffffffff, none = 0xff000000;
   D3D11_SUBRESOURCE_DATA d{&one, 4, 0}, e{&none, 4, 0};
   white = gpu.texture(1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TU_SHOW, 1, 1, &d);
@@ -171,7 +173,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
     MeshOut* o = made[k].data();
     for (u32 i : parts[k]) { int l = listOf(m.parts[i].mat); if (l >= 0) partMesh(m, i, o[l]); }
     for (u32 i : props[k]) { const Prop& p = m.props[i]; modelMesh(models[p.model], p, m.propLight.empty() ? nullptr : &m.propLight[p.light], m.propSun.empty() ? nullptr : &m.propSun[p.light / 4], o); }
-    groundMesh(m, (k % nx) * per, (k / nx) * per, per, o[0]);
+    if (!m.country()) groundMesh(m, (k % nx) * per, (k / nx) * per, per, o[0]);   // (else: engine/land.cpp)
   });
   size_t verts = 0, idx = 0;
   for (size_t k = 0; k < cells.size(); k++) { for (auto& l : made[k]) verts += l.v.size(), idx += l.i.size(); setCell((int)k, made[k].data()); }
@@ -187,6 +189,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
     lightWays = gpu.texture(m.lightSize, rows, DXGI_FORMAT_R8G8B8A8_UNORM, TU_LIST, layers, 1, b.data());
   }
   makeSky(sky);
+  land.set(&m);
   makeRooms(rooms_);
   makeRain(m);
   makeLamps(m);
@@ -584,6 +587,9 @@ void Renderer::shadows(const View& v) {
   F.sunSplit = {0, 0, 0, 0};
   if (!shadow || luma(sunNow) < 0.02f) return;
   float reach[3] = {10, 34, 110}, from = 0.05f;
+  // (out in the country what the map knows of the shade does from fifty metres on, and to draw all of it again would cost too much there)
+  const int many = land.on() && !q.rich ? 2 : 3;
+  if (land.on()) reach[0] = 13, reach[1] = 48, reach[2] = many == 2 ? 48.0f : 120.0f;
   int size = shadow.w;
   // (lightning is there for a few frames: what is further off is drawn as it begins, and stands for as long as it lasts)
   static vec3 struck{0, 0, 0};
@@ -592,12 +598,12 @@ void Renderer::shadows(const View& v) {
   if (bolt_) { if (begins) struck = sunWay, struckAt = v.time; }
   bool all_ = shadowsOld || v.cut || (bolt_ ? begins : q.rich);
   shadowsOld = false;
-  F.sunSplit = {reach[0], reach[1], reach[2], 3};
+  F.sunSplit = {reach[0], reach[1], reach[2], (float)many};
   F.sunTexel.w = 1.0f / size;
   vec3 L = sunWay, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
   vec3 fwd = rotate(v.cam.rot, {0, 0, -1});
   float ty = std::tan(v.cam.fov / 2), tx = ty * gpu.width / std::max(1, gpu.height), k2 = tx * tx + ty * ty;
-  for (int c = 0; c < 3; c++) {
+  for (int c = 0; c < many; c++) {
     // (on low the two further ones take turns: a sixtieth of a second later there is not seen)
     if (!all_ && c && (bolt_ || (c == 1) != (frameNo % 2 == 0))) { from = reach[c] * 0.92f; (&F.sunTexel.x)[c] = keptTexel[c]; continue; }
     // the ball round what the eye sees between here and there
@@ -638,6 +644,7 @@ void Renderer::shadows(const View& v) {
     drawCells(1, s, 1, in);
     drawLoose(1, 1);
     if (moreShadows) moreShadows(c, s, all);
+    land.shadows(c, s);
     from = reach[c] * 0.92f;
   }
   if (ownShadow) ownShadow();
@@ -708,10 +715,12 @@ void Renderer::world(const View& v) {
   F.lights = (u32)std::min<size_t>(8, v.lights.size());
   for (u32 i = 0; i < F.lights; i++) { auto& l = v.lights[i]; F.lightAt[i] = {l.at, l.reach}; F.lightCol[i] = {l.color, l.beam ? 1.0f : 0.0f}; F.lightWay[i] = {l.way, l.edge}; }
   eyeSees.from(steady);
+  F.country = {map ? map->gridHalf : 0, map && map->gridHalf > 0 ? 0.5f / map->gridHalf : 0, land.on() ? 1.0f : 0.0f, 0};
   gpu.bindSamplers();
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   frame.put(0); mats.put(1);
   gpu.clearTex(0, 16); gpu.clearTex(16, 8);
+  land.frame(v);
   if (wild) { rainFalls(v); gpu.vsTex(13, rainMap.srv); }   // (leaves ask it whether the wind gets to them)
   if (lampsOld) { lampsWork(); mats.put(1); }
   if (holesOld) holesWork();
@@ -740,8 +749,9 @@ void Renderer::world(const View& v) {
   drawCells(1, eyeSees, 1, order);
   drawLoose(1, 1);
   if (moreDepth) moreDepth();
-  gpu.timeMark("depth");
   bool dark = q.ao && q.rich;
+  if (dark) land.depth();   // (else it is measured as it is drawn: nothing asks for it before that)
+  gpu.timeMark("depth");
   if (dark) {
     gpu.targets(nullptr, nullptr, 1, 1);
     gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
@@ -774,6 +784,7 @@ void Renderer::world(const View& v) {
   gpu.psTex(23, flood ? flood.srv : blackTex.srv);
   gpu.psTex(8, shadow.srv); gpu.psTex(9, skyBox.srv); gpu.psTex(10, dark ? aoSoft.srv : white.srv); gpu.psTex(11, noise.srv);
   if (wild) { gpu.psTex(13, rainMap.srv); gpu.psTex(14, wet[wetAt].srv); gpu.psTex(15, roomFlash.srv); }
+  gpu.psTex(12, land.hills());
   bool low = !q.rich || ways.plainLight;
   Gpu::Depth past = Gpu::D_TEST;
   if (ways.ownDepth) { past = Gpu::D_WRITE; gpu.ctx->ClearDepthStencilView(depth.dsv[0], D3D11_CLEAR_DEPTH, 0, 0); }
@@ -795,6 +806,7 @@ void Renderer::world(const View& v) {
   gpu.timeMark("world");
   if (reefSolid) reefSolid();
   if (moreSolid) { moreSolid(); gpu.timeMark("models"); }
+  if (land.on()) { land.solid(dark && !ways.ownDepth); gpu.timeMark("land"); }
   // ---- the sky behind it
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
   gpu.state(Gpu::SOLID, Gpu::D_TEST, Gpu::R_BOTH);
@@ -805,6 +817,7 @@ void Renderer::world(const View& v) {
   if (wild && !low) { gpu.targets(nullptr, nullptr, 1, 1); gpu.ctx->CopyResource(behind.res, color.res); gpu.targets(color.rtv[0], depth.dsv[0], rw, rh); gpu.psTex(16, behind.srv); }
   if (reefWater) reefWater();
   if (yardWater) yardWater();
+  land.water();
   mats.put(1);
   gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv);
   gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);

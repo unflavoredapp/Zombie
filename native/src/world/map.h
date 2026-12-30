@@ -75,6 +75,8 @@ struct ProbeGrid {
   float step = 2, stepY = 2;
   u32 nx = 0, ny = 0, nz = 0;
   std::vector<float> v;  // 7 a point: r g b, dx dy dz, sun
+  // (out in the country they go with the land: how high it lies at each of their columns, and how far over that each of the ny of them is)
+  std::vector<float> base, up;
 };
 
 // Which lamps the light at a place is from: the four that give most of it, and how much of it each gives (of 255). The rest is everything else. So a lamp can
@@ -105,6 +107,13 @@ struct MapData {
   u32 lampCount = 0;                 // (their numbers go from 1; 0: this map's light is one and the same whatever happens)
   std::vector<LampPart> lampParts;
   std::vector<Share> lightShare, probeShare;   // of each dot of the light pictures; of each point of the open
+  // ---- open country (engine/land.h draws it): what its ground is of, a dot a corner of the grid. First: earth, rock, gravel, what lies under trees. Second: how
+  // far inside a road it is (128 at its edge, 16 a metre), which kind of road (100 a kind: tarmac, gravel, earth), mud, a field after the harvest
+  std::vector<u32> cover[2];
+  std::vector<vec3> beyond;                    // the hills past its edge: rings of points round it (native/maps/valley.mjs)
+  std::vector<u32> growSun[3];                 // of each tree, rock and bush: how much of the sun gets to its foot, its middle and its top; how open the sky is there
+  std::vector<u8> hillSun;                     // how much of the sun the hills let through, 257 x 257 over all of it
+  bool country() const { return !cover[0].empty(); }
   u32 lightRows() const { return lightPages && lightSize ? (u32)(light.size() / ((size_t)lightSize * lightPages)) : lightSize; }
 
   bool load(Reader r);

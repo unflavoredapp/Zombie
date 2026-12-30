@@ -10,7 +10,7 @@ static Json WORDS;
 static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90, RUN = 7;
 
 std::string mapTitle(const std::string& id) {
-  static const std::map<std::string, std::string> N = {{"harrow", "Harrow Cross"}, {"meridian", "Meridian Hall"}, {"kestrel", "Kestrel Depot"}, {"frostpeak", "Frostpeak Station"}, {"pelican", "Pelican Rock"}};
+  static const std::map<std::string, std::string> N = {{"harrow", "Harrow Cross"}, {"meridian", "Meridian Hall"}, {"kestrel", "Kestrel Depot"}, {"frostpeak", "Frostpeak Station"}, {"pelican", "Pelican Rock"}, {"valley", "Stonewater"}};
   auto it = N.find(id);
   return it == N.end() ? id : it->second;
 }

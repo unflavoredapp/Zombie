@@ -8,6 +8,8 @@ static constexpr float UP = 0.5f, OVER = 1.3f, DOWN = 3.4f;
 
 void Nav::column(const PhysWorld& w, int cx, int cz, std::vector<Node>& out) const {
   float x = x0 + (cx + 0.5f) * CELL, z = z0 + (cz + 0.5f) * CELL, y = top, last = 1e9f;
+  // (out in the open there is only the one floor, and nothing on it)
+  if (w.map->country() && w.open(x, z, 0.5f)) { out.push_back({w.map->groundAt(x, z), (u16)cx, (u16)cz, 0, 0, 0, -1, 0, 1e9f, 0, 0}); return; }
   for (int k = 0; k < 8; k++) {
     float g = w.ground(x, z, y, 0.24f);
     if (g < bottom || g > last - 0.3f) break;
