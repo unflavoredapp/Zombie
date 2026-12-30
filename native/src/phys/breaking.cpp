@@ -12,6 +12,58 @@ static float distTo(const Obb& b, vec3 p, vec3* at = nullptr) {
   return length(l - q);
 }
 
+std::vector<CarKind> carKinds;
+
+// ---------------------------------------------------------------- cars
+void PhysWorld::wreck(int c, vec3 from, float power, u32 by) {
+  Car& q = cars[c];
+  if (q.gone || q.kind < 0 || carKinds[q.kind].parts.empty()) return;
+  q.gone = true; q.by = by; q.burns = -1; q.since = 0;
+  for (u32 k : q.solid) take(k);
+  static const int iron = matOf("steel");
+  const quat r = axisAngle({0, 1, 0}, q.ry);
+  const vec3 mid = q.at + vec3(0, 0.6f, 0), side = rotate(r, {1, 0, 0}), ahead = rotate(r, {0, 0, -1});
+  vec3 away = vec3(mid.x - from.x, 0, mid.z - from.z);
+  away = length2(away) > 0.01f ? normalize(away) : side;
+  const float k = clampv(power, 0.8f, 1.7f), along = dot(from - mid, ahead);
+  std::vector<u32> hull;
+  for (auto& a : carKinds[q.kind].parts) {
+    Piece p;
+    vec3 ce = a.box.mid();
+    p.shape = prismOf(q.at + rotate(r, ce), r, vmax(a.box.half() * 0.92f, vec3(0.045f)));
+    p.flags = P_PROP | P_CAR | P_SOLID; p.mat = (u16)iron; p.stuff = Stuff::METAL; p.mass = a.mass; p.state = FALLS; p.by = by;
+    u32 id = add(std::move(p));
+    q.bits.push_back(id);
+    if (a.name == "front" || a.name == "cabin") { hull.push_back(id); continue; }
+    // (each the way it is hung: the bonnet straight up, doors out to their side, wheels low and far)
+    float s = ce.x > 0 ? 1.0f : -1.0f;
+    vec3 d;
+    float v = 6;
+    if (a.name.compare(0, 5, "wheel") == 0) { d = side * s * 1.0f + ahead * (ce.z < 0 ? 0.5f : -0.5f) + vec3(0, 0.45f, 0); v = rng.f(5, 8.5f); }
+    else if (a.name.compare(0, 4, "door") == 0) { d = side * s * 1.0f + vec3(0, rng.f(0.35f, 0.8f), 0) + rng.inBall() * 0.25f; v = rng.f(6, 9.5f); }
+    else if (a.name == "hood") { d = vec3(0, 1, 0) + ahead * rng.f(-0.25f, 0.3f) + side * rng.f(-0.25f, 0.25f); v = rng.f(8.5f, 11); }
+    else if (a.name == "boot") { d = vec3(0, 1, 0) - ahead * rng.f(0.2f, 0.5f) + side * rng.f(-0.2f, 0.2f); v = rng.f(7, 9.5f); }
+    else if (a.name == "roof") { d = vec3(0, 1, 0) + rng.inBall() * 0.4f; v = rng.f(6, 8.5f); }
+    else if (a.name == "nose") { d = ahead + vec3(0, 0.6f, 0) + rng.inBall() * 0.3f; v = rng.f(6, 9); }
+    else { d = -ahead + vec3(0, 0.6f, 0) + rng.inBall() * 0.3f; v = rng.f(6, 9); }
+    std::vector<u32> one{id};
+    bodies[makeBody(one, normalize(normalize(d) + away * 0.3f) * (v * std::sqrt(k)), rng.onBall() * rng.f(4, 13), by)].kin = c;
+  }
+  // its body: in one, or torn in two where the engine meets the cabin
+  if (hull.size() == 2) {
+    bool torn = (along > -1.2f && along < 1.6f && k > 0.95f) || rng.chance(0.35f);
+    if (!torn) { bond(hull[0], hull[1], (pieces[hull[0]].mid + pieces[hull[1]].mid) * 0.5f, ahead, 1.0f); bodies[makeBody(hull, vec3(0, 3.6f, 0) * k + away * (1.2f * k), cross(vec3(0, 1, 0), away) * rng.f(0.5f, 1.3f) + rng.inBall() * 0.4f, by)].kin = c; }
+    else for (int i = 0; i < 2; i++) {
+      std::vector<u32> one{hull[i]};
+      float s = pieces[hull[i]].mass < 400 ? 1.0f : -1.0f;
+      bodies[makeBody(one, vec3(0, (s > 0 ? 4.6f : 3.2f) * k, 0) + ahead * (s * (s > 0 ? 2.8f : 1.5f)) + away * (0.8f * k), side * (s * rng.f(0.7f, 1.8f)) + rng.inBall() * 0.7f, by)].kin = c;
+    }
+  } else for (u32 id : hull) { std::vector<u32> one{id}; bodies[makeBody(one, {0, 3.4f * k, 0}, rng.inBall() * 0.8f, by)].kin = c; }
+  for (int i = 0; i < 4; i++) events.push_back({PhysEvent::PANE, Stuff::GLASS, mid + rotate(r, {i & 1 ? 0.7f : -0.7f, 0.5f, i & 2 ? 0.6f : -0.9f}), normalize(side * (i & 1 ? 1.0f : -1.0f) + vec3(0, 0.4f, 0)), 0.8f, 0.6f});
+  for (int i = 0; i < 3; i++) events.push_back({PhysEvent::SPARKS, Stuff::METAL, mid + rng.inBall() * 0.8f, {0, 1, 0}, 1, 1});
+  wrecks.push_back({c, mid, by});
+}
+
 // ---------------------------------------------------------------- breaking
 void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
   Box3 b;
@@ -27,19 +79,45 @@ void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
     float d = distTo(obbOf(p.shape), at);
     if (p.flags & P_PANE) { if (d < radius * 2.8f) hit.push_back({d, k}); }
     else if (p.flags & P_PROP) { if (d < radius * 1.6f) hit.push_back({d, k}); }
-    else if (d < radius * 1.6f) hit.push_back({d, k});
+    else if (d < radius * (shock > 2 ? 2.0f : 1.6f)) hit.push_back({d, k});
   }
   std::sort(hit.begin(), hit.end(), [](const Near& a, const Near& c) { return a.d < c.d; });
-  int walls = 0;
+  for (size_t c = 0; c < cars.size(); c++) {
+    Car& q = cars[c];
+    if (q.gone) continue;
+    float d = 1e9f;
+    for (u32 k : q.solid) d = std::min(d, distTo(obbOf(pieces[k].shape), at));
+    if (d < radius * 1.2f) wreck((int)c, at, power, by);
+    else if (d < radius * 2.2f) { q.hp -= 90 * (1 - (d - radius * 1.2f) / radius) * power; q.by = by; if (q.hp <= 0 && q.burns < 0) q.burns = rng.f(1.2f, 2.6f); }
+  }
+  int walls = 0, cracked = 0;
   for (auto& h : hit) {
     Piece& p = pieces[h.k];
     if (p.state == GONE || p.state == FALLS) continue;
     if (p.flags & P_PANE) { pane(h.k, normalize(p.mid - at), by); continue; }
     if (p.flags & P_PROP) { propHit(h.k, at, power * sat(1.25f - h.d / (radius * 1.6f)), by); continue; }
     float reach = radius * clampv(0.85f / (0.3f + stuffDef(p.stuff).tough), 0.22f, 1.55f);
-    if (h.d >= reach) continue;
+    if (h.d >= reach) {
+      // (not broken yet, but cracked right through: the next one brings it down)
+      if (shock > 2 && h.d < reach * 1.9f && cracked < 4 && !(p.flags & (P_SHARD | P_SKIN)) && p.shape.hi - p.shape.lo > 0.05f && p.shape.area() > 2 && p.shape.area() < 40 && (p.stuff == Stuff::PLASTER || p.stuff == Stuff::CONCRETE || p.stuff == Stuff::BRICK)) { cracked++; vec3 c; distTo(obbOf(p.shape), at, &c); breakAt(h.k, c, 1.1f, at, 0, by, true); }
+      continue;
+    }
     if (++walls > 60) break;
     breakAt(h.k, at, std::sqrt(reach * reach - h.d * h.d), at, 5 + 3 * power, by);
+  }
+  // what still stands round about has had its joints shaken: the nearer, the less they bear from now on
+  const float far = radius * shock;
+  for (u32 k : list) {
+    const Piece& p = pieces[k];
+    if (p.state != STANDS || p.flags & (P_FIXED | P_GHOST) || distTo(obbOf(p.shape), at) > far) continue;
+    bool any = false;
+    for (u32 b : p.bonds) {
+      Bond& q = bonds[b];
+      if (q.a != k && pieces[q.a].state == STANDS && !(pieces[q.a].flags & P_FIXED) && distTo(obbOf(pieces[q.a].shape), at) <= far) continue;   // (its other end sees to it)
+      float d = dist(q.at, at) / far;
+      if (d < 1) q.strong *= mixf(left, 1, d * d), any = true;
+    }
+    if (any) shake(k);
   }
   for (auto& B : bodies) {
     if (!B.alive) continue;
@@ -56,6 +134,11 @@ void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
 void PhysWorld::strike(u32 k, vec3 at, vec3 dir, float damage, u32 by) {
   if (k >= pieces.size()) return;
   Piece& p = pieces[k];
+  // (into a car: it smokes, it burns, and in the end its tank goes)
+  if (p.flags & P_GHOST) {
+    for (auto& q : cars) if (!q.gone) for (u32 i : q.solid) if (i == k) { q.hp -= damage * 0.085f; q.by = by; if (q.hp <= 0 && q.burns < 0) q.burns = 4; return; }
+    return;
+  }
   if (p.state == GONE || p.flags & P_FIXED) return;
   if (p.state == FALLS) {
     if (p.body >= 0) { Body& B = bodies[p.body]; B.v += dir * std::min(2.0f, damage * 0.06f * B.im * 10); B.asleep = false; B.still = 0; }
@@ -132,7 +215,7 @@ void PhysWorld::propHit(u32 k, vec3 at, float power, u32 by) {
 
 void PhysWorld::breakUp(u32 k, vec3 at, float speed, u32 by) { breakAt(k, at, 1e3f, at, speed, by); }
 
-void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by) {
+void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by, bool crack) {
   if (pieces[k].state == GONE || pieces[k].state == FALLS || pieces[k].flags & (P_FIXED | P_GHOST)) return;
   if (pieces[k].flags & P_PROP) { propHit(k, from, 1, by); return; }
   if (pieces[k].flags & P_PANE) { pane(k, normalize(pieces[k].mid - from), by); return; }
@@ -164,6 +247,7 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
   bool all = size < s0 * 1.25f || whole < 0.012f;
   // (rounds knock a hole: the wall round it stays as it was, in a few large pieces that hold each other as before. A blast cracks all of it)
   const bool gentle = speed < 3 && r < 0.6f;
+  if (all && crack) return;
   if (all) { Shard q; q.pts = s.pts; q.beside.assign(s.pts.size(), -1); sh.push_back(q); out.push_back(1); }
   else {
     std::vector<vec2> po;
@@ -190,9 +274,9 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
     for (auto& q : sh) {
       if (q.pts.empty()) { out.push_back(2); continue; }
       float d = length(polyMid(q.pts) - c), a = polyArea(q.pts);
-      out.push_back(d < r * rng.f(0.84f, 1.14f) || a < 0.0025f ? 1 : 0);
+      out.push_back(!crack && (d < r * rng.f(0.84f, 1.14f) || a < 0.0025f) ? 1 : 0);
     }
-    if (r < 50 && !sh.empty()) out[0] = 1;
+    if (r < 50 && !sh.empty() && !crack) out[0] = 1;
   }
   // ---- the ones that stay
   const u16 keep = pieces[k].flags & (P_SOLID | P_SKIN | P_GROUND | P_TRIM);
@@ -232,6 +316,48 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
       if (gentle ? far > r * 1.2f : far > r * 1.6f + 1.2f) bonds[nb].strong *= gentle ? 4.0f : 2.5f;
     }
   }
+  // ---- what lay beside it in the same wall lies beside them now, or beside the hole
+  const std::vector<u32> round_ = pieces[k].over;
+  for (size_t e = 0; e < round_.size() && e < s.pts.size(); e++) {
+    u32 nb = round_[e];
+    if (nb == NOBODY || pieces[nb].state != STANDS || pieces[nb].part != part) continue;
+    vec2 a = s.pts[e], d = s.pts[(e + 1) % s.pts.size()] - a;
+    float L = length(d);
+    if (L < 1e-3f) continue;
+    d = d / L;
+    vec2 o{d.y, -d.x};
+    struct Bit { float t0, t1; u32 id; };
+    std::vector<Bit> bits;
+    for (size_t i = 0; i < sh.size(); i++) for (size_t j = 0; j < sh[i].pts.size(); j++) {
+      vec2 p = sh[i].pts[j], q = sh[i].pts[(j + 1) % sh[i].pts.size()];
+      if (std::fabs(dot(p - a, o)) > 2e-3f || std::fabs(dot(q - a, o)) > 2e-3f || length(q - p) < 1e-3f) continue;
+      if (id[i] != NOBODY) pieces[id[i]].over[j] = nb;
+      bits.push_back({dot(p - a, d), dot(q - a, d), id[i]});
+    }
+    Piece& z = pieces[nb];
+    for (size_t j = 0; j < z.over.size() && j < z.pts().size(); j++) {
+      if (z.over[j] != k) continue;
+      vec2 A = z.pts()[j], B = z.pts()[(j + 1) % z.pts().size()];
+      float ta = dot(A - a, d), tb = dot(B - a, d);
+      // (it runs the other way)
+      std::sort(bits.begin(), bits.end(), [&](const Bit& x, const Bit& y) { return (x.t0 + x.t1) * (tb - ta) < (y.t0 + y.t1) * (tb - ta); });
+      std::vector<vec2> pts;
+      std::vector<u32> over;
+      for (auto& b : bits) {
+        float lo = std::min(b.t0, b.t1), hi = std::max(b.t0, b.t1), f = ta < tb ? std::max(lo, ta) : std::min(hi, ta), g = ta < tb ? std::min(hi, tb) : std::max(lo, tb);
+        if (ta < tb ? g - f < 2e-3f : f - g < 2e-3f) continue;
+        if (!over.empty() && over.back() == b.id) continue;
+        pts.push_back(pts.empty() ? A : a + d * f); over.push_back(b.id);
+      }
+      if (over.empty()) { z.over[j] = NOBODY; continue; }
+      auto& P = z.pts();
+      P.erase(P.begin() + j); z.over.erase(z.over.begin() + j);
+      P.insert(P.begin() + j, pts.begin(), pts.end()); z.over.insert(z.over.begin() + j, over.begin(), over.end());
+      j += over.size() - 1;
+    }
+    openUp(nb);
+    dirty(nb);
+  }
   // ---- what it was bonded to, now to whichever of them is there
   Obb was = obbOf(s);
   std::vector<u32> old = pieces[k].bonds;
@@ -266,7 +392,8 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
   }
   // ---- it goes, and what comes out of the hole flies
   take(k);
-  for (u32 i : id) if (i != NOBODY) { shake(i); dirty(pieces[i].box); }
+  for (u32 i : id) if (i != NOBODY) { shake(i); dirty(i); }
+  if (crack) { events.push_back({PhysEvent::DUST, stuff, s.at(c, (s.lo + s.hi) / 2), normalize(from - at + vec3(0, -0.2f, 0)), 0.8f, 0.8f}); return; }
   std::vector<std::pair<float, size_t>> bits;
   float lost = 0;
   int small = 0;
@@ -294,44 +421,100 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
 // From whatever rests on the earth a way is found up through the bonds to every piece (straight up is short, sideways long, hanging longest: `high`).
 // Then from the furthest down each hands its weight, and what it was handed, to those of its neighbours nearer the ground: shared out by how much each
 // bears, and so that the load stays over them; what cannot be balanced bends them.
-void PhysWorld::support(bool first) {
-  if (!first && shaken.empty()) return;
+// A blow is not felt across the whole house: only what lies round about is looked at again (and whatever rests on that), the rest stands as it did.
+void PhysWorld::support(bool first, bool all) {
+  if (!first && !all && shaken.empty()) return;
   std::vector<u32> R;
-  u32 m = ++stamp;
-  auto want = [&](u32 k) { Piece& p = pieces[k]; if (p.mark == m || p.state == GONE || p.state == FALLS || p.flags & (P_FIXED | P_GHOST)) return; p.mark = m; R.push_back(k); };
-  if (first) for (u32 k = 0; k < pieces.size(); k++) want(k);
-  else for (u32 k : shaken) want(k);
+  std::vector<float> was;             // how high each of them was before
+  const u32 m = ++stamp;
+  static thread_local std::vector<u32> memo;
+  static thread_local u32 turn = 0;
+  if (memo.size() < pieces.size()) memo.resize(pieces.size() + 1024, 0);
+  auto can = [&](u32 k) { const Piece& p = pieces[k]; return p.state != GONE && p.state != FALLS && !(p.flags & (P_FIXED | P_GHOST)); };
+  auto want = [&](u32 k) { if (pieces[k].mark != m && can(k)) { pieces[k].mark = m; R.push_back(k); was.push_back(pieces[k].high); } };
+  if (first || all) for (u32 k = 0; k < pieces.size(); k++) want(k);
+  else {
+    // (those that lie close to one another looked at as one lot: what is within a few steps of it)
+    static thread_local std::vector<u32> list;
+    std::vector<Box3> lots;
+    for (u32 k : shaken) {
+      if (!can(k)) { if (pieces[k].state != GONE) continue; } else want(k);
+      Box3 b = pieces[k].box;
+      // (a long one, a duct, a beam: what hangs on it)
+      if (maxOf(b.hi - b.lo) > 7) { for (u32 i : pieces[k].bonds) { want(bonds[i].a); want(bonds[i].b); } continue; }
+      b.grow(3.2f);
+      bool in = false;
+      for (Box3& l : lots) {
+        Box3 u = l;
+        u.add(b.lo); u.add(b.hi);
+        if ((u.hi.x - u.lo.x) * (u.hi.z - u.lo.z) < 1.15f * ((l.hi.x - l.lo.x) * (l.hi.z - l.lo.z) + (l.meets(b) ? 0.0f : (b.hi.x - b.lo.x) * (b.hi.z - b.lo.z)))) { l = u; in = true; break; }
+      }
+      if (!in) lots.push_back(b);
+    }
+    for (Box3& l : lots) { near(l, list); for (u32 i : list) want(i); }
+  }
   shaken.clear();
-  for (size_t i = 0; i < R.size(); i++) for (u32 b : pieces[R[i]].bonds) want(bonds[b].a == R[i] ? bonds[b].b : bonds[b].a);
   if (R.empty()) return;
   using Q = std::pair<float, u32>;
-  std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q;
   auto cost = [&](const Piece& from, const Piece& to, const Bond& b) {
     float dh = std::sqrt(sq2(b.at.x - from.mid.x) + sq2(b.at.z - from.mid.z)) + std::sqrt(sq2(b.at.x - to.mid.x) + sq2(b.at.z - to.mid.z)), dv = to.mid.y - from.mid.y;
     float c = 0.05f + dh * 0.7f + (dv >= -0.05f ? dv * 0.8f + 0.04f : -dv * 2.6f + 1.2f);
     if (std::fabs(b.n.y) > 0.6f && b.at.y > to.mid.y + 0.02f && dv < 0) c += 1.5f;
     return c;
   };
-  for (u32 k : R) {
-    Piece& p = pieces[k];
-    p.high = FAR; p.load = 0; p.strain = 0;
-    bool earth = p.flags & P_GROUND;
-    for (u32 b : p.bonds) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; if (pieces[o].flags & P_FIXED && pieces[o].state != GONE) { p.high = std::min(p.high, 0.02f + std::fabs(p.mid.y - bonds[b].at.y) * 0.5f + (bonds[b].at.y > p.mid.y ? 2.0f : 0.0f)); } }
-    if (earth) p.high = 0;
-    if (p.high < FAR) q.push({p.high, k});
-  }
-  while (!q.empty()) {
-    auto [d, k] = q.top();
-    q.pop();
-    if (d > pieces[k].high) continue;
-    for (u32 b : pieces[k].bonds) {
-      u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a;
-      Piece& t = pieces[o];
-      if (t.mark != m) continue;
-      float n = d + cost(pieces[k], t, bonds[b]);
-      if (n < t.high - 1e-4f) { t.high = n; q.push({n, o}); }
+  // does one of the rest stand without any of these: along the way it is held up by
+  std::vector<u32> way;
+  u32 t_ = 0;
+  auto stands = [&](u32 k) {
+    if (pieces[k].mark == m || !can(k)) return false;
+    way.clear();
+    bool ok = true;
+    for (u32 i = k; i != NOBODY; i = pieces[i].under) {
+      if (memo[i] == t_ * 2 + 1) break;
+      if (memo[i] == t_ * 2 || pieces[i].mark == m || pieces[i].high >= FAR || !can(i) || way.size() > 4000) { ok = false; break; }
+      way.push_back(i);
     }
+    for (u32 i : way) memo[i] = t_ * 2 + ok;
+    return ok;
+  };
+  for (int round = 0; round < 40; round++) {
+    t_ = ++turn;
+    std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q;
+    for (u32 k : R) { Piece& p = pieces[k]; p.high = FAR; p.load = 0; p.strain = 0; p.under = NOBODY; }
+    for (u32 k : R) {
+      Piece& p = pieces[k];
+      for (u32 b : p.bonds) {
+        u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a;
+        if (pieces[o].flags & P_FIXED && pieces[o].state != GONE) { float h = 0.02f + std::fabs(p.mid.y - bonds[b].at.y) * 0.5f + (bonds[b].at.y > p.mid.y ? 2.0f : 0.0f); if (h < p.high) p.high = h, p.under = NOBODY; }
+        else if (stands(o)) { float h = pieces[o].high + cost(pieces[o], p, bonds[b]); if (h < p.high) p.high = h, p.under = o; }
+      }
+      if (p.flags & P_GROUND) p.high = 0, p.under = NOBODY;
+      if (p.high < FAR) q.push({p.high, k});
+    }
+    while (!q.empty()) {
+      auto [d, k] = q.top();
+      q.pop();
+      if (d > pieces[k].high) continue;
+      for (u32 b : pieces[k].bonds) {
+        u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a;
+        Piece& t = pieces[o];
+        if (t.mark != m) continue;
+        float n = d + cost(pieces[k], t, bonds[b]);
+        if (n < t.high - 1e-4f) { t.high = n; t.under = k; q.push({n, o}); }
+      }
+    }
+    if (first || all) break;
+    // whoever of the rest was held up by one that is worse off now is looked at as well
+    size_t had = R.size();
+    for (size_t i = 0; i < had; i++) {
+      const Piece& p = pieces[R[i]];
+      if (p.high <= was[i] + 0.02f) continue;
+      for (size_t j = 0; j < p.bonds.size(); j++) { const Bond& B = bonds[p.bonds[j]]; u32 o = B.a == R[i] ? B.b : B.a; if (pieces[o].mark != m && can(o) && pieces[o].under == R[i]) want(o); }
+    }
+    if (R.size() == had) break;
   }
+  // (one of the rest beside them: it stands, as high as it did)
+  auto rest = [&](u32 o) { return pieces[o].mark != m && can(o); };
   std::vector<u32> gone;
   std::vector<u32> order;
   for (u32 k : R) (pieces[k].high >= FAR ? gone : order).push_back(k);
@@ -340,7 +523,14 @@ void PhysWorld::support(bool first) {
   // (where each one's load bears down: kept in the order they are worked out)
   static thread_local std::vector<int> at;
   if (at.size() < pieces.size()) at.resize(pieces.size() + 1024);
-  for (size_t i = 0; i < order.size(); i++) { u32 k = order[i]; at[k] = (int)i; Piece& p = pieces[k]; p.load = p.mass * G / 1000; centre[i] = p.mid * p.load; }
+  for (size_t i = 0; i < order.size(); i++) {
+    u32 k = order[i];
+    at[k] = (int)i;
+    Piece& p = pieces[k];
+    p.load = p.mass * G / 1000; centre[i] = p.mid * p.load;
+    // (and what the rest hands it, as before)
+    if (!first && !all) for (u32 b : p.bonds) { const Bond& B = bonds[b]; u32 o = B.a == k ? B.b : B.a; float f = B.a == k ? -B.force : B.force; if (f > 0 && rest(o)) { p.load += f; centre[i] += B.at * f; } }
+  }
   std::vector<std::pair<float, u32>> weak;
   for (size_t i = 0; i < order.size(); i++) {
     u32 k = order[i];
@@ -351,13 +541,13 @@ void PhysWorld::support(bool first) {
     Hold h[24];
     int n = 0;
     float sum = 0, low = FAR;
-    for (u32 b : p.bonds) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; float d = pieces[o].flags & P_FIXED ? 0 : pieces[o].mark == m ? pieces[o].high : FAR; if (d < p.high - 1e-4f) low = std::min(low, d); }
+    for (u32 b : p.bonds) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; float d = pieces[o].flags & P_FIXED ? 0 : pieces[o].mark == m || rest(o) ? pieces[o].high : FAR; if (d < p.high - 1e-4f) low = std::min(low, d); }
     for (u32 b : p.bonds) {
       if (n >= 24) break;
       Bond& B = bonds[b];
       u32 o = B.a == k ? B.b : B.a;
       bool fixed = pieces[o].flags & P_FIXED;
-      float d = fixed ? 0 : pieces[o].mark == m ? pieces[o].high : FAR;
+      float d = fixed ? 0 : pieces[o].mark == m || rest(o) ? pieces[o].high : FAR;
       if (d >= p.high - 1e-4f) continue;
       float flat = std::fabs(B.n.y), way = flat > 0.6f ? (B.at.y <= p.mid.y + 0.02f ? 1.0f : 0.22f) : 0.34f;
       float cap = B.area * B.strong * way;
@@ -385,9 +575,10 @@ void PhysWorld::support(bool first) {
       B.load = u;
       worst = std::max(worst, u);
       if (first) { if (u > 0.30f) B.strong *= u / 0.30f; }
-      else if (u > 1.8f) weak.push_back({u, h[j].b});
+      else if (u > gives) weak.push_back({u, h[j].b});
       u32 o = B.a == k ? B.b : B.a;
-      if (!(pieces[o].flags & P_FIXED)) { centre[at[o]] += h[j].at * h[j].f; pieces[o].load += h[j].f; }
+      B.force = B.a == k ? h[j].f : -h[j].f;
+      if (!(pieces[o].flags & P_FIXED) && pieces[o].mark == m) { centre[at[o]] += h[j].at * h[j].f; pieces[o].load += h[j].f; }
     }
     p.strain = worst;
   }
@@ -398,12 +589,11 @@ void PhysWorld::support(bool first) {
     float top = weak[0].first;
     int n = 0;
     for (auto& [u, b] : weak) {
-      if (n++ > 40 || (u < top * 0.6f && u < 1.8f * 3)) break;
+      if (n++ > 40 || (u < top * 0.6f && u < gives * 3)) break;
       if (bonds[b].gone) continue;
       u32 a = bonds[b].a, c = bonds[b].b;
       if (n < 6) events.push_back({PhysEvent::GIVES, pieces[a].stuff, bonds[b].at, {0, -1, 0}, std::sqrt(bonds[b].area), std::min(4.0f, u)});
-      pieces[a].flags |= P_BARE; pieces[c].flags |= P_BARE;
-      dirty(pieces[a].box); dirty(pieces[c].box);
+      bare(a); bare(c);
       cut(b);
       shake(a); shake(c);
     }

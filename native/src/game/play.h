@@ -59,6 +59,10 @@ class Play {
   std::string loadingWhat;
 
   // ---- what the screens over it read
+  void clearOut();
+  void pals();                             // which of them are friends of ours: with one in it, everything counts twice
+  float palsT = 0;
+  u32 devPal = 0;
   int me = 0;
   Mode mode = M_TDM;
   std::string mapId, mapName;
@@ -98,6 +102,8 @@ class Play {
   int bestId = NOONE;                      // who was best, once it is over
   double matchTime = 0;
   float simMs = 0;
+  std::vector<double> cellT;               // when each square was last made anew
+  std::vector<std::shared_ptr<CellMesh>> cellWas;   // ...and what it was then
   bool over() const { return show == ENDED || show == FINAL || show == MVP; }
   bool bestReel() const { return bestId != NOONE && bestId < (int)bests.size() && bests[bestId].reel.at.size() > 10; }
   bool then() const { return show == REPLAY || show == FINAL || show == MVP; }
@@ -119,7 +125,7 @@ class Play {
   struct Done {
     std::vector<std::pair<double, Ev>> ev;
     std::vector<Moment> moments;
-    std::vector<std::pair<int, std::array<MeshOut, 3>>> cells;
+    std::vector<std::pair<int, Cell>> cells;    // squares that look different now, as the card has them
     std::vector<std::pair<Box3, int>> broken;
     std::vector<PhysEvent> phys;
     struct B { u32 id; vec3 x; quat q; float r; bool asleep; };

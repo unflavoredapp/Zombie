@@ -20,9 +20,13 @@ struct One {
 };
 struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; float beam[2] = {0, 0}; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off; beam: how far its two reach
 struct Lump { u32 id = 0; vec3 x; quat q; };       // of the world, on its way down
+struct Scrap { u8 car = 0, part = 0; vec3 p; quat q; };        // a part of a car that has come apart
+struct CarNow { u8 how = 0; float since = 0; };   // 0 whole, 1 it smokes, 2 it burns, 3 blown up (how long ago)
 struct Moment {
   double t = -1;
   std::vector<Lump> lumps;
+  std::vector<Scrap> scraps;
+  std::vector<CarNow> cars;
   std::vector<One> all;
   std::vector<Thing1> thrown, lying;
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
@@ -36,7 +40,7 @@ struct Eyes {
   Camera cam;
 };
 
-struct Ride { std::string name; vec3 lo, hi; int mesh[2] = {-1, -1}; };
+struct Ride { std::string name; vec3 lo, hi; int mesh[2] = {-1, -1}; std::vector<CarPart> parts; };
 class Stage {
  public:
   std::vector<Ride> rides;                 // the cars there are (rides.bin): what is drawn of each, near by and further off
@@ -54,6 +58,8 @@ class Stage {
   std::vector<Body_> dead;
   std::unordered_map<u32, LumpMesh> rubble;  // what each lump looks like
   std::vector<Lump> lumps;
+  std::vector<Scrap> scraps;
+  std::vector<CarNow> cars;
   // ---- what the eye makes of it
   Camera cam;
   float fovBase = 75, ads = 0, spread = 0.02f, hurt = 0, flashOut = 0;
@@ -72,7 +78,7 @@ class Stage {
   int teamOf = 0;                // our side (whose steps are softer)
 
  private:
-  struct Parked { int ride; mat4 at; vec3 tint, mid; LitAt light; };
+  struct Parked { int ride, car; mat4 at; vec3 tint, mid; LitAt light; float fire = 0; };
   std::vector<Parked> parked;
   const PhysWorld* world = nullptr;
   const MapData* map = nullptr;

@@ -262,7 +262,7 @@ void App::script() {
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "strip") { strip = w[1]; stripLeft = atoi(w[2]); stripEvery = std::max(1, n > 3 ? atoi(w[3]) : 3); stripAt = stripN = 0; look = true; }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
-    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "bomb") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "pal" || c == "bomb") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
     else if (c == "scene") pose(w[1]);
     else if (c == "rest") Sleep((DWORD)(atof(w[1]) * 1000));

@@ -189,20 +189,23 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     if (B.s == Match::Bomb::CARRIED && B.by < (int)stage.now.size()) q = stage.now[B.by].p;
     if (know && B.s <= Match::Bomb::ARMED && at(q, x, y)) ui.panel({x - 3.6f, y - 3.6f, 7.2f, 7.2f}, {Ink(0xff5a3a), Ink(0xff5a3a), 0, 0, {}, 0, PI / 4});
   }
-  // one's own side only
+  // an arrow the way one looks
+  auto arrow = [&](float yaw, float s, Ink edge, Ink ink) {
+    float c = std::cos(-yaw), sn = std::sin(-yaw);
+    for (int t = 0; t < 2; t++) { float k = t ? 1.0f : 1.35f; for (int i = 0; i < 9; i++) { float u = i / 8.0f, yy = mixf(-1.15f, 0.85f, u) * s * k, ww = 0.72f * s * k * u; float ax = x - ww * c - yy * sn, ay = y - ww * sn + yy * c, bx = x + ww * c - yy * sn, by = y + ww * sn + yy * c; ui.line(ax, ay, bx, by, 2.0f * s * k / 8 + 0.3f, t ? ink : edge); } }
+  };
+  // one's own side only: blue, and friends among them green
   for (size_t i = 0; i < stage.now.size() && i < p.pl.size(); i++) {
     const One& o = stage.now[i];
     if (!(o.f & O_ALIVE) || (int)i == stage.eyes.who || p.mode == M_FFA || o.team != p.mine.team) continue;
     if (!at(o.p, x, y)) continue;
     bool shot = i < p.shotAt.size() && p.shotAt[i] < 0.25f;
-    ui.panel({x - 3.1f, y - 3.1f, 6.2f, 6.2f}, {WHITE, WHITE, 3.1f, 1, shot ? Ink(0xffc44d) : Ink(0x14303c)});
+    bool pal = p.pl[i].pal;
+    arrow(o.yaw, all ? 6.2f : 5.4f, shot ? Ink(0xffd34d) : pal ? Ink(0x04240f, 0.95f) : Ink(0x06182c, 0.95f), pal ? Ink(0x35f07c) : Ink(0x4aa6ff));
   }
   if (p.show == Play::LIVE || (me.f & O_ALIVE && stage.eyes.who != NOONE && (p.mode != M_FFA && me.team == p.mine.team))) {
     at(me.p, x, y);
-    // an arrow the way one looks
-    float s = all ? 8 : 7, c = std::cos(-me.yaw), sn = std::sin(-me.yaw);
-    auto tri = [&](float k, Ink ink) { for (int i = 0; i < 9; i++) { float u = i / 8.0f, yy = mixf(-1.15f, 0.85f, u) * s * k, ww = 0.72f * s * k * u; float ax = x - ww * c - yy * sn, ay = y - ww * sn + yy * c, bx = x + ww * c - yy * sn, by = y + ww * sn + yy * c; ui.line(ax, ay, bx, by, 2.0f * s * k / 8 + 0.3f, ink); } };
-    tri(1.35f, Ink(0x062a0c, 0.9f)); tri(1, Ink(0x35ef4a));
+    arrow(me.yaw, all ? 8.0f : 7.0f, Ink(0x101a20, 0.95f), WHITE);
   }
   ui.unclip();
 }
@@ -305,6 +308,12 @@ void Hud::panel(Play& p) {
   tx += 63;
   ui.panel({tx, ty, 38, th}, {Ink(0x705012, 0.94f), Ink(0x2c1e08, 0.94f), 0, 1, Ink(0xc79a35)});
   ui.pic({tx + 11, ty + 4, 16, 9.3f}, "vipcrown", Ink(0xffd34d)); ui.textIn({tx, ty + 13, 38, 14}, "VIP", F_MICHROMA, 10, Ink(0xffe9a8));
+  // friends are in it: everything counts twice
+  if (m.gain > 1) {
+    tx += 43;
+    ui.panel({tx, ty, 58, th}, {Ink(0x0f5a35, 0.94f), Ink(0x062a18, 0.94f), 0, 1, Ink(0x35d07c)});
+    ui.textIn({tx, ty + 3, 58, 11}, "FRIENDS", F_MICHROMA, 7, Ink(0x9dffc9)); ui.textIn({tx, ty + 13, 58, 14}, "2X XP", F_MICHROMA, 10, WHITE);
+  }
 }
 void Hud::carried(Play& p) {
   bool up = p.listT < 2.2f && p.show == Play::LIVE;
@@ -394,7 +403,8 @@ void Hud::heads(Play& p) {
     float x, y, l;
     if (!spot(p, stage.headOf((int)i) + vec3(0, 0.34f, 0), x, y, &l)) continue;
     float a = foe ? 1 - sat((p.seenT[i] - 0.12f) * 6) : l > 60 ? 0.65f : 0.95f, s = clampv(7.5f - l * 0.045f, 4.2f, 7.0f);
-    Ink c = foe ? Ink(0xff2f22, a) : Ink(0x3cf08a, a);
+    const bool pal = !foe && p.pl[i].pal;
+    Ink c = foe ? Ink(0xff2f22, a) : pal ? Ink(0x35f07c, a) : Ink(0x3f9dff, a);   // (enemies red, our own blue, friends green)
     tri(x, y - s * 1.5f, s, c);
     float off = std::hypot(x - ui.W / 2, y + 18 - ui.H / 2);
     bool near = off < (foe ? 46 : 95) || (!foe && l < 7);
@@ -404,7 +414,7 @@ void Hud::heads(Play& p) {
     if (na < 0.03f) continue;
     std::string lv = std::to_string(q.level);
     float nw = ui.width(q.name, F_SAIRA_BOLD, 12), lw = ui.width(lv, F_SAIRA_BOLD, 10), all = nw + 5 + 12 + 3 + lw, tx = x - all / 2, ty = y - s * 1.5f - 6;
-    ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : Ink(0xeafff2, na), LEFT_, 0, 1);
+    ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : pal ? Ink(0xd8ffe6, na) : Ink(0xe0efff, na), LEFT_, 0, 1);
     rank(tx + nw + 5, ty - 10.5f, 12, q.level, na);
     ui.text(tx + nw + 20, ty - 0.5f, lv, F_SAIRA_BOLD, 10, Ink(0xe8eef0, na), LEFT_, 0, 1);
   }
@@ -437,6 +447,7 @@ void Hud::gains(Play& p) {
   ui.pic({sx, sy - 11, 14, 14}, "ico-skull", Ink(1, 1, 1, all));
   float w = ui.text(sx + 19, sy + 2, thousands(p.gainShown), F_SAIRA_BOLD, 19, Ink(1, 1, 1, all), LEFT_, 0, 1.2f);
   for (int i = 0; i < std::min(8, p.gainKills); i++) ui.rect({sx + 24 + w + i * 5.0f, sy - 10, 1.9f, 12}, Ink(1, 1, 1, all));
+  if (p.mine.gain > 1) ui.text(sx + 30 + w + std::min(8, p.gainKills) * 5.0f, sy + 2, "2x", F_SAIRA_BOLD, 15, Ink(0x35f07c, all), LEFT_, 0, 1.2f);
   // and the level it goes to
   LevelAt was = levelAt(p.xpWas), now = levelAt(p.xpNow);
   if (now.level != was.level) was = {now.level, 0, now.need};

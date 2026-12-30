@@ -53,6 +53,26 @@ void Fx::mark(vec3 p, vec3 n, float size, u8 pic, float a, vec3 col, float life)
 }
 void Fx::dust(vec3 at, vec3 v, float size, float a, vec3 col, float life) { puff(at, v, size, size * 1.6f, life, a, col, rng.i(4, 7)); }
 
+void Fx::fire(vec3 at, float flames, float smoke, float dt, float& wait) {
+  wait -= dt;
+  if (flames > 0) lamps.push_back({at + vec3(rng.f(-0.1f, 0.1f), 0.7f, rng.f(-0.1f, 0.1f)), vec3(1.0f, 0.42f, 0.11f) * (9 * flames * rng.f(0.75f, 1.2f)), 9, 0, 0.02f});
+  if (wait > 0) return;
+  bool rich = renderer.q.rich;
+  wait = rich ? 0.036f : 0.06f;
+  if (flames > 0) for (int i = 0; i < (rich ? 2 : 1); i++) {
+    vec3 o = rng.inBall();
+    float z = rng.f(0.22f, 0.46f) * (0.55f + 0.45f * flames);
+    Puff& f = puff(at + vec3(o.x * 0.55f, o.y * 0.12f + 0.05f, o.z * 0.55f) * (0.6f + 0.4f * flames), vec3(o.x * 0.25f, rng.f(1.3f, 2.4f) * (0.6f + 0.4f * flames), o.z * 0.25f), z, -z * 1.1f, rng.f(0.32f, 0.62f), 0.85f, {0.32f, 0.11f, 0.02f}, rng.i(4, 7));
+    f.play = 0; f.hot = 2.6f; f.soft = 0.25f; f.drag = 0.6f; f.rise = 1.2f;
+    if (rng.chance(0.12f)) sparks.push_back({at + o * 0.3f, vec3(rng.f(-0.7f, 0.7f), rng.f(1.5f, 3.6f), rng.f(-0.7f, 0.7f)), 0, rng.f(0.5f, 1.4f), 0.006f, {1, 0.5f, 0.16f}, 5, false});
+  }
+  if (rng.chance(rich ? 0.34f : 0.26f)) {
+    vec3 o = rng.inBall();
+    Puff& p = puff(at + vec3(o.x * 0.35f, 0.55f + 0.5f * flames, o.z * 0.35f), vec3(o.x * 0.2f, rng.f(1.1f, 1.8f), o.z * 0.2f), 0.42f, 0.75f, rng.f(2.6f, 4.4f), 0.62f * (0.35f + 0.65f * smoke), flames > 0 ? vec3(0.018f) : vec3(0.11f), 0);
+    p.drag = 0.5f; p.rise = 0.35f; p.soft = 0.6f;
+  }
+}
+
 void Fx::shot(vec3 m, vec3 way, float power, bool hushed, bool own, vec3 vel) {
   float k = clampv(power, 0.7f, 3.0f);
   if (!hushed) {

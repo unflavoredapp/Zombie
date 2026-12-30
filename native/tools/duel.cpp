@@ -5,9 +5,17 @@
 #undef private
 #include "../src/match/bots.h"
 #include "../src/base/log.h"
+#include "../src/engine/meshes.h"
 #include <map>
 #include <array>
 #include <cstring>
+// (the cars' parts, out of the file with their pictures)
+static void loadCars(const std::string& file) {
+  static Bytes f; if (!readFile(file.c_str(), f)) return;
+  Reader r(f.data(), f.size()); r.take(4); static MeshBank bank; bank.load(r);
+  u32 n = r.get<u32>();
+  for (u32 q = 0; q < n && !r.bad; q++) { CarKind k; k.name = r.str(); r.get<vec3>(); r.get<vec3>(); u32 l = r.get<u32>(); for (u32 i = 0; i < l; i++) r.get<i32>(); u32 c = r.get<u32>(); for (u32 i = 0; i < c && !r.bad; i++) { CarPart p; p.name = r.str(); p.box.lo = r.get<vec3>(); p.box.hi = r.get<vec3>(); p.mass = r.get<float>(); p.mesh = r.get<i32>(); k.parts.push_back(p); } carKinds.push_back(k); }
+}
 int main(int argc, char** argv) {
   if (argc < 5) return 1;
   std::string dir = argv[1], id = argv[2];
@@ -18,6 +26,7 @@ int main(int argc, char** argv) {
   guns.load(Json::parse(std::string_view((const char*)&a[8], n)));
   std::vector<Model> models;
   loadModels(Reader(b.data(), b.size()), models);
+  loadCars(dir + "/rides.bin");
   static MapData m;
   if (!m.load(Reader(c.data(), c.size()))) return 2;
   static Match M;

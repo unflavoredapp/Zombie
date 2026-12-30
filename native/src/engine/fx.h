@@ -36,6 +36,7 @@ class Fx {
   void pane(vec3 at, vec3 way);
   void step(vec3 at, Stuff s, float hard);   // a boot
   void dust(vec3 at, vec3 v, float size, float a, vec3 col, float life);
+  void fire(vec3 at, float flames, float smoke, float dt, float& wait);   // something that burns there, for this frame (flames 0: it only smokes)
   void beam(vec3 a, vec3 b, vec3 col, float width, float bright) { beams.push_back({a, b, col, width, bright}); }   // a line of light, for this frame
   void check(const PhysWorld& w, const Box3& b);  // marks there whose wall has gone
   float shake = 0;                 // how much the ground shakes under whoever looks (m near by)

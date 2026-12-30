@@ -60,6 +60,7 @@ struct Player {
   int kills = 0, deaths = 0, assists = 0, revives = 0, score = 0, xp = 0, heads = 0, plants = 0, cuts = 0, best = 0, row = 0, multi = 0, ping = 20;
   float multiT = -99;
   bool out = false;                     // (in a round: until the next one)
+  bool pal = false; int gain = 1;       // a friend of ours; how many times over what they earn counts (2: friends in the same match)
   int side = 0;                         // of the two ends of the map, the one they come in at
   bool bomb = false;
   float actT = 0;                       // arming, cutting: how long already
@@ -167,6 +168,8 @@ class Match {
   void charge(Thrown& t);
   void trip(Thrown& t, float fuse, int by = NOONE);
   vec3 wentOff;                         // where the last blast was
+  struct Bang { float t; vec3 at; int by; };
+  std::vector<Bang> bangs;              // tanks about to go up
   void things();
   void die(Player& p, int by, int item, bool head, vec3 dir);
   void rules();

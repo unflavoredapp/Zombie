@@ -368,13 +368,21 @@ Out ride_ps(Mid i) {
   if (kind & 4) { s.albedo = 0.010; s.rough = 0.05; s.f0 = 0.06; }
   // dust: along its foot, and on all that lies flat
   float n = cNoise(i.own * float3(2.3, 5, 2.3)) * 0.6 + cNoise(i.own * float3(9, 14, 9)) * 0.4;
+  // burnt out: its paint gone to soot and rust, what is hottest of it still aglow
+  float3 embers = 0;
+  if (kind & 8) {
+    float m = cNoise(i.own * 6.5 + 3.1) * 0.6 + cNoise(i.own * 19 + 8.0) * 0.4, left = smoothstep(0.38, 0.60, m), rust = smoothstep(0.35, 0.7, cNoise(i.own * 11 + 21));
+    s.albedo = lerp(lerp(float3(0.012, 0.011, 0.010), float3(0.085, 0.036, 0.016), rust * 0.75), s.albedo * 0.55, left);
+    s.rough = lerp(0.92, max(s.rough, 0.5), left); s.f0 = 0.04; s.metal = 0;
+    embers = float3(1.0, 0.20, 0.025) * (pow(saturate(1 - abs(m - 0.36) * 16), 2) * more.z * more.z * cNoise(i.own * 3 + more.z * 40) * 0.55);
+  }
   float low = 1 - smoothstep(0.10, 0.80, i.own.y + (n - 0.5) * 0.35), up = saturate(ng.y * 1.3 - 0.3);
-  float d = saturate(low * 0.85 + up * (0.25 + 0.55 * n) + 0.10 * n) * paintAt.x;
+  float d = saturate(low * 0.85 + up * (0.25 + 0.55 * n) + 0.10 * n) * paintAt.x * (kind & 8 ? 0.3 : 1);
   if (kind & 4) d *= 0.55;
   s.albedo = lerp(s.albedo, float3(0.40, 0.31, 0.20), d * 0.72);
   s.rough = lerp(s.rough, 0.92, saturate(d * 1.15));
   s.ao = i.col.a;
-  float3 c = shaded(s, ng, V, i.rel, i.at.xy);
+  float3 c = shaded(s, ng, V, i.rel, i.at.xy) + embers;
   o.c = float4(fogged(c, i.rel + eye) * expose, 1);
   return o;
 }

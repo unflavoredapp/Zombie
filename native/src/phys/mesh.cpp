@@ -4,10 +4,16 @@
 
 static float hash3(vec3 p, u32 s) { return (hashU32((u32)(int)std::lround(p.x * 512) * 73856093u ^ (u32)(int)std::lround(p.y * 512) * 19349663u ^ (u32)(int)std::lround(p.z * 512) * 83492791u ^ s * 2654435761u) & 0xffff) / 65535.0f; }
 
+// (a lamp or a screen that has come down shines no more: its glass, dark)
+static u16 dead(u16 mat) {
+  static const u16 tube = (u16)matOf("hall_white"), screen = (u16)matOf("hall_gloss");
+  const MatDef& d = matDefs()[mat];
+  return d.glow <= 0 ? mat : d.flags & MF_PRINT ? screen : tube;
+}
 void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
   const Piece& p = w.pieces[k];
   const MapData& m = *w.map;
-  if (p.flags & P_GHOST || p.state == GONE) return;
+  if (p.flags & (P_GHOST | P_CAR) || p.state == GONE) return;
   const bool falls = p.state == FALLS, moved = falls || p.state == LIES;
   auto light = [&](WVert& v) {
     v.page = 255;
@@ -34,14 +40,17 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
     }
     return;
   }
-  int l = listOf(p.mat);
+  const u16 mat = moved ? dead(p.mat) : p.mat;
+  int l = listOf(mat);
   if (l < 0) return;
   MeshOut& out = lists[l];
-  if (!(p.flags & P_SHARD)) {
+  // (a panel of what is still whole: that is drawn once, as the map has it)
+  if (p.flags & P_PANEL && !w.opened[p.part]) { if (k == p.part) partMesh(m, p.part, out, false); return; }
+  if (!(p.flags & (P_SHARD | P_PANEL))) {
     const Part& q = m.parts[p.part];
     if (!moved) { partMesh(m, p.part, out, p.flags & P_BARE); return; }
     Part z = q;
-    z.pos = p.shape.pos; z.rot = toQuat(p.shape.m);
+    z.pos = p.shape.pos; z.rot = toQuat(p.shape.m); z.mat = mat;
     partMesh(m, z, nullptr, out, true, !falls);
     return;
   }
@@ -52,7 +61,7 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
   const bool box = own && q->shape == BOX;
   Prism was = s;
   if (own) { was.pos = q->pos; was.m = toMat3(q->rot); }
-  const MatDef& d = matDefs()[p.mat];
+  const MatDef& d = matDefs()[mat];
   const int inside = brokenMat(p.stuff);
   const float isize = surfaceSize(matDefs()[inside].surface) * matDefs()[inside].scale, depth = s.hi - s.lo;
   const int n = (int)s.pts.size();
@@ -105,7 +114,7 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
     FaceFrame ff{};
     Lay lay{};
     if (own) {
-      if (box) { ff = boxFace(*q, s.ax * 2 + f); fc = m.faces.empty() ? nullptr : &m.faces[q->face + s.ax * 2 + f]; if (fc && (!fc->w || fc->bits & FB_HID)) fc = nullptr; }
+      if (box) { ff = boxFace(*q, s.ax * 2 + f); fc = m.faces.empty() ? nullptr : &m.faces[q->face + s.ax * 2 + f]; if (fc && (!fc->w || fc->bits & FB_HID)) { if (p.flags & P_PANEL && !(p.flags & P_BARE) && !moved) continue; fc = nullptr; } }
       else { ff.o = was.pos; ff.u = was.m.c[(s.ax + 1) % 3] * 2; ff.v = was.m.c[(s.ax + 2) % 3] * 2; ff.n = nw; }
       lay = layOf(*q, ff, upright);
     } else { float z = 1 / (surfaceSize(d.surface) * d.scale); lay.au = was.m.c[(s.ax + 1) % 3] * z; lay.av = was.m.c[(s.ax + 2) % 3] * z; lay.ou = lay.ov = 0.37f; }
@@ -118,7 +127,7 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
     u32 base = (u32)out.v.size();
     for (int i = 0; i <= R; i++) {
       WVert v;
-      setPlain(v, p.mat, vary);
+      setPlain(v, mat, vary);
       vec2 at = i < R ? ring[i].p[lev] : s.mid();
       v.pos = s.at(at, h);
       setNormal(v, nn);
@@ -156,7 +165,7 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
       u32 base = (u32)out.v.size();
       for (int j = 0; j < 4; j++) {
         WVert v;
-        setPlain(v, p.mat, vary);
+        setPlain(v, mat, vary);
         v.pos = s.at(pt[j], hh[j]);
         setNormal(v, s.m * s.local(o, 0));
         v.u = (u16)clampv((int)std::lround((dot(wp[j], lay.au) + lay.ou - u0) * 1024), 0, 65535); v.v = (u16)clampv((int)std::lround((dot(wp[j], lay.av) + lay.ov - v0) * 1024), 0, 65535);
@@ -254,5 +263,56 @@ void PieceMesher::cell(const PhysWorld& w, int cell, MeshOut lists[3]) {
   for (u32 k : list) if (w.pieces[k].cell == cell) piece(w, k, lists);
   int per = (int)std::lround(w.cellSize / w.map->gridStep);
   groundMesh(*w.map, (cell % w.cellsX) * per, (cell / w.cellsX) * per, per, lists[0]);
+}
+// all that decides what a piece looks like
+u64 PieceMesher::sigOf(const PhysWorld& w, u32 k) {
+  const Piece& p = w.pieces[k];
+  u64 h = (u64)p.state | (u64)(p.flags & P_BARE ? 1 : 0) << 4 | (u64)p.turns << 8 | (u64)p.shape.pts.size() << 24 | (u64)w.era << 40;
+  if (p.flags & P_PANEL && p.part != NOBODY && !(p.flags & P_SHARD)) h |= (u64)(w.opened[p.part] ? 1 : 2) << 5;
+  if (p.flags & (P_SHARD | P_PANEL)) for (u32 o : p.over) {
+    u64 q = 3;
+    if (o != NOBODY) { const Piece& z = w.pieces[o]; q = (u64)o << 1 | (z.state == p.state && z.body == p.body && p.state != LIES); }
+    h = (h ^ q) * 0x9E3779B97F4A7C15ull;
+    h ^= h >> 29;
+  }
+  return h;
+}
+void PieceMesher::cell(const PhysWorld& w, int cell, CellMesh& now, const CellMesh* was) {
+  float x = w.cellFrom + (cell % w.cellsX) * w.cellSize, z = w.cellFrom + (cell / w.cellsX) * w.cellSize;
+  Box3 b;
+  b.lo = {x - 0.01f, -1e4f, z - 0.01f}; b.hi = {x + w.cellSize, 1e4f, z + w.cellSize};
+  std::vector<u32> list;
+  w.near(b, list);
+  // (a prop is drawn where it was put, which may be a hand's breadth outside)
+  list.erase(std::remove_if(list.begin(), list.end(), [&](u32 k) { return w.pieces[k].cell != cell; }), list.end());
+  std::sort(list.begin(), list.end());
+  list.push_back(NOBODY);   // (the ground)
+  now.of.reserve(list.size());
+  if (was) for (int l = 0; l < 3; l++) { now.list[l].v.reserve(was->list[l].v.size() + 2000); now.list[l].i.reserve(was->list[l].i.size() + 3000); }
+  size_t j = 0;
+  for (u32 k : list) {
+    CellMesh::Of o;
+    o.k = k; o.sig = k == NOBODY ? 1 : sigOf(w, k);
+    for (int l = 0; l < 3; l++) o.v[l] = (u32)now.list[l].v.size(), o.i[l] = (u32)now.list[l].i.size();
+    now.of.push_back(o);
+    if (was) {
+      while (j < was->of.size() && was->of[j].k < k) j++;
+      if (j < was->of.size() && was->of[j].k == k && was->of[j].sig == o.sig) {
+        const auto& a = was->of[j];
+        bool last = j + 1 == was->of.size();
+        for (int l = 0; l < 3; l++) {
+          const MeshOut& s = was->list[l];
+          u32 v1 = last ? (u32)s.v.size() : was->of[j + 1].v[l], i1 = last ? (u32)s.i.size() : was->of[j + 1].i[l], off = o.v[l] - a.v[l];
+          now.list[l].v.insert(now.list[l].v.end(), s.v.begin() + a.v[l], s.v.begin() + v1);
+          size_t from = now.list[l].i.size();
+          now.list[l].i.resize(from + (i1 - a.i[l]));
+          for (u32 q = a.i[l]; q < i1; q++) now.list[l].i[from + (q - a.i[l])] = s.i[q] + off;
+        }
+        continue;
+      }
+    }
+    if (k == NOBODY) { int per = (int)std::lround(w.cellSize / w.map->gridStep); groundMesh(*w.map, (cell % w.cellsX) * per, (cell / w.cellsX) * per, per, now.list[0]); }
+    else piece(w, k, now.list);
+  }
 }
 void PieceMesher::body(const PhysWorld& w, const Body& b, MeshOut lists[3]) { for (u32 k : b.pieces) piece(w, k, lists); }

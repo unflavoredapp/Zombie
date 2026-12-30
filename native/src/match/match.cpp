@@ -16,7 +16,7 @@ void Match::start(const MatchDef& d) {
   rng = Rng(d.seed);
   time = 0; phase = WARMUP; phaseT = COUNT; waits = false; heldT = 0; winner = -1; round = 1;
   score[0] = score[1] = rounds[0] = rounds[1] = 0;
-  thrown.clear(); dropped.clear(); ev.clear(); pl.clear(); minds.clear();
+  thrown.clear(); dropped.clear(); ev.clear(); pl.clear(); minds.clear(); bangs.clear();
   pl.reserve(128);
   world.build(*d.map, *d.models);
   float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120), top = level() + 16;
@@ -170,7 +170,9 @@ void Match::spawn(Player& p, bool) {
 }
 void Match::heal(Player& p, float n) { p.hp = std::min(100.0f, p.hp + n); }
 void Match::pay(Player& p, PayWhy why, int n) {
-  p.xp += n; p.xpAll += (u32)n; p.score += n / 10; p.level = levelAt(p.xpAll).level;
+  p.score += n / 10;
+  n *= p.gain;
+  p.xp += n; p.xpAll += (u32)n; p.level = levelAt(p.xpAll).level;
   emit({Ev::PAY, p.id, NOONE, 0, n, {}, {}, {}, (float)why});
 }
 void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at) {
@@ -277,6 +279,10 @@ void Match::step() {
   things();
   chat.tick();
   world.step(TICK);
+  // (a car has come apart: a moment later its tank goes as well)
+  for (auto& w : world.wrecks) { bangs.push_back({0.08f, w.at, w.by < pl.size() ? (int)w.by : NOONE}); emit({Ev::PANE, NOONE, NOONE, 0, 0, w.at, {}, {0, 1, 0}}); }
+  world.wrecks.clear();
+  for (size_t i = 0; i < bangs.size(); i++) if ((bangs[i].t -= TICK) <= 0) { Bang b = bangs[i]; bangs.erase(bangs.begin() + i--); blast(b.at, 6.4f, 135, b.by, guns.grenade, 1.4f); }
   // (what has changed of it: the ways bots know, a little of it at a time)
   for (auto& b : world.changed) nav.stale(b);
   world.changed.clear();
@@ -320,7 +326,7 @@ void Match::nextRound() {
   attackers = ((round - 1) / 4) & 1;
   begun = true;
   bomb = {};
-  thrown.clear(); dropped.clear();
+  thrown.clear(); dropped.clear(); bangs.clear();
   if (round > 1) { world.reset(); world.build(*def.map, *def.models); float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120); nav.build(world, {-hx, level() - 3, -hz}, {hx, level() + 16, hz}); std::fill(world.cellDirty.begin(), world.cellDirty.end(), 1); }
   for (auto& p : pl) if (p.used) { p.alive = false; p.bomb = false; }
   for (auto& p : pl) if (p.used) spawn(p);

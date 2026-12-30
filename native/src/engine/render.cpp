@@ -184,14 +184,15 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
   histOk = false; shadowsOld = true;
   logf("render: %s, %zu corners, %zu triangles, %d squares, %.2f s", m.id.c_str(), verts, idx / 3, nx * nz, now() - t0);
 }
-void Renderer::setCell(int k, const MeshOut lists[3]) {
-  Cell& c = cells[k];
+void Renderer::putCell(int k, Cell c) {
+  for (auto& L : cells[k].list) { L.pos.free(); L.rest.free(); L.index.free(); }
+  cells[k] = c;
+}
+Cell Renderer::makeCell(const MeshOut lists[3]) {
+  Cell c;
   c.box = Box3();
-  c.on = false;
   for (int l = 0; l < 3; l++) {
     auto& L = c.list[l];
-    L.pos.free(); L.rest.free(); L.index.free();
-    L.count = 0;
     const MeshOut& o = lists[l];
     if (o.i.empty()) continue;
     std::vector<vec3> p(o.v.size());
@@ -205,6 +206,7 @@ void Renderer::setCell(int k, const MeshOut lists[3]) {
     L.count = (u32)o.i.size();
     c.on = true;
   }
+  return c;
 }
 // each room as it looks from its middle (tools/cook.cpp): what is polished in it mirrors that
 void Renderer::makeRooms(Blob b) {

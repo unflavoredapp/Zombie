@@ -10,7 +10,9 @@ bool Stage::open(const Pack& assets) {
   if (const u8* h = r.take(4); h && !std::memcmp(h, "OGRI", 4)) {
     models.banks[2].load(r);
     rides.resize(r.get<u32>());
-    for (auto& q : rides) { q.name = r.str(); q.lo = r.get<vec3>(); q.hi = r.get<vec3>(); u32 n = r.get<u32>(); for (u32 k = 0; k < n; k++) q.mesh[k & 1] = r.get<i32>(); if (n < 2) q.mesh[1] = q.mesh[0]; }
+    for (auto& q : rides) { q.name = r.str(); q.lo = r.get<vec3>(); q.hi = r.get<vec3>(); u32 n = r.get<u32>(); for (u32 k = 0; k < n; k++) q.mesh[k & 1] = r.get<i32>(); if (n < 2) q.mesh[1] = q.mesh[0]; n = r.get<u32>(); for (u32 k = 0; k < n && !r.bad; k++) { CarPart p; p.name = r.str(); p.box.lo = r.get<vec3>(); p.box.hi = r.get<vec3>(); p.mass = r.get<float>(); p.mesh = r.get<i32>(); q.parts.push_back(p); } }
+    carKinds.clear();
+    for (auto& q : rides) carKinds.push_back({q.name, q.parts});
   }
   if (!models.open(assets) || !fx.open(assets)) return false;
   models.hook();
@@ -24,9 +26,10 @@ void Stage::begin(const MapData* m, const PhysWorld* w) {
   // the cars left in its streets
   static const struct { const char* name; vec3 c; } PAINTS[] = {{"white", {0.62f, 0.59f, 0.52f}}, {"sand", {0.52f, 0.43f, 0.28f}}, {"blue", {0.10f, 0.18f, 0.27f}}, {"red", {0.36f, 0.07f, 0.05f}}, {"green", {0.13f, 0.20f, 0.12f}}, {"grey", {0.20f, 0.20f, 0.19f}}, {"black", {0.05f, 0.05f, 0.05f}}};
   parked.clear();
-  for (auto& c : m->meta["cars"].list()) for (size_t k = 0; k < rides.size(); k++) if (rides[k].name == c["model"].str()) {
+  int which = -1;
+  for (auto& c : m->meta["cars"].list()) if (which++; true) for (size_t k = 0; k < rides.size(); k++) if (rides[k].name == c["model"].str()) {
     Parked p;
-    p.ride = (int)k;
+    p.ride = (int)k; p.car = which;
     p.at = trs({c["x"].f(), c["y"].f(), c["z"].f()}, axisAngle({0, 1, 0}, c["ry"].f()));
     p.mid = p.at.pos() + vec3(0, 0.9f, 0);
     p.tint = vec3(0.6f);
@@ -261,6 +264,17 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     if (!o) for (auto& s : a.lumps) if (s.id == l.id) { o = &s; break; }
     if (o) l.x = mix(o->x, l.x, k), l.q = slerp(o->q, l.q, k);
   }
+  scraps = b.scraps; cars = b.cars;
+  if (a.scraps.size() == scraps.size()) for (size_t i = 0; i < scraps.size(); i++) if (a.scraps[i].car == scraps[i].car && a.scraps[i].part == scraps[i].part) scraps[i].p = mix(a.scraps[i].p, scraps[i].p, k), scraps[i].q = slerp(a.scraps[i].q, scraps[i].q, k);
+  for (auto& p : parked) {
+    if (p.car >= (int)cars.size() || !cars[p.car].how || dist(p.mid, cam.eye) > 70) continue;
+    const CarNow& c = cars[p.car];
+    // (far off a little of it will do)
+    const float slow = dist(p.mid, cam.eye) > 32 ? 0.45f : 1;
+    if (c.how < 3) { fx.fire(point(p.at, {0, 0.95f, rides[p.ride].lo.z * 0.62f}), c.how == 1 ? 0 : 0.8f, 1, dt * slow, p.fire); continue; }
+    float k_ = sat(1.15f - c.since / 24);
+    if (k_ > 0) for (auto& s : scraps) if (s.car == p.car) { const std::string& n_ = rides[p.ride].parts[s.part].name; if (n_ == "front" || n_ == "cabin") fx.fire(s.p + vec3(0, 0.25f, 0), k_ * (n_ == "front" ? 1.0f : 0.75f), k_, dt * 0.5f * slow, p.fire); }
+  }
   fx.eye = cam.eye;
   for (size_t i = 0; i < n; i++) {
     One& o = now[i];
@@ -430,11 +444,25 @@ void Stage::draw(View& v) {
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);
   for (auto& c : parked) {
+    if (c.car < (int)cars.size() && cars[c.car].how == 3) continue;
     float d = dist(c.mid, cam.eye) / std::max(1.0f, zoom);
     if (d > 260) continue;
     Thing t;
     t.bank = 2; t.layer = c.ride; t.mesh = rides[c.ride].mesh[d > 26]; t.bones = t.was = models.bone(&c.at, 1);
     t.light = c.light.light; t.way = c.light.way; t.sun = c.light.sun; t.open = c.light.open; t.tint = c.tint; t.paintAt = {1, 0, 0}; t.at = c.mid; t.radius = 3.4f;
+    models.add(t);
+  }
+  for (auto& s : scraps) {
+    const Parked* c = nullptr;
+    for (auto& p : parked) if (p.car == s.car) c = &p;
+    if (!c || s.part >= rides[c->ride].parts.size() || dist(s.p, cam.eye) > 160 * zoom) continue;
+    const CarPart& q = rides[c->ride].parts[s.part];
+    mat4 at = trs(s.p, s.q) * translation(-q.box.mid());
+    LitAt l = models.litAt(s.p + vec3(0, 0.35f, 0));
+    Thing t;
+    t.bank = 2; t.layer = c->ride; t.mesh = q.mesh; t.bones = t.was = models.bone(&at, 1);
+    t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.tint = c->tint; t.paintAt = {1, 0, 0}; t.at = s.p; t.radius = length(q.box.half()) + 0.2f;
+    t.hurt = sat(1 - (s.car < cars.size() ? cars[s.car].since : 0) / 11);
     models.add(t);
   }
   if (lastWho >= 0) arms.draw(cam.eye, cam.rot, models.litAt(cam.eye), 0, vec3(1.0f));

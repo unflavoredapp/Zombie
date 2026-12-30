@@ -1,6 +1,8 @@
 #include "play.h"
 #include "settings.h"
 #include "social.h"
+#include "../base/jobs.h"
+#include <set>
 #include "../match/bots.h"
 
 Play play;
@@ -25,13 +27,13 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   mode = md; mapId = map_; mapName = mapTitle(map_);
   into_ = into ? *into : RoomOf{};
   if (!sim) sim = std::make_unique<Worker>();
-  loading = 0.03f; stageOfLoad = 0;
+  loading = 0.03f; stageOfLoad = 0; cellT.clear(); cellWas.clear();
   loadingWhat = "Reading the map";
   feed.clear(); gains.clear(); chat.clear(); hurts.clear(); tape.clear(); said.clear(); reel = {}; runs.clear(); bests.clear();
   gainT = markT = listT = 99; gainSum = gainShown = gainKills = 0; banner = {}; killer = watching = NOONE; bigMap = boardUp = false; wantIn = false; classScreen = false; awarded = false; acc = shownK = 0; a = b = {};
   xpWas = xpNow = profile.xp;
   klass = profile.klass;
-  out = {};
+  clearOut();
   def = {};
   def.mode = md; def.skill = skill; def.players = players; def.seed = (u32)(now() * 1000) ^ 0x5bd1e995;
   Kit kit = profile.kitOf(klass);
@@ -40,7 +42,9 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   state(LOADING);
   std::unordered_map<std::string, u32> xpOf;
   for (auto& n : people.names) xpOf[n] = people.of(n).xp;
-  sim->go([this, kit, name, xp, players, xpOf]() mutable {
+  std::set<std::string> friends;
+  for (auto& n : social.those(FRIENDS)) friends.insert(n);
+  sim->go([this, kit, name, xp, players, xpOf, friends]() mutable {
     if (!data || data->id != mapId) {
       auto d = std::make_unique<MapData>();
       if (!d->load(maps->get(mapId + ".map").reader())) { logf("play: no map %s", mapId.c_str()); stageOfLoad = -1; return; }
@@ -61,8 +65,16 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     if (on) while ((int)room.who.size() >= players) room.who.pop_back();
     else room.fill(r, players - 1);
     int n[2] = {0, 0};
+    // (on the side our friends are on: if that one is full, one who is no friend goes over to the other)
+    int side = 0, with[2] = {0, 0};
+    if (!ffa) {
+      for (auto& s : room.who) if (friends.count(s.name)) with[s.team & 1]++;
+      side = with[0] != with[1] ? with[1] > with[0] : 0;
+    }
     for (auto& s : room.who) n[s.team]++;
-    Player* p = m.add(name, ffa ? 0 : n[0] <= n[1] ? 0 : 1, false);
+    if (!ffa && with[0] != with[1]) { if (n[side] >= (players + 1) / 2) for (auto& s : room.who) if ((s.team & 1) == side && !friends.count(s.name)) { s.team ^= 1; n[side]--; n[side ^ 1]++; break; } }
+    else side = n[0] <= n[1] ? 0 : 1;
+    Player* p = m.add(name, ffa ? 0 : side, false);
     me = p->id;
     p->picked = on;                      // (what is on already waits for nobody)
     p->xpAll = xp; p->level = levelAt(xp).level; p->pic = profile.pic; p->border = profile.border; p->card = profile.card; p->kit = kit; p->klass = kit.klass; p->ping = 0;
@@ -109,6 +121,13 @@ void Play::state(Show s) {
   stage.mute = s == LOADING || s == NONE || s == JOIN;
 }
 
+void Play::clearOut() { for (auto& c : out.cells) for (auto& l : c.second.list) l.pos.free(), l.rest.free(), l.index.free(); out = {}; }
+void Play::pals() {
+  int n = 0;
+  for (auto& p : m.pl) if (p.used && p.bot) { p.pal = social.bond(p.name) == FRIENDS || (devPal >> (p.id & 31) & 1); n += p.pal; }
+  for (auto& p : m.pl) p.gain = n && (p.pal || p.id == me) ? 2 : 1;
+}
+
 // ---------------------------------------------------------------- on the other thread
 void Play::moment(Moment& o) const {
   o.t = m.time;
@@ -126,6 +145,20 @@ auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
   for (auto& t : m.thrown) if (t.live) { Thing1 q; q.p = t.p; q.q = t.q; q.yaw = t.yaw; q.item = t.item; q.id = t.id; q.by = (u8)t.by; q.how = !t.set ? 0 : t.goT > 0 ? 3 : t.t >= CHARGE_ARM ? 2 : 1; o.thrown.push_back(q); }
   for (auto& t : m.dropped) if (t.live) { Thing1 q; q.p = t.p; q.yaw = t.yaw; q.item = t.item; q.parts = t.parts; q.paint = t.paint; q.id = t.id; o.lying.push_back(q); }
   for (auto& w : m.world.bodies) if (w.alive) o.lumps.push_back({w.id, w.x, w.q});
+  for (auto& w : m.world.laid) o.lumps.push_back({w.id, w.x, w.q});
+  o.cars.resize(m.world.cars.size());
+  for (size_t c = 0; c < m.world.cars.size(); c++) {
+    const Car& q = m.world.cars[c];
+    o.cars[c] = {(u8)(q.gone ? 3 : q.burns > 0 ? 2 : q.hp < 50 ? 1 : 0), q.since};
+    for (size_t i = 0; i < q.bits.size(); i++) {
+      const Piece& p = m.world.pieces[q.bits[i]];
+      if (p.state == GONE) continue;
+      Scrap s;
+      s.car = (u8)c; s.part = (u8)i; s.p = p.shape.pos; s.q = toQuat(p.shape.m);
+      if (p.state == FALLS && p.body >= 0) { const Body& w = m.world.bodies[p.body]; s.p = w.x + rotate(w.q, s.p); s.q = normalize(w.q * s.q); }
+      o.scraps.push_back(s);
+    }
+  }
   o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t; o.bombYaw = m.bomb.yaw;
 }
 void Play::run(int n) {
@@ -146,18 +179,23 @@ void Play::run(int n) {
   for (u32 id : w.endedBodies) out.ended.push_back(id);
   w.endedBodies.clear();
   // the squares that look different now: the nearest first, as many as there is time for
+  // (each of them no oftener than a few times a second, while things are still coming down in it; and what is to be done at once shared out)
+  if (cellT.size() != w.cellDirty.size()) cellT.assign(w.cellDirty.size(), -9);
   std::vector<std::pair<float, int>> l;
   int nx = std::max(1, w.cellsX);
-  for (int c = 0; c < (int)w.cellDirty.size(); c++) if (w.cellDirty[c]) { vec3 at{w.cellFrom + (c % nx + 0.5f) * w.cellSize, 0, w.cellFrom + (c / nx + 0.5f) * w.cellSize}, me_ = m.pl.empty() ? vec3() : m.pl[me].p; l.push_back({std::hypot(at.x - me_.x, at.z - me_.z), c}); }
+  for (int c = 0; c < (int)w.cellDirty.size(); c++) if (w.cellDirty[c] && m.time - cellT[c] > 0.13) { vec3 at{w.cellFrom + (c % nx + 0.5f) * w.cellSize, 0, w.cellFrom + (c / nx + 0.5f) * w.cellSize}, me_ = m.pl.empty() ? vec3() : m.pl[me].p; l.push_back({std::hypot(at.x - me_.x, at.z - me_.z), c}); }
   std::sort(l.begin(), l.end());
-  for (size_t i = 0; i < l.size(); i++) {
-    if (i && now() - t0 > 0.009) break;
-    int c = l[i].second;
-    w.cellDirty[c] = 0;
-    out.cells.emplace_back();
-    out.cells.back().first = c;
-    PieceMesher::cell(w, c, out.cells.back().second.data());
-  }
+  const size_t many = std::min<size_t>(l.size(), 4), from = out.cells.size();
+  out.cells.resize(from + many);
+  for (size_t i = 0; i < many; i++) { int c = l[i].second; w.cellDirty[c] = 0; cellT[c] = m.time; out.cells[from + i].first = c; }
+  if (cellWas.size() != w.cellDirty.size()) cellWas.assign(w.cellDirty.size(), nullptr);
+  jobs().each((int)many, [&](int i) {
+    auto& o = out.cells[from + i];
+    auto now_ = std::make_shared<CellMesh>();
+    PieceMesher::cell(w, o.first, *now_, cellWas[o.first].get());
+    cellWas[o.first] = now_;
+    o.second = Renderer::makeCell(now_->list);
+  });
   out.ms = (float)((now() - t0) * 1000);
 }
 
@@ -171,10 +209,10 @@ void Play::collect() {
   while (!tape.empty() && tape.front()->t < b.t - KEPT) tape.pop_front();
   while (!said.empty() && said.front().first < b.t - KEPT) said.pop_front();
   for (auto& [id, mesh] : out.fresh) stage.rubble[id] = mesh;
-  if (stage.rubble.size() > 160) { u32 oldest = ~0u; for (auto& [id, q] : stage.rubble) oldest = std::min(oldest, id); stage.rubble.erase(oldest); }
+  while (stage.rubble.size() > 420) { u32 oldest = ~0u; for (auto& [id, q] : stage.rubble) oldest = std::min(oldest, id); stage.rubble.erase(oldest); }
   bool now_ = show == LIVE || show == FALLING || show == WATCH || show == JOIN;
   for (auto& c : out.cells) {
-    renderer.setCell(c.first, c.second.data());
+    renderer.putCell(c.first, c.second);
     int nx = std::max(1, m.world.cellsX);
     float s = m.world.cellSize;
     Box3 q;
@@ -451,7 +489,7 @@ bool Play::frame(float dt, bool keys) {
     stage.cam = overview();
     moment(b);
     a = b;
-    out = {};
+    clearOut();
     collect();
     stage.teamOf = mine.team;
     loading = 1;
@@ -461,6 +499,7 @@ bool Play::frame(float dt, bool keys) {
   }
   sim->wait();
   matchTime += dt;
+  if ((palsT -= dt) <= 0) palsT = 0.5f, pals();
   collect();
   stage.fovBase = settings.fov;
   // ---- the last seconds before it begins are counted aloud
@@ -602,6 +641,7 @@ void Play::dev(const std::string& w, float x, float y, float z) {
     if (x < 1) { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team; p.bomb = true; m.bomb = {}; m.bomb.by = me; }
     else { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team ^ (x < 2 ? 1 : 0); m.bomb.s = Match::Bomb::ARMED; m.bomb.site = 0; m.bomb.t = 40; m.bomb.yaw = p.yaw; m.bomb.p = p.p + lookDir(p.yaw, 0) * (x < 2 ? 0.6f : 1.8f); m.bomb.p.y = m.world.ground(m.bomb.p.x, m.bomb.p.z, p.p.y + 0.2f, 0.1f); m.bomb.by = me; }
   }
+  if (w == "pal") devPal |= 1u << ((int)x & 31);   // somebody is to be a friend
   if (w == "tail") { tailOf = (int)x; tailD = y > 0 ? y : 3; tailA = z * PI / 180; }
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }

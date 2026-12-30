@@ -6,10 +6,6 @@
 
 static constexpr float G = 9.81f, FALL_G = 13.5f, FAR = 1e9f;
 
-template <class F> void PhysWorld::squares(const Box3& b, F f) const {
-  int x0 = clampv((int)((b.lo.x - gfrom) / GRID), 0, gn - 1), x1 = clampv((int)((b.hi.x - gfrom) / GRID), 0, gn - 1), z0 = clampv((int)((b.lo.z - gfrom) / GRID), 0, gn - 1), z1 = clampv((int)((b.hi.z - gfrom) / GRID), 0, gn - 1);
-  for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) f((size_t)z * gn + x);
-}
 static Box3 colBox(const Col& c) {
   Box3 b;
   float ex = c.kind == C_CYL ? c.r : std::fabs(c.c) * c.hx + std::fabs(c.s) * c.hz, ez = c.kind == C_CYL ? c.r : std::fabs(c.s) * c.hx + std::fabs(c.c) * c.hz;
@@ -22,7 +18,7 @@ u32 PhysWorld::add(Piece&& p) {
   u32 k = (u32)pieces.size();
   p.box = p.shape.bounds();
   p.mid = p.shape.middle();
-  p.cell = cellsX ? clampv((int)((p.mid.z - cellFrom) / cellSize), 0, cellsX - 1) * cellsX + clampv((int)((p.mid.x - cellFrom) / cellSize), 0, cellsX - 1) : 0;
+  p.cell = cellAt(p.mid);
   pieces.push_back(std::move(p));
   return k;
 }
@@ -81,11 +77,9 @@ void PhysWorld::near(const Box3& b, std::vector<u32>& out) const {
   if (pieceSeen.size() < pieces.size()) pieceSeen.resize(pieces.size() + 256, 0);
   squares(b, [&](size_t s) { for (u32 k : grid[s].pieces) { if (pieceSeen[k] == st) continue; pieceSeen[k] = st; if (pieces[k].box.meets(b)) out.push_back(k); } });
 }
-void PhysWorld::dirty(const Box3& b) {
-  if (!cellsX) return;
-  auto c = [&](float v) { return clampv((int)((v - cellFrom) / cellSize), 0, cellsX - 1); };
-  for (int z = c(b.lo.z); z <= c(b.hi.z); z++) for (int x = c(b.lo.x); x <= c(b.hi.x); x++) cellDirty[(size_t)z * cellsX + x] = 1;
-}
+int PhysWorld::cellAt(vec3 p) const { return cellsX ? clampv((int)((p.z - cellFrom) / cellSize), 0, cellsX - 1) * cellsX + clampv((int)((p.x - cellFrom) / cellSize), 0, cellsX - 1) : 0; }
+// (the one square it is drawn in looks different now)
+void PhysWorld::dirty(u32 k) { if (cellsX) cellDirty[pieces[k].cell] = 1; }
 u32 PhysWorld::bond(u32 a, u32 b, vec3 at, vec3 n, float area) {
   const Piece &p = pieces[a], &q = pieces[b];
   float s = std::min(stuffDef(p.stuff).strength, stuffDef(q.stuff).strength);
@@ -104,10 +98,11 @@ void PhysWorld::cut(u32 i) {
 void PhysWorld::take(u32 k) {
   Piece& p = pieces[k];
   if (p.state == GONE) return;
-  if (p.state != FALLS) { dirty(p.box); unplace(k); dropCols(k); }
+  if (p.state != FALLS) { dirty(k); unplace(k); dropCols(k); }
   if (p.state == LIES) lying--;
   std::vector<u32> mine = p.bonds;
-  for (u32 i : mine) { Bond& b = bonds[i]; u32 o = b.a == k ? b.b : b.a; pieces[o].flags |= P_BARE; dirty(pieces[o].box); shake(o); cut(i); }
+  openUp(k);
+  for (u32 i : mine) { Bond& b = bonds[i]; u32 o = b.a == k ? b.b : b.a; bare(o); shake(o); cut(i); }
   p.state = GONE;
   p.body = -1;
   // (what is only solid goes with what it stands for)
@@ -119,6 +114,78 @@ void PhysWorld::take(u32 k) {
   }
 }
 
+void PhysWorld::bare(u32 k) {
+  Piece& p = pieces[k];
+  // (one in a piece shows all its sides already; a panel or a shard has another edge laid open)
+  if (p.flags & P_BARE && !(p.flags & (P_SHARD | P_PANEL))) return;
+  p.flags |= P_BARE;
+  openUp(k);
+  dirty(k);
+}
+void PhysWorld::openUp(u32 k) {
+  const Piece& p = pieces[k];
+  if (!(p.flags & P_PANEL) || p.part == NOBODY || opened[p.part]) return;
+  opened[p.part] = 1;
+  // (it was drawn as a whole in the square its middle is in)
+  Piece& f = pieces[p.part];
+  dirty(p.part);
+  if (f.state != GONE && f.state != FALLS) f.cell = cellAt(f.mid);
+  for (u32 i : panelsOf[p.part]) if (pieces[i].state != GONE && pieces[i].state != FALLS) dirty(i);
+}
+// Large walls, floors and roofs are made of panels, some four metres across, that hold on to each other: only as much of one comes down as has lost
+// what held it. Until something happens to one of them the whole is drawn as the map has it
+void PhysWorld::panels() {
+  const MapData& m = *map;
+  opened.assign(m.parts.size(), 0); panelsOf.assign(m.parts.size(), {});
+  static const int lid = matOf("hall_night");
+  const bool isle = m.gridHalf > 400;
+  for (u32 i = 0; i < m.parts.size(); i++) {
+    const Part& q = m.parts[i];
+    if (q.shape != BOX || q.mat == lid || pieces[i].flags & (P_PANE | P_LAMP)) continue;
+    const Piece whole = pieces[i];
+    const Prism& s = whole.shape;
+    float ground = m.groundAt(s.pos.x, s.pos.z);
+    // (what lies on the earth itself stays as it is, and what fences the map in)
+    if (whole.box.hi.y < ground + 0.12f || whole.stuff == Stuff::EARTH || whole.stuff == Stuff::SAND || whole.stuff == Stuff::ROCK || whole.stuff == Stuff::SNOW || whole.stuff == Stuff::ICE) continue;
+    if (!isle && (std::fabs(s.pos.x) > hx - 0.9f || std::fabs(s.pos.z) > hz - 0.9f)) continue;
+    if (isle && whole.flags & P_FIXED) continue;
+    float ha = s.pts[2].x, hb = s.pts[2].y;
+    int na = ha * 2 < 5.4f ? 1 : (int)std::lround(ha * 2 / 4.0f), nb = hb * 2 < 5.4f ? 1 : (int)std::lround(hb * 2 / 4.0f);
+    if (na * nb < 2 || na * nb > 600) continue;
+    auto cuts = [&](int n, float h, u32 seed) {
+      std::vector<float> c{-h};
+      for (int k = 1; k < n; k++) c.push_back(-h + h * 2 * (k + ((hashU32(i * 97 + k * 13 + seed) & 255) / 255.0f - 0.5f) * 0.34f) / n);
+      c.push_back(h);
+      return c;
+    };
+    std::vector<float> ca = cuts(na, ha, 1), cb = cuts(nb, hb, 2);
+    int la = 0, lb = 0;
+    while (la + 1 < na && ca[la + 1] <= 0) la++;
+    while (lb + 1 < nb && cb[lb + 1] <= 0) lb++;
+    std::vector<u32> id((size_t)na * nb);
+    for (int y = 0; y < nb; y++) for (int x = 0; x < na; x++) {
+      Piece p = whole;
+      p.shape.pts = {{ca[x], cb[y]}, {ca[x + 1], cb[y]}, {ca[x + 1], cb[y + 1]}, {ca[x], cb[y + 1]}};
+      p.flags = (whole.flags & ~(P_FIXED | P_GROUND)) | P_PANEL;
+      p.mass = p.shape.volume() * stuffDef(p.stuff).density;
+      Box3 b = p.shape.bounds();
+      vec3 c = b.mid();
+      if (b.hi.y < m.groundAt(c.x, c.z) + 0.12f) p.flags |= P_FIXED;
+      if (!isle && (std::fabs(c.x) > hx - 0.9f || std::fabs(c.z) > hz - 0.9f)) p.flags |= P_FIXED;
+      if (b.lo.y < m.groundAt(c.x, c.z) + 0.07f) p.flags |= P_GROUND;
+      if (x == la && y == lb) { int home = pieces[i].cell; p.box = b; p.mid = p.shape.middle(); p.cell = home; pieces[i] = std::move(p); id[(size_t)y * na + x] = i; }
+      else id[(size_t)y * na + x] = add(std::move(p));
+    }
+    for (int y = 0; y < nb; y++) for (int x = 0; x < na; x++) {
+      auto at = [&](int u, int v) { return u < 0 || v < 0 || u >= na || v >= nb ? NOBODY : id[(size_t)v * na + u]; };
+      pieces[at(x, y)].over = {at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)};
+    }
+    auto& l = panelsOf[i];
+    l.push_back(i);
+    for (u32 k : id) if (k != i) l.push_back(k);
+  }
+}
+
 // ---------------------------------------------------------------- the map
 void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   double t0 = now();
@@ -127,8 +194,11 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   cellSize = m.gridHalf > 400 ? 48.0f : 16.0f; cellFrom = -m.gridHalf; cellsX = (int)std::ceil(2 * m.gridHalf / cellSize);
   const Json& ar = m.meta["arena"];
   hx = ar["hx"].f(m.gridHalf); hz = ar["hz"].f(m.gridHalf); levelY = ar["level"].f(0);
+  // (the motor show is light walls and slabs on posts: it comes down in lumps. Harrow's houses are brick, and stand up to more)
+  if (m.id == "meridian") shock = 2.4f, left = 0.15f, gives = 1.3f; else shock = 1.2f, left = 0.5f, gives = 3;
   bool isle = m.gridHalf > 400;
   reset();
+  era++;
   grid.assign((size_t)gn * gn, Square{});
   cellDirty.assign((size_t)cellsX * cellsX, 0);
 
@@ -191,7 +261,7 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
     if (q.pos.y < m.groundAt(q.pos.x, q.pos.z) + 0.07f) p.flags |= P_GROUND;
     if (!isle && (std::fabs(q.pos.x) > hx + 1 || std::fabs(q.pos.z) > hz + 1)) p.flags |= P_FIXED;
     if (p.mass > 3500) p.flags |= P_FIXED;
-    add(std::move(p));
+    pieces[add(std::move(p))].cell = cellAt(q.pos);   // (it is drawn where it was put)
   }
   for (u32 i : loose) {
     const Solid& s = m.solids[i];
@@ -207,9 +277,23 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
     ghosts.push_back({k});
     addCols(k, &one);
   }
+  // ---- the cars: which of these boxes are whose
+  for (auto& c : m.meta["cars"].list()) {
+    Car q;
+    q.at = {c["x"].f(), c["y"].f(), c["z"].f()}; q.ry = c["ry"].f();
+    for (size_t k = 0; k < carKinds.size(); k++) if (carKinds[k].name == c["model"].str()) q.kind = (int)k;
+    for (auto& g : ghosts) { vec3 d = rotate(axisAngle({0, 1, 0}, -q.ry), pieces[g[0]].mid - q.at); if (std::fabs(d.x) < 0.3f && std::fabs(d.z) < 2.6f && d.y > 0.1f && d.y < 2) q.solid.push_back(g[0]); }
+    cars.push_back(std::move(q));
+  }
+  panels();
   for (u32 k = 0; k < pieces.size(); k++) {
     place(k);
     if (pieces[k].flags & P_GHOST) continue;
+    if (pieces[k].flags & P_PANEL) {
+      auto& c = own[pieces[k].part];
+      if (pieces[k].flags & P_SOLID) { addCols(k); if (!c.empty()) for (u32 i : pieces[k].cols) cols[i].flags = c[0].flags; }
+      continue;
+    }
     if (k < own.size() && !own[k].empty()) addCols(k, &own[k]);
     else if (k < m.parts.size() && (pieces[k].flags & P_SOLID)) addCols(k);
   }
@@ -258,7 +342,7 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   logf("phys: %zu pieces (%d fixed, %d solid, %d hung), %zu bonds, %zu ghosts, %.2f s", pieces.size(), fixed, solid, hung, nb, ghosts.size(), now() - t0);
 }
 void PhysWorld::reset() {
-  pieces.clear(); bonds.clear(); cols.clear(); bodies.clear(); events.clear(); freshBodies.clear(); endedBodies.clear(); shaken.clear(); ghosts.clear(); ghostOf.clear(); wear.clear();
+  pieces.clear(); bonds.clear(); cols.clear(); bodies.clear(); events.clear(); freshBodies.clear(); endedBodies.clear(); laid.clear(); shaken.clear(); ghosts.clear(); ghostOf.clear(); wear.clear(); cars.clear(); wrecks.clear();
   for (auto& g : grid) { g.cols.clear(); g.pieces.clear(); }
   lying = 0; settleWait = 0;
 }

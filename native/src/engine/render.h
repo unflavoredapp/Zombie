@@ -47,7 +47,9 @@ class Renderer {
   void rescale(int hundredths);       // the world drawn smaller or larger than the screen, from the next frame on
   void setMap(const MapData& m, const std::vector<Model>& models, Blob sky, Blob rooms);
   // a square of the map drawn anew (its mesh is made elsewhere, on any thread)
-  void setCell(int k, const MeshOut lists[3]);
+  void setCell(int k, const MeshOut lists[3]) { putCell(k, makeCell(lists)); }
+  static Cell makeCell(const MeshOut lists[3]);
+  void putCell(int k, Cell c);
   int cellOf(vec3 p) const;
   // whatever is loose this frame (rubble in the air, cases): corners in the world, each with its light; three lists as a map's
   MeshOut loose[3];

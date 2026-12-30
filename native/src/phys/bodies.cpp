@@ -36,8 +36,8 @@ int PhysWorld::makeBody(const std::vector<u32>& list, vec3 v, vec3 w, u32 by) {
     Piece& p = pieces[k];
     // cut loose from whatever does not come with it
     std::vector<u32> bs = p.bonds;
-    for (u32 b : bs) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; if (pieces[o].mark != m) { if (pieces[o].state == STANDS || pieces[o].state == LIES) { pieces[o].flags |= P_BARE; dirty(pieces[o].box); shake(o); } cut(b); } }
-    if (p.state == STANDS || p.state == LIES) { dirty(p.box); unplace(k); dropCols(k); if (p.state == LIES) lying--; }
+    for (u32 b : bs) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; if (pieces[o].mark != m) { if (pieces[o].state == STANDS || pieces[o].state == LIES) { bare(o); shake(o); } cut(b); } }
+    if (p.state == STANDS || p.state == LIES) { openUp(k); dirty(k); unplace(k); dropCols(k); if (p.state == LIES) lying--; }
     p.state = FALLS;
     p.flags &= ~(P_GROUND | P_HUNG);
     p.by = by;
@@ -84,8 +84,9 @@ void PhysWorld::restBody(int k) {
     Piece& p = pieces[i];
     toWorld(p, B, R);
     p.state = LIES;
+    p.turns++;
     p.body = -1;
-    p.cell = clampv((int)((p.mid.z - cellFrom) / cellSize), 0, cellsX - 1) * cellsX + clampv((int)((p.mid.x - cellFrom) / cellSize), 0, cellsX - 1);
+    p.cell = cellAt(p.mid);
     p.flags |= P_BARE;
     vec3 h = obbOf(p.shape).h;
     float big = maxOf(h) * 2, vol = p.shape.volume();
@@ -93,7 +94,7 @@ void PhysWorld::restBody(int k) {
     if (p.box.lo.y < map->groundAt(p.mid.x, p.mid.z) + 0.09f) p.flags |= P_GROUND;
     place(i);
     if (p.flags & P_SOLID) addCols(i);
-    dirty(p.box);
+    dirty(i);
     lying++;
   }
   // what it has come to lie on holds it now
@@ -115,6 +116,7 @@ void PhysWorld::restBody(int k) {
     }
     if (!held && list.size() == 1) pieces[i].flags |= P_GROUND;  // (it hangs on some corner this does not see: let it)
   }
+  laid.push_back({B.id, B.x, B.q, 0.24f});
   endBody(k);
   // (rubble does not pile up for ever: the oldest of the small stuff sinks away)
   if (lying > 700) {
@@ -165,7 +167,7 @@ void PhysWorld::splitBody(int k) {
     c = c / std::max(m, 1e-6f);
     if (m < 0.8f) { events.push_back({PhysEvent::CHIPS, pieces[lot[0]].stuff, c, {0, 1, 0}, 0.1f, 2}); for (u32 q : lot) { pieces[q].state = FALLS; pieces[q].bonds.clear(); pieces[q].state = GONE; } continue; }
     vec3 r = c - B.x, v = B.v + cross(B.w, r);
-    makeBody(lot, v + rng.inBall() * std::min(1.6f, B.jolt * 0.16f), B.w * 0.6f + rng.inBall() * std::min(2.0f, B.jolt * 0.2f), B.by);
+    bodies[makeBody(lot, v + rng.inBall() * std::min(1.6f, B.jolt * 0.16f), B.w * 0.6f + rng.inBall() * std::min(2.0f, B.jolt * 0.2f), B.by)].kin = B.kin;
   }
   events.push_back({PhysEvent::DUST, pieces[list[0]].stuff, B.joltAt, {0, 1, 0}, clampv(std::cbrt(B.mass / 900), 0.4f, 3.2f), 1.4f});
   events.push_back({PhysEvent::CHIPS, pieces[list[0]].stuff, B.joltAt, {0, 1, 0}, clampv(std::cbrt(B.mass / 900), 0.3f, 2.0f), clampv(B.mass / 60, 4.0f, 40.0f)});
@@ -193,7 +195,9 @@ float PhysWorld::crushed(vec3 p, float r, float h, u32& by) const {
 
 void PhysWorld::step(float dt) {
   now_ += dt;
+  for (size_t c = 0; c < cars.size(); c++) { Car& q = cars[c]; if (q.gone) q.since += dt; else if (q.burns > 0 && (q.burns -= dt) <= 0) wreck((int)c, q.at + vec3(0, 0.2f, 0), 1.0f, q.by); }
   settleWait -= dt;
+  for (size_t i = 0; i < laid.size();) { if ((laid[i].t -= dt) <= 0) { laid[i] = laid.back(); laid.pop_back(); } else i++; }
   if (!shaken.empty() && settleWait <= 0) { support(false); settleWait = 0.07f; }
   bodiesStep(dt);
 }
@@ -289,6 +293,7 @@ void PhysWorld::bodiesStep(float dt) {
       if (C.box.lo.x > A.box.hi.x + 0.04f) break;
       if ((A.asleep && C.asleep) || !A.box.meets(C.box)) continue;
       if (A.mass < 4 && C.mass < 4) continue;  // (small stuff takes no notice of small stuff)
+      if (A.kin >= 0 && A.kin == C.kin && std::min(A.age, C.age) < 0.5f) continue;
       mat3 RA = toMat3(A.q), RC = toMat3(C.q);
       int got = 0;
       for (size_t i = 0; i < A.obb.size() && got < 24; i++) {
@@ -343,7 +348,7 @@ void PhysWorld::bodiesStep(float dt) {
     quat w{B.w.x * 0.5f * dt, B.w.y * 0.5f * dt, B.w.z * 0.5f * dt, 0}, d = w * B.q;
     B.q = normalize(quat{B.q.x + d.x, B.q.y + d.y, B.q.z + d.z, B.q.w + d.w});
     if (B.jolt > 1.8f && B.mass > 3) events.push_back({PhysEvent::THUD, pieces[B.pieces[0]].stuff, B.joltAt, {0, 1, 0}, std::cbrt(B.mass / 1000), B.jolt});
-    if (B.pieces.size() > 1 && B.jolt > 2.4f) { split.push_back(i); continue; }
+    if (B.pieces.size() > 1 && B.jolt > (B.kin >= 0 ? 7.0f : 2.4f)) { split.push_back(i); continue; }
     if (B.pieces.size() == 1 && B.jolt > 2.8f && B.mass > 420) { const Piece& p = pieces[B.pieces[0]]; if (p.stuff != Stuff::METAL && p.stuff != Stuff::TIN && p.stuff != Stuff::ROCK && !(p.flags & P_PROP) && p.shape.area() > 1.2f) { crack.push_back(i); continue; } }
     float slow = length2(B.v) + length2(B.w) * std::min(1.0f, B.radius * B.radius);
     // (one that only trembles where it is wedged gets nowhere either: it lies as well)

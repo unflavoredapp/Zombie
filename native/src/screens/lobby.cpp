@@ -226,6 +226,8 @@ void Lobby::list(Box b) {
     for (int j = 0; j < 8; j++) ui.rect({b.x + 96 * k + j, r.y + rh / 2 - 4 + j * 0.5f, 1.2f, 8.0f - j}, st);
     ui.text(b.x + 112 * k, ty, full ? "Full" : o.over > 0 ? "Next map" : "Playing", F_SAIRA, 13.5f, st);
     ui.text(b.x + (C[3] + 40) * k, ty, ui.cut(o.name, F_SAIRA_BOLD, 13.5f, 180), F_SAIRA_BOLD, 13.5f, Ink(0xffffff), MID_);
+    // (a friend is in it: what one earns there counts twice)
+    { bool pal = false; for (auto& s : o.who) pal |= social.bond(s.name) == FRIENDS; if (pal) { float nw = std::min(180.0f, ui.width(o.name, F_SAIRA_BOLD, 13.5f)) / 2, px = b.x + (C[3] + 40) * k + nw + 8; ui.panel({px, ty - 12, 32, 16}, {Ink(0x0f5a35), Ink(0x0a3d24), 0, 1, Ink(0x35d07c)}); ui.textIn({px, ty - 12, 32, 16}, "2x", F_SAIRA_BOLD, 12, Ink(0xc6ffdd)); } }
     ui.text(b.x + (C[4] + 40) * k, ty, MODES[o.mode].name, F_SAIRA, 13, Ink(0xd6e3ea), MID_);
     ui.text(b.x + (C[5] + 40) * k, ty, mapTitle(o.map), F_SAIRA, 13, Ink(0xd6e3ea), MID_);
     ui.text(b.x + (C[6] + 40) * k, ty, std::to_string(o.players()) + "/" + std::to_string(o.most), F_SAIRA, 13.5f, Ink(TEXT), MID_);
@@ -310,7 +312,9 @@ void Lobby::room(Box b) {
   Box m{b.x + 12 + side, b.y + 6, mid, b.h - 12};
   ui.panel(m, {Ink(0x070d13, 0.92f), Ink(0x070d13, 0.92f), 0, 1, Ink(LINE, 0.7f)});
   if (button({m.x, m.y, m.w, 62}, full ? "FULL" : "JOIN MATCH", S_MAIN, 25, !full)) { go(o); return; }
-  ui.text(m.x + m.w / 2, m.y + 84, MODES[o.mode].name, F_SAIRA_BOLD, 16, Ink(BRIGHT), MID_);
+  { std::string pal; int many_ = 0; for (auto& s : o.who) if (social.bond(s.name) == FRIENDS) { if (!many_++) pal = s.name; }
+    if (many_) { ui.rect({m.x + 1, m.y + 62, m.w - 2, 34}, Ink(0x0c4428)); ui.text(m.x + m.w / 2, m.y + 76, many_ > 1 ? std::to_string(many_) + " friends are in it" : ui.cut(pal, F_SAIRA_BOLD, 12.5f, 150) + " is in it", F_SAIRA_BOLD, 12.5f, Ink(0xc6ffdd), MID_); ui.text(m.x + m.w / 2, m.y + 91, "Double XP and Dinar", F_SAIRA_BOLD, 13.5f, Ink(0x5dff9f), MID_); }
+    else ui.text(m.x + m.w / 2, m.y + 84, MODES[o.mode].name, F_SAIRA_BOLD, 16, Ink(BRIGHT), MID_); }
   ui.rect({m.x + 1, m.y + 96, m.w - 2, 24}, Ink(0x14222e)); ui.text(m.x + 11, m.y + 113, mapTitle(o.map), F_SAIRA_BOLD, 14, Ink(0xffffff));
   sweep({m.x + 4, m.y + 124, m.w - 8, 132}, ("map-" + o.map).c_str());
   if (button({m.x + 4, m.y + 262, m.w / 2 - 6, 30}, "Room list", S_PLAIN, 13)) { page = ROOMS; return; }
