@@ -38,10 +38,11 @@ struct RoomOf {
   int mode = 0, most = 16;
   float skill = 0.5f, clock = 480, next = 1, over = 0;
   int score[2] = {0, 0};
+  float ebb = 0, bled = 0;              // (the big war: which side holds more of it just now; the ticket that costs)
   std::vector<Seat> who;
   bool mine = false;
   int no = -1;                          // its place in the list
-  int goal() const { return mode == M_FFA ? 25 : mode == M_BOMB ? 5 : 75; }
+  int goal() const { return mode == M_FFA ? 25 : mode == M_BOMB ? 5 : mode == M_WAR ? most * 6 : 75; }
   int players() const { return (int)who.size(); }
   void fill(Rng& r, int n);
   void begin(Rng& r);

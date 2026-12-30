@@ -20,10 +20,10 @@ bool Stage::open(const Pack& assets) {
   fx.hook();
   return true;
 }
-void Stage::leave() { storm.end(); flights.end(); reef.end(); yard.end(); hall.end(); map = nullptr; world = nullptr; }
+void Stage::leave() { storm.end(); flights.end(); reef.end(); yard.end(); hall.end(); wild.end(); map = nullptr; world = nullptr; }
 void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
   storm.begin(m, seed);
-  flights.begin(m); reef.begin(m); yard.begin(m); hall.begin(m); lifts.assign(128, 0.0f); powerT = 0; powerS = 99;
+  flights.begin(m); reef.begin(m); yard.begin(m); hall.begin(m); wild.begin(m); lifts.assign(128, 0.0f); powerT = 0; powerS = 99;
   map = m; world = w;
   men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
   fx.clear();
@@ -122,6 +122,15 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       break;
     }
     case Ev::BOUNCE: fx.impact(e.at, e.dir, -e.dir, e.stuff, 0.2f, 0, true); break;
+    case Ev::SPLASH: {
+      if (dist(e.at, cam.eye) > (e.n == 2 ? 160 : 70)) break;
+      const LitAt l = models.litAt(e.at + vec3(0, 0.5f, 0));
+      // (a round: a thin column of it)
+      if (e.n == 2) { for (int k = 0; k < 3; k++) fx.spray(e.at + vec3(0, 0.05f + 0.22f * k, 0), vec3(e.dir.x * 0.4f, 2.2f + 1.5f * k, e.dir.z * 0.4f), 0.32f + 0.14f * std::min(3.0f, e.a), l); break; }
+      const int n = own ? 2 : 1 + (int)(e.a * 4);
+      for (int k = 0; k < n; k++) fx.spray(e.at + vec3(rng.f(-0.25f, 0.25f), 0.06f, rng.f(-0.25f, 0.25f)), e.dir * 0.30f + vec3(0, 0.8f + e.a * 1.6f, 0), (own ? 0.35f : 0.45f) + 0.5f * e.a, l);
+      break;
+    }
     default: break;
   }
 }
@@ -161,9 +170,13 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
       float lo = 0.97f, hi = 1.03f, vol = 1;
       for (auto& s : SHOTS) if (d->sound == s.key) { rec = s.rec; lo = s.lo; hi = s.hi; vol = s.vol; }
       if (e.n && d->sound != "crossbow") { say("gun_hush", e.at, 3, 48, own ? 0.62f : 0.75f, 0.94f, 1.06f); break; }
-      say(rec, e.at, 7, 130, own ? 0.62f * vol : 0.9f * vol, lo, hi);
+      const float l_ = own ? 0 : dist(e.at, cam.eye);
+      if (l_ < 90) wild.shot();
+      if (l_ < 125) say(rec, e.at, 7, 130, own ? 0.62f * vol : 0.9f * vol, lo, hi);
       if (!own) {
-        float l = dist(e.at, cam.eye);
+        float l = l_;
+        if (l > 95 && time - farShotT < 0.055f && time >= farShotT) break;
+        if (l > 95) farShotT = time;
         if (l > 28) { Say_ s = from(e.at, 26, 320, 0.85f * vol * smooth(22, 60, l)); s.rate = rng.f(0.92f, 1.04f); sound.at("gun_far", e.at, s); }
       }
       break;
@@ -232,7 +245,7 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
     case Ev::SLIDE: say("slide", e.at, 2.2f, 22, 0.5f); break;
     case Ev::HEAL: if (e.n) { say("fol_click", e.at, 1.5f, 14, 0.6f); say("hiss", e.at, 2, 18, 0.5f, 0.96f, 1.04f, (e.a > 0 ? e.a : 1.95f) * 0.62f); } break;
     case Ev::ARMED: if (e.n == 0) say("land", e.at, 2.5f, 20, 0.45f, 1.2f, 1.3f); break;
-    case Ev::SPLASH: say("fs_water", e.at, 3, 30, 0.8f); break;
+    case Ev::SPLASH: if (e.n == 2) { Say_ q = from(e.at, 5, 70, 0.75f); q.rate = rng.f(0.85f, 1.15f); sound.at("plop", e.at, q); break; } say(e.n ? "wade" : "fs_water", e.at, 3, 34, own ? 0.35f + 0.4f * e.a : 0.8f, 0.85f, 1.1f); break;
     default: break;
   }
 }
@@ -307,8 +320,17 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
       // (whoever has fallen goes on falling till something holds him)
       if (world) { float g = world->ground(in.pos.x, in.pos.z, in.pos.y, 0.2f); if (in.pos.y > g + 0.01f) in.pos.y = std::max(g, in.pos.y - 6 * dt); }
     }
-    m.step(dt, in);
+    // (every joint of his anew each frame only near by. Further off every other one, every fourth; out of sight now and then)
+    m.late += dt;
+    const vec3 to_ = in.pos - cam.eye;
+    const float away = length(to_) * (std::tan(cam.fov / 2) / 0.7f);
+    int every = (int)i == e.who || away < 26 ? 1 : away < 60 ? 2 : away < 130 ? 3 : 5;
+    if (every > 1 && dot(to_, rotate(cam.rot, {0, 0, -1})) < -6) every *= 3;
+    if (every > 1 && !in.dead && !m.in.dead && (turn_ + i) % every && dist(m.in.pos, in.pos) < 1.5f) { m.shift(in.pos); continue; }
+    m.step(m.late, in);
+    m.late = 0;
   }
+  turn_++;
   for (auto& d : dead) { d.t += dt; if (world) { float g = world->ground(d.m.in.pos.x, d.m.in.pos.z, d.m.in.pos.y, 0.2f); if (d.m.in.pos.y > g + 0.01f) d.m.in.pos.y = std::max(g, d.m.in.pos.y - 6 * dt); } d.m.step(dt, d.m.in); }
   dead.erase(std::remove_if(dead.begin(), dead.end(), [](const Body_& d) { return d.t > 26; }), dead.end());
   eye(dt);
@@ -320,6 +342,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   indoors += ((1 - sat(l.open * 1.6f)) - indoors) * ease(2.5f, dt);
   sound.place(indoors, 12);
   flights.sounds(cam.eye, mute); reef.sounds(cam.eye, mute); yard.sounds(cam.eye, mute); hall.sounds(cam.eye, mute);
+  wild.sounds(cam.eye, dt, indoors, mute);
   storm.sounds(clock, cam.eye, 1 - indoors, cam.eye.y - (map ? map->groundAt(0, 0) : 0) > 3.9f ? 1.0f : 0.45f, mute);
 }
 
@@ -456,13 +479,18 @@ void Stage::draw(View& v) {
   models.begin();
   models.time = time;
   float zoom = std::tan(fovBase * PI / 360) / std::max(0.05f, std::tan(cam.fov / 2)) * (renderer.q.rich ? 1.0f : 0.72f);
+  const vec3 fwd_ = rotate(cam.rot, {0, 0, -1});
+  const float half_ = std::tan(cam.fov / 2), edge_ = 1 / std::sqrt(1 + half_ * half_ * (1 + sq((float)gpu.width / std::max(1, gpu.height))));
   for (size_t i = 0; i < now.size(); i++) {
     if (!(now[i].f & O_USED)) continue;
     bool own = (int)i == eyes.who && lastWho >= 0;
     if (!(now[i].f & O_ALIVE) && !men[i].in.dead) continue;
     men[i].hasGun = (now[i].f & O_ALIVE) != 0 && !(now[i].f & O_BUSY);
     if (own && dist(men[i].in.pos, cam.eye) > 4) own = false;
-    if (dist(men[i].in.pos, cam.eye) > 180) continue;
+    // (what is neither before us nor near enough to throw a shadow there is left out)
+    const vec3 to_ = men[i].in.pos - cam.eye;
+    const float l_ = length(to_);
+    if (l_ > 700 || (l_ > 50 && !own && dot(to_, fwd_) < l_ * edge_ - 3)) continue;
     men[i].draw(cam.eye, zoom, 0, own);
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);

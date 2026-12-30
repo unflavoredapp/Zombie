@@ -33,6 +33,7 @@ struct Held {
   HoldKind kind = HK_OTHER;
   std::vector<HeldPart> parts;
   std::vector<int> whole;            // as others see it
+  int less[2] = {-1, -1};            // ...from further off, and from far off
   std::unordered_map<std::string, HeldClip> clips;
   std::vector<Fitting> fits;
   bool dot = false; float dotY = 0, dotZ = 0, dotView = 0.15f;

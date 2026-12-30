@@ -45,9 +45,10 @@ struct View {
 
 // one square of the map as the card holds it
 struct Cell {
-  struct List { Buf pos, rest, index; u32 count = 0; bool wide = false; } list[3];
+  struct List { Buf pos, rest, index; u32 count = 0, from[3] = {}, many[3] = {}; bool wide = false; } list[3];   // from, many: near by, far off, further off still
   Box3 box;
   bool on = false;
+  u8 less = 0;                  // which of those it is just now
 };
 
 class Land;
@@ -74,6 +75,9 @@ class Renderer {
   Tex& blurred() { return soft[0]; }
   vec3 skyColor() const { return env.skyUp; }
   int draws = 0, tris = 0;
+  struct Part_ { const char* what; int draws, tris; };
+  std::vector<Part_> parts_;          // ...what of it was for what, up to each of these
+  void mark(const char* what) { gpu.timeMark(what); parts_.push_back({what, draws, tris}); }
   float exposure = 1;
   bool snap(const char* ppm);         // the screen as it is, into a file (for tests)
   bool picture(const std::string& bmp, int every = 1, float* black = nullptr);
@@ -202,7 +206,7 @@ class Renderer {
   void makeSky(Blob b);
   void makeRooms(Blob b);
   void shadows(const View& v);
-  void drawCells(int list, const Frustum& f, int pass, const std::vector<int>& order);
+  void drawCells(int list, const Frustum& f, int pass, const std::vector<int>& order, int less = 0);   // less: no more of them than that (0 near by .. 2)
   std::vector<int> nearFirst(vec3 eye, const Frustum& f);
   void pass(const char* ps, Tex& to, int level, ID3D11ShaderResourceView* t0, int sw, int sh, ID3D11ShaderResourceView* t1 = nullptr);
   void expose(const View& v);

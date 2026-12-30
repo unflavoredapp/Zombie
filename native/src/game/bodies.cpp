@@ -15,7 +15,7 @@ bool Bodies::load(Blob b, MeshBank& bank) {
   if (nb != BONES) { logf("bodies: %u bones?", nb); return false; }
   for (u32 k = 0; k < nb; k++) { names[k] = r.str(); parent[k] = r.get<i32>(); local[k] = r.get<vec3>(); bind[k] = r.get<vec3>(); }
   u32 n = r.get<u32>();
-  for (u32 k = 0; k < n; k++) { u32 nl = r.get<u32>(); for (u32 l = 0; l < nl; l++) { int m = r.get<i32>(); if (k < 3 && l < 4) mesh[k][l] = m; } }
+  for (u32 k = 0; k < n; k++) { u32 nl = r.get<u32>(); for (u32 l = 0; l < nl; l++) { int m = r.get<i32>(); if (k < 3 && l < BODY_LESS) mesh[k][l] = m; } }
   n = r.get<u32>();
   std::vector<size_t> where;
   for (u32 k = 0; k < n; k++) {
@@ -286,15 +286,21 @@ void Man::reach(int up, int fore, int hand, vec3 to, vec3 pole) {
 }
 vec3 Man::muzzleAt() const { const Held* h = armory.held(in.item); return h ? point(gun, h->muzzle) : bone[B_HANDR].pos(); }
 
+void Man::shift(vec3 to) {
+  const vec3 d = to - in.pos;
+  in.pos = to;
+  for (auto& m : bone) m.setPos(m.pos() + d);
+  gun.setPos(gun.pos() + d);
+}
 void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
   vec3 mid = bone[B_CHEST].pos();
   float d = dist(mid, eye) / std::max(0.2f, zoom);
-  int lod = d < 11 ? 0 : d < 24 ? 1 : d < 46 ? 2 : 3;
+  int lod = d < 11 ? 0 : d < 24 ? 1 : d < 46 ? 2 : d < 80 ? 3 : d < 170 ? 4 : 5;
   std::vector<mat4> m(BONES + 1);
   for (int b = 0; b < BONES; b++) m[b] = bone[b] * translation(-bodies.bind[b]);
   m[BONES] = gun;
   Thing t;
-  u32 now = models.bone(m.data(), BONES + 1), was = last.size() == m.size() ? models.bone(last.data(), BONES + 1) : now;
+  u32 now = models.bone(m.data(), BONES + 1), was = last.size() == m.size() && d < 60 ? models.bone(last.data(), BONES + 1) : now;
   LitAt l = models.litAt(mid);
   t.bank = 1; t.mesh = bodies.mesh[look % 3][lod]; t.layer = look % 3; t.bones = now; t.was = was;
   t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = mid; t.radius = 1.3f; t.dist = d; t.hurt = hurt; t.seen = !onlyShadow;
@@ -315,9 +321,10 @@ void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
     }
   }
   const Held* h = in.swim || !hasGun ? nullptr : armory.held(in.item);
-  if (h && h->kind != HK_FISTS && d < 90) {
+  if (h && h->kind != HK_FISTS && d < 200) {
     t.bank = 0; t.layer = 0; t.bones = now + BONES; t.was = was + BONES; t.radius = 0.8f; t.hurt = 0; t.paint = in.paint;
-    for (int k : h->whole) { t.mesh = k; models.add(t); }
+    if (d > 13 && h->less[1] >= 0) { t.mesh = h->less[d > 42]; t.shadow = d < 60; models.add(t); t.shadow = true; }
+    else for (int k : h->whole) { t.mesh = k; models.add(t); }
     // what is on it
     if (d < 26) for (auto& f : h->fits) {
       if (f.slot > 3 || ((in.parts >> (f.slot * 2)) & 3) != f.k) continue;

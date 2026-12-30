@@ -28,6 +28,7 @@ class Models {
   void add(const Thing& t) { things.push_back(t); }
   void addOwn(const Thing& t) { own.push_back(t); }  // of our own hands
   std::vector<Thing>& added() { return things; }
+  size_t howMany() const { return things.size(); }
   float ownFov = 1.187f;                           // those are seen through a lens of their own; where they are is told from the eye on
   vec3 ownMid; float ownReach = 0.6f;              // the ball the weapon in our hands lies in
   void put();                                      // the frame's bones to the card

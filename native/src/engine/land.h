@@ -42,12 +42,13 @@ class Land {
   CBuf<Data> data;
   Tex height, slope, cover[2], hillTex, plantTex, farPic, farWay;
   Buf patch, patchIndex, chunkInst, meshV, meshI, plantInst, plantInst2, tiles, beyondV, beyondI, waterV;
-  u32 patchCount = 0, beyondCount = 0, waterCount = 0, instRoom = 0;
+  u32 patchFrom[3] = {}, patchCount[3] = {};  // a patch with all its corners, with every other one, every fourth
+  u32 beyondCount = 0, waterCount = 0, instRoom = 0;
   ID3D11InputLayout *inPatch = nullptr, *inPlant = nullptr, *inFar = nullptr, *inTile = nullptr, *inBeyond = nullptr, *inWater = nullptr;
   Range range[plants::KINDS][2];
   std::vector<Chunk> chunks[6];               // all of them, level by level
   int side[6] = {};
-  std::vector<vec4> chosen;
+  std::vector<vec4> chosen[3];
   std::vector<Inst> all;                      // every tree, then every bush, square by square
   std::vector<Grown> squares, scrub;
   std::vector<u32> placeOf;                   // where the trees went, by the map's own numbers

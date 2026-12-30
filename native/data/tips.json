@@ -17,6 +17,20 @@
   "Lost? The clock tower stands where the two streets cross.",
   "A car is good cover until a grenade finds it."
  ],
+ "valley": [
+  "Three ways cross the river: the big bridge, the timber bridge in the south, and the shallows. Everywhere else you swim.",
+  "The top of the dam looks over the whole valley, and the whole valley looks at the top of the dam.",
+  "Woods hide you. Whoever stands in the open sees nothing but leaves.",
+  "Every house in the village can be gone into, and every one of them can be brought down.",
+  "The church tower has a stair up to its bells. So does the mill at the works, all five floors of it.",
+  "Trenches run on both sides of the bridge. They lead close to it without anybody seeing you."
+ ],
+ "war": [
+  "Stand in a point to take it. The more of you there are, the faster it goes.",
+  "The side that holds fewer points loses tickets all the time. So does the side whose soldiers fall.",
+  "Pick where you come in on the map: your camp, a point your side holds, or beside one of your squad.",
+  "Your squad has white edges on the map. They go where you go."
+ ],
  "tdm": [
   "Stay near your side. Two guns on one door win most fights.",
   "The first side to 75 kills wins, and every death of yours is one for them."
@@ -26,7 +40,7 @@
   "Every shot tells the others where you are. Move on after a kill."
  ],
  "snd": [
-  "The bomb lies on the ground in the attackers' spawn. Whoever walks over it carries it.",
+  "The bomb lies on the ground in the attackers' spawn. Press E to pick it up.",
   "The bomb takes a code on its keypad, to arm it and to stop it. Keep the way behind you covered.",
   "Nobody comes back before the next round. Take your time."
  ],

@@ -173,6 +173,7 @@ class Match {
   // the big war
   War war;
   bool canDeploy(const Player& p, int where) const;
+  void midway();                        // it has been going on for a while: the places near each camp are taken, one or two in the middle fought for
   int troopOf(const Player& p) const;   // which of War::troops is his (-1: none)
 
  private:

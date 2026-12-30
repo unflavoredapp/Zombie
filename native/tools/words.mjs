@@ -10,6 +10,14 @@ const TEAM = new Function(`return ${src.match(/const TEAM = new Set\((\[[^\]]*\]
 const SORE = new Function(`return ${src.match(/const SORE = new Set\((\[[^\]]*\])\)/)[1]}`)();
 const places = {};
 for (const id of ['harrow', 'meridian', 'kestrel', 'frostpeak']) places[id] = (await import(path.join(root, `shared/${id}.js`))).PLACES;
+// (the valley: where on it, from the smallest place to the largest)
+places.valley = [
+  [-60, 8, 60, 32, 'on the bridge'], [-150, -360, 150, -316, 'up on the dam'], [-62, -314, 62, -222, 'at A, under the dam'], [-262, -140, -150, -8, 'in the village, B'], [-90, -40, 90, 80, 'at the river by C'],
+  [146, 24, 282, 156, 'at the works, D'], [34, 196, 134, 342, 'in the rail yard, E'], [-268, 158, -168, 262, 'on the farm, F'], [190, -232, 282, -140, 'up at the radio station, G'],
+  [-468, 0, -376, 116, 'by the camp in the west'], [376, -90, 468, 20, 'by the camp in the east'], [-60, -222, 70, -40, 'at the upper river'], [-70, 80, 80, 200, 'at the lower river'], [-60, 200, 34, 342, 'by the timber bridge'],
+  [-468, -366, -262, 0, 'in the woods in the north west'], [262, -366, 468, -90, 'in the woods in the north east'], [-468, 116, -268, 342, 'in the woods in the south west'], [282, 156, 468, 342, 'in the woods in the south east'],
+  [-262, -222, -60, -8, 'in the fields by the village'], [70, -222, 262, 24, 'on the slopes under G'], [-268, -8, -90, 158, 'in the fields in the west'], [134, 156, 282, 342, 'in the fields in the south'],
+];
 // What they write outside a match: into the channel, and to somebody. {n} whom, {r} a room, {m} its mode, {p} who is in it, {k} a number, {g} a gun, {a} {b} a score.
 const TALK = {
   // into the channel, about what is so

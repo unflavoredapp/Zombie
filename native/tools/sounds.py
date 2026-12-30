@@ -259,6 +259,20 @@ put('lose', [mix((0, chord((220, 262, 330), 0.5) * 0.6), (0.52, chord((196, 233,
 
 # ---- fountains; the power of a house cut, and given back; the show in the hall: three notes that call for it, and its music, 24 seconds of it
 put('fountain', [loop(band(noise(5.2), 700, 7600) * knots(5.2, 40, 0.65, 1.1) * 0.30 + band(noise(5.2), 130, 520) * 0.10 + drops(5.2, 1500, 900, 3900, 0.007) * 0.30)], gain=0.42)
+
+# ---- out in the open: the wind in the leaves, a river, birds (whistles that slide, each kind its own way)
+put('leaves', [loop(band(noise(9.4), 900, 6400, 1) * knots(9.4, 21, 0.22, 1.0) * 0.55 + band(noise(9.4), 170, 760, 1) * knots(9.4, 13, 0.3, 0.9) * 0.55)], gain=0.4)
+put('river', [loop(band(noise(7.6), 230, 1700, 1) * knots(7.6, 46, 0.72, 1.05) * 0.55 + band(noise(7.6), 2300, 7000, 1) * knots(7.6, 60, 0.5, 1.0) * 0.12 + drops(7.6, 1700, 380, 1600, 0.013) * 0.34)], gain=0.5)
+def whistle(sec, pts, hum_=0.0):
+    t = t_(sec); f = np.interp(t / sec, np.linspace(0, 1, len(pts)), pts); f = f * (1 + hum_ * np.sin(2 * np.pi * 34 * t))
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * np.clip(t / sec, 0, 1)) ** 0.7
+def tit(k): a, b = 4300 * k, 3350 * k; return mix(*[(i * 0.27, mix((0, whistle(0.09, [a, a * 0.985])), (0.12, whistle(0.11, [b, b * 1.02]) * 0.8))) for i in range(int(rng.integers(3, 7)))])
+def warble(k): return mix(*[(i * 0.082 + rng.uniform(0, 0.012), whistle(rng.uniform(0.05, 0.09), rng.uniform(2700, 5900, 3) * k) * rng.uniform(0.45, 1)) for i in range(int(rng.integers(9, 19)))])
+def flute(k): return mix(*[(i * 0.31 + rng.uniform(0, 0.05), whistle(rng.uniform(0.14, 0.27), rng.uniform(1750, 2900, 3) * k, rng.choice([0, 0, 0.02])) * rng.uniform(0.6, 1)) for i in range(int(rng.integers(3, 6)))])
+def tsip(k): return mix((0, whistle(0.05, [6400 * k, 5200 * k])), (rng.uniform(0.3, 0.6), whistle(0.05, [6300 * k, 5150 * k]) * 0.7))
+put('bird', [f(k) for f, k in ((tit, 1.0), (warble, 1.0), (flute, 1.0), (tsip, 1.0), (tit, 1.09), (warble, 0.86), (flute, 0.9), (tsip, 0.93), (warble, 1.12), (flute, 1.1))], each=True, gain=0.5)
+# (a round into water)
+put('plop', [mix((0, band(noise(0.22), 500, 5200) * dec(0.22, 0.045, 0.002)), (0.01, tone(0.16, rng.uniform(320, 420), rng.uniform(640, 900)) * dec(0.16, 0.035, 0.004) * 0.7), (0.05, drops(0.35, 34, 700, 2600, 0.008) * 0.5)) for _ in range(4)], each=True, gain=0.8)
 def clunk(f=1.0): return mix((0, band(noise(0.10), 500, 5200) * dec(0.10, 0.007) * 0.9), (0, tone(0.22, 130 * f, 44 * f) * dec(0.22, 0.05) * 1.1), (0.012, modes(0.3, np.array([310, 540, 890]) * f, [0.07, 0.05, 0.03], [0.4, 0.3, 0.2])))
 put('power_off', [mix((0, clunk()), (0.02, sum(np.sin(2 * np.pi * h * np.cumsum(np.interp(t_(2.4), [0, 0.15, 2.4], [100, 96, 17])) / SR) * a for h, a in ((1, 0.5), (2, 0.35), (3, 0.14))) * dec(2.4, 0.8, 0.01) * 0.5), *[(q, clunk(1.5) * 0.28) for q in (0.24, 0.41, 0.72)])], gain=0.95)
 put('power_on', [mix((0, clunk(0.9)), *[(q, clunk(1.4) * 0.35) for q in (0.35, 0.62, 1.0)], (0.05, sum(np.sin(2 * np.pi * h * np.cumsum(np.interp(t_(1.8), [0, 1.0, 1.8], [22, 100, 100])) / SR) * a for h, a in ((1, 0.5), (2, 0.35), (3, 0.14))) * np.interp(t_(1.8), [0, 0.8, 1.8], [0, 0.45, 0])))], gain=0.95)

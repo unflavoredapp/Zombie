@@ -58,7 +58,9 @@ for (let k = 0; k < 3; k++) {
     for (let q = 0; q < 4; q++) b.f32(w[q] / t);
   }
   const mid = MeshoptSimplifier.simplify(own, pos, 3, 9000 * 3, 0.05)[0], least = MeshoptSimplifier.simplify(far, pos, 3, 1400 * 3, 0.2, ['LockBorder'])[0];
-  const lists = [own, mid, far, least];
+  // (and far off, where the big war is fought: about as many as a finger has joints, and hardly any)
+  const small = MeshoptSimplifier.simplifySloppy(Uint32Array.from(far), pos, 3, null, 620 * 3, 1)[0], dot = MeshoptSimplifier.simplifySloppy(Uint32Array.from(far), pos, 3, null, 190 * 3, 1)[0];
+  const lists = [own, mid, far, least, small, dot];
   b.u32(lists.length);
   for (const l of lists) b.list(Uint32Array.from(l));
   console.log('soldier', k, 'corners', n, 'triangles', lists.map((l) => l.length / 3).join(' '));

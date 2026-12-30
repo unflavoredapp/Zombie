@@ -6,7 +6,9 @@
 using namespace look;
 
 Lobby lobby;
-const std::vector<MapOf> MAPS = {{"harrow", {M_TDM, M_FFA, M_BOMB}}, {"meridian", {M_BOMB, M_TDM, M_FFA}}};
+const std::vector<MapOf> MAPS = {{"valley", {M_WAR}}, {"harrow", {M_TDM, M_FFA, M_BOMB}}, {"meridian", {M_BOMB, M_TDM, M_FFA}}};
+// what there is to play, the largest first
+static const int PLAYED[4] = {M_WAR, M_BOMB, M_TDM, M_FFA};
 static bool hasMap(const std::string& id) { return app.maps && app.maps->get(id + ".map"); }
 static std::vector<const MapOf*> mapsNow() { std::vector<const MapOf*> l; for (auto& m : MAPS) if (hasMap(m.id)) l.push_back(&m); return l; }
 static Rng RNG((u64)std::time(nullptr));
@@ -15,13 +17,14 @@ static std::vector<vec4> EMBERS;
 // ---------------------------------------------------------------- the rooms: matches that are always on
 void Lobby::fresh() {
   rooms.clear();
-  static const char* TITLES[] = {"%s nonstop", "%s TDM", "No rules FFA", "Bomb squad", "Lunch break TDM", "Everyone welcome", "Rifles only pls", "24/7 %s", "Late night FFA", "One more round"};
+  static const char* TITLES[] = {"%s, 60 against 60", "Conquest all day", "%s nonstop", "%s TDM", "No rules FFA", "Bomb squad", "Lunch break TDM", "Everyone welcome", "Rifles only pls", "24/7 %s", "Late night FFA", "One more round"};
   auto l = mapsNow();
   if (l.empty()) return;
-  static const int MODE_OF[] = {M_BOMB, M_TDM, M_FFA, M_BOMB, M_TDM, M_TDM, M_TDM, M_BOMB, M_FFA, M_TDM};
-  for (int i = 0; i < 10; i++) {
+  static const int MODE_OF[] = {M_WAR, M_WAR, M_BOMB, M_TDM, M_FFA, M_BOMB, M_TDM, M_TDM, M_TDM, M_BOMB, M_FFA, M_TDM};
+  for (int i = 0; i < 12; i++) {
     RoomOf r;
     r.mode = MODE_OF[i];
+    if (r.mode == M_WAR) r.most = 120;
     std::vector<const MapOf*> can;
     for (auto* m : l) if (std::find(m->modes.begin(), m->modes.end(), r.mode) != m->modes.end()) can.push_back(m);
     if (can.empty()) continue;
@@ -30,7 +33,7 @@ void Lobby::fresh() {
     std::snprintf(b, sizeof b, TITLES[i], mapTitle(r.map).c_str());
     r.name = b;
     r.skill = RNG.f(0.35f, 0.7f);
-    r.fill(RNG, RNG.i(13, 16));
+    r.fill(RNG, RNG.i(r.most - 3, r.most - (i ? 0 : 1)));     // (the first of them always has a place for us)
     r.begin(RNG);
     float on = RNG.f(20, 260);
     for (float t = 0; t < on; t += 0.5f) r.step(0.5f, RNG);
@@ -71,7 +74,7 @@ void Lobby::go(const RoomOf& r) {
 }
 void Lobby::quick() {
   std::vector<int> l;
-  for (int i = 0; i < (int)rooms.size(); i++) if (rooms[i].players() < rooms[i].most && !rooms[i].over && std::max(rooms[i].score[0], rooms[i].score[1]) < rooms[i].goal() * 0.6f) l.push_back(i);
+  for (int i = 0; i < (int)rooms.size(); i++) if (rooms[i].players() < rooms[i].most && !rooms[i].over && (rooms[i].mode == M_WAR ? std::min(rooms[i].score[0], rooms[i].score[1]) > rooms[i].goal() * 0.4f : std::max(rooms[i].score[0], rooms[i].score[1]) < rooms[i].goal() * 0.6f)) l.push_back(i);
   if (l.empty()) for (int i = 0; i < (int)rooms.size(); i++) if (rooms[i].players() < rooms[i].most) l.push_back(i);
   if (!l.empty()) go(rooms[l[(size_t)RNG.i(0, (int)l.size() - 1)]]);
 }
@@ -289,25 +292,31 @@ void Lobby::room(Box b) {
     if (!ffa) ui.pic({sx, q.y + 7, 34, 34}, "sign-" + std::to_string(s), teamInk(s).mixed(Ink(0xffffff), 0.35f));
     ui.text(ffa ? q.x + 14 : s ? sx - 10 : sx + 44, q.y + 32, title, F_OSWALD, 20, Ink(0xffffff), s && !ffa ? RIGHT_ : LEFT_, 0.02f, 1);
     if (!ffa) ui.text(s ? q.x + 14 : q.x + q.w - 14, q.y + 34, std::to_string(o.score[s]), F_OSWALD, 26, Ink(0xffffff), s ? LEFT_ : RIGHT_, 0, 1);
-    float y = q.y + 48, rh = 34;
+    const bool many = o.most > 40;                 // (sixty a side: a list to be scrolled)
+    float y = q.y + 48, rh = many ? 27 : 34;
     ui.rect({q.x + 1, y, q.w - 2, 20}, Ink(0x04080c, 0.9f));
     ui.text(q.x + 12, y + 14, "Level", F_SAIRA, 12, Ink(BRIGHT)); ui.text(q.x + 90, y + 14, "Player", F_SAIRA, 12, Ink(BRIGHT)); ui.text(q.x + q.w - 62, y + 14, "K", F_SAIRA, 12, Ink(BRIGHT), RIGHT_); ui.text(q.x + q.w - 18, y + 14, "D", F_SAIRA, 12, Ink(BRIGHT), RIGHT_);
     y += 20;
+    const Box V{q.x + 1, y, q.w - 2, q.y + q.h - y - 2};
+    if (many) { scrolled(V, roomScroll[s], o.most / 2 * rh); y -= roomScroll[s].at; }
     for (int i = 0; i < o.most / 2; i++) {
-      Box r{q.x + 1, y, q.w - 2, rh};
+      Box r{q.x + 1, y, q.w - (many ? 10 : 2), rh};
+      if (many && (r.y + r.h < V.y || r.y > V.y + V.h)) { y += rh; continue; }
+      const float c_ = many ? -4 : 0;               // (the letters, up with the narrower rows)
       ui.rect(r, Ink(i & 1 ? 0x0a141c : 0x101d28, 0.9f));
       if (i < (int)row[s].size()) {
         const Seat& p = *row[s][i];
         int lv = people.level(p.name);
         if (ui.hot(r)) { ui.shade(r, Ink(0x2a6f9c, 0.75f), Ink(0x1f5a80, 0.45f)); ui.rect({r.x, r.y, 2.4f, r.h}, Ink(BRIGHT)); }
-        if (social.bond(p.name) == FRIENDS) ui.pic({q.x + q.w - 112, y + 11, 13, 13}, "ico-star", Ink(GOLD));
+        if (social.bond(p.name) == FRIENDS) ui.pic({q.x + q.w - 112, y + 11 + c_, 13, 13}, "ico-star", Ink(GOLD));
         if (clicked(r)) meet(p.name);
-        hud.rank(r.x + 12, y + 6, 18, lv, 1, dashesOf(people.xpOf(p.name)));
-        ui.text(r.x + 40, y + 22, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); ui.text(r.x + 90, y + 22, ui.cut(p.name, F_SAIRA_BOLD, 14, q.w - 200), F_SAIRA_BOLD, 14, Ink(0xffffff));
-        ui.text(q.x + q.w - 62, y + 22, std::to_string(p.kills), F_SAIRA_BOLD, 14, Ink(0xffffff), RIGHT_); ui.text(q.x + q.w - 18, y + 22, std::to_string(p.deaths), F_SAIRA, 14, Ink(0xa9c0cd), RIGHT_);
+        hud.rank(r.x + 12, y + 6 + c_, 18, lv, 1, dashesOf(people.xpOf(p.name)));
+        ui.text(r.x + 40, y + 22 + c_, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); ui.text(r.x + 90, y + 22 + c_, ui.cut(p.name, F_SAIRA_BOLD, 14, q.w - 200), F_SAIRA_BOLD, 14, Ink(0xffffff));
+        ui.text(q.x + q.w - 62, y + 22 + c_, std::to_string(p.kills), F_SAIRA_BOLD, 14, Ink(0xffffff), RIGHT_); ui.text(q.x + q.w - 18, y + 22 + c_, std::to_string(p.deaths), F_SAIRA, 14, Ink(0xa9c0cd), RIGHT_);
       } else if (s == mine && i == (int)row[s].size()) { ui.panel(r, {Ink(0x12384c, 0.6f), Ink(0x12384c, 0.6f), 0, 1, Ink(CYAN)}); ui.textIn(r, "Your place", F_SAIRA_BOLD, 14, Ink(BRIGHT)); }
       y += rh;
     }
+    if (many) { ui.unclip(); scrollBar(V, roomScroll[s], o.most / 2 * rh); }
   }
   Box m{b.x + 12 + side, b.y + 6, mid, b.h - 12};
   ui.panel(m, {Ink(0x070d13, 0.92f), Ink(0x070d13, 0.92f), 0, 1, Ink(LINE, 0.7f)});
@@ -335,8 +344,8 @@ void Lobby::room(Box b) {
 void Lobby::choose(Box b) {
   ui.text(b.x + 12, b.y + 27, "Choose what to play", F_OSWALD_LIGHT, 20, Ink(0xffffff)); ui.text(b.x + 12, b.y + 45, "You go into a match with a place in it, or a new one", F_SAIRA, 13, Ink(0x8fc8ea));
   float y = b.y + 60, mw = 176;
-  static const int M[3] = {M_BOMB, M_TDM, M_FFA};
-  for (int i = 0; i < 3; i++) {
+  static const int* const M = PLAYED;
+  for (int i = 0; i < 4; i++) {
     Box r{b.x + 8, y + i * 38.0f, mw, 33};
     bool on = modes[i];
     ui.panel(r, {Ink(on ? 0x173449 : 0x0d1820, 0.95f), Ink(on ? 0x0f2230 : 0x0a131a, 0.95f), 0, 1, Ink(on ? 0x3b7ea6 : LINE, 0.8f)});
@@ -350,7 +359,7 @@ void Lobby::choose(Box b) {
     Box c{x + i * (w + 6), y, w, h};
     bool ok = false, on = maps[at];
     std::string tag;
-    for (int k = 0; k < 3; k++) if (std::find(l[i]->modes.begin(), l[i]->modes.end(), M[k]) != l[i]->modes.end()) { ok |= modes[k]; static const char* S[3] = {"S&D", "TDM", "FFA"}; tag += (tag.empty() ? "" : " \xC2\xB7 ") + std::string(S[k]); }
+    for (int k = 0; k < 4; k++) if (std::find(l[i]->modes.begin(), l[i]->modes.end(), M[k]) != l[i]->modes.end()) { ok |= modes[k]; static const char* S[4] = {"60 V 60", "S&D", "TDM", "FFA"}; tag += (tag.empty() ? "" : " \xC2\xB7 ") + std::string(S[k]); }
     bool hot = ui.hot(c);
     sweep(c, ("map-" + std::string(l[i]->id)).c_str(), on && ok ? 0 : 0.8f, on && ok ? Ink(hot ? 1.08f : 1, hot ? 1.08f : 1, hot ? 1.08f : 1) : Ink(0.5f, 0.5f, 0.5f));
     ui.panel({c.x, c.y + c.h - 60, c.w, 60}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0.75f)});
@@ -364,9 +373,9 @@ void Lobby::choose(Box b) {
   if (button({b.x + b.w - 224, b.y + b.h - 50, 212, 38}, "PLAY", S_GOLD, 20, !can.empty())) {
     // a room that is on and fits, or a new one
     std::vector<int> fit;
-    for (int i = 0; i < (int)rooms.size(); i++) for (int m : can) if (rooms[i].map == MAPS[m].id && rooms[i].players() < rooms[i].most && !rooms[i].over) for (int k = 0; k < 3; k++) if (modes[k] && rooms[i].mode == M[k]) fit.push_back(i);
+    for (int i = 0; i < (int)rooms.size(); i++) for (int m : can) if (rooms[i].map == MAPS[m].id && rooms[i].players() < rooms[i].most && !rooms[i].over) for (int k = 0; k < 4; k++) if (modes[k] && rooms[i].mode == M[k]) fit.push_back(i);
     if (!fit.empty()) go(rooms[fit[(size_t)RNG.i(0, (int)fit.size() - 1)]]);
-    else { const MapOf& m = MAPS[can[(size_t)RNG.i(0, (int)can.size() - 1)]]; RoomOf r; r.map = m.id; r.mine = true; for (int k = 0; k < 3; k++) if (modes[k] && std::find(m.modes.begin(), m.modes.end(), M[k]) != m.modes.end()) r.mode = M[k]; go(r); }
+    else { const MapOf& m = MAPS[can[(size_t)RNG.i(0, (int)can.size() - 1)]]; RoomOf r; r.map = m.id; r.mine = true; for (int k = 0; k < 4; k++) if (modes[k] && std::find(m.modes.begin(), m.modes.end(), M[k]) != m.modes.end()) r.mode = M[k]; if (r.mode == M_WAR) r.most = 120; go(r); }
   }
 }
 void Lobby::create(Box b) {
@@ -381,15 +390,16 @@ void Lobby::create(Box b) {
   auto label = [&](const char* t) { ui.text(x, y, t, F_SAIRA_BOLD, 12.5f, Ink(DIM)); y += 9; };
   label("Name"); typed({x, y, lw, 34}, newName, newFocus, 28, "What it is called"); y += 58;
   label("Map"); { std::vector<std::string> n; for (auto* q : l) n.push_back(mapTitle(q->id)); choice({x, y, lw, 32}, n, newMap); } y += 56;
-  label("Mode"); { std::vector<std::string> n; for (int q : l[newMap]->modes) n.push_back(q == M_BOMB ? "Search and Destroy" : q == M_TDM ? "Team Deathmatch" : "Free-for-all"); newMode = clampv(newMode, 0, (int)n.size() - 1); choice({x, y, lw, 32}, n, newMode); } y += 56;
-  label("Players"); choice({x, y, lw, 32}, {"8", "16", "24"}, newMost); y += 56;
+  label("Mode"); { std::vector<std::string> n; for (int q : l[newMap]->modes) n.push_back(MODES[q].name); newMode = clampv(newMode, 0, (int)n.size() - 1); choice({x, y, lw, 32}, n, newMode); } y += 56;
+  const bool big = m.modes[newMode] == M_WAR;
+  label("Players"); if (big) choice({x, y, lw, 32}, {"32", "64", "120"}, newMany); else choice({x, y, lw, 32}, {"8", "16", "24"}, newMost); y += 56;
   label("Bots"); choice({x, y, lw, 32}, {"Easy", "Normal", "Hard"}, newSkill); y += 56;
   sweep({x + lw + 30, b.y + 58, b.w - lw - 78, 220}, ("map-" + std::string(l[newMap]->id)).c_str());
   ui.text(x + lw + 42, b.y + 84, mapTitle(l[newMap]->id), F_OSWALD, 20, Ink(0xffffff), LEFT_, 0, 1.4f);
   int mode = l[newMap]->modes[newMode];
   float yy = b.y + 304;
   for (auto& s : ui.wrap(MODES[mode].goal, F_SAIRA, 14, b.w - lw - 78)) { ui.text(x + lw + 30, yy, s, F_SAIRA, 14, Ink(0xc2d4de)); yy += 18; }
-  if (button({b.x + b.w - 236, b.y + b.h - 56, 212, 40}, "START", S_GOLD, 20)) { static const int N[3] = {8, 16, 24}; static const float S[3] = {0.25f, 0.5f, 0.8f}; RoomOf r; r.name = newName; r.map = l[newMap]->id; r.mode = mode; r.most = N[newMost]; r.skill = S[newSkill]; r.mine = true; go(r); }
+  if (button({b.x + b.w - 236, b.y + b.h - 56, 212, 40}, "START", S_GOLD, 20)) { static const int N[3] = {8, 16, 24}; static const float S[3] = {0.25f, 0.5f, 0.8f}; RoomOf r; r.name = newName; r.map = l[newMap]->id; r.mode = mode; r.most = N[newMost]; if (mode == M_WAR) { static const int B[3] = {32, 64, 120}; r.most = B[newMany]; } r.skill = S[newSkill]; r.mine = true; go(r); }
 }
 void Lobby::naming() {
   ui.rect({0, 0, ui.W, ui.H}, Ink(0x04080c, 0.55f));

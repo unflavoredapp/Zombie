@@ -51,6 +51,15 @@ void Match::fire(Player& p, const GunDef& d) {
       float left = d.range - gone;
       bool wall = world.ray(from, dir, left, h);
       float wt = wall ? h.t : left;
+      // (into the river: a splash, and a metre under it a round is spent)
+      if (leg == 0 && dir.y < -0.004f && def.map->country()) for (float top : {def.map->river, def.map->lake}) {
+        const float w = (from.y - top) / -dir.y;
+        const vec3 q = from + dir * w;
+        if (from.y <= top || w >= wt || def.map->waterTop(q.x, q.z) != top) continue;
+        if (d.pellets == 1 || i % 2 == 0) emit({Ev::SPLASH, NOONE, p.id, c.item, 2, q, {}, dir, d.power, 1});
+        if (w + 1.3f < wt) wt = w + 1.3f, wall = false, end = from + dir * wt;
+        break;
+      }
       // whoever stands in its way
       struct Hit_ { float t; Player* q; bool head; };
       Hit_ hits[4];

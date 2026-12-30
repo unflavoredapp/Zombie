@@ -171,7 +171,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
   std::vector<std::array<MeshOut, 3>> made(cells.size());
   jobs().each((int)cells.size(), [&](int k) {
     MeshOut* o = made[k].data();
-    for (u32 i : parts[k]) { int l = listOf(m.parts[i].mat); if (l >= 0) partMesh(m, i, o[l]); }
+    for (u32 i : parts[k]) { const Part& q = m.parts[i]; int l = listOf(q.mat); if (l < 0) continue; const size_t from = o[l].i.size(); partMesh(m, i, o[l]); leaveOut(o[l], from, q.half * 2.0f, q.shape == CYL || q.shape == CONE); }
     for (u32 i : props[k]) { const Prop& p = m.props[i]; modelMesh(models[p.model], p, m.propLight.empty() ? nullptr : &m.propLight[p.light], m.propSun.empty() ? nullptr : &m.propSun[p.light / 4], o); }
     if (!m.country()) groundMesh(m, (k % nx) * per, (k / nx) * per, per, o[0]);   // (else: engine/land.cpp)
   });
@@ -204,19 +204,27 @@ void Renderer::putCell(int k, Cell c) {
 Cell Renderer::makeCell(const MeshOut lists[3]) {
   Cell c;
   c.box = Box3();
+  // (its three lists of triangles, near by, far off and further off still, one after the other: most of them are in all three)
+  std::vector<u32> all;
   for (int l = 0; l < 3; l++) {
     auto& L = c.list[l];
     const MeshOut& o = lists[l];
     if (o.i.empty()) continue;
+    all.clear();
+    for (int f = 0; f < 3; f++) {
+      const u32 not_ = NOT_NEAR << f, from = (u32)all.size();
+      for (size_t i = 0; i + 2 < o.i.size(); i += 3) if (!(o.i[i] & not_)) all.push_back(o.i[i] & NUMBER), all.push_back(o.i[i + 1]), all.push_back(o.i[i + 2]);
+      L.from[f] = from; L.many[f] = (u32)all.size() - from;
+    }
     std::vector<vec3> p(o.v.size());
     std::vector<u8> r(o.v.size() * REST);
     for (size_t i = 0; i < o.v.size(); i++) { p[i] = o.v[i].pos; c.box.add(p[i]); std::memcpy(&r[i * REST], (const u8*)&o.v[i] + 12, REST); }
     L.pos = gpu.buffer(p.data(), (u32)(p.size() * 12), D3D11_BIND_VERTEX_BUFFER);
     L.rest = gpu.buffer(r.data(), (u32)r.size(), D3D11_BIND_VERTEX_BUFFER);
     L.wide = o.v.size() > 65535;
-    if (L.wide) L.index = gpu.buffer(o.i.data(), (u32)(o.i.size() * 4), D3D11_BIND_INDEX_BUFFER);
-    else { std::vector<u16> s(o.i.begin(), o.i.end()); L.index = gpu.buffer(s.data(), (u32)(s.size() * 2), D3D11_BIND_INDEX_BUFFER); }
-    L.count = (u32)o.i.size();
+    if (L.wide) L.index = gpu.buffer(all.data(), (u32)(all.size() * 4), D3D11_BIND_INDEX_BUFFER);
+    else { std::vector<u16> s(all.begin(), all.end()); L.index = gpu.buffer(s.data(), (u32)(s.size() * 2), D3D11_BIND_INDEX_BUFFER); }
+    L.count = (u32)all.size();
     c.on = true;
   }
   return c;
@@ -544,17 +552,18 @@ std::vector<int> Renderer::nearFirst(vec3 eye, const Frustum& f) {
   return r;
 }
 // pass: 0 where things are only, 1 all there is to know of them
-void Renderer::drawCells(int list, const Frustum& f, int pass, const std::vector<int>& order) {
+void Renderer::drawCells(int list, const Frustum& f, int pass, const std::vector<int>& order, int less) {
   (void)f;
   for (int k : order) {
     auto& L = cells[k].list[list];
-    if (!L.count) continue;
+    const int from = std::max(less, (int)cells[k].less);
+    if (!L.count || !L.many[from]) continue;
     ID3D11Buffer* b[2] = {L.pos.b, L.rest.b};
     UINT st[2] = {12, (UINT)REST}, off[2] = {0, 0};
     gpu.ctx->IASetVertexBuffers(0, pass ? 2 : 1, b, st, off);
     gpu.ctx->IASetIndexBuffer(L.index.b, L.wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT, 0);
-    gpu.ctx->DrawIndexed(L.count, 0, 0);
-    draws++; tris += L.count / 3;
+    gpu.ctx->DrawIndexed(L.many[from], L.from[from], 0);
+    draws++; tris += L.many[from] / 3;
   }
 }
 void Renderer::putLoose() {
@@ -636,12 +645,12 @@ void Renderer::shadows(const View& v) {
     for (int k = 0; k < (int)cells.size(); k++) if (cells[k].on && s.sees(cells[k].box)) in.push_back(k);
     gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOW);
     gpu.use(gpu.vs("shadow_vs"), nullptr, inPos);
-    drawCells(0, s, 0, in);
+    drawCells(0, s, 0, in, c ? 1 : 0);
     drawLoose(0, 0);
     gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOWBOTH);
     gpu.use(gpu.vs("cutshadow_vs"), gpu.ps("cutdepth_ps"), inCut);
     gpu.psTex(2, surfCut.srv);
-    drawCells(1, s, 1, in);
+    drawCells(1, s, 1, in, c ? 1 : 0);
     drawLoose(1, 1);
     if (moreShadows) moreShadows(c, s, all);
     land.shadows(c, s);
@@ -681,6 +690,7 @@ void Renderer::expose(const View& v) {
 void Renderer::world(const View& v) {
   auto& F = frame.v;
   draws = tris = 0;
+  parts_.clear();
   gpu.timeStart();
   putLoose();
   expose(v);
@@ -715,6 +725,11 @@ void Renderer::world(const View& v) {
   F.lights = (u32)std::min<size_t>(8, v.lights.size());
   for (u32 i = 0; i < F.lights; i++) { auto& l = v.lights[i]; F.lightAt[i] = {l.at, l.reach}; F.lightCol[i] = {l.color, l.beam ? 1.0f : 0.0f}; F.lightWay[i] = {l.way, l.edge}; }
   eyeSees.from(steady);
+  // (how much of each square is worth drawing, from where the eye is: through a scope everything is nearer)
+  {
+    const float nearer = F.tanY / 0.70f * (q.rich ? 1.0f : 1.35f);
+    for (auto& c : cells) if (c.on) { const vec3 d = vmax(vec3(0.0f), vmax(c.box.lo - v.cam.eye, v.cam.eye - c.box.hi)); const float l = length(d) * nearer; c.less = l < LESS_FROM[0] ? 0 : l < LESS_FROM[1] ? 1 : 2; }
+  }
   F.country = {map ? map->gridHalf : 0, map && map->gridHalf > 0 ? 0.5f / map->gridHalf : 0, land.on() ? 1.0f : 0.0f, 0};
   gpu.bindSamplers();
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -725,7 +740,7 @@ void Renderer::world(const View& v) {
   if (lampsOld) { lampsWork(); mats.put(1); }
   if (holesOld) holesWork();
   shadows(v);
-  gpu.timeMark("shadows");
+  mark("shadows");
   frame.put(0); mats.put(1);
 
   std::vector<int> order = nearFirst(v.cam.eye, eyeSees);
@@ -751,7 +766,7 @@ void Renderer::world(const View& v) {
   if (moreDepth) moreDepth();
   bool dark = q.ao && q.rich;
   if (dark) land.depth();   // (else it is measured as it is drawn: nothing asks for it before that)
-  gpu.timeMark("depth");
+  mark("depth");
   if (dark) {
     gpu.targets(nullptr, nullptr, 1, 1);
     gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
@@ -765,7 +780,7 @@ void Renderer::world(const View& v) {
     pass("ao_ps", ao, 0, half.srv, half.w, half.h);
     pass("aoblur_ps", aoSoft, 0, ao.srv, half.w, half.h, half.srv);
     gpu.clearTex(0, 4);
-    gpu.timeMark("corners");
+    mark("corners");
   }
   // ---- what it looks like
   mats.put(1);
@@ -803,10 +818,10 @@ void Renderer::world(const View& v) {
   drawCells(1, eyeSees, 1, order);
   drawLoose(1, 1);
   if (!shot.empty()) drawHoles();
-  gpu.timeMark("world");
+  mark("world");
   if (reefSolid) reefSolid();
-  if (moreSolid) { moreSolid(); gpu.timeMark("models"); }
-  if (land.on()) { land.solid(dark && !ways.ownDepth); gpu.timeMark("land"); }
+  if (moreSolid) { moreSolid(); mark("models"); }
+  if (land.on()) { land.solid(dark && !ways.ownDepth); mark("land"); }
   // ---- the sky behind it
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
   gpu.state(Gpu::SOLID, Gpu::D_TEST, Gpu::R_BOTH);
@@ -826,10 +841,10 @@ void Renderer::world(const View& v) {
   drawCells(2, eyeSees, 1, order);
   drawLoose(2, 1);
   if (reefGlass) reefGlass();
-  if (wild) { gpu.timeMark("sky, glass"); drawRain(v); gpu.timeMark("rain"); }
+  if (wild) { mark("sky, glass"); drawRain(v); mark("rain"); }
   if (yardShafts) yardShafts();
   if (moreClear) moreClear();
-  gpu.timeMark("sky, glass");
+  mark("sky, glass");
   lastSteady = steady;
 }
 void Renderer::finish(const View& v) {
@@ -857,7 +872,7 @@ void Renderer::finish(const View& v) {
     pic = &now_;
     histAt ^= 1;
     histOk = true;
-    gpu.timeMark("smoothing");
+    mark("smoothing");
   }
   histExpose = exposure;
   int levels = q.rich ? 6 : 5;
@@ -875,7 +890,7 @@ void Renderer::finish(const View& v) {
   const Look& k = v.look;
   post.v.a = {k.glow * 0.5f, k.vignette, k.sharp, k.grain}; post.v.b = {k.hurt, k.flash, k.color, k.black}; post.v.c = {k.tint, k.contrast};
   pass(rw < gpu.width ? "finish_ps:WIDER=1" : "finish_ps", gpu.back, 0, pic->srv, rw, rh, bloom[0].srv);
-  gpu.timeMark("finish");
+  mark("finish");
   gpu.clearTex(0, 4);
   frameNo++;
 }

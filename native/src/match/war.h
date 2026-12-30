@@ -7,7 +7,7 @@
 constexpr int SQUAD = 4;                  // so many go together
 constexpr int AT_BASE = -1, AT_MATE = 100;   // where somebody comes in: in his camp, at one of the places (its number), beside one of his squad (AT_MATE + who)
 
-struct Front {
+struct FrontNow {
   std::string letter, name;
   vec3 at;
   float r = 25;
@@ -17,8 +17,8 @@ struct Front {
   int gains = -1;                         // which side is getting it now
   bool fought = false;                    // both are there
   float since = 99;                       // s since it last changed hands
-  std::vector<vec3> ins;                  // where one can come in round it
 };
+struct Front : FrontNow { std::vector<vec3> ins; };   // ...and where one can come in round it
 // What one squad is about
 struct Troop {
   int team = 0, goal = -1, kind = 0;      // which place, by which of the ways there

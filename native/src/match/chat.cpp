@@ -12,7 +12,7 @@ void Chat::load(const Json& w, const std::string& map) {
 }
 void Chat::begin(Match* match) { m = match; queue.clear(); nemesis.clear(); of.assign(128, {}); said = 0; seenT[0] = seenT[1] = -9; rng = Rng(match->def.seed + 5); ticks = 0; }
 std::string Chat::place(vec3 p) const {
-  for (auto& q : places) if (p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1) return p.y > m->level() + 2.4f ? "upstairs " + q.name : q.name;
+  for (auto& q : places) if (p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1) return p.y > (m->def.map->country() ? m->def.map->groundAt(p.x, p.z) : m->level()) + 2.4f ? "upstairs " + q.name : q.name;
   return "";
 }
 std::string Chat::gun(const Player& p) const {

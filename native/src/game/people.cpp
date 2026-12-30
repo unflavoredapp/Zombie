@@ -44,7 +44,7 @@ void RoomOf::fill(Rng& r, int n) {
   for (int t = 0; t < 40; t++) { int c[2] = {0, 0}; for (auto& s : who) c[s.team]++; if (std::abs(c[0] - c[1]) < 2) break; for (auto& s : who) if (c[s.team] > c[1 - s.team]) { s.team ^= 1; break; } }
 }
 void RoomOf::begin(Rng& r) {
-  score[0] = score[1] = 0; clock = 480; over = 0; next = r.f(1, 3);
+  score[0] = score[1] = mode == M_WAR ? goal() : 0; clock = mode == M_WAR ? 1500 : 480; over = 0; next = r.f(1, 3);
   for (auto& s : who) s.kills = s.deaths = 0, s.up = true;
   fill(r, clampv((int)who.size() + r.i(-2, 2), most - 3, most));
 }
@@ -53,9 +53,12 @@ static float handOf(const std::string& n) { return 0.5f + (float)(hashStr(n) % 9
 void RoomOf::step(float dt, Rng& r) {
   if (over > 0) { if ((over -= dt) <= 0) begin(r); return; }
   clock -= dt;
+  // (the big war: whoever holds fewer of the places loses by that alone; and that changes)
+  const bool war = mode == M_WAR;
+  if (war) { ebb += (r.gauss() * 0.9f - ebb * 0.02f) * std::sqrt(std::max(0.0f, dt)) * 0.3f; if ((bled += dt * 0.34f * std::fabs(ebb)) >= 1) { bled -= 1; score[ebb > 0]--; } }
   if ((next -= dt) > 0) return;
   bool ffa = mode == M_FFA, bomb = mode == M_BOMB;
-  next = bomb ? r.f(2.5f, 10) : (ffa ? 1.9f : 2.9f) * 16 / std::max(6, players()) * r.f(0.3f, 1.7f) * 0.5f;
+  next = war ? r.f(0.3f, 1.7f) * 0.95f * 119 / std::max(20, players()) : bomb ? r.f(2.5f, 10) : (ffa ? 1.9f : 2.9f) * 16 / std::max(6, players()) * r.f(0.3f, 1.7f) * 0.5f;
   auto pick = [&](int team, bool best) -> Seat* {
     float all = 0;
     for (auto& s : who) if ((team < 0 || s.team == team) && s.up) all += best ? handOf(s.name) : 1.6f - handOf(s.name);
@@ -76,6 +79,7 @@ void RoomOf::step(float dt, Rng& r) {
   if (++a->row == 7) people.heard.push_back({People::STREAK, a->name, a->row, no});
   int won = -1;
   if (ffa) { score[0] = std::max(score[0], a->kills); if (a->kills >= goal()) won = 0; }
+  else if (war) { if (--score[b->team] <= 0 || score[a->team] <= 0) won = score[0] > score[1] ? 0 : 1; }
   else if (!bomb) { if (++score[a->team] >= goal()) won = a->team; }
   else {
     b->up = false;

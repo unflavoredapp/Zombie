@@ -74,6 +74,12 @@ class Play {
   std::vector<Player> pl;                  // as of the last step
   Player mine;
   struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  // ---- the big war
+  std::vector<FrontNow> fronts;            // the places it is for, as of the last step
+  int tickets = 0;                         // each side's when it began
+  int deployAt = AT_BASE;                  // where we come in next: in our camp, at one of them, beside one of our four (AT_MATE + who)
+  bool canIn(int where) const;             // ...may we there, now
+  std::string frontSay; int frontTeam = -1; float frontT = 99;   // one of them has changed hands
   std::deque<FeedLine> feed;
   std::deque<ScoreLine> gains;             // the newest in front
   int gainSum = 0, gainShown = 0, gainKills = 0;
@@ -92,6 +98,7 @@ class Play {
   float showT = 0;                         // how long this has been shown
   float replayAt = 0, replayLen = 1;       // how far through it
   bool wantIn = false;                     // OK has been pressed: in as soon as one may
+  void nearest();                          // (the big war: as near to where we fell as there is a way in)
   int klass = 0;
   float respawnIn() const { return std::max(0.0f, mine.respawnT); }
   void deploy(int klass);                  // OK

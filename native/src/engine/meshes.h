@@ -29,6 +29,9 @@ struct MeshBank {
     return (int)list.size() - 1;
   }
 };
+// the same with less to it, for far off: corners nearer to one another than that become one of them. Over the same corners: only the list of triangles is new
+int lessOf(MeshBank& b, int mesh, float near_);
+constexpr int BODY_LESS = 6;     // how many finenesses there are of a soldier, one after the other in their bank
 // what a weapon is made of (SVert::mat): its painted surface, how it takes the light
 enum GunMat : u8 { GM_WOOD, GM_WALNUT, GM_METAL, GM_STEEL, GM_POLYMER, GM_TAPE, GM_RUST, GM_GLASS, GM_RAG, GM_LEATHER, GM_ASH, GM_BLOOD, GM_SKIN, GM_SLEEVE, GM_GLOVE, GM_PLAIN, GM_COUNT };
 struct GunSurface { const char* name; float size; };  // (the painted surface, and how many metres it is across)

@@ -672,7 +672,7 @@ export function valleyWorld() {
       hx: HX, hz: 366, bounds: [-HX, -366, HX, HZ], level: 8, low: 1.5, high: 96, map: 5, ground: 'grass_ground',
       war: { decks: [[-54, 14.4, 54, 25.6, DECK], [riverX(254) - 31, 251.4, riverX(254) + 31, 256.6, 7.4], ...Array.from({ length: 28 }, (_, k) => { const a = -138 + (k * 276) / 28, b = a + 276 / 28, zc = (x) => -330 - 22 * (1 - (x / 138) ** 2); return [a, (zc(a) + zc(b)) / 2 - 3.6, b, (zc(a) + zc(b)) / 2 + 3.6, CREST]; })],
         points: POINTS.map(([n, name, x, z, r]) => ({ n, name, x, z, r, y: n === 'C' ? DECK : y_(x, z) })), bases },
-      water: { y: RIVER, lake: LAKE, dam: -330 }, spawns: bases.map((b) => [b]), posts: [], labels: POINTS.map(([, name, x, z]) => [x, z, name]),
+      water: { y: RIVER, lake: LAKE, dam: -330, arch: [138, 22] }, spawns: bases.map((b) => [b]), posts: [], labels: POINTS.map(([, name, x, z]) => [x, z, name]),
     },
     cars: [], sea: null, zones: [], chests: [], ladders: [], roads: roads.map((r) => ({ kind: r.kind, width: r.w, name: '', pts: r.line.flat(), hs: r.hs })),
     parts, props, lights, staticGrid, openings, trees, rocks: [], crags: [], bushes, ocean: false, far: beyond(H),

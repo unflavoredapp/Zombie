@@ -73,7 +73,7 @@ bool MapData::load(Reader r) {
     else if (tag == 0x444e414c) { r.list(cover[0]); r.list(cover[1]); r.list(beyond); for (auto& g : growSun) r.list(g); r.list(hillSun); r.list(probes.base); r.list(probes.up); }   // 'LAND'
     else break;
   }
-  { const Json& w = meta["arena"]["water"]; river = w["y"].f(-99); lake = w["lake"].f(-99); dam = w["dam"].f(0); }
+  { const Json& w = meta["arena"]["water"]; river = w["y"].f(-99); lake = w["lake"].f(-99); dam = w["dam"].f(0); arch[0] = w["arch"][0].f(0); arch[1] = w["arch"][1].f(0); }
   return !r.bad;
 }
 void MapData::save(Writer& w) const {
@@ -94,12 +94,13 @@ bool loadModels(Reader r, std::vector<Model>& out) {
     m.name = r.str();
     r.list(m.subs); r.list(m.pos); r.list(m.nrm); r.list(m.col); r.list(m.uv); r.list(m.index); r.list(m.boxes); r.list(m.cyls);
     m.bounds = r.get<Box3>();
+    for (auto& l : m.less) r.list(l.index), r.list(l.count);
   }
   return !r.bad;
 }
 void saveModels(Writer& w, const std::vector<Model>& models) {
   w.put<u32>((u32)models.size());
-  for (auto& m : models) { w.str(m.name); w.list(m.subs); w.list(m.pos); w.list(m.nrm); w.list(m.col); w.list(m.uv); w.list(m.index); w.list(m.boxes); w.list(m.cyls); w.put(m.bounds); }
+  for (auto& m : models) { w.str(m.name); w.list(m.subs); w.list(m.pos); w.list(m.nrm); w.list(m.col); w.list(m.uv); w.list(m.index); w.list(m.boxes); w.list(m.cyls); w.put(m.bounds); for (auto& l : m.less) w.list(l.index), w.list(l.count); }
 }
 float MapData::groundAt(float x, float z) const {
   if (!gridN) return 0;
@@ -440,7 +441,12 @@ void modelMesh(const Model& m, const Prop& p, const u32* light, const u32* sun, 
   float c = std::cos(p.ry), s = std::sin(p.ry);
   u8 vary = (u8)(hashU32(p.seed * 7 + p.model) & 255);
   static const int weeds = matOf("weeds");
-  for (auto& sub : m.subs) {
+  const bool less = m.less[0].count.size() == m.subs.size() && m.less[1].count.size() == m.subs.size();
+  size_t from[2] = {0, 0};
+  for (size_t s_ = 0; s_ < m.subs.size(); s_++) {
+    const Sub& sub = m.subs[s_];
+    const size_t at_[2] = {from[0], from[1]};
+    if (less) for (int k = 0; k < 2; k++) from[k] += m.less[k].count[s_];
     int l = listOf(sub.mat);
     if (l < 0 || (p.seed >> 31 && sub.mat == weeds)) continue;
     const MatDef& d = matDefs()[sub.mat];
@@ -467,11 +473,31 @@ void modelMesh(const Model& m, const Prop& p, const u32* light, const u32* sun, 
       for (auto& e : w.edge) e = FAR_EDGE;
       out.v.push_back(w);
     }
-    for (u32 i = 0; i < sub.indices; i++) out.i.push_back(b + m.index[sub.index + i] - sub.vert);
+    const u32 only = less ? NOT_FAR | NOT_FURTHER : 0;
+    for (u32 i = 0; i < sub.indices; i++) out.i.push_back((b + m.index[sub.index + i] - sub.vert) | (i % 3 ? 0 : only));
+    if (less) for (int k = 0; k < 2; k++) for (u32 i = 0; i < m.less[k].count[s_]; i++) out.i.push_back((b + m.less[k].index[at_[k] + i] - sub.vert) | (i % 3 ? 0 : NOT_NEAR | (k ? NOT_FAR : NOT_FURTHER)));
   }
 }
 
+void leaveOut(MeshOut& o, size_t from, vec3 size, bool round) {
+  float d[3] = {size.x, size.y, size.z};
+  std::sort(d, d + 3);
+  for (size_t i = from; i + 2 < o.i.size(); i += 3) {
+    const vec3 a = o.v[o.i[i] & NUMBER].pos, b = o.v[o.i[i + 1]].pos, c = o.v[o.i[i + 2]].pos;
+    const float long_ = std::sqrt(std::max(length2(b - a), std::max(length2(c - b), length2(a - c)))), h = length(cross(b - a, c - a)) / std::max(1e-6f, long_);
+    // (a strip along an edge, or something small. What is thin itself, a pole, a wire, stays as long as it is long)
+    const float wide = round ? d[1] * 0.9f : h;
+    if (d[2] < 0.25f || (wide < LESS_AT[0] && d[1] > 0.10f) || (d[1] < 0.02f && d[2] < 1.5f)) o.i[i] |= NOT_FAR | NOT_FURTHER;
+    else if (d[2] < 0.85f || (wide < LESS_AT[1] * 0.9f && d[1] > 0.30f) || (d[1] < 0.12f && d[2] < 3.2f)) o.i[i] |= NOT_FURTHER;
+  }
+}
+void nearOnly(MeshOut& o, size_t from) {
+  size_t to = from;
+  for (size_t i = from; i + 2 < o.i.size(); i += 3) if (!(o.i[i] & NOT_NEAR)) { o.i[to] = o.i[i] & NUMBER; o.i[to + 1] = o.i[i + 1]; o.i[to + 2] = o.i[i + 2]; to += 3; }
+  o.i.resize(to);
+}
 void groundMesh(const MapData& m, int cx, int cz, int cells, MeshOut& out) {
+  if (m.country()) return;      // (engine/land.cpp draws that)
   const MatDef& d = matDefs()[m.groundMat];
   float size = surfaceSize(d.surface) * d.scale;
   int x1 = std::min((int)m.gridN - 1, cx + cells), z1 = std::min((int)m.gridN - 1, cz + cells);

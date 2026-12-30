@@ -25,6 +25,7 @@ class Screens {
   void loading();
   void intro(float dt);
   void deploy(float dt);
+  void front(Box m);                      // (the big war: the map one picks a way in on)
   void pause();
   void settings_();
   void ended(float dt);

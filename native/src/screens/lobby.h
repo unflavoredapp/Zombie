@@ -23,9 +23,9 @@ class Lobby {
   float t = 0;
   std::string name;
   bool nameFocus = true;
-  bool modes[3] = {true, true, true};
+  bool modes[4] = {true, true, true, true};
   std::vector<bool> maps;
-  int newMode = 0, newMap = 0, newMost = 1, newSkill = 1;
+  int newMode = 0, newMap = 0, newMost = 1, newMany = 2, newSkill = 1;
   std::string newName;
   bool newFocus = false;
   void top(bool& sets);
@@ -44,6 +44,7 @@ class Lobby {
   void quick();
   void fresh();
   int shopTab = 0, shopClass = 0, shopPick = -1, storeSlot = 0;
+  Scroll roomScroll[2];
   Scroll shopScroll, rankScroll, partScroll;
   std::string note; float noteT = 9;
   // ---- the others (people.cpp)

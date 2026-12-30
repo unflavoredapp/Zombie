@@ -9,6 +9,7 @@
 #include "flights.h"
 #include "show.h"
 #include "storm.h"
+#include "wild.h"
 #include "yard.h"
 
 enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512 };
@@ -78,6 +79,7 @@ class Stage {
   Storm storm;
   Flights flights;
   Yard yard;
+  Wild wild;
   Show hall;
   float powerT = 0, powerS = 99;
   std::vector<float> lifts;      // how much higher each of them is shown than he is: on a step of an escalator
@@ -103,8 +105,10 @@ class Stage {
   float bombWas = 0, kneel = 0;
   int lastWho = -2;
   float lastYaw = 0, lastPitch = 0, lit = 0;
+  u32 turn_ = 0;                 // (frames gone by: those far off take turns)
   struct Hand { int item = 0; } hand;
   std::vector<double> lastShot;
+  float farShotT = 0;            // (when a shot far off was last heard: not every one of a hundred guns)
   Rng rng{31};
   void weapon(const Held& h, const mat4& m, int parts, int paint, const LitAt& l, float radius);
   void eye(float dt);

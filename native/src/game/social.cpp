@@ -12,7 +12,7 @@ static bool says(const std::string& low, std::initializer_list<const char*> l) {
   for (const char* w : l) for (size_t n = std::strlen(w), i = low.find(w); i != std::string::npos; i = low.find(w, i + 1)) if ((i == 0 || !isalnum((u8)low[i - 1])) && (i + n >= low.size() || !isalnum((u8)low[i + n]))) return true;
   return false;
 }
-static const char* shortMode(int m) { return m == M_BOMB ? "snd" : m == M_FFA ? "ffa" : "tdm"; }
+static const char* shortMode(int m) { return m == M_WAR ? "conquest" : m == M_BOMB ? "snd" : m == M_FFA ? "ffa" : "tdm"; }
 
 Looks looksOf(const std::string& n) {
   u32 h = hashU32((u32)hashStr(n));

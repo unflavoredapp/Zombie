@@ -1,6 +1,7 @@
 // Makes the finished maps of what tools/maps.mjs wrote down: finds which faces nobody can see and which edges are corners, lays the light
 // pictures out, and works out how the light falls: the sun, the sky, the lamps, and what every wall and floor hands on to the next.
 //   cook <raw dir> <sfc dir> <out dir> [--quick] [map...]       (props.raw first: models.bin)
+#include "less.h"
 #include "../src/base/files.h"
 #include "../src/base/jobs.h"
 #include "../src/base/log.h"
@@ -1190,6 +1191,18 @@ int main(int argc, char** argv) {
   for (int i = 4; i < argc; i++) if (std::string(argv[i]) == "--quick") quick = true; else want.push_back(argv[i]);
   readSurfaces(sfc);
   if (!readModels(raw + "/props.raw")) { std::printf("no models\n"); return 1; }
+  // (each of them with less to it as well, for far off)
+  {
+    const double t0 = now();
+    size_t n[3] = {};
+    jobs().each((int)models.size(), [&](int k) {
+      Model& m = models[k];
+      for (int l = 0; l < 2; l++) { Lesser L; std::vector<std::vector<u32>> o; L.make(m, LESS_AT[l], o); m.less[l] = {}; for (auto& s : o) { m.less[l].index.insert(m.less[l].index.end(), s.begin(), s.end()); m.less[l].count.push_back((u32)s.size()); } }
+    }, 1);
+    for (auto& m : models) n[0] += m.index.size() / 3, n[1] += m.less[0].index.size() / 3, n[2] += m.less[1].index.size() / 3;
+    std::printf("models: %zu triangles, far off %zu, further off %zu, %.1f s\n", n[0], n[1], n[2], now() - t0);
+    if (getenv("LESS")) for (auto& m : models) if (m.index.size() > 900) std::printf("  %s: %zu, %zu, %zu\n", m.name.c_str(), m.index.size() / 3, m.less[0].index.size() / 3, m.less[1].index.size() / 3);
+  }
   { Writer w; saveModels(w, models); writeFile((out + "/models.bin").c_str(), w.b.data(), w.b.size()); }
   {
     // what each material's picture is to be multiplied by, to come out the colour it is meant to be

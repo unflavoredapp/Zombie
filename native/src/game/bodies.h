@@ -15,7 +15,7 @@ class Bodies {
   const BodyClip* clip(int item, std::string_view name) const;
   void frame(const BodyClip& c, int k, Pose& p) const;
   void at(const BodyClip& c, float u, bool round, Pose& p) const;  // u: 0..1 of it
-  int mesh[3][4];
+  int mesh[3][BODY_LESS];
   int parent[BONES];
   vec3 local[BONES], bind[BONES];
   std::string names[BONES];
@@ -49,6 +49,8 @@ class Man {
   void die(vec3 dir, float power, bool head);
   // lod: how fine (0 the finest); onlyShadow: our own
   void draw(vec3 eye, float zoom, float hurt = 0, bool onlyShadow = false);
+  void shift(vec3 to);              // (far off: only carried on to there, as he is)
+  float late = 0;                   // how long he has only been carried on
   vec3 headAt() const { return bone[B_HEAD].pos(); }
   vec3 muzzleAt() const;
   mat4 bone[BONES], gun;

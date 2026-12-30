@@ -206,6 +206,13 @@ void Match::warBegin() {
   score[0] = score[1] = goal;
   for (auto& f : war.fronts) logf("war: %s %s, %zu ways in", f.letter.c_str(), f.name.c_str(), f.ins.size());
 }
+void Match::midway() {
+  std::vector<std::pair<float, int>> l;
+  for (size_t k = 0; k < war.fronts.size(); k++) l.push_back({dist(war.fronts[k].at, war.base[0]) - dist(war.fronts[k].at, war.base[1]) + rng.f(-60, 60), (int)k});
+  std::sort(l.begin(), l.end());
+  const int n = (int)l.size(), free_ = rng.i(1, 2), first = std::max(1, (n - free_) / 2 + (rng.chance(0.5f) ? (n - free_) % 2 : 0));
+  for (int k = 0; k < n; k++) { Front& f = war.fronts[l[k].second]; f.owner = k < first ? 0 : k < first + free_ ? -1 : 1; f.hold = f.owner < 0 ? 0 : f.owner ? 1 : -1; f.since = 30; }
+}
 // where somebody comes in: where he wants to, as long as that is ours and nobody is fighting there
 bool Match::canDeploy(const Player& p, int where) const {
   if (where == AT_BASE) return true;
@@ -268,12 +275,12 @@ void Match::warRules() {
       if (f.owner >= 0 && (f.owner ? f.hold <= 0 : f.hold >= 0)) {
         const int lost = f.owner;
         f.owner = -1; f.since = 0;
-        paid(lost ^ 1, PAY_CLEAR, 1000);
+        paid(lost ^ 1, PAY_CLEAR, 500);
         emit({Ev::FRONT, NOONE, NOONE, (int)k, -1 - lost, f.at});
       }
       if (f.owner < 0 && std::fabs(f.hold) >= 1 && std::fabs(was) < 1) {
         f.owner = f.hold > 0 ? 1 : 0; f.since = 0;
-        paid(f.owner, PAY_FRONT, 2000);
+        paid(f.owner, PAY_FRONT, 1000);
         emit({Ev::FRONT, NOONE, NOONE, (int)k, f.owner, f.at});
         chat.front(f.owner, f.letter);
       }

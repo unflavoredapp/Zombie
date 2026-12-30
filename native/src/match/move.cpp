@@ -174,6 +174,7 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
       p.v.y += (to - p.v.y) * ease(in_ > 2.2f ? 3.0f : 9.0f, dt) + GRAVITY * dt * 0.9f;
       p.slideT = std::min(p.slideT, 0.0f);
     } else if (p.v.y < -4) p.v.y += (-4 - p.v.y) * ease(8, dt);
+    wade = std::max(wade, p.swim ? 0.0f : in_);
     if (top == def.map->river) { const float s = (p.swim ? 0.75f : 0.35f * sat(in_)), w = 34 / 88.0f * std::cos((p.p.z - 20) / 88), l = std::sqrt(1 + w * w); drift = vec3(w / l, 0, 1 / l) * s; }
   } else p.swim = false;
   if (p.wetT > 0) p.wetT -= dt;

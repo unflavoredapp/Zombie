@@ -81,6 +81,7 @@ bool Armory::load(Blob b, MeshBank& bank) {
     u32 nw = r.get<u32>();
     for (u32 p = 0; p < nw; p++) h.whole.push_back(r.get<i32>());
   }
+  for (auto& h : list) if (h.whole.size() == 1) { h.less[0] = lessOf(bank, h.whole[0], 0.016f); h.less[1] = lessOf(bank, h.whole[0], 0.045f); }
   for (int& k : bomb.key) k = -1;
   for (int& k : bomb.letter) k = -1;
   n = r.get<u32>();

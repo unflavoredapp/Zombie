@@ -247,5 +247,6 @@ class PieceMesher {
   static void piece(const PhysWorld& w, u32 k, MeshOut lists[3]);
 
  private:
+  static void sorted(const PhysWorld& w, u32 k, MeshOut lists[3]);
   static u64 sigOf(const PhysWorld& w, u32 k);
 };

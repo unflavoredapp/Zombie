@@ -4,6 +4,7 @@
 #include "../base/version.h"
 #include "social.h"
 #include "app.h"
+#include "../engine/land.h"
 #include "../screens/screens.h"
 extern "C" __declspec(dllimport) unsigned __stdcall timeBeginPeriod(unsigned);
 extern "C" __declspec(dllimport) unsigned __stdcall timeEndPeriod(unsigned);
@@ -250,7 +251,7 @@ bool App::frame() {
   // (a strip of pictures, one every so many frames)
   if (drawn && stripLeft > 0 && ++stripN % stripEvery == 0) { renderer.snap(("Z:\\tmp\\ar\\" + strip + std::to_string(stripAt++) + ".ppm").c_str()); if (--stripLeft == 0) look = devDt <= 0; }
 #endif
-  if (drawn && !snap.empty() && --snapWait <= 0) { renderer.snap(snap.c_str()); logf("snap %s: %d draws, %d triangles, sim %.2f ms, gpu %.1f", snap.c_str(), renderer.draws, renderer.tris, play.simMs, gpu.spentAll); snap.clear(); look = devDt <= 0; }
+  if (drawn && !snap.empty() && --snapWait <= 0) { renderer.snap(snap.c_str()); logf("snap %s: %d draws, %d triangles, sim %.2f ms, gpu %.1f", snap.c_str(), renderer.draws, renderer.tris, play.simMs, gpu.spentAll); { std::string how; int d = 0, n = 0; for (auto& q : renderer.parts_) { how += std::string("  ") + q.what + " " + std::to_string((q.tris - n) / 1000) + "k/" + std::to_string(q.draws - d); d = q.draws; n = q.tris; } auto& L = land.seen; logf("     %s; land: %d squares, trees %d near %d mid %d far, %d bushes, %d tufts; %zu things", how.c_str(), L.chunks, L.near_, L.mid, L.far_, L.bushes, L.tufts, models.howMany()); } snap.clear(); look = devDt <= 0; }
 #endif
   if (shoot && drawn) {
     shoot = false;
@@ -351,8 +352,8 @@ void App::script() {
     int n = sscanf(s.c_str(), "%63s %63s %63s %63s", w[0], w[1], w[2], w[3]);
     std::string c = w[0];
     auto keyOf = [](const std::string& k) { if (k == "lmb") return (int)K_MOUSE1; if (k == "rmb") return (int)K_MOUSE2; if (k == "space") return VK_SPACE; if (k == "shift") return VK_LSHIFT; if (k == "ctrl") return VK_LCONTROL; if (k == "tab") return VK_TAB; if (k == "esc") return VK_ESCAPE; if (k == "down") return (int)K_WHEELDOWN; if (k == "enter") return VK_RETURN; if (k == "f12") return VK_F12; return (int)toupper(k[0]); };
-    if (c == "start") { Mode m = M_TDM; for (int k = 0; k < 6; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); }   // (as a player does it: with its loading screen)
-    if (c == "play") { Mode m = M_TDM; for (int k = 0; k < 6; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); while (play.show == Play::LOADING) { play.frame(0.001f, false); Sleep(5); } }
+    if (c == "start") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); }   // (as a player does it: with its loading screen)
+    if (c == "play") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); while (play.show == Play::LOADING) { play.frame(0.001f, false); Sleep(5); } }
     else if (c == "ok") play.deploy(atoi(w[1]));
     else if (c == "hold") { int k = keyOf(w[1]); held[k] = 1; window.down[k] = true; window.pressed.push_back((u16)k); }
     else if (c == "let") { int k = keyOf(w[1]); held[k] = 0; window.down[k] = false; }

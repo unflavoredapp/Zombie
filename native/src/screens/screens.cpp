@@ -219,6 +219,54 @@ static void gunAt(Box b, int item, int parts, int paint, float a = 1) {
   if (const Tex* t = gallery.weapon(item, parts, paint)) { float k = std::min(b.w / Gallery::GW, b.h / Gallery::GH), w = Gallery::GW * k, h = Gallery::GH * k; ui.tex({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, t->srv, Ink(1, 1, 1, a)); }
   else Hud::gunPic(b, item, Ink(1, 1, 1, a));
 }
+// the big war: the whole field, and on it every place one may come in at: a click picks it
+void Screens::front(Box M) {
+  hud.minimap(play, M, 0, true, false);
+  const Json& W = play.map()->meta["arena"]["war"];
+  const int us = play.mine.team;
+  float x, y;
+  auto pick = [&](int where, float px, float py, float r) {
+    const Box b{px - r - 5, py - r - 5, 2 * r + 10, 2 * r + 10};
+    if (!play.canIn(where)) return false;
+    const bool h = ui.hot(b);
+    if (h && play.deployAt != where) ui.ring(px, py, r + 5, 1.6f, Ink(0xffffff, 0.8f));
+    if (clicked(b)) { play.deployAt = where; ui.sound = "ui_click"; }
+    return h;
+  };
+  ui.clip(M);
+  // ---- both camps
+  for (int t = 0; t < 2; t++) {
+    const Json& q = W["bases"][t];
+    if (!hud.onMap({q["x"].f(), 0, q["z"].f()}, x, y)) continue;
+    x = clampv(x, M.x + 24, M.x + M.w - 24);
+    const Ink c = t == us ? Ink(0x2f8dff) : Ink(0xf0382a);
+    const bool on = t == us && play.deployAt == AT_BASE;
+    if (on) ui.glow({x - 22, y - 16, 44, 32}, Ink(0xffffff, 0.5f), 10, 8);
+    ui.panel({x - 17, y - 12, 34, 24}, {c.mixed(Ink(0x0a141b), 0.35f), c.mixed(Ink(0x0a141b), 0.55f), 3, on ? 2.0f : 1.2f, on ? Ink(0xffffff) : Ink(0x050a0e, 0.9f)});
+    ui.pic({x - 9, y - 9, 18, 18}, "sign-" + std::to_string(t), Ink(1, 1, 1, 0.95f));
+    if (t == us) { const Box b{x - 20, y - 15, 40, 30}; if (ui.hot(b) && !on) ui.panel({x - 19, y - 14, 38, 28}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 4, 1.6f, Ink(0xffffff, 0.8f)}); if (clicked(b)) { play.deployAt = AT_BASE; ui.sound = "ui_click"; } }
+  }
+  // ---- the places: ours one may come in at
+  for (size_t k = 0; k < play.fronts.size(); k++) {
+    const FrontNow& f = play.fronts[k];
+    if (!hud.onMap(f.at, x, y)) continue;
+    const bool can = play.canIn((int)k);
+    Hud::frontMark(x, y, can ? 13.0f : 11.0f, f, us, 1, play.deployAt == (int)k);
+    ui.text(x, y + 27, f.name, F_SAIRA_BOLD, 11, Ink(0xffffff, can ? 1 : 0.72f), MID_, 0, 1.4f);
+    pick((int)k, x, y, 13);
+  }
+  // ---- the three who go with us
+  for (auto& q : play.pl) if (q.used && q.alive && q.id != play.me && q.team == us && q.squad == play.mine.squad && hud.onMap(q.p, x, y)) {
+    const int w = AT_MATE + q.id;
+    const bool can = play.canIn(w), on = play.deployAt == w;
+    if (on) { ui.glow({x - 13, y - 13, 26, 26}, Ink(0xffffff, 0.55f), 9, 13); }
+    ui.ring(x, y, 9.4f, 9.4f, Ink(0x050a0e, 0.85f)); ui.ring(x, y, 7.6f, 7.6f, can ? Ink(0x1fae5a) : Ink(0x4a5a52)); ui.ring(x, y, 9.4f, on ? 2.2f : 1.3f, Ink(0xffffff, can ? 1 : 0.5f));
+    ui.pic({x - 5, y - 5.5f, 10, 10}, "ico-person", Ink(1, 1, 1, can ? 1 : 0.6f));
+    const bool h = pick(w, x, y, 9);
+    if (h || on) ui.text(x, y - 14, q.name, F_SAIRA_BOLD, 11.5f, Ink(0xffffff), MID_, 0, 1.4f);
+  }
+  ui.unclip();
+}
 void Screens::deploy(float dt) {
   static const char* ICO[5] = {"cls-assault", "cls-scout", "cls-medic", "cls-sniper", "cls-heavy"};
   float W = 1150, H = 622, x0 = (ui.W - W) / 2, y0 = (ui.H - H) / 2 - 6, a = deployA;
@@ -299,12 +347,22 @@ void Screens::deploy(float dt) {
   Box M{R.x + 17, R.y + 60, R.w - 34, H - 124};
   ui.rect({M.x - 2, M.y - 2, M.w + 4, M.h + 4}, Ink(0xdfe3e6));
   // (as much of it as fits the window)
-  hud.minimap(play, M, std::max(play.map()->meta["arena"]["hx"].f(50), play.map()->meta["arena"]["hz"].f(50) * M.w / M.h) * 2 + 8, false, false);
+  if (play.mode == M_WAR) front(M);
+  else hud.minimap(play, M, std::max(play.map()->meta["arena"]["hx"].f(50), play.map()->meta["arena"]["hz"].f(50) * M.w / M.h) * 2 + 8, false, false);
   ui.text(M.x + 12, M.y + 24, play.mapName, F_SAIRA_BOLD, 16, Ink(0xffffff), LEFT_, 0, 1.4f);
   static const char* POLE[4] = {"N", "E", "S", "W"};
   const vec2 at[4] = {{0.5f, 0.05f}, {0.97f, 0.5f}, {0.5f, 0.98f}, {0.03f, 0.5f}};
-  for (int i = 0; i < 4; i++) ui.text(M.x + M.w * at[i].x, M.y + M.h * at[i].y + (i == 0 ? 8 : i == 2 ? -4 : 6), POLE[i], F_OSWALD, 17, Ink(0xffffff, 0.5f), MID_, 0, 1);
+  if (play.mode != M_WAR) for (int i = 0; i < 4; i++) ui.text(M.x + M.w * at[i].x, M.y + M.h * at[i].y + (i == 0 ? 8 : i == 2 ? -4 : 6), POLE[i], F_OSWALD, 17, Ink(0xffffff, 0.5f), MID_, 0, 1);
   bool live = play.show == Play::LIVE;
+  if (play.mode == M_WAR) {
+    // (where that is, in words, over the foot of the map)
+    const int w_ = play.deployAt;
+    const std::string at_ = w_ == AT_BASE ? "Your camp" : w_ < AT_MATE ? w_ < (int)play.fronts.size() ? play.fronts[w_].name : "" : w_ - AT_MATE < (int)play.pl.size() ? "Beside " + play.pl[w_ - AT_MATE].name : "";
+    ui.shade({M.x, M.y + M.h - 34, M.w * 0.62f, 34}, Ink(0x04080c, 0.82f), Ink(0x04080c, 0));
+    float q = M.x + 13;
+    q += ui.text(q, M.y + M.h - 12, "You come in at", F_SAIRA, 13.5f, Ink(0xb9c9d2), LEFT_, 0, 1) + 8;
+    ui.text(q, M.y + M.h - 12, at_, F_SAIRA_BOLD, 15.5f, Ink(0xffffff), LEFT_, 0, 1);
+  }
   Box ok{R.x + R.w - 17 - 150, R.y + H - 51, 150, 34};
   bool hot = ui.hot(ok);
   std::string say = play.wantIn ? "Going in" : live ? "OK, next life" : "OK";

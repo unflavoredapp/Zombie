@@ -39,13 +39,19 @@ bool Land::open(const Pack& assets) {
   std::vector<u16> ix;
   auto corner = [&](int x, int z, int down) { v.push_back((u32)x | (u32)z << 8 | (u32)down << 16); return (u16)(v.size() - 1); };
   for (int z = 0; z <= Q; z++) for (int x = 0; x <= Q; x++) corner(x, z, 0);
-  for (int z = 0; z < Q; z++) for (int x = 0; x < Q; x++) { u16 a = (u16)(z * (Q + 1) + x), b = a + 1, c = (u16)(a + Q + 1), e = c + 1; for (u16 k : {a, c, b, b, c, e}) ix.push_back(k); }
-  for (int s = 0; s < 4; s++) for (int k = 0; k < Q; k++) {
-    auto P = [&](int t, int down) { return s == 0 ? corner(t, 0, down) : s == 1 ? corner(t, Q, down) : s == 2 ? corner(0, t, down) : corner(Q, t, down); };
-    u16 t0 = P(k, 0), t1 = P(k + 1, 0), b0 = P(k, 1), b1 = P(k + 1, 1);
-    if (s == 0 || s == 3) for (u16 q : {t0, t1, b0, t1, b1, b0}) ix.push_back(q); else for (u16 q : {t0, b0, t1, t1, b0, b1}) ix.push_back(q);
+  // (with all its corners, with every other one of them, with every fourth: where it is flat that is as good)
+  for (int f = 0; f < 3; f++) {
+    const int S = 1 << f;
+    patchFrom[f] = (u32)ix.size();
+    for (int z = 0; z < Q; z += S) for (int x = 0; x < Q; x += S) { u16 a = (u16)(z * (Q + 1) + x), b = (u16)(a + S), c = (u16)(a + S * (Q + 1)), e = (u16)(c + S); for (u16 k : {a, c, b, b, c, e}) ix.push_back(k); }
+    for (int s = 0; s < 4; s++) for (int k = 0; k < Q; k += S) {
+      auto P = [&](int t, int down) { return s == 0 ? corner(t, 0, down) : s == 1 ? corner(t, Q, down) : s == 2 ? corner(0, t, down) : corner(Q, t, down); };
+      u16 t0 = P(k, 0), t1 = P(k + S, 0), b0 = P(k, 1), b1 = P(k + S, 1);
+      if (s == 0 || s == 3) for (u16 q : {t0, t1, b0, t1, b1, b0}) ix.push_back(q); else for (u16 q : {t0, b0, t1, t1, b0, b1}) ix.push_back(q);
+    }
+    patchCount[f] = (u32)ix.size() - patchFrom[f];
   }
-  patch = gpu.buffer(v.data(), (u32)v.size() * 4, D3D11_BIND_VERTEX_BUFFER); patchIndex = gpu.buffer(ix.data(), (u32)ix.size() * 2, D3D11_BIND_INDEX_BUFFER); patchCount = (u32)ix.size();
+  patch = gpu.buffer(v.data(), (u32)v.size() * 4, D3D11_BIND_VERTEX_BUFFER); patchIndex = gpu.buffer(ix.data(), (u32)ix.size() * 2, D3D11_BIND_INDEX_BUFFER);
   chunkInst = gpu.buffer(nullptr, 1024 * 16, D3D11_BIND_VERTEX_BUFFER, 0, true);
   tiles = gpu.buffer(nullptr, 512 * 16, D3D11_BIND_VERTEX_BUFFER, 0, true);
   // ---- what grows
@@ -224,7 +230,11 @@ void Land::set(const MapData* m) {
       const float z1 = z + (z < 512 ? 6 : 30), x0 = mid(z), x1 = mid(z1), w = z < 512 ? 30 : 60;
       four({{x0 - w, wy, z}, {-w, z}, 0}, {{x0 + w, wy, z}, {w, z}, 0}, {{x1 - w, wy, z1}, {-w, z1}, 0}, {{x1 + w, wy, z1}, {w, z1}, 0});
     }
-    if (lake > -50) for (float z = dam - 4; z > dam - 1600; z -= 200) four({{-520, lake, z}, {-520, z}, 1}, {{520, lake, z}, {520, z}, 1}, {{-520, lake, z - 200}, {-520, z - 200}, 1}, {{520, lake, z - 200}, {520, z - 200}, 1});
+    // (the lake: from the back of the dam on, however that bends)
+    if (lake > -50) {
+      for (float x = -520; x < 520; x += 20) { const float x1 = x + 20, a = m->damAt(x) - 1, b = m->damAt(x1) - 1, z1 = dam - 120; four({{x, lake, a}, {x, a}, 1}, {{x1, lake, b}, {x1, b}, 1}, {{x, lake, z1}, {x, z1}, 1}, {{x1, lake, z1}, {x1, z1}, 1}); }
+      for (float z = dam - 120; z > dam - 1600; z -= 200) four({{-520, lake, z}, {-520, z}, 1}, {{520, lake, z}, {520, z}, 1}, {{-520, lake, z - 200}, {-520, z - 200}, 1}, {{520, lake, z - 200}, {520, z - 200}, 1});
+    }
     waterV = gpu.buffer(v.data(), (u32)(v.size() * sizeof(V)), D3D11_BIND_VERTEX_BUFFER); waterCount = (u32)v.size();
   }
   // ---- the numbers that stay
@@ -278,7 +288,14 @@ void Land::choose(int l, int x, int z, vec3 eye, float k, const Frustum& f) {
   if (!f.sees(b)) return;
   const float d = length(vmax(vec3(0.0f), vmax(b.lo - eye, eye - b.hi)));
   const float allow = (rich ? 1.5f : 2.5f) * (d > 260 ? 1.8f : 1.0f);
-  if (l == 0 || (d > w * 0.8f && c.off * k / std::max(1.0f, d) < allow)) { if (chosen.size() < 1024) chosen.push_back({x0, z0, w / Q, c.off * 1.3f + 0.4f + 0.1f * (1 << l)}); return; }
+  if (l == 0 || (d > w * 0.8f && c.off * k / std::max(1.0f, d) < allow)) {
+    // (how far off it would be with every other corner, with every fourth: that of the larger square it is a quarter of)
+    int f = 0;
+    float off = c.off;
+    for (int u = 1; u < 3 && l + u < LEVELS; u++) { const float o = chunks[l + u][(size_t)(z >> u) * side[l + u] + (x >> u)].off; if (o * k / std::max(1.0f, d) > allow * 0.9f) break; f = u; off = o; }
+    if (chosen[0].size() + chosen[1].size() + chosen[2].size() < 1024) chosen[f].push_back({x0, z0, w / Q, off * 1.3f + 0.4f + 0.1f * (1 << (l + f))});
+    return;
+  }
   // (the nearest of the four first)
   const int hx = eye.x > x0 + w / 2, hz = eye.z > z0 + w / 2;
   for (int q : {0, 1, 2, 3}) choose(l - 1, x * 2 + (hx ^ (q & 1)), z * 2 + (hz ^ (q >> 1)), eye, k, f);
@@ -316,15 +333,15 @@ void Land::frame(const View& v) {
   const vec3 eye = v.cam.eye;
   const Frustum& f = renderer.eyeSees;
   const float k = renderer.rh / (2 * std::tan(v.cam.fov / 2));
-  chosen.clear();
+  for (auto& c : chosen) c.clear();
   for (int z = 0; z < side[LEVELS - 1]; z++) for (int x = 0; x < side[LEVELS - 1]; x++) choose(LEVELS - 1, x, z, eye, k, f);
-  gpu.fill(chunkInst, chosen.data(), (u32)(chosen.size() * 16));
+  { std::vector<vec4> l; for (auto& c : chosen) l.insert(l.end(), c.begin(), c.end()); gpu.fill(chunkInst, l.data(), (u32)(l.size() * 16)); }
   // (whoever looks through a scope sees that much further)
   const float zoom = clampv(1.1f / std::max(0.05f, v.cam.fov), 1.0f, 5.0f), a = (rich ? 38.0f : 24.0f) * zoom, b = (rich ? 150.0f : 92.0f) * zoom;
   gather(squares, f, eye, a, b, 2000, false);
   gather(scrub, f, eye, (rich ? 30.0f : 18.0f) * zoom, 1, (rich ? 260.0f : 150.0f) * zoom, false);
   send(plantInst, lots);
-  seen = {(int)chosen.size(), 0, 0, 0, 0, 0};
+  seen = {(int)(chosen[0].size() + chosen[1].size() + chosen[2].size()), 0, 0, 0, 0, 0};
   for (int q = 0; q < KINDS; q++) if (q < TREES) seen.near_ += lots[q][0].count, seen.mid += lots[q][1].count, seen.far_ += lots[q][2].count; else seen.bushes += lots[q][0].count + lots[q][1].count;
   // ---- grass: squares of four metres round the eye
   const float reach = rich ? 34.0f : 19.0f;
@@ -362,15 +379,19 @@ void Land::bindPictures(int stage) {
   gpu.psTex(28, plantTex.srv); gpu.psTex(29, farPic.srv); gpu.psTex(30, farWay.srv);
 }
 void Land::drawLand(bool depthOnly, bool again) {
-  if (chosen.empty()) return;
+  if (chosen[0].empty() && chosen[1].empty() && chosen[2].empty()) return;
   if (depthOnly) { gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BACK); gpu.use(gpu.vs("landdepth_vs"), nullptr, inPatch); }
   else { gpu.state(Gpu::SOLID, again ? Gpu::D_TEST : Gpu::D_WRITE, again ? Gpu::R_AGAIN : Gpu::R_BACK); gpu.use(gpu.vs("land_vs"), gpu.ps(rich ? "land_ps" : "land_ps:LOW=1"), inPatch); }
   ID3D11Buffer* b[2] = {patch.b, chunkInst.b};
   UINT st[2] = {4, 16}, off[2] = {0, 0};
   gpu.ctx->IASetVertexBuffers(0, 2, b, st, off);
   gpu.ctx->IASetIndexBuffer(patchIndex.b, DXGI_FORMAT_R16_UINT, 0);
-  gpu.ctx->DrawIndexedInstanced(patchCount, (UINT)chosen.size(), 0, 0, 0);
-  renderer.draws++; renderer.tris += (int)(patchCount / 3 * chosen.size());
+  UINT at = 0;
+  for (int q = 0; q < 3; q++) if (const UINT n = (UINT)chosen[q].size()) {
+    gpu.ctx->DrawIndexedInstanced(patchCount[q], n, patchFrom[q], 0, at);
+    at += n;
+    renderer.draws++; renderer.tris += (int)(patchCount[q] / 3 * n);
+  }
 }
 // pass: 0 what it looks like, 1 where it is, 2 its shade
 void Land::drawPlants(Buf& inst, Lot lot[KINDS][3], int pass, bool again) {

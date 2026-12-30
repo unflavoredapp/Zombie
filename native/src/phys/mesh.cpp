@@ -254,6 +254,22 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
     }
   }
 }
+// one piece, and what of it is left out from afar
+void PieceMesher::sorted(const PhysWorld& w, u32 k, MeshOut lists[3]) {
+  const Piece& p = w.pieces[k];
+  if (p.flags & P_PROP) { piece(w, k, lists); return; }        // (a model brings its own)
+  const size_t from[3] = {lists[0].i.size(), lists[1].i.size(), lists[2].i.size()};
+  piece(w, k, lists);
+  vec3 size;
+  bool round = false;
+  if (p.part != NOBODY && !(p.flags & P_SHARD)) { const Part& q = w.map->parts[p.part]; size = q.half * 2.0f; round = q.shape == CYL || q.shape == CONE; }
+  else {
+    vec2 lo(1e9f), hi(-1e9f);
+    for (vec2 q : p.shape.pts) lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)}, hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
+    size = {hi.x - lo.x, hi.y - lo.y, p.shape.hi - p.shape.lo};
+  }
+  for (int l = 0; l < 3; l++) if (lists[l].i.size() > from[l]) leaveOut(lists[l], from[l], size, round);
+}
 void PieceMesher::cell(const PhysWorld& w, int cell, MeshOut lists[3]) {
   float x = w.cellFrom + (cell % w.cellsX) * w.cellSize, z = w.cellFrom + (cell / w.cellsX) * w.cellSize;
   Box3 b;
@@ -261,7 +277,7 @@ void PieceMesher::cell(const PhysWorld& w, int cell, MeshOut lists[3]) {
   std::vector<u32> list;
   w.near(b, list);
   std::sort(list.begin(), list.end());
-  for (u32 k : list) if (w.pieces[k].cell == cell) piece(w, k, lists);
+  for (u32 k : list) if (w.pieces[k].cell == cell) sorted(w, k, lists);
   int per = (int)std::lround(w.cellSize / w.map->gridStep);
   groundMesh(*w.map, (cell % w.cellsX) * per, (cell / w.cellsX) * per, per, lists[0]);
 }
@@ -313,7 +329,7 @@ void PieceMesher::cell(const PhysWorld& w, int cell, CellMesh& now, const CellMe
       }
     }
     if (k == NOBODY) { int per = (int)std::lround(w.cellSize / w.map->gridStep); groundMesh(*w.map, (cell % w.cellsX) * per, (cell / w.cellsX) * per, per, now.list[0]); }
-    else piece(w, k, now.list);
+    else sorted(w, k, now.list);
   }
 }
-void PieceMesher::body(const PhysWorld& w, const Body& b, MeshOut lists[3]) { for (u32 k : b.pieces) piece(w, k, lists); }
+void PieceMesher::body(const PhysWorld& w, const Body& b, MeshOut lists[3]) { for (u32 k : b.pieces) piece(w, k, lists); for (int l = 0; l < 3; l++) nearOnly(lists[l]); }

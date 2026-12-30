@@ -18,7 +18,8 @@ static const wchar_t* GAME = L"Game.exe";
 struct News { std::string date, kind, title, text; float open = 0; bool on = false; };
 struct Offer { const char *map, *mode, *place, *text; bool fresh; };
 static const Offer OFFERS[] = {
-    {"harrow", "Team Deathmatch", "Harrow Cross", "8 v 8. Everybody comes back. The first team to 75 kills has it.", true},
+    {"valley", "Conquest", "Stonewater", "60 v 60. Seven points in a valley under a dam. The side that runs out of tickets loses.", true},
+    {"harrow", "Team Deathmatch", "Harrow Cross", "8 v 8. Everybody comes back. The first team to 75 kills has it.", false},
     {"harrow", "Search and Destroy", "Harrow Cross", "8 v 8. One life a round. Arm the bomb at A or B, or stop them.", false},
     {"harrow", "Free-for-all", "Harrow Cross", "Sixteen of you, everybody against everybody. The first to 25 kills.", false},
     {"meridian", "Search and Destroy", "Meridian Hall", "8 v 8. Close corners, lifts, and ducts behind the walls.", false},
@@ -241,8 +242,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
       for (size_t i = 0; i < offers.size(); i++) {
         Box b{m.x + 4 + i * (tw + 3), a.y + a.h + 4, tw, 84};
         bool on = (int)i == shown, hot = ui.hot(b);
-        static const char* C[] = {"card-tdm", "card-snd", "card-ffa"};
-        sweep(b, std::string(offers[i]->map) == "harrow" ? C[std::min<size_t>(i, 2)] : "map-" + std::string(offers[i]->map), on ? Ink(1, 1, 1) : hot ? Ink(0.95f, 0.95f, 0.95f) : Ink(0.62f, 0.62f, 0.62f));
+        const std::string how = offers[i]->mode;
+        sweep(b, std::string(offers[i]->map) == "harrow" ? how == "Team Deathmatch" ? "card-tdm" : how == "Free-for-all" ? "card-ffa" : "card-snd" : "map-" + std::string(offers[i]->map), on ? Ink(1, 1, 1) : hot ? Ink(0.95f, 0.95f, 0.95f) : Ink(0.62f, 0.62f, 0.62f));
         ui.panel({b.x, b.y + 30, b.w, 54}, {Ink(0x040a10, 0), Ink(0x040a10, 0.85f)});
         ui.panel(b, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, on ? 2.0f : 1.0f, on ? Ink(CYAN) : Ink(hot ? 0x4fc3f2 : 0x1c2c3a)});
         ui.text(b.x + 9, b.y + 60, ui.cut(offers[i]->mode, F_OSWALD_LIGHT, 15, tw - 14), F_OSWALD_LIGHT, 15, Ink(0xffffff), LEFT_, 0, 1.2f); ui.text(b.x + 9, b.y + 76, offers[i]->place, F_SAIRA, 12, Ink(0xc3d3df), LEFT_, 0, 1);

@@ -7,7 +7,7 @@
 
 Play play;
 static Json WORDS;
-static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90, RUN = 7;
+static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90, SEES_OUT = 170, RUN = 7;
 
 std::string mapTitle(const std::string& id) {
   static const std::map<std::string, std::string> N = {{"harrow", "Harrow Cross"}, {"meridian", "Meridian Hall"}, {"kestrel", "Kestrel Depot"}, {"frostpeak", "Frostpeak Station"}, {"pelican", "Pelican Rock"}, {"valley", "Stonewater"}};
@@ -33,6 +33,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   gainT = markT = listT = 99; gainSum = gainShown = gainKills = 0; banner = {}; killer = watching = NOONE; bigMap = boardUp = false; wantIn = false; classScreen = false; awarded = false; acc = shownK = 0; a = b = {};
   xpWas = xpNow = profile.xp;
   klass = profile.klass;
+  fronts.clear(); tickets = 0; deployAt = AT_BASE; frontT = 99;
   clearOut();
   def = {};
   def.mode = md; def.skill = skill; def.players = players; def.seed = (u32)(now() * 1000) ^ 0x5bd1e995;
@@ -87,6 +88,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     // (a match that has been going on: as it stood, and the last of it for real, so that they are about)
     if (on) {
       m.score[0] = room.score[0]; m.score[1] = room.score[1];
+      if (def.mode == M_WAR) { m.midway(); m.goal = room.goal(); }
       if (m.rounds_()) { m.rounds[0] = room.score[0]; m.rounds[1] = room.score[1]; m.round = 1 + room.score[0] + room.score[1]; }
       else {
         int steps = 20 * 60;
@@ -254,6 +256,7 @@ void Play::collect() {
   pl = m.pl;
   if (me < (int)pl.size()) mine = pl[me];
   board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb; board.panel = me < (int)m.pl.size() && m.pl[me].alive && m.atPanel(m.pl[me]);
+  fronts.assign(m.war.fronts.begin(), m.war.fronts.end()); tickets = m.war.tickets;
   if (seen.size() < pl.size()) seen.resize(pl.size()), seenT.resize(pl.size(), 99), shotAt.resize(pl.size(), 99);
 }
 
@@ -276,6 +279,7 @@ void Play::happened(double t, const Ev& e) {
         killedHits = 0;
         for (auto& [at, q] : said) if (q.k == Ev::MARK && q.who == e.by && q.by == me && at > cameT) killedHits++;
         diedT = t; deadAt = d.p; deadYaw = yaw; myEnd = {e.item, d.diedOf, d.p, yaw};
+        if (m.def.mode == M_WAR) nearest();
         wantIn = false; watching = NOONE; bigMap = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
         profile.st.deaths++;
         if (!over()) state(FALLING);
@@ -292,12 +296,12 @@ void Play::happened(double t, const Ev& e) {
       if ((int)e.a == PAY_ARM || (int)e.a == PAY_CUT) did(e.who, 1.2f, t);
       if (e.who == me) {
         int why = (int)e.a;
-        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down"};
+        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down", "Point taken", "Point cleared"};
         static const char* ROW[] = {"", "", "Double kill", "Triple kill", "Quad kill", "Penta kill", "Killing spree"};
         ScoreLine l;
-        l.text = why == PAY_MULTI ? ROW[clampv(m.pl[me].multi, 2, 6)] : PAID[clampv(why, 0, 21)];
+        l.text = why == PAY_MULTI ? ROW[clampv(m.pl[me].multi, 2, 6)] : PAID[clampv(why, 0, 23)];
         l.n = e.n;
-        l.big = why == PAY_KILL || why == PAY_CONFIRM || why == PAY_KNOCK || why == PAY_BLOWN || why == PAY_CUT || why == PAY_WIN || why == PAY_MVP;
+        l.big = why == PAY_KILL || why == PAY_CONFIRM || why == PAY_KNOCK || why == PAY_BLOWN || why == PAY_CUT || why == PAY_FRONT || why == PAY_WIN || why == PAY_MVP;
         if (gainT > 4.2f) { gains.clear(); gainSum = gainKills = 0; gainShown = 0; xpWas = profile.xp; }
         gains.push_front(l);
         if (gains.size() > 6) gains.pop_back();
@@ -317,6 +321,14 @@ void Play::happened(double t, const Ev& e) {
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
     case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); if (chat.size() > 40) chat.pop_front(); break;
     case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Pick up the bomb and arm it at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
+    case Ev::FRONT: {
+      if (e.item < 0 || e.item >= (int)m.war.fronts.size()) break;
+      const Front& f = m.war.fronts[e.item];
+      const int us = m.pl[me].team, lost = e.n < 0 ? -1 - e.n : -1;
+      if (e.n >= 0) { frontSay = f.name + (e.n == us ? " is ours" : " is theirs"); frontTeam = e.n; frontT = 0; sound.here(e.n == us ? "go" : "ui_no", {.vol = e.n == us ? 0.45f : 0.35f, .rate = e.n == us ? 1.12f : 0.8f, .echo = 0, .bus = BUS_SCREEN}); }
+      else if (lost == us) { frontSay = "We are losing " + f.name; frontTeam = us ^ 1; frontT = 0; }
+      break;
+    }
     case Ev::POWER: if (!e.n) banner = {"Lights out", e.who == me ? "You have cut the power" : name(e.who) + " has cut the power", -1, 0, 3.2f}; break;
     case Ev::ROUND:
       // (every wall stands again: no hole, no scorch, nobody lies about)
@@ -353,6 +365,13 @@ void Play::deploy(int k) {
   wantIn = true;
   classScreen = false;
   sound.here("ui_click", {.vol = 0.7f, .bus = BUS_SCREEN});
+}
+bool Play::canIn(int where) const { return me < (int)m.pl.size() && m.canDeploy(m.pl[me], where); }
+void Play::nearest() {
+  if (mode != M_WAR || me >= (int)m.pl.size()) return;
+  deployAt = AT_BASE;
+  float bd = dist(m.war.base[m.pl[me].team], deadAt);
+  for (size_t k = 0; k < fronts.size(); k++) if (canIn((int)k) && !fronts[k].fought) { const float d = dist(fronts[k].at, deadAt); if (d < bd) bd = d, deployAt = (int)k; }
 }
 void Play::change() { if (show == LIVE || show == WATCH) classScreen = !classScreen; }
 void Play::skip() { if (show == FALLING) { state(WATCH); stage.cut(); watching = killer; classScreen = !m.rounds_(); } else if (then()) afterReplay(); }
@@ -476,6 +495,16 @@ Camera Play::over(const Left& c) const {
 Camera Play::overview() const {
   Camera c;
   const Json& ar = data->meta["arena"];
+  if (data->country()) {
+    // (open country: slowly round its middle, over the river, the dam and the hills behind)
+    const float a_ = 0.55f + 0.5f * std::sin((float)now() * 0.021f), R_ = 215;
+    c.eye = {std::sin(a_) * R_, 0, 30 + std::cos(a_) * R_};
+    c.eye.y = std::max(data->groundAt(c.eye.x, c.eye.z), data->river) + 52;
+    const vec3 d_ = normalize(vec3(0, 14, -90) - c.eye);
+    c.rot = lookQuat(std::atan2(-d_.x, -d_.z), std::asin(d_.y));
+    c.fov = 62 * PI / 180;
+    return c;
+  }
   float hx = ar["hx"].f(60), hz = ar["hz"].f(50), y = ar["level"].f(3), t = (float)now() * 0.035f, r = std::min(hx, hz) * 0.95f + 8;
   c.eye = {std::sin(t) * r, y + 27, std::cos(t) * r};
   vec3 d = normalize(vec3(0, y + 1, 0) - c.eye);
@@ -589,7 +618,7 @@ bool Play::frame(float dt, bool keys) {
   hurts.erase(std::remove_if(hurts.begin(), hurts.end(), [](const HurtFrom& h) { return h.t > 1.6f; }), hurts.end());
   for (auto& g : gains) g.t += dt;
   while (!gains.empty() && gains.back().t > 4.2f) gains.pop_back();
-  gainT += dt; markT += dt; listT += dt; banner.t += dt;
+  gainT += dt; markT += dt; listT += dt; banner.t += dt; frontT += dt;
   gainShown += (int)std::ceil((gainSum - gainShown) * ease(12, dt));
   for (auto& t : shotAt) t += dt;
   for (auto& t : seenT) t += dt;
@@ -670,13 +699,15 @@ bool Play::frame(float dt, bool keys) {
       if (!p.used || !p.alive || p.id == me || !m.foes(mine, p)) continue;
       vec3 d = p.p + vec3(0, 1.2f, 0) - stage.cam.eye;
       float l = length(d);
-      if (l > SEES || dot(d, f) < edge * l) continue;
+      if (l > (data->country() ? SEES_OUT : SEES) || dot(d, f) < edge * l || (m.war.on() && m.war.leaves(stage.cam.eye, p.p + vec3(0, 1, 0)) > 0.8f)) continue;
       if (m.world.clear(stage.cam.eye, p.p + vec3(0, p.eye(), 0)) || m.world.clear(stage.cam.eye, p.p + vec3(0, p.tall() * 0.55f, 0))) seenT[p.id] = 0;
     }
   }
   // ---- and on with it
   Player& p = m.pl[me];
   if (wantIn) p.picked = true;
+  if (mode == M_WAR && deployAt != AT_BASE && !canIn(deployAt)) nearest();
+  p.deployAt = deployAt;
   if (!p.alive && !m.rounds_()) { if (wantIn && p.respawnT <= 0.05f && m.phase != Match::OVER) { p.kit = profile.kitOf(klass); p.ready = true; } }
   else if (wantIn) { p.kit = profile.kitOf(klass); wantIn = false; }
   shownK = acc / TICK;

@@ -113,7 +113,7 @@ void Models::hook() {
     for (auto& t : things) if (t.shadow && t.kind == 0 && s.sees(t.at, t.radius) && !(c == 2 && t.bank == 0)) {
       Thing q = t;
       // (its shadow does with less of it)
-      if (t.bank == 1) q.mesh = t.mesh - t.mesh % 4 + (c == 0 ? std::max(1, t.mesh % 4) : c == 1 ? 2 : 3);
+      if (t.bank == 1) { const int l = t.mesh % BODY_LESS, least = renderer.q.rich ? c + 1 : c + 2; q.mesh = t.mesh - l + std::max(l, std::min(least, BODY_LESS - 2)); }
       draw(q, false);
     }
   };
@@ -139,6 +139,8 @@ void Models::hook() {
   };
   renderer.moreDepth = [this] {
     if (things.empty()) return;
+    // (out in the country there is little to hide them, and every corner of them twice costs more than it saves)
+    if (!renderer.q.rich && renderer.map && renderer.map->country()) return;
     bound = -1;
     pass.v.vp = renderer.frame.v.viewProj; pass.v.steady = renderer.frame.v.steady; pass.v.last = renderer.frame.v.last;
     pass.put(1);

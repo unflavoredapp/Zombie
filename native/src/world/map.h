@@ -56,7 +56,11 @@ struct Model {
   std::vector<ModelBox> boxes;
   std::vector<ModelCyl> cyls;
   Box3 bounds;
+  // ...and with less to it, for far off and for further off still (tools/less.h): each sub's triangles over the same corners, one after the other
+  struct Less { std::vector<u32> index, count; } less[2];
 };
+constexpr float LESS_AT[2] = {0.035f, 0.14f};     // how far those are from the truth, at most
+constexpr float LESS_FROM[2] = {48, 170};         // ...so from how far off they are drawn
 
 struct Env {
   vec3 sunDir{0.4f, 0.7f, 0.3f};  // towards it
@@ -123,7 +127,9 @@ struct MapData {
   void openAt(vec3 p, float out[7]) const;
   float groundAt(float x, float z) const;
   float river = -99, lake = -99, dam = 0;     // how high the water stands below the dam and behind it, and where that is (z)
-  float waterTop(float, float z) const { return river < -50 ? -99.0f : z < dam ? lake : z > dam + 80 ? river : -99.0f; }
+  float arch[2] = {0, 0};                     // ...it bends back into the lake: half as wide as it is, how far in its middle
+  float damAt(float x) const { return arch[0] > 0 && x > -arch[0] && x < arch[0] ? dam - arch[1] * (1 - x * x / (arch[0] * arch[0])) : dam; }
+  float waterTop(float x, float z) const { return river < -50 ? -99.0f : z < damAt(x) ? lake : z > dam + 80 ? river : -99.0f; }
   vec3 groundNormal(float x, float z) const;
   u16 groundMatAt(float x, float z) const;    // what the ground is of there
 };
@@ -144,7 +150,11 @@ struct WVert {
 static_assert(sizeof(WVert) == 40);
 
 struct Tri3 { vec3 a, b, c; };
+// (of a triangle's first number the three topmost bits say where it is not drawn: near by, far off, further off still)
+constexpr u32 NOT_NEAR = 1u << 29, NOT_FAR = 1u << 30, NOT_FURTHER = 1u << 31, NUMBER = NOT_NEAR - 1;
 struct MeshOut { std::vector<WVert> v; std::vector<u32> i; };
+void leaveOut(MeshOut& o, size_t from, vec3 size, bool round = false);   // the triangles since `from` of something so large: which of them are not worth drawing from afar
+void nearOnly(MeshOut& o, size_t from = 0);       // only what is drawn near by, plain numbers again
 
 u32 packLight(vec3 c);           // to R11G11B10 floats and back
 vec3 unpackLight(u32 v);
