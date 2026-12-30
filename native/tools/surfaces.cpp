@@ -710,6 +710,29 @@ static void define() {
   camo("camo_wood", {rgb(0x5a6040), rgb(0x3e4a2e), rgb(0x4d3c2b), rgb(0x1f2019)}, 1100);
   camo("camo_sand", {rgb(0xb59f78), rgb(0xa08a63), rgb(0x8b7553), rgb(0xc9b893)}, 1140);
   camo("camo_grey", {rgb(0x8d9194), rgb(0x6d7276), rgb(0x55595d), rgb(0xaab0b4)}, 1180);
+  // what is inside a wall
+  surface("broken", [](Surface& s) {
+    s.size = 1.2f;
+    paint([&](int x, int y, float u, float v) {
+      float w = fbm(u, v, 6, 4, 0.55f, 1200) * 0.05f, a = fbm(u, v, 5, 6, 0.62f, 1201), g = fbm(u, v, 150, 3, 0.62f, 1202);
+      Cell c = cells(u + w, v - w, 15, 15, 1203, 0.95f), d = cells(u - w, v + w, 46, 46, 1204, 0.95f);
+      float t = (idf(c.id) - 0.5f) * (c.x * (idf(c.id, 1) - 0.5f) + c.y * (idf(c.id, 2) - 0.5f)) * 5, st = idf(d.id) < 0.4f ? sat(1 - d.d / 0.5f) : 0;
+      s.h.row(y)[x] = a * 16 + (idf(c.id, 3) - 0.5f) * 16 + t * 10 + g * 2.4f + st * 3.5f - sat(1 - c.edge / 0.05f) * 3;
+      s.set(x, y, mix(rgb(0xa59c90), rgb(0xc4bbad), 0.5f + 0.5f * a) * (0.82f + 0.3f * idf(c.id, 4)) * (1 + 0.14f * g) * (1 + st * (idf(d.id, 1) - 0.5f) * 0.6f));
+      s.rough.row(y)[x] = 0.94f;
+    });
+    grime(s, 7, 6, {0.55f, 0.5f, 0.45f}, 0.6f, 0.12f);
+  });
+  surface("splinter", [](Surface& s) {
+    s.size = 0.8f;
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 70, 5, 4, 0.6f, 1220), b = fbm(u, v, 18, 2, 4, 0.6f, 1221), g = fbm(u, v, 200, 40, 2, 0.6f, 1222);
+      s.h.row(y)[x] = a * 5 + b * 9 + g;
+      s.set(x, y, mix(rgb(0xb98f5d), rgb(0xe0bb86), 0.5f + 0.5f * a) * (1 + 0.15f * b + 0.1f * g));
+      s.rough.row(y)[x] = 0.88f;
+    });
+    grime(s, 5, 4, {0.5f, 0.4f, 0.3f}, 0.6f, 0.1f);
+  });
   // one plain colour with the least of a grain in it (what is drawn as one plain colour now)
   surface("plain", [](Surface& s) {
     s.size = 1;

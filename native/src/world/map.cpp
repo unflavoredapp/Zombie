@@ -94,6 +94,26 @@ float MapData::groundAt(float x, float z) const {
   float h00 = h[0], h10 = h[1], h01 = h[gridN], h11 = h[gridN + 1];
   return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b);
 }
+void MapData::openAt(vec3 p, float out[7]) const {
+  const ProbeGrid& g = probes;
+  if (!g.nx) { for (int i = 0; i < 7; i++) out[i] = i < 3 ? 0.4f : i == 6 ? 1.0f : 0.0f; return; }
+  float x = clampv((p.x - g.from.x) / g.step, 0.0f, g.nx - 1.001f), y = clampv((p.y - g.from.y) / g.stepY, 0.0f, g.ny - 1.001f), z = clampv((p.z - g.from.z) / g.step, 0.0f, g.nz - 1.001f);
+  int i = (int)x, j = (int)y, k = (int)z;
+  float a = x - i, b = y - j, c = z - k;
+  for (int q = 0; q < 7; q++) out[q] = 0;
+  for (int n = 0; n < 8; n++) {
+    float w = (n & 1 ? a : 1 - a) * (n & 2 ? b : 1 - b) * (n & 4 ? c : 1 - c);
+    if (w <= 0) continue;
+    const float* v = &g.v[(((size_t)(k + (n >> 2 & 1)) * g.ny + j + (n >> 1 & 1)) * g.nx + i + (n & 1)) * 7];
+    for (int q = 0; q < 7; q++) out[q] += v[q] * w;
+  }
+}
+vec3 MapData::openLight(vec3 p, vec3 n, float* sun) const {
+  float v[7];
+  openAt(p, v);
+  if (sun) *sun = v[6];
+  return vec3(v[0], v[1], v[2]) * std::max(0.05f, 1 + v[3] * n.x + v[4] * n.y + v[5] * n.z);
+}
 vec3 MapData::groundNormal(float x, float z) const {
   float e = gridStep * 0.5f;
   return normalize(vec3(groundAt(x - e, z) - groundAt(x + e, z), 2 * e, groundAt(x, z - e) - groundAt(x, z + e)));
@@ -160,10 +180,10 @@ struct UvMap {
     return {(u16)clampv((int)std::lround(((dot(p, l.au) + l.ou) * k - bu) * 1024), 0, 65535), (u16)clampv((int)std::lround(((dot(p, l.av) + l.ov) * k - bv) * 1024), 0, 65535)};
   }
 };
-static void setNormal(WVert& w, vec3 n) { w.n[0] = (i8)std::lround(clampv(n.x, -1.0f, 1.0f) * 127); w.n[1] = (i8)std::lround(clampv(n.y, -1.0f, 1.0f) * 127); w.n[2] = (i8)std::lround(clampv(n.z, -1.0f, 1.0f) * 127); w.n[3] = 0; }
+void setNormal(WVert& w, vec3 n) { w.n[0] = (i8)std::lround(clampv(n.x, -1.0f, 1.0f) * 127); w.n[1] = (i8)std::lround(clampv(n.y, -1.0f, 1.0f) * 127); w.n[2] = (i8)std::lround(clampv(n.z, -1.0f, 1.0f) * 127); w.n[3] = 0; }
 static const u16 FAR_EDGE = 0x7000;  // (8192)
-static void setPlain(WVert& w, const Part& p, u8 vary) {
-  w.mat = (u8)p.mat; w.sun = 255; w.vary = vary;
+void setPlain(WVert& w, u16 mat, u8 vary) {
+  w.mat = (u8)mat; w.sun = 255; w.vary = vary;
   w.col[0] = w.col[1] = w.col[2] = w.col[3] = 255;
   for (auto& e : w.edge) e = FAR_EDGE;
 }
@@ -176,11 +196,22 @@ static u32 lightAt(const MapData& m, const Face& f, float s, float t) {
 
 void partMesh(const MapData& m, u32 k, MeshOut& out, bool withHidden) {
   const Part& p = m.parts[k];
+  partMesh(m, p, m.faces.empty() ? nullptr : &m.faces[p.face], out, withHidden);
+}
+void partMesh(const MapData& m, const Part& p, const Face* faces, MeshOut& out, bool withHidden, bool lit) {
+  // (a face whose light was never kept: it was covered)
+  auto open = [&](WVert& w) {
+    w.page = 255;
+    if (!lit) { w.light = 0; return; }
+    vec3 n{w.n[0] / 127.0f, w.n[1] / 127.0f, w.n[2] / 127.0f};
+    float sun = 1;
+    w.light = packLight(m.openLight(w.pos + n * 0.12f, n, &sun));
+    w.sun = (u8)std::lround(sat(sun) * 255);
+  };
   const MatDef& d = matDefs()[p.mat];
   if (d.flags & MF_SKIP) return;
   mat3 R = toMat3(p.rot);
   bool upright = std::fabs(p.rot.x) < 1e-4f && std::fabs(p.rot.z) < 1e-4f;
-  const Face* faces = m.faces.empty() ? nullptr : &m.faces[p.face];
   // (long walls are one shade all along: their pieces share it by the plane they are in)
   auto shade = [&](vec3 n, vec3 at, float big) -> u8 {
     if (big < 1.2f) return (u8)(partHash(p) * 255);
@@ -193,18 +224,21 @@ void partMesh(const MapData& m, u32 k, MeshOut& out, bool withHidden) {
     static const float S[4] = {0, 1, 1, 0}, T[4] = {0, 0, 1, 1};
     for (int i = 0; i < 4; i++) {
       WVert w;
-      setPlain(w, p, vary);
+      setPlain(w, p.mat, vary);
       w.pos = c[i];
       setNormal(w, n[i]);
       Uv q = uv.at(c[i]);
       w.u = q.u; w.v = q.v;
-      if (f) {
+      if (f && f->w) {
         w.page = f->page; w.light = lightAt(m, *f, S[i], T[i]);
         if (f->bits & 15) {
           float e[4] = {S[i] * lu, (1 - S[i]) * lu, T[i] * lv, (1 - T[i]) * lv};
           for (int j = 0; j < 4; j++) w.edge[j] = f->bits & (1 << j) ? toHalf(e[j]) : FAR_EDGE;
         }
-      } else { w.page = 255; w.light = 0; }
+      } else {
+        open(w);
+        if (p.shape == BOX) { float e[4] = {S[i] * lu, (1 - S[i]) * lu, T[i] * lv, (1 - T[i]) * lv}; for (int j = 0; j < 4; j++) w.edge[j] = toHalf(e[j]); }
+      }
       out.v.push_back(w);
     }
     for (u32 i : {0u, 1u, 2u, 0u, 2u, 3u}) out.i.push_back(b + i);
@@ -215,13 +249,13 @@ void partMesh(const MapData& m, u32 k, MeshOut& out, bool withHidden) {
     u32 b = (u32)out.v.size();
     for (vec3 q : c) {
       WVert w;
-      setPlain(w, p, vary);
+      setPlain(w, p.mat, vary);
       w.pos = q;
       setNormal(w, n);
       Uv t = uv.at(q);
       w.u = t.u; w.v = t.v;
-      if (f) { w.page = f->page; w.light = lightAt(m, *f, sat(dot(q - fo, fu) / std::max(1e-9f, dot(fu, fu))), sat(dot(q - fo, fv) / std::max(1e-9f, dot(fv, fv)))); }
-      else { w.page = 255; w.light = 0; }
+      if (f && f->w) { w.page = f->page; w.light = lightAt(m, *f, sat(dot(q - fo, fu) / std::max(1e-9f, dot(fu, fu))), sat(dot(q - fo, fv) / std::max(1e-9f, dot(fv, fv)))); }
+      else open(w);
       out.v.push_back(w);
     }
     for (u32 i : tris) out.i.push_back(b + i);
@@ -256,11 +290,11 @@ void partMesh(const MapData& m, u32 k, MeshOut& out, bool withHidden) {
         while (turns > 62 || tall > 62) { turns *= 0.5f; tall *= 0.5f; }
         for (int j = 0; j < 4; j++) {
           WVert w;
-          setPlain(w, p, vary);
+          setPlain(w, p.mat, vary);
           w.pos = p.pos + R * c[j];
           setNormal(w, R * normalize(round ? n[j] : nm));
           w.u = (u16)std::lround((i + S[j]) / N * turns * 1024); w.v = (u16)std::lround(T[j] * tall * 1024);
-          if (q) { w.page = q->page; w.light = lightAt(m, *q, (i + S[j]) / N, T[j]); } else { w.page = 255; w.light = 0; }
+          if (q && q->w) { w.page = q->page; w.light = lightAt(m, *q, (i + S[j]) / N, T[j]); } else open(w);
           out.v.push_back(w);
         }
         for (u32 j : {0u, 1u, 2u, 0u, 2u, 3u}) if (p.shape == CYL || j != 3) out.i.push_back(b + j);

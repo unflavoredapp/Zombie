@@ -33,4 +33,6 @@ struct MatDef {
 };
 const MatDef* matDefs();
 int matCount();
+int brokenMat(Stuff s);            // what it is inside
+vec3 brokenTint(int mat);          // ...and the colour of that, in one made of this
 int matOf(std::string_view name);  // (what is not known is drawn plain)

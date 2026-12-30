@@ -5,7 +5,7 @@ const SurfaceInfo SURFACES[] = {
     {"plaster", 3}, {"plaster_worn", 3}, {"brick", 2.25f}, {"brick_sand", 2.25f}, {"concrete", 3}, {"stone", 1.6f}, {"cobble", 2}, {"dirt", 3}, {"road", 4}, {"asphalt", 3}, {"gravel", 1.6f}, {"grass", 1.8f}, {"sand", 3},
     {"planks", 2}, {"floorboards", 2}, {"wood", 1}, {"woodpaint", 1.2f}, {"clapboard", 2}, {"panel", 2.4f}, {"parquet", 1.6f}, {"rooftile", 2}, {"shingles", 2}, {"tin", 2}, {"metal", 1.5f}, {"steel", 0.8f}, {"rust", 1.5f},
     {"tiles", 2.4f}, {"terrazzo", 2}, {"ceiling", 2.4f}, {"carpet", 1.2f}, {"marble", 2.4f}, {"snow", 4}, {"snow_track", 3}, {"ice", 4}, {"rock", 4}, {"slate", 4}, {"cloth", 0.35f}, {"canvas", 0.5f}, {"burlap", 0.5f}, {"rubber", 0.5f},
-    {"cardboard", 0.8f}, {"hay", 0.9f}, {"bark", 1.2f}, {"roadpaint", 2}, {"stripes", 1}, {"camo_wood", 3.2f}, {"camo_sand", 3.2f}, {"camo_grey", 3.2f}, {"plain", 1}, {"bars", 0.9f}, {"mesh", 0.8f}, {"leaves", 1.2f},
+    {"cardboard", 0.8f}, {"hay", 0.9f}, {"bark", 1.2f}, {"roadpaint", 2}, {"stripes", 1}, {"camo_wood", 3.2f}, {"camo_sand", 3.2f}, {"camo_grey", 3.2f}, {"broken", 1.2f}, {"splinter", 0.8f}, {"plain", 1}, {"bars", 0.9f}, {"mesh", 0.8f}, {"leaves", 1.2f},
 };
 const int SURFACE_COUNT = (int)(sizeof SURFACES / sizeof SURFACES[0]);
 int surfaceOf(std::string_view name) {

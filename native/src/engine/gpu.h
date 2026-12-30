@@ -9,6 +9,12 @@
 #endif
 #include <d3d11_1.h>
 #include <dxgi1_5.h>
+#undef near
+#undef far
+#undef FAR
+#undef NEAR
+#define FAR
+#define NEAR
 #include <string>
 #include <unordered_map>
 

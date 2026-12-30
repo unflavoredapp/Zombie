@@ -47,6 +47,8 @@ class Renderer {
   // a square of the map drawn anew (its mesh is made elsewhere, on any thread)
   void setCell(int k, const MeshOut lists[3]);
   int cellOf(vec3 p) const;
+  // whatever is loose this frame (rubble in the air, cases): corners in the world, each with its light; three lists as a map's
+  MeshOut loose[3];
   void world(const View& v);          // all of it, into the picture
   void finish(const View& v);         // ...and onto the screen: what is drawn after this lies over it (the game's own screens)
   Tex& blurred() { return soft[0]; }  // the picture behind a panel
@@ -101,6 +103,9 @@ class Renderer {
   mat4 lastSteady;
   int frameNo = 0;
   ID3D11InputLayout *inWorld = nullptr, *inPos = nullptr, *inCut = nullptr;
+  struct { Buf pos, rest, index; u32 count = 0, room = 0, roomI = 0; } looseBuf[3];
+  void putLoose();
+  void drawLoose(int list, int pass);
   void makeTargets();
   void loadSurfaces(Blob b);
   void makeNoise();

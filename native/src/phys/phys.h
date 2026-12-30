@@ -1,0 +1,164 @@
+// What is solid, what holds it up, and what happens when it no longer does.
+//
+// Everything a map is built of is a piece: a part as it was put there, a prop, or a shard of either. Pieces that touch are bonded, each bond as strong
+// as the patch they share. Whatever is broken, the weight of all that is above finds its way down through the bonds that are left: a bond with more on it
+// than it bears gives way, and a piece with no way down to the ground falls, together with whatever still hangs on it, as one heavy body. It breaks up
+// where it strikes, comes to rest, and is something to stand on and hide behind again.
+#pragma once
+#include "../world/map.h"
+#include "../world/materials.h"
+#include "shape.h"
+#include <deque>
+
+// (shared/collision.js COL)
+enum SolidFlag : u32 { COL_STATIC = 1, COL_STRUCT = 2, COL_HUMANPASS = 4, COL_NOBLOCK = 8, COL_TREE = 16, COL_NOBULLET = 32 };
+
+enum PieceState : u8 { STANDS, FALLS, LIES, GONE };
+enum PieceFlag : u16 {
+  P_SOLID = 1, P_FIXED = 2 /* never breaks, never moves */, P_PANE = 4, P_TRIM = 8, P_GHOST = 16 /* solid, and drawn as something else */, P_PROP = 32, P_SHARD = 64, P_BARE = 128 /* what covered its hidden faces is gone */,
+  P_GROUND = 256 /* it stands on the earth itself */, P_LAMP = 512, P_HUNG = 1024 /* bonded to what was nearest: nothing of it touches */, P_SKIN = 2048
+};
+constexpr u32 NOBODY = ~0u;
+
+struct Piece {
+  Prism shape;                // (of one that falls: in its body's own frame)
+  u32 part = NOBODY;
+  i32 prop = -1;
+  u16 mat = 0, flags = 0;
+  Stuff stuff = Stuff::BRICK;
+  PieceState state = STANDS;
+  float mass = 0;
+  vec3 mid;
+  Box3 box;
+  std::vector<u32> bonds, cols;
+  std::vector<u32> over;      // of a shard: what is over each side of its outline (NOBODY: the edge it had as a whole, or nothing any more)
+  int body = -1, cell = 0;
+  float high = 0;             // how far it is from the ground by way of what holds it (1e9: nothing does)
+  float load = 0, strain = 0; // what rests on it; the worst of its bonds, of what they bear
+  u32 by = NOBODY;            // whose doing it is
+  u32 mark = 0;
+  int batch = 0;              // the breaking it came out of
+};
+struct Bond { u32 a, b; vec3 at, n; float area, strong, load; bool gone; };
+
+enum ColKind : u8 { C_BOX, C_CYL, C_WALL, C_SLAB, C_TILT };
+struct Col { ColKind kind; bool gone; u32 piece, flags; float x, z, y0, y1, hx, hz, c, s, r; };
+
+struct Body {
+  vec3 x, v, w, last;
+  quat q, lastQ;
+  float mass = 0, im = 0, radius = 0, still = 0, age = 0, jolt = 0;
+  mat3 iLocal, iWorld;        // (upside down: 1 / inertia)
+  std::vector<u32> pieces;
+  std::vector<Obb> obb;       // its pieces' boxes, in its own frame
+  Box3 box;
+  vec3 joltAt;
+  u32 by = NOBODY, id = 0;
+  bool alive = false, asleep = false;
+};
+
+struct PhysEvent {
+  enum Kind : u8 { CHIPS /* small bits thrown out: size how far round, n how many */, DUST, THUD, GIVES /* something heavy begins to go */, PANE, SPARKS } kind;
+  Stuff stuff;
+  vec3 at, dir;
+  float size, n;
+};
+struct RayHit { float t = 0; vec3 n; u32 piece = NOBODY; int body = -1; bool ground = false; Stuff stuff = Stuff::EARTH; u16 mat = 0; float out = 0; };
+
+class PhysWorld {
+ public:
+  std::deque<Piece> pieces;
+  std::deque<Bond> bonds;
+  std::deque<Col> cols;
+  std::deque<Body> bodies;
+  std::vector<PhysEvent> events;   // since they were last looked at
+  std::vector<u32> freshBodies;    // bodies there have been since
+  std::vector<u32> endedBodies;
+  std::vector<u8> cellDirty;       // squares of the map that look different now
+  const MapData* map = nullptr;
+  const std::vector<Model>* models = nullptr;
+  int cellsX = 0;
+  float cellSize = 16, cellFrom = 0;
+
+  void build(const MapData& m, const std::vector<Model>& mods);
+  void reset();                    // as it was in the beginning
+
+  // ---- standing on it, walking into it
+  float ground(float x, float z, float y, float r, u32* who = nullptr) const;      // the highest thing no more than a step over y
+  bool push(vec3& p, float r, float h, u32* who = nullptr) const;                  // out of whatever a body of radius r, h tall at p stands in
+  float ceiling(float x, float z, float from, float r) const;
+  bool fits(vec3 p, float r, float h) const { vec3 q = p; push(q, r, h); return std::fabs(q.x - p.x) + std::fabs(q.z - p.z) < 1e-5f; }
+  // ---- shooting at it, seeing through it
+  bool ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip = COL_NOBULLET | COL_NOBLOCK) const;
+  bool clear(vec3 a, vec3 b) const;
+  bool panes(vec3 o, vec3 d, float far, std::vector<std::pair<float, u32>>& out) const;  // the glass a line goes through on its way
+
+  // ---- breaking it
+  void blast(vec3 at, float radius, float power, u32 by);
+  void strike(u32 piece, vec3 at, vec3 dir, float damage, u32 by);
+  void pane(u32 piece, vec3 dir, u32 by);
+  void step(float dt);
+  // the hardest thing falling on somebody at p (r wide, h tall): how hard (kg m/s over his own weight), whose doing
+  float crushed(vec3 p, float r, float h, u32& by) const;
+  int falling() const { int n = 0; for (auto& b : bodies) n += b.alive && !b.asleep; return n; }
+  float now_ = 0;
+  Rng rng{77};
+
+  static constexpr float STEP_UP = 0.45f;
+
+ private:
+  static constexpr float GRID = 4;
+  int gn = 0;
+  float gfrom = 0;
+  struct Square { std::vector<u32> cols, pieces; };
+  std::vector<Square> grid;
+  mutable u32 stamp = 1;
+  mutable std::vector<u32> colSeen, pieceSeen;
+  std::vector<u32> shaken;         // pieces something near was taken from: what they rest on is worked out anew
+  std::vector<std::vector<u32>> ghosts;  // ghosts[k]: the pieces a ghost goes with
+  std::vector<u32> ghostOf;
+  std::vector<std::pair<u32, float>> spots;  // where bullets have worn it
+  struct Wear { u32 piece; vec3 at; float n; };
+  std::vector<Wear> wear;
+  int batches = 0;
+  u32 bodyIds = 0;
+  float settleWait = 0;
+  int lying = 0;
+  float levelY = 0, hx = 0, hz = 0;
+
+  friend class PieceMesher;
+  u32 add(Piece&& p);
+  void addCols(u32 k, const std::vector<Col>* own = nullptr);
+  void dropCols(u32 k);
+  void place(u32 k);               // into the grid of all pieces
+  void unplace(u32 k);
+  template <class F> void squares(const Box3& b, F f) const;
+  void near(const Box3& b, std::vector<u32>& out) const;  // pieces whose boxes meet b
+  u32 bond(u32 a, u32 b, vec3 at, vec3 n, float area);
+  void bondWith(u32 k, float margin);
+  void cut(u32 bond);
+  void take(u32 k);                // out of the world
+  void shake(u32 k) { shaken.push_back(k); }
+  void dirty(const Box3& b);
+  float bearing(const Bond& b) const;
+  void breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by);
+  void breakUp(u32 k, vec3 at, float speed, u32 by);   // all of it
+  void propHit(u32 k, vec3 at, float power, u32 by);
+  void support(bool first);
+  void letGo(std::vector<u32>& list, u32 by);
+  int makeBody(const std::vector<u32>& list, vec3 v, vec3 w, u32 by);
+  void endBody(int k);
+  void restBody(int k);
+  void splitBody(int k);
+  void bodiesStep(float dt);
+  void hang();
+  std::vector<u32> firstPieces;
+};
+
+// a square of the map as it stands now, and a falling body in its own frame, as triangles
+class PieceMesher {
+ public:
+  static void cell(const PhysWorld& w, int cell, MeshOut lists[3]);
+  static void body(const PhysWorld& w, const Body& b, MeshOut lists[3]);
+  static void piece(const PhysWorld& w, u32 k, MeshOut lists[3]);
+};

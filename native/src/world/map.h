@@ -100,6 +100,9 @@ struct MapData {
 
   bool load(Reader r);
   void save(Writer& w) const;
+  // the light in the open at p, on something that faces n (as light / PI); sun: how much of the sun reaches there
+  vec3 openLight(vec3 p, vec3 n, float* sun = nullptr) const;
+  void openAt(vec3 p, float out[7]) const;
   float groundAt(float x, float z) const;
   vec3 groundNormal(float x, float z) const;
 };
@@ -133,6 +136,10 @@ FaceFrame boxFace(const Part& p, int f);
 int faceCount(const Part& p);
 // one part as triangles, into the list its material belongs to (opaque, with holes, glass)
 void partMesh(const MapData& m, u32 part, MeshOut& out, bool withHidden = false);
+// ...one that has been moved from where it was built: all its faces, lit as the open is there (lit false: its light is given it as it is drawn)
+void partMesh(const MapData& m, const Part& p, const Face* faces, MeshOut& out, bool withHidden, bool lit = true);
+void setPlain(WVert& w, u16 mat, u8 vary);
+void setNormal(WVert& w, vec3 n);
 void modelMesh(const Model& m, const Prop& p, const u32* light, const u32* sun, MeshOut lists[3]);
 int listOf(int mat);  // 0 opaque, 1 with holes, 2 glass, -1 not drawn
 // where a point of a face lies on its surface's picture

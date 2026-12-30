@@ -163,6 +163,17 @@ static const MatDef DEFS[] = {
     {"camo", "camo_wood", 0, 1, 0, 1, 0, 1, Stuff::METAL, MF_TINTED},
     {"camo_sand", "camo_sand", 0, 1, 0, 1, 0, 1, Stuff::METAL, MF_TINTED},
     {"camo_grey", "camo_grey", 0, 1, 0, 1, 0, 1, Stuff::METAL, MF_TINTED},
+    // ---- what things are inside, where they have broken
+    {"broken_brick", "broken", 0xc8c2b8, 1, 0, 1, 0, 1, Stuff::BRICK, MF_NOWEAR},
+    {"broken_plaster", "broken", 0xc8c2b8, 1, 0, 1, 0, 1, Stuff::PLASTER, MF_NOWEAR},
+    {"broken_concrete", "broken", 0xc8c2b8, 1, 0, 1, 0, 1, Stuff::CONCRETE, MF_NOWEAR},
+    {"broken_stone", "broken", 0xc8c2b8, 1, 0, 1, 0, 1, Stuff::STONE, MF_NOWEAR},
+    {"broken_wood", "splinter", 0, 1, 0, 1, 0, 1, Stuff::WOOD, MF_NOWEAR},
+    {"broken_metal", "steel", 0x5a5652, 1.4f, 0.8f, 1, 0, 1, Stuff::METAL, MF_NOWEAR},
+    {"broken_snow", "snow", 0, 1, 0, 1, 0, 0.5f, Stuff::SNOW, MF_NOWEAR},
+    {"broken_ice", "ice", 0xb8d6e2, 1.5f, 0, 1, 0, 0.5f, Stuff::ICE, MF_NOWEAR},
+    {"rebar", "rust", 0x5c3a28, 1, 0.5f, 1, 0, 0.3f, Stuff::METAL, MF_NOWEAR},
+    {"crack", "plain", 0x1c1815, 1, 0, 0, 0, 1, Stuff::CONCRETE, MF_NOWEAR},
     // ---- glass
     {"glass", "plain", 0x9fb4ba, 0.1f, 0, 0, 0, 1, Stuff::GLASS, MF_GLASS},
     {"carglass", "plain", 0x2c383d, 0.1f, 0, 0, 0, 1, Stuff::GLASS, MF_GLASS},
@@ -185,6 +196,33 @@ static const MatDef DEFS[] = {
 };
 #undef M
 const MatDef* matDefs() { return DEFS; }
+int brokenMat(Stuff s) {
+  static const int B = matOf("broken_brick"), P = matOf("broken_plaster"), C = matOf("broken_concrete"), S = matOf("broken_stone"), W = matOf("broken_wood"), M = matOf("broken_metal"), N = matOf("broken_snow"), I = matOf("broken_ice");
+  switch (s) {
+    case Stuff::BRICK: return B;
+    case Stuff::PLASTER: return P;
+    case Stuff::CONCRETE: return C;
+    case Stuff::WOOD: case Stuff::PAPER: return W;
+    case Stuff::METAL: case Stuff::TIN: return M;
+    case Stuff::SNOW: return N;
+    case Stuff::ICE: return I;
+    default: return S;
+  }
+}
+vec3 brokenTint(int mat) {
+  const MatDef& d = matDefs()[mat];
+  auto lin = [](u32 h) { auto f = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }; return vec3(f(((h >> 16) & 255) / 255.0f), f(((h >> 8) & 255) / 255.0f), f((h & 255) / 255.0f)); };
+  vec3 in;
+  switch (d.stuff) {
+    case Stuff::BRICK: in = lin(0xa2705a); break;
+    case Stuff::PLASTER: in = lin(0xab9078); break;
+    case Stuff::CONCRETE: in = lin(0x9d9a92); break;
+    case Stuff::STONE: case Stuff::TILE: case Stuff::ROCK: in = lin(0xaca08d); break;
+    default: return vec3(1.0f);
+  }
+  vec3 out = d.color ? lin(d.color) : in, base = lin(0xc8c2b8);
+  return vmin(mix(in, out, 0.45f) / base, vec3(1.0f));
+}
 int matCount() { return (int)countOf(DEFS); }
 int matOf(std::string_view name) {
   static const auto* at = [] {

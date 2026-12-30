@@ -238,6 +238,31 @@ void Renderer::drawCells(int list, const Frustum& f, int pass, const std::vector
     draws++; tris += L.count / 3;
   }
 }
+void Renderer::putLoose() {
+  for (int l = 0; l < 3; l++) {
+    auto& b = looseBuf[l];
+    MeshOut& o = loose[l];
+    b.count = (u32)o.i.size();
+    if (!b.count) continue;
+    if (o.v.size() > b.room) { b.room = (u32)o.v.size() * 3 / 2 + 1024; b.pos.free(); b.rest.free(); b.pos = gpu.buffer(nullptr, b.room * 12, D3D11_BIND_VERTEX_BUFFER, 0, true); b.rest = gpu.buffer(nullptr, b.room * REST, D3D11_BIND_VERTEX_BUFFER, 0, true); }
+    if (o.i.size() > b.roomI) { b.roomI = (u32)o.i.size() * 3 / 2 + 3072; b.index.free(); b.index = gpu.buffer(nullptr, b.roomI * 4, D3D11_BIND_INDEX_BUFFER, 0, true); }
+    vec3* p = (vec3*)gpu.map(b.pos);
+    if (p) { for (size_t i = 0; i < o.v.size(); i++) p[i] = o.v[i].pos; gpu.unmap(b.pos); }
+    u8* r = (u8*)gpu.map(b.rest);
+    if (r) { for (size_t i = 0; i < o.v.size(); i++) std::memcpy(r + i * REST, (const u8*)&o.v[i] + 12, REST); gpu.unmap(b.rest); }
+    gpu.fill(b.index, o.i.data(), (u32)(o.i.size() * 4));
+  }
+}
+void Renderer::drawLoose(int l, int pass) {
+  auto& b = looseBuf[l];
+  if (!b.count) return;
+  ID3D11Buffer* v[2] = {b.pos.b, b.rest.b};
+  UINT st[2] = {12, (UINT)REST}, off[2] = {0, 0};
+  gpu.ctx->IASetVertexBuffers(0, pass ? 2 : 1, v, st, off);
+  gpu.ctx->IASetIndexBuffer(b.index.b, DXGI_FORMAT_R32_UINT, 0);
+  gpu.ctx->DrawIndexed(b.count, 0, 0);
+  draws++; tris += b.count / 3;
+}
 void Renderer::shadows(const View& v) {
   auto& F = frame.v;
   F.sunSplit = {0, 0, 0, 0};
@@ -280,10 +305,12 @@ void Renderer::shadows(const View& v) {
     gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOW);
     gpu.use(gpu.vs("shadow_vs"), nullptr, inPos);
     drawCells(0, s, 0, in);
+    drawLoose(0, 0);
     gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOWBOTH);
     gpu.use(gpu.vs("cutshadow_vs"), gpu.ps("cutdepth_ps"), inCut);
     gpu.psTex(2, surfCut.srv);
     drawCells(1, s, 1, in);
+    drawLoose(1, 1);
     if (moreShadows) moreShadows(c, s, all);
     from = reach[c] * 0.92f;
   }
@@ -317,6 +344,7 @@ void Renderer::world(const View& v) {
   auto& F = frame.v;
   draws = tris = 0;
   gpu.timeStart();
+  putLoose();
   expose(v);
   float aspect = (float)gpu.width / std::max(1, gpu.height);
   mat4 view = viewOf(v.cam.eye, v.cam.rot), proj = perspective(v.cam.fov, aspect, NEAR_Z), steady = proj * view;
@@ -354,10 +382,12 @@ void Renderer::world(const View& v) {
   gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BACK);
   gpu.use(gpu.vs("depth_vs"), nullptr, inPos);
   drawCells(0, eyeSees, 0, order);
+  drawLoose(0, 0);
   gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BOTH);
   gpu.use(gpu.vs("cutdepth_vs"), gpu.ps("cutdepth_ps"), inCut);
   gpu.psTex(2, surfCut.srv);
   drawCells(1, eyeSees, 1, order);
+  drawLoose(1, 1);
   gpu.timeMark("depth");
   bool dark = q.ao && q.rich;
   if (dark) {
@@ -387,9 +417,11 @@ void Renderer::world(const View& v) {
   gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BACK);
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1" : "world_ps"), inWorld);
   drawCells(0, eyeSees, 1, order);
+  drawLoose(0, 1);
   gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BOTH);
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1,CUT=1" : "world_ps:CUT=1"), inWorld);
   drawCells(1, eyeSees, 1, order);
+  drawLoose(1, 1);
   gpu.timeMark("world");
   if (moreSolid) { moreSolid(); gpu.timeMark("models"); }
   // ---- the sky behind it
@@ -405,6 +437,7 @@ void Renderer::world(const View& v) {
   gpu.use(gpu.vs("world_vs"), gpu.ps("glass_ps"), inWorld);
   std::reverse(order.begin(), order.end());
   drawCells(2, eyeSees, 1, order);
+  drawLoose(2, 1);
   if (moreClear) moreClear();
   gpu.timeMark("sky, glass");
   lastSteady = steady;
