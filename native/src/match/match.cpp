@@ -3,10 +3,11 @@
 #include "bots.h"
 #include "../base/log.h"
 
-const ModeInfo MODES[6] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
-    {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"}};
+const ModeInfo MODES[MODE_COUNT] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
+    {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"},
+    {"war", "Conquest", "60v60", "Take the points and hold them. The side that runs out of tickets loses"}};
 const TeamInfo TEAMS[2] = {{"Cutters", 0x3fd49a}, {"Salvors", 0xffc42e}};
-static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f, TAKE_R = 1.9f;
+static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, WAR_TIME = 1500, WAR_BACK = 7, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f, TAKE_R = 1.9f;
 
 Match::Match() = default;
 Match::~Match() = default;
@@ -20,9 +21,11 @@ void Match::start(const MatchDef& d) {
   pl.reserve(128);
   world.build(*d.map, *d.models);
   float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120), top = level() + 16;
-  nav.build(world, {-hx, level() - 3, -hz}, {hx, top, hz});
-  goal = d.mode == M_FFA ? 25 : d.mode == M_BOMB ? 5 : 75;
-  clock = d.mode == M_BOMB ? PREP : TDM_TIME;
+  const Json& B = arena()["bounds"];
+  if (d.map->country()) nav.wet = d.map->river - 0.5f, nav.build(world, {B[0].f(), arena()["low"].f(0) - 4, B[1].f()}, {B[2].f(), arena()["high"].f(80) + 6, B[3].f()});
+  else nav.wet = -99, nav.build(world, {-hx, level() - 3, -hz}, {hx, top, hz});
+  goal = d.mode == M_FFA ? 25 : d.mode == M_BOMB ? 5 : d.mode == M_WAR ? clampv(d.players * 6, 60, 900) : 75;
+  clock = d.mode == M_BOMB ? PREP : d.mode == M_WAR ? WAR_TIME : TDM_TIME;
   attackers = 0;
   bomb = {};
   begun = false; heard = 0;
@@ -57,7 +60,9 @@ void Match::start(const MatchDef& d) {
   for (auto& q : a["hot"].list()) spot(q[0].f(), lv, q[1].f());
   for (auto& q : a["posts"].list()) spot(q["x"].f(), q["y"].f(lv), q["z"].f());
   // (and where all that leaves a gap, a square of the floor itself)
-  for (float y : {lv, uy}) for (float x = -hx + 6; x < hx - 4; x += 9) for (float z = -hz + 6; z < hz - 4; z += 9) spot(x, y, z);
+  if (!d.map->country()) for (float y : {lv, uy}) for (float x = -hx + 6; x < hx - 4; x += 9) for (float z = -hz + 6; z < hz - 4; z += 9) spot(x, y, z);
+  war = {};
+  if (d.mode == M_WAR) warBegin();
   chat.begin(this);
 }
 int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }
@@ -76,6 +81,7 @@ Player* Match::add(const std::string& name, int team, bool bot) {
   p.id = (int)pl.size(); p.used = true; p.bot = bot; p.name = name; p.look = (int)(hashStr(name) % 3);
   if (team < 0) { int n[2] = {0, 0}; for (auto& q : pl) if (q.used) n[q.team]++; team = n[0] <= n[1] ? 0 : 1; }
   p.team = p.side = team;
+  if (def.mode == M_WAR) { int n = 0; for (auto& q : pl) n += q.used && q.team == team; p.squad = n / SQUAD; }
   p.ping = bot ? rng.i(18, 66) : 0;
   pl.push_back(p);
   Player& q = pl.back();
@@ -136,6 +142,7 @@ void Match::give(Player& p) {
 
 // ---------------------------------------------------------------- in and out of the world
 vec3 Match::spawnPlace(const Player& p, float& yaw) {
+  if (def.mode == M_WAR) return warPlace(p, yaw);
   const Json& sp = arena()["spawns"];
   int end = def.mode == M_BOMB ? (p.team == attackers ? 0 : 1) : p.side;
   auto facing = [&](vec3 at) { vec3 c{0, 0, 0}; int n = 0; for (auto& e : pl) if (e.used && e.alive && foes(p, e)) c += e.p, n++; if (n) c = c / (float)n; vec3 d = c - at; return std::atan2(-d.x, -d.z); };
@@ -252,7 +259,7 @@ void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, v
   if (p.hp <= 0) die(p, by, item, head, dir);
 }
 void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
-  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.diedOf = wentOff; p.respawnT = RESPAWN; p.actT = 0;
+  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.diedOf = wentOff; p.respawnT = def.mode == M_WAR ? WAR_BACK : RESPAWN; p.actT = 0; p.front = -1; p.strayT = 0;
   p.aiming = false;
   if (rounds_()) p.out = true;
   drop(p, p.cur < 2 ? p.cur : 0);
@@ -274,6 +281,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
     if (def.mode == M_TDM) score[k.team]++;
     for (auto& h : p.hurts) if (h.by != NOONE && h.by != by && h.much > 8 && time - h.at < 8) { pl[h.by].assists++; pay(pl[h.by], PAY_ASSIST, 250); }
   } else if (def.mode == M_TDM && by == p.id) score[p.team ^ 1]++;
+  if (def.mode == M_WAR && phase == PLAY) score[p.team] = std::max(0, score[p.team] - 1);
   for (auto& m : minds) m->heardDeath(*this, p, by);
   chat.fell(p, by != NOONE ? &pl[by] : nullptr, head, guns.blasts(item) || (d && d->rocketSpeed > 0));
   if (rounds_()) { int up = 0, left = 0; for (auto& q : pl) if (q.used && q.alive) (q.team == p.team ? up : left)++; if (up == 1) chat.alone(p.team, left); }
@@ -305,7 +313,7 @@ void Match::step() {
     if (waits && (heldT += TICK) < 60) phaseT = rounds_() ? 0.5f : COUNT; else waits = false;
   }
   if (phase == WARMUP) {
-    if (phaseT <= 0) { phase = PLAY; phaseT = 0; if (!rounds_()) clock = TDM_TIME; emit({Ev::GO}); if (rounds_()) { phase = WARMUP; nextRound(); } }
+    if (phaseT <= 0) { phase = PLAY; phaseT = 0; if (!rounds_()) clock = def.mode == M_WAR ? WAR_TIME : TDM_TIME; emit({Ev::GO}); if (rounds_()) { phase = WARMUP; nextRound(); } }
   } else if (phase == PLAY) clock -= TICK;
   bots();
   bool hold = phase == WARMUP || phase == OVER;              // (nobody goes before the clock has run down)
@@ -313,7 +321,7 @@ void Match::step() {
     if (!p.used) continue;
     if (!p.alive) {
       p.respawnT -= TICK;
-      if (phase != OVER && !rounds_() && p.respawnT <= 0 && (p.bot || p.ready)) { p.ready = p.bot; spawn(p); }
+      if (phase != OVER && !rounds_() && p.respawnT <= 0 && (p.bot || p.ready)) { p.ready = p.bot; if (def.mode == M_WAR && p.bot) for (auto& m : minds) if (m->who == p.id) { p.deployAt = m->deploy(*this, p); break; } spawn(p); }
       continue;
     }
     p.aliveT += TICK; p.hurtT += TICK; p.shotT += TICK;
@@ -376,6 +384,7 @@ void Match::finish(int team) {
 void Match::rules() {
   if (phase == OVER) return;
   if (rounds_()) { bombRules(); return; }
+  if (def.mode == M_WAR) { warRules(); return; }
   if (phase != PLAY) return;
   if (def.mode == M_FFA) {
     int best = -1, most = -1;

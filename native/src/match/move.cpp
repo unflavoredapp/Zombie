@@ -73,7 +73,7 @@ void Match::simulate(Player& p, const Cmd& c) {
   const GunDef* d = guns.of(p.held().item);
   // ---- breath, pace
   bool moving = wl > 0, gun = d && !d->melee && !d->thrown;
-  bool sprint = (b & BT_SPRINT) && f > 0 && p.st == STANDS_UP && !p.tired && p.stamina > 0 && !p.aiming && !(gun && b & BT_FIRE) && moving && p.useT <= 0;
+  bool sprint = (b & BT_SPRINT) && f > 0 && !p.swim && p.st == STANDS_UP && !p.tired && p.stamina > 0 && !p.aiming && !(gun && b & BT_FIRE) && moving && p.useT <= 0;
   bool ran = p.sprinting;
   if (sprint && gun) p.coolT = std::max(p.coolT, SPRINT_OUT);
   auto spend = [&](float n) { p.stamina -= n; p.staminaWait = REGEN_WAIT; if (p.stamina <= 0) { p.stamina = 0; p.tired = true; } };
@@ -81,6 +81,9 @@ void Match::simulate(Player& p, const Cmd& c) {
   else { if (p.staminaWait > 0) p.staminaWait -= dt; else p.stamina = std::min(100.0f, p.stamina + REGEN * dt); if (p.tired && p.stamina >= UNLOCK) p.tired = false; }
   p.sprinting = sprint;
   float speed = sprint ? SPRINT : p.st == LIES_DOWN ? PRONE : p.st == CROUCHES ? LOW : WALK;
+  // (through water: the deeper, the slower)
+  const float in_ = def.map->country() ? sat((def.map->waterTop(p.p.x, p.p.z) - p.p.y) / 1.25f) : 0;
+  if (in_ > 0) speed = std::min(speed, SPRINT) * (1 - 0.62f * in_);
   if (p.aiming) speed *= 0.62f;
   if (!moving) speed = 0;
   // ---- a slide
@@ -93,7 +96,7 @@ void Match::simulate(Player& p, const Cmd& c) {
   if (p.slideT > 0 && p.ground) {
     float v = std::hypot(p.v.x, p.v.z);
     if (v > 0.1f) { float ns = std::max(2.0f, v - SL_SLOW * dt), x = p.v.x + want.x * SL_TURN * dt, z = p.v.z + want.z * SL_TURN * dt, l = std::max(1e-3f, std::hypot(x, z)); p.v.x = x / l * ns; p.v.z = z / l * ns; }
-  } else if (p.ground) {
+  } else if (p.ground || p.swim) {
     float sp = std::hypot(p.v.x, p.v.z);
     if (sp > 0) { float ns = std::max(0.0f, sp - std::max(sp, 1.6f) * 9 * dt); p.v.x *= ns / sp; p.v.z *= ns / sp; }
     float add = speed - (p.v.x * want.x + p.v.z * want.z);
@@ -159,10 +162,25 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
     }
   }
   p.v.y -= GRAVITY * dt;
+  // ---- a river, a lake: he wades, and where he can no longer stand in it he swims, his head and his hands above it
+  vec3 drift;
+  if (const float top = def.map->waterTop(p.p.x, p.p.z), in_ = top - p.p.y; def.map->country() && in_ > 0.04f) {
+    const bool was = p.swim;
+    p.swim = in_ > (was ? 1.22f : 1.36f);
+    if (p.wetT <= 0 && std::hypot(p.v.x, p.v.z) + std::fabs(p.v.y) * 0.5f > 1.2f) { p.wetT = 0.42f; emit({Ev::SPLASH, p.id, NOONE, 0, p.swim, {p.p.x, top, p.p.z}, {}, p.v, sat(in_) * (0.35f + 0.1f * length(p.v)), 1}); }
+    if (p.swim) {
+      if (p.st == LIES_DOWN) p.st = STANDS_UP;
+      const float to = clampv((top - 1.30f - p.p.y) * 5.0f, -2.5f, 2.6f);
+      p.v.y += (to - p.v.y) * ease(in_ > 2.2f ? 3.0f : 9.0f, dt) + GRAVITY * dt * 0.9f;
+      p.slideT = std::min(p.slideT, 0.0f);
+    } else if (p.v.y < -4) p.v.y += (-4 - p.v.y) * ease(8, dt);
+    if (top == def.map->river) { const float s = (p.swim ? 0.75f : 0.35f * sat(in_)), w = 34 / 88.0f * std::cos((p.p.z - 20) / 88), l = std::sqrt(1 + w * w); drift = vec3(w / l, 0, 1 / l) * s; }
+  } else p.swim = false;
+  if (p.wetT > 0) p.wetT -= dt;
   if (p.st == STANDS_UP && tucks(p)) p.st = CROUCHES;
   float h = p.tall(), v0 = std::hypot(p.v.x, p.v.z);
   // (an escalator takes him along; whoever jumps off it goes on as it went)
-  const vec3 belt = p.ground && !world.belts.empty() ? world.carried(p.p) : vec3(0.0f);
+  const vec3 belt = p.ground && !world.belts.empty() ? world.carried(p.p) : drift;
   vec3 q{p.p.x + (p.v.x + belt.x) * dt, p.p.y, p.p.z + (p.v.z + belt.z) * dt}, to = q;
   PhysWorld::Way way;
   way.from = &p.p; way.through = p.freeT > 0;
@@ -199,6 +217,7 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   // (still held there: it gives way to him)
   if (way.loose && goes && !climbs && std::hypot(q.x - p.p.x, q.z - p.p.z) < speed * dt * 0.25f) { if ((p.jamT += dt) > 0.45f) p.freeT = 0.7f, p.jamT = 0; } else p.jamT = std::max(0.0f, p.jamT - dt);
   float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120);
+  if (def.map->country()) hx = hz = def.map->gridHalf - 8;   // (how far he may go the rules say: warRules)
   q.x = clampv(q.x, -hx + 0.5f, hx - 0.5f); q.z = clampv(q.z, -hz + 0.5f, hz - 0.5f);
   if (hit && p.ground) {
     p.v.x = (q.x - p.p.x) / dt - belt.x; p.v.z = (q.z - p.p.z) / dt - belt.z;
@@ -207,7 +226,7 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   }
   u32 under = NOBODY;
   float g = world.ground(q.x, q.z, p.p.y, R * 0.7f, &under), ny = p.p.y + p.v.y * dt;
-  auto stuffUnder = [&] { return under < world.pieces.size() ? world.pieces[under].stuff : matDefs()[def.map->groundMat].stuff; };
+  auto stuffUnder = [&] { return under < world.pieces.size() ? world.pieces[under].stuff : matDefs()[def.map->groundMatAt(q.x, q.z)].stuff; };
   bool on = p.ground;
   if (climbs) { p.v.y = std::max(p.v.y, UP_SPEED); ny = std::min(p.p.y + p.v.y * dt, std::max(way.top, p.p.y)); on = false; if (want.x || want.z) p.v.x = want.x * std::max(1.6f, std::hypot(p.v.x, p.v.z)), p.v.z = want.z * std::max(1.6f, std::hypot(p.v.x, p.v.z)); }
   if (p.v.y > 0) { float top = world.ceiling(q.x, q.z, p.p.y + h - 0.05f, R * 0.7f) - 0.02f; if (ny + h > top) { ny = std::max(p.p.y, top - h); p.v.y = 0; } }

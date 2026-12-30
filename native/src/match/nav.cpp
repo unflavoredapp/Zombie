@@ -39,7 +39,7 @@ void Nav::build(const PhysWorld& w, vec3 lo, vec3 hi) {
   nx = (int)std::ceil((hi.x - lo.x) / CELL); nz = (int)std::ceil((hi.z - lo.z) / CELL);
   std::vector<std::vector<Node>> rows(nz);
   jobs().each(nz, [&](int z) { for (int x = 0; x < nx; x++) column(w, x, z, rows[z]); }, 4);
-  nodes.clear(); spare.clear(); queue.clear(); next_ = 0;
+  nodes.clear(); spare.clear(); queue.clear(); hot.clear(); next_ = 0;
   col.assign((size_t)nx * nz, -1);
   old.assign(col.size(), 0);
   for (int z = 0; z < nz; z++) for (auto& n : rows[z]) {
@@ -69,7 +69,7 @@ template <class F> void Nav::each(int n, F f) const {
       // (each stands as far from the other as he can: a pane, a sheet of something is between them, right on the line)
       if (k < 4 && (DX[k] * a.ox < 0 && DX[k] * b.ox > 0)) continue;
       if (k < 4 && (DZ[k] * a.oz < 0 && DZ[k] * b.oz > 0)) continue;
-      if (std::fabs(d) <= UP) { if (k < 4) open[k] = true; f(m, (k < 4 ? 1.0f : 1.414f) + (b.low ? 1.4f : 0) + b.wall * 0.35f + b.danger * 0.02f, (u8)(b.low ? 2 : 0)); }
+      if (std::fabs(d) <= UP) { if (k < 4) open[k] = true; f(m, (k < 4 ? 1.0f : 1.414f) + (b.low ? 1.4f : 0) + b.wall * 0.35f + b.danger * 0.02f + (b.y < wet ? 1.2f : 0.0f), (u8)(b.low ? 2 : 0)); }
       else if (k < 4 && d > 0) f(m, 5.0f + d * 2, (u8)(1 | (b.low ? 2 : 0)));
       else if (k < 4 && b.over > a.y + UP) f(m, 2.5f - d, (u8)4);   // (down: nothing between that would hold him)
     }
@@ -273,12 +273,17 @@ void Nav::markDanger(vec3 p, float much) {
   for (int z = std::max(0, cz - R); z <= std::min(nz - 1, cz + R); z++) for (int x = std::max(0, cx - R); x <= std::min(nx - 1, cx + R); x++) {
     float d = std::hypot((float)(x - cx), (float)(z - cz));
     if (d > R) continue;
-    for (i32 n = col[(size_t)z * nx + x]; n >= 0; n = nodes[n].next) if (std::fabs(nodes[n].y - p.y) < 2) nodes[n].danger = (u16)std::min(400.0f, nodes[n].danger + much * (1 - d / R));
+    for (i32 n = col[(size_t)z * nx + x]; n >= 0; n = nodes[n].next) if (std::fabs(nodes[n].y - p.y) < 2) { if (!nodes[n].danger) hot.push_back(n); nodes[n].danger = (u16)std::min(400.0f, nodes[n].danger + much * (1 - d / R)); }
   }
 }
 void Nav::shun(vec3 p) {
   int n = nodeAt(p, 0.6f);
   if (n < 0 || std::fabs(nodes[n].y - p.y) > 1) return;
+  if (!nodes[n].danger) hot.push_back(n);
   nodes[n].danger = (u16)std::min(20000, nodes[n].danger + 4000);
 }
-void Nav::calm(float k) { for (auto& n : nodes) if (n.danger) n.danger = (u16)(n.danger * k); }
+void Nav::calm(float k) {
+  size_t left = 0;
+  for (i32 n : hot) { nodes[n].danger = (u16)(nodes[n].danger * k); if (nodes[n].danger) hot[left++] = n; }
+  hot.resize(left);
+}

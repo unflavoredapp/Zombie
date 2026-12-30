@@ -44,6 +44,10 @@ const TALK = {
   after: ['gg just now', 'gg, you play a lot?', 'that last round was good', 'good game', 'remind me not to play against you', 'we should squad up'],
   online: ['you on?', 'yo {n}, a round?', 'hey, up for {m}?', 'im in {r} if you want'],
 };
+// ---- the big war: a point has changed hands
+LINES.front = ['{p} is ours', 'got {p}', '{p} taken, moving on', 'we have {p}', '{p} done, whats next', 'holding {p}', '{p}!! lets go'];
+LINES.frontlost = ['lost {p}', 'they have {p}', 'someone get {p} back', '{p} is gone', 'nobody at {p}?', 'going back to {p}', 'they are all at {p}'];
+for (const k of ['front', 'frontlost']) if (Array.isArray(TEAM)) TEAM.push(k); else TEAM.add?.(k);
 fs.writeFileSync(process.argv[2], JSON.stringify({ names: NAMES, lines: LINES, team: TEAM, sore: SORE, places, talk: TALK }));
 console.log(NAMES.length, 'names,', Object.values(LINES).flat().length, 'lines');
 process.exit(0);

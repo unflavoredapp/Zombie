@@ -73,6 +73,7 @@ bool MapData::load(Reader r) {
     else if (tag == 0x444e414c) { r.list(cover[0]); r.list(cover[1]); r.list(beyond); for (auto& g : growSun) r.list(g); r.list(hillSun); r.list(probes.base); r.list(probes.up); }   // 'LAND'
     else break;
   }
+  { const Json& w = meta["arena"]["water"]; river = w["y"].f(-99); lake = w["lake"].f(-99); dam = w["dam"].f(0); }
   return !r.bad;
 }
 void MapData::save(Writer& w) const {
@@ -142,6 +143,16 @@ vec3 MapData::openLight(vec3 p, vec3 n, float* sun) const {
   openAt(p, v);
   if (sun) *sun = v[6];
   return vec3(v[0], v[1], v[2]) * std::max(0.05f, 1 + v[3] * n.x + v[4] * n.y + v[5] * n.z);
+}
+u16 MapData::groundMatAt(float x, float z) const {
+  if (!country()) return groundMat;
+  static const u16 GRASS = (u16)matOf("grass_ground"), EARTH = (u16)matOf("dirt"), ROCK = (u16)matOf("rock_ground"), GRAVEL = (u16)matOf("gravel"), TARMAC = (u16)matOf("tarmac");
+  const int i = clampv((int)std::lround((x + gridHalf) / gridStep), 0, (int)gridN - 1), j = clampv((int)std::lround((z + gridHalf) / gridStep), 0, (int)gridN - 1);
+  const u32 a = cover[0][(size_t)j * gridN + i], b = cover[1][(size_t)j * gridN + i];
+  if ((b & 255) > 128) return (b >> 8 & 255) < 50 ? TARMAC : (b >> 8 & 255) < 150 ? GRAVEL : EARTH;      // (a road: the kinds are a hundred apart)
+  if ((a >> 8 & 255) > 128) return ROCK;
+  if ((a >> 16 & 255) > 128) return GRAVEL;
+  return (a & 255) > 128 || (a >> 24) > 128 || (b >> 16 & 255) > 128 || (b >> 24) > 128 ? EARTH : GRASS;
 }
 vec3 MapData::groundNormal(float x, float z) const {
   float e = gridStep * 0.5f;

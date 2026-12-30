@@ -35,8 +35,9 @@ int main(int argc, char** argv) {
   int talk = getenv("TALK") ? atoi(getenv("TALK")) : 0;
   MatchDef d;
   d.mode = (Mode)atoi(argv[3]); d.map = &m; d.models = &models; d.seed = getenv("SEED") ? atoi(getenv("SEED")) : 3; d.skill = argc > 6 ? (float)atof(argv[6]) : 0.55f;
-  M.start(d);
   int bots = argc > 5 ? atoi(argv[5]) : 16;
+  d.players = bots;
+  M.start(d);
   for (int k = 0; k < bots; k++) M.add("b" + std::to_string(k * 31 + d.seed * 977), d.mode == M_FFA ? 0 : k & 1, true);
   float secs = (float)atof(argv[4]);
   double worst = 0, t0 = now();
@@ -46,8 +47,9 @@ int main(int argc, char** argv) {
   std::vector<vec3> was(bots);
   std::vector<float> idle(bots), moved(bots);
   int healed = 0; float lastT = 0, lastN = 0, lastBegan = -1;
-  int armed = 0, begun = 0, cut = 0, steps = (int)(secs * 60), hits = 0, shots = 0, stuck = 0;
+  int taken = 0, armed = 0, begun = 0, cut = 0, steps = (int)(secs * 60), hits = 0, shots = 0, stuck = 0;
   std::map<std::string, int> by;
+  std::map<std::string, std::array<float, 2>> far_;
   std::map<std::array<int, 3>, int> stuckAt;
   std::vector<float> lives;
   for (int s = 0; s < steps && M.phase != Match::OVER; s++) {
@@ -67,10 +69,11 @@ int main(int argc, char** argv) {
     for (auto& e : ev) {
       count[e.k]++;
       if (e.k == Ev::SAY && talk-- > 0) std::printf("  %5.0f %s%s: %s\n", M.time, M.pl[e.who].name.c_str(), e.n ? " (team)" : "", e.text.c_str());
+      if (e.k == Ev::FRONT) { taken++; if (getenv("FRONT")) std::printf("  %4.0f s %s %s  (%d:%d)\n", M.time, M.war.fronts[e.item].letter.c_str(), e.n < 0 ? "nobody's" : e.n ? "to 1" : "to 0", M.score[0], M.score[1]); }
       if (e.k == Ev::SHOT) shots++;
       if (e.k == Ev::HEAL && !e.n) healed++;
       if (e.k == Ev::MARK) hits++;
-      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : e.dir.y < -0.99f ? "(rubble)" : e.by == NOONE ? "(nobody)" : "(car or the like)"]++; lives.push_back(M.pl[e.who].aliveT); }
+      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : e.dir.y < -0.99f ? "(rubble)" : e.by == NOONE ? "(nobody)" : "(car or the like)"]++; lives.push_back(M.pl[e.who].aliveT); if (g && e.by != NOONE) { auto& w = far_[g->name]; const float l = dist(M.pl[e.by].p, M.pl[e.who].p); w[0] += l; w[1] = std::max(w[1], l); } }
       if (e.k == Ev::ROUND) std::printf("  round %d at %.0f s, %d:%d\n", e.n, M.time, M.rounds[0], M.rounds[1]);
       auto up = [&](int side) { int n = 0; for (auto& p : M.pl) n += p.used && p.alive && p.team == side; return n; };
       if (e.k == Ev::ARMED && e.n) std::printf("  armed at %.0f, %d against %d\n", M.time, up(M.attackers), up(M.attackers ^ 1)), armed++;
@@ -101,8 +104,9 @@ int main(int argc, char** argv) {
       for (auto& p : M.pl) if (p.used && p.alive && p.team == M.attackers) std::printf(" | %s%s %.0f %.1f %.0f", p.name.c_str(), p.bomb ? "*" : "", p.p.x, p.p.y, p.p.z);
       std::printf("\n");
     }
-    if (s % 60 == 0) for (int k = 0; k < bots; k++) { auto& p = M.pl[k]; if (!p.alive) continue; float g = dist(p.p, was[k]); moved[k] += g; if (g < 0.3f) idle[k]++; was[k] = p.p; if (!M.world.fits(p.p, 0.2f, 0.5f) || p.p.y < M.level() - 1.5f) stuck++; }
+    if (s % 60 == 0) for (int k = 0; k < bots; k++) { auto& p = M.pl[k]; if (!p.alive) continue; float g = dist(p.p, was[k]); moved[k] += g; if (g < 0.3f) idle[k]++; was[k] = p.p; if (!M.world.fits(p.p, 0.2f, 0.5f) || p.p.y < (m.country() ? m.groundAt(p.p.x, p.p.z) - 1 : M.level() - 1.5f)) stuck++; }
   }
+  if (d.mode == M_WAR) { std::printf("war: tickets %d, places changed hands %d times; at the end", M.war.tickets, taken); for (auto& f : M.war.fronts) std::printf(" %s:%d", f.letter.c_str(), f.owner); std::printf("\n"); }
   std::sort(cost.begin(), cost.end());
   double sum = 0;
   for (double x : cost) sum += x;
@@ -111,10 +115,10 @@ int main(int argc, char** argv) {
   std::printf("healed %d, places %zu\n", healed, M.places.size());
   if (lastN > 0) std::printf("one left: %.0f times, over after %.0f s\n", lastN, lastT / lastN);
   if (d.mode == M_BOMB) std::printf("armed %d, undoing begun %d, cut %d, rounds %d:%d\n", armed, begun, cut, M.rounds[0], M.rounds[1]);
-  for (auto& [k, v] : by) std::printf("  %s %d", k.c_str(), v);
+  for (auto& [k, v] : by) std::printf("  %s %d (%.0f m, at most %.0f)", k.c_str(), v, far_[k][0] / v, far_[k][1]);
   std::printf("\n");
   for (auto& [k, v] : stuckAt) if (v > 1) std::printf("  STUCK %d s about %d %d %d\n", v * 2, k[0], k[1], k[2]);
   std::sort(lives.begin(), lives.end());
   if (!lives.empty()) std::printf("a life: half under %.0f s, longest %.0f\n", lives[lives.size() / 2], lives.back());
-  for (int k = 0; k < bots; k++) { auto& p = M.pl[k]; std::printf("  %-6s team %d kit %-14s kills %2d deaths %2d assists %2d  went %4.0f m, stood %3.0f s of %.0f\n", p.name.c_str(), p.team, guns.of(p.kit.gun) ? guns.of(p.kit.gun)->name.c_str() : "?", p.kills, p.deaths, p.assists, moved[k], idle[k], M.time); }
+  for (int k = 0; k < std::min(bots, 16); k++) { auto& p = M.pl[k]; std::printf("  %-6s team %d kit %-14s kills %2d deaths %2d assists %2d  went %4.0f m, stood %3.0f s of %.0f\n", p.name.c_str(), p.team, guns.of(p.kit.gun) ? guns.of(p.kit.gun)->name.c_str() : "?", p.kills, p.deaths, p.assists, moved[k], idle[k], M.time); }
 }

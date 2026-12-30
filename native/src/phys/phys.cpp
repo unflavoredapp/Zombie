@@ -744,7 +744,7 @@ bool PhysWorld::ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip) const {
   bool belt = false;
   if (!belts.empty()) { float t; vec3 n; u32 who; if (beltRay(o, d, best, t, n, who)) { best = t; h.piece = who; h.body = -1; h.n = n; h.out = t + 0.3f; any = belt = true; } }
   float g = rayGround(*map, o, d, best);
-  if (g >= 0 && g < best) { best = g; h.piece = NOBODY; h.body = -1; h.ground = true; h.stuff = matDefs()[map->groundMat].stuff; h.mat = map->groundMat; vec3 p = o + d * g; h.n = map->groundNormal(p.x, p.z); any = true; }
+  if (g >= 0 && g < best) { best = g; h.piece = NOBODY; h.body = -1; h.ground = true; vec3 p = o + d * g; h.mat = map->groundMatAt(p.x, p.z); h.stuff = matDefs()[h.mat].stuff; h.n = map->groundNormal(p.x, p.z); any = true; }
   if (!any) return false;
   h.t = best;
   if (h.ground) belt = false;
@@ -755,10 +755,46 @@ bool PhysWorld::ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip) const {
 }
 bool PhysWorld::clear(vec3 a, vec3 b) const {
   vec3 d = b - a;
-  float l = length(d);
+  const float l = length(d);
   if (l < 1e-4f) return true;
-  RayHit h;
-  return !ray(a, d / l, l, h);
+  d = d / l;
+  // (whether, not where: the first thing in the way is enough; the land first, it is the quickest to ask)
+  if (map->country() && rayGround(*map, a, d, l) >= 0) return false;
+  Seen& seen = SEEN;
+  auto& colSeen = seen.cols;
+  const u32 st = ++seen.st, skip = COL_NOBULLET | COL_NOBLOCK;
+  if (colSeen.size() < cols.size()) colSeen.resize(cols.size() + 256, 0);
+  const float fx = (a.x - gfrom) / GRID, fz = (a.z - gfrom) / GRID;
+  int i = (int)std::floor(fx), j = (int)std::floor(fz);
+  const int sx = d.x > 0 ? 1 : d.x < 0 ? -1 : 0, sz = d.z > 0 ? 1 : d.z < 0 ? -1 : 0;
+  const float dx = sx ? GRID / std::fabs(d.x) : 1e30f, dz = sz ? GRID / std::fabs(d.z) : 1e30f;
+  float tx = sx > 0 ? (i + 1 - fx) * dx : sx < 0 ? (fx - i) * dx : 1e30f, tz = sz > 0 ? (j + 1 - fz) * dz : sz < 0 ? (fz - j) * dz : 1e30f;
+  for (int guard = 0; guard < gn * 3; guard++) {
+    if (i >= 0 && j >= 0 && i < gn && j < gn) for (u32 k : grid[(size_t)j * gn + i].cols) {
+      if (colSeen[k] == st) continue;
+      colSeen[k] = st;
+      const Col& c = cols[k];
+      if (c.flags & skip) continue;
+      float t, out = 0;
+      vec3 n;
+      if (c.kind == C_BOX || c.kind == C_CYL ? rayCol(c, a, d, l, t, n, out) : rayPrism(pieces[c.piece].shape, a, d, l, t, n, &out)) return false;
+    }
+    if (std::min(tx, tz) > l) break;
+    if (tx < tz) { i += sx; tx += dx; } else { j += sz; tz += dz; }
+  }
+  for (const Body& B : bodies) {
+    if (!B.alive) continue;
+    const vec3 m = B.box.mid(), v = m - a;
+    const float r = length(B.box.half()), q = dot(v, d);
+    if (q < -r || q > l + r || length2(v - d * q) > r * r) continue;
+    const mat3 R = toMat3(B.q);
+    const vec3 lo = mulT(R, a - B.x), ld = mulT(R, d);
+    float t;
+    vec3 n;
+    for (size_t k = 0; k < B.pieces.size(); k++) if (!(pieces[B.pieces[k]].flags & P_SKIN) && rayObb(B.obb[k], lo, ld, l, t, n)) return false;
+  }
+  if (!belts.empty()) { float t; vec3 n; u32 who; if (beltRay(a, d, l, t, n, who)) return false; }
+  return map->country() || rayGround(*map, a, d, l) < 0;
 }
 bool PhysWorld::along(vec3 o, vec3 d, float far, u16 what, std::vector<std::pair<float, u32>>& out) const {
   out.clear();

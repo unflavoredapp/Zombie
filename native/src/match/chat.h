@@ -22,6 +22,7 @@ class Chat {
   void dropped(vec3 at);
   void alone(int team, int left);
   void over();
+  void front(int team, const std::string& letter);          // one of the places is theirs now
   void hear(Player& from, const std::string& text);         // a person has written something
   std::string place(vec3 p) const;                          // what that is called here ("": nothing)
   bool on = true;

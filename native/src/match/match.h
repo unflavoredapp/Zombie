@@ -5,6 +5,7 @@
 #include "guns.h"
 #include "nav.h"
 #include "chat.h"
+#include "war.h"
 #include <functional>
 #include <memory>
 
@@ -64,6 +65,10 @@ struct Player {
   bool out = false;                     // (in a round: until the next one)
   bool pal = false; int gain = 1;       // a friend of ours; how many times over what they earn counts (2: friends in the same match)
   int side = 0;                         // of the two ends of the map, the one they come in at
+  int squad = 0, front = -1, fronts = 0;   // (the big war: which four he goes with; which of the places he stands in; how many he has helped to take)
+  int deployAt = AT_BASE;               // where he wants to come in next
+  float strayT = 0;                     // how long he has been off the field
+  float wetT = 0;                       // (how long ago he last splashed)
   bool bomb = false;
   float actT = 0;                       // arming, cutting: how long already
   int doing = 0; u32 code = 0;          // ...which of the two (1, 2), and the number they type for it: another one every time
@@ -77,14 +82,14 @@ struct Player {
 };
 
 struct Ev {
-  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */, POWER /* n 0 somebody has cut it, 1 it is back */ } k;
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */, POWER /* n 0 somebody has cut it, 1 it is back */, FRONT /* one of the places the war is for has changed hands: item which, n whose it is now (less than nothing: nobody's; it was -1 - n's) */ } k;
   int who = NOONE, by = NOONE, item = 0, n = 0;
   vec3 at, to, dir;
   float a = 0, b = 0;
   Stuff stuff = Stuff::EARTH;
   std::string text;
 };
-enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK };
+enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK, PAY_FRONT, PAY_CLEAR };
 
 struct Thrown {
   int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0;
@@ -100,9 +105,9 @@ struct Dropped { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; vec3 p;
 struct ShowTime { static constexpr float LONG = 24, FIRST = 80, EVERY = 165; static float at(double t) { if (t < FIRST) return -1; double u = std::fmod(t - FIRST, (double)EVERY); return u < LONG ? (float)u : -1; } };
 constexpr float DARK_T = 26;            // s the power stays away once somebody has cut it
 
-enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE };
+enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE, M_WAR, MODE_COUNT };
 struct ModeInfo { const char *id, *name, *size, *goal; };
-extern const ModeInfo MODES[6];
+extern const ModeInfo MODES[MODE_COUNT];
 struct TeamInfo { const char* name; u32 color; };
 extern const TeamInfo TEAMS[2];
 
@@ -165,6 +170,10 @@ class Match {
   const Json& arena() const { return def.map->meta["arena"]; }
   float level() const { return arena()["level"].f(3); }
   int placeOf(const Player& p) const;   // where they stand among all (0 the best)
+  // the big war
+  War war;
+  bool canDeploy(const Player& p, int where) const;
+  int troopOf(const Player& p) const;   // which of War::troops is his (-1: none)
 
  private:
   friend struct BotMind;
@@ -190,6 +199,10 @@ class Match {
   void bombRules();
   void layBomb();
   void nextRound();
+  void warBegin();
+  void warRules();
+  void troops();
+  vec3 warPlace(const Player& p, float& yaw);
   void finish(int team);
   vec3 spawnPlace(const Player& p, float& yaw);
   bool rayBody(const Player& q, vec3 o, vec3 d, float far, float& t, bool& head) const;

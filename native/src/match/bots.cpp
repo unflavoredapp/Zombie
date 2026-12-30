@@ -57,7 +57,7 @@ void BotMind::look(Match& m, Player& p) {
     vec3 d = e.p + vec3(0, e.eye() * 0.8f, 0) - eye;
     float l = length(d), c = dot(d / std::max(l, 0.01f), way_);
     // (from the corner of his eye only what is near or moving; past that nothing)
-    bool in = l < 130 && (c > 0.42f || (l < 5 && c > -0.2f) || (f.now && c > 0.1f)), sees = in && l < 130 * m.light(e.p) * (f.now ? 1.5f : 1) && m.sees(p, e);   // (in the dark he knows them only when they are near, or once he has them)
+    bool in = l < 130 && (c > 0.42f || (l < 5 && c > -0.2f) || (f.now && c > 0.1f)), sees = in && l < 130 * m.light(e.p) * (f.now ? 1.5f : 1) && (!m.war.on() || m.war.leaves(eye, e.p + vec3(0, 1, 0)) < (f.now ? 1.1f : 0.75f)) && m.sees(p, e);   // (in the dark he knows them only when they are near, or once he has them)
     if (sees) {
       if (!f.now) f.since = t;
       f.now = true; f.t = t; f.p = e.p; f.v = e.v;
@@ -96,7 +96,7 @@ void BotMind::sweep(Match& m, Player& p) {
 bool BotMind::go(Match& m, Player& p, vec3 to) {
   way.clear(); at = 0;
   goal = to;
-  hasGoal = m.nav.path(p.p, to, way, 26000, temper == 0 && skill > 0.5f ? nullptr : &rng) || way.size() > 1;
+  hasGoal = m.nav.path(p.p, to, way, m.war.on() ? 9000 : 26000, temper == 0 && skill > 0.5f ? nullptr : &rng) || way.size() > 1;
   holding = false; stuckT = 0;
   return hasGoal;
 }
@@ -121,6 +121,7 @@ static bool undoes(const Match& m, const Player& p) {
 // after them: where he last knew one to be, where it was loud, and else where nobody has looked for the longest. The longer it stays quiet, the surer he
 // gets where the last of them has to be
 bool BotMind::hunt(Match& m, Player& p) {
+  if (m.war.on()) { march(m, p); return hasGoal; }
   float t = (float)m.time;
   int near_ = NOONE;
   float bd = 1e9f;
@@ -157,6 +158,7 @@ bool BotMind::hunt(Match& m, Player& p) {
   return m.nav.random(rng, p.p, 26, r) && go(m, p, r);
 }
 void BotMind::choose(Match& m, Player& p) {
+  if (m.war.on()) { march(m, p); return; }
   const Json& a = m.arena();
   float t = (float)m.time, lv = m.level();
   auto P = [&](const Json& q) { return vec3(q[0].f(), lv + 0.1f, q[1].f()); };
@@ -468,6 +470,8 @@ void BotMind::think(Match& m, Player& p) {
     }
     if (!work) {
       if (holding && (t > holdT || p.hurtT < 0.3f)) { holding = false; nextGoal = 0; }
+      // (a long way: the next stretch of it before this one is done, he does not stop between)
+      if (marching && hasGoal && at + 2 >= way.size() && std::hypot(goal.x - p.p.x, goal.z - p.p.z) < 5 && t > nextGoal) { nextGoal = t + 0.8f; march(m, p); }
       if (!hasGoal && !holding && t > nextGoal) { nextGoal = t + rng.f(0.25f, 0.6f); choose(m, p); }
       walk(m, p, c, false);
       // where he looks: at what he last saw, at what he watches, or the way he goes

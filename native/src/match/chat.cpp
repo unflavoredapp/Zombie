@@ -152,6 +152,11 @@ void Chat::alone(int t, int left) {
   if (last->bot) say(last, "last", w, 0.8f, [this, id] { return m->pl[id].alive; });
   else say(one(t, [](Player& q) { return !q.alive; }), "lastMate", w, 1.2f, [this, id] { return m->pl[id].alive; });
 }
+void Chat::front(int team, const std::string& letter) {
+  Words w;
+  w.p = letter;
+  if (rng.chance(0.7f)) say(one(team), "front", w, 1.2f); else say(one(team ^ 1), "frontlost", w, 1.2f);
+}
 void Chat::over() { for (int i = 0; i < 3; i++) say(one(-1), "over", {}, 0.9f); }
 void Chat::hear(Player& from, const std::string& t) {
   std::string s = t;

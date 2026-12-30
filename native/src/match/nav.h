@@ -23,12 +23,14 @@ class Nav {
   void markDanger(vec3 p, float much);                // somebody died here: ways round it are better
   void shun(vec3 p);                                  // it does not go through there, as it turns out
   void calm(float k);
+  float wet = -99;                                    // what lies lower than this is under water: nobody goes there gladly
   int reachable(int node) const { return node < 0 ? 0 : nodes[node].part; }
 
  private:
   struct Node { float y; u16 cx, cz; u8 low, wall; u16 danger; i32 next; i32 part; float over; i8 ox, oz; };  // low: only crouched; wall: how near a wall; part: which piece of the map hangs together; over: the next floor above it, whether one can be there or not; ox, oz: how far off the middle of its square one stands (cm: in a narrow doorway)
   std::vector<i32> col, spare;                        // (spare: places in `nodes` that stand for nothing now)
   std::vector<Node> nodes;
+  std::vector<i32> hot;                               // those with danger on them
   std::vector<u8> old;                                // squares to be looked at again...
   std::vector<i32> queue;                             // ...in the order they came up
   size_t next_ = 0;

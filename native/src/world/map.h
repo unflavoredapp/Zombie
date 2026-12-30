@@ -122,7 +122,10 @@ struct MapData {
   vec3 openLight(vec3 p, vec3 n, float* sun = nullptr) const;
   void openAt(vec3 p, float out[7]) const;
   float groundAt(float x, float z) const;
+  float river = -99, lake = -99, dam = 0;     // how high the water stands below the dam and behind it, and where that is (z)
+  float waterTop(float, float z) const { return river < -50 ? -99.0f : z < dam ? lake : z > dam + 80 ? river : -99.0f; }
   vec3 groundNormal(float x, float z) const;
+  u16 groundMatAt(float x, float z) const;    // what the ground is of there
 };
 bool loadModels(Reader r, std::vector<Model>& out);
 void saveModels(Writer& w, const std::vector<Model>& models);

@@ -17,7 +17,7 @@ struct BotMind {
   float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;
   float quietT = 0, hunchT = 0, nextSweep = 0, glanceT = 0, glance = 0, fleeT = 0, roundT = 0, againT = 0, offT = 0, nextOff = 0, offWay = 0, offY = 0;
   vec3 heardAt, goal, watch, lastPos;
-  bool hasGoal = false, hasWatch = false, holding = false, low = false, litWas = false;
+  bool hasGoal = false, hasWatch = false, holding = false, low = false, litWas = false, marching = false;   // marching: on a stretch of a long way
   std::vector<WayPoint> way;
   size_t at = 0;
   // ---- his aim: he sees where they were a moment ago, puts the sight about there, a little off, and again, and again
@@ -31,12 +31,14 @@ struct BotMind {
   void think(Match& m, Player& p);
   void heardShot(Match& m, const Player& p, vec3 at, float loud);
   void heardDeath(Match& m, const Player& dead, int by);
+  int deploy(Match& m, const Player& p);   // (the big war: where he comes in next)
 
  private:
   void look(Match& m, Player& p);
   void sweep(Match& m, Player& p);      // which of the places he has looked at by now
   void choose(Match& m, Player& p);     // where to go
   bool hunt(Match& m, Player& p);       // ...after whoever is left
+  void march(Match& m, Player& p);      // ...in the big war (war.cpp)
   void walk(Match& m, Player& p, Cmd& c, bool fight);
   void sight(Match& m, Player& p, vec3 at, vec3 v, float h, bool anew);
   void trigger(Match& m, Player& p, Cmd& c, vec3 at, float h, bool sees);
