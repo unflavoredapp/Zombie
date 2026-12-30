@@ -2,7 +2,8 @@
 // (bottom-centre).
 import { ITEM_DEFS } from '../../shared/defs.js';
 import { el, svgEl, replay } from './dom.js';
-import { itemIcon, glyph } from './icons.js';
+import { glyph } from './icons.js';
+import { realIcon, realGun } from './realpic.js';
 
 // ---------------------------------------------------------------- the feed
 // The killfeed and the pickups write into the one list (the first of them to be made makes it), held between the
@@ -43,7 +44,7 @@ export class Killfeed {
     // (tint: the deathmatch's two teams, [the killer's, the victim's])
     if (e.killer) el('span', 'kf-k', row, e.killer).style.color = e.tint?.[0] || '';
     const w = el('span', 'kf-w', row);
-    if (e.weaponItem) w.innerHTML = itemIcon(e.weaponItem);
+    if (e.weaponItem) w.innerHTML = realIcon(e.weaponItem);
     else w.innerHTML = glyph(e.killerZombie ? 'claw' : 'skull');
     if (e.headshot) svgEl('span', 'kf-hs', row, glyph('headshot'));
     el('span', 'kf-v', row, e.victim || '').style.color = e.tint?.[1] || '';
@@ -68,7 +69,8 @@ export class Pickups {
     this.live = new Map(); // itemId -> {row, n, t}
   }
 
-  add(itemId, count) {
+  // look(): how a gun looks, a moment after it has been picked up (then what is on it is known)
+  add(itemId, count, look = null) {
     const def = ITEM_DEFS[itemId];
     if (!def) return;
     count = count | 0 || 1;
@@ -83,7 +85,9 @@ export class Pickups {
       const row = el('div', 'pk-row pk-' + def.cat);
       const cnt = el('span', 'pk-n', row, '+' + count);
       el('span', 'pk-name', row, def.name);
-      svgEl('i', 'pk-ico', row, itemIcon(itemId));
+      const ico = el('i', 'pk-ico', row);
+      realGun(ico, itemId);
+      if (look) setTimeout(() => realGun(ico, itemId, look()), 260);
       this.root.appendChild(row);
       trim(this.root);
       e = { row, cnt, n: count, t: 0 };

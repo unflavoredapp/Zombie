@@ -8,6 +8,7 @@ import { LOCK, BUY } from '../../../shared/lockdown.js';
 import { SPAWN_KEY } from '../../ui/spawnmenu.js';
 import { actionsOf, bindTag, bindLabel } from '../binds.js';
 import { DROP_HOLD, TAP_HINT } from '../drophold.js';
+import { gunOf } from '../doubles.js';
 import { BUILD_ROT_STEP, BUILD_ROT_FINE, BUILD_ROT_WHEEL } from './build.js';
 
 export const methods = {
@@ -359,7 +360,7 @@ export const methods = {
     const counts = this.invCounts(), rack = this.conn.rack || [], W = s.weapons;
     const want = this.time - (this.wantThrowT ?? -9) < 0.6 ? this.wantThrow : W[SLOT_THROW], thrown = s.slot === SLOT_THROW ? want : 0;
     const held = this.time - (this.wantArmT ?? -9) < 0.4 ? this.wantArm : s.slot < 2 ? W[s.slot] : 0;
-    const arm = (item) => ({ item: item || 0, n: -1, on: !!item && held === item, arm: true, up: !!item });
+    const arm = (item) => ({ item: item || 0, n: -1, on: !!item && held === item, arm: true, up: !!item, look: item ? gunOf(this, this.myId, item) : null });
     const out = [arm(rack[0] ?? W[0]), arm(rack[1] ?? W[1]), { item: W[SLOT_MELEE] || 0, n: -1, on: !held && s.slot === SLOT_MELEE, up: true }];
     const thing = (item) => ({ item, n: counts[item] || 0, on: thrown === item, up: counts[item] > 0 });
     out.push(thing(ITEM.GRENADE));

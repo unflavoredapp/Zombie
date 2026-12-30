@@ -1,4 +1,5 @@
 // Game: the shader warm-up behind the splash.
+import { warmPics } from '../../ui/realpic.js';
 import * as THREE from 'three';
 import { ITEM, PROJ } from '../../../shared/defs.js';
 import { GUNS, SIDEARMS, MELEES, EXTRAS } from '../../../shared/pvp.js';
@@ -94,6 +95,7 @@ export const methods = {
     for (const it of [...HELD, ...THROWN]) steps.push(() => this.vm.setItem(+it));
     steps.push(() => (this.vm.holdShot(1), this.vm.holdShot(0))); // (the injector and its bottle)
     if (this.world?.ocean) steps.push(() => (this.vm.holdPlate(true), this.vm.holdPlate(false)));
+    if (this.world?.arena) steps.push(warmPics);
     steps.push(() => {
       this.vm.setItem(0);
       this.vmItem = -1;

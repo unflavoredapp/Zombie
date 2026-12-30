@@ -3,7 +3,8 @@
 import { signArt } from './flags.js';
 import { Deploy } from './deploy.js';
 import { setName, el, svgEl } from './dom.js';
-import { itemIcon, glyph } from './icons.js';
+import { glyph } from './icons.js';
+import { realGun } from './realpic.js';
 import { TDM, TEAMS } from '../../shared/deathmatch.js';
 import { SND } from '../../shared/bomb.js';
 import { DEM } from '../../shared/demolition.js';
@@ -96,7 +97,7 @@ export class MatchHud {
     this.cards = GUNS.map((c, k) => {
       const d = el('div', 'match-class', row);
       el('span', 'kbd', d, String(k + 1));
-      el('i', 'match-ico', d).innerHTML = itemIcon(c.gun);
+      realGun(el('i', 'match-ico', d), c.gun);
       el('b', '', d, c.name);
       el('span', 'match-c-sub', d, c.level > 1 ? `Level ${c.level}` : c.blurb);
       d.addEventListener('click', () => this.onKit?.(k + 1));
@@ -206,7 +207,7 @@ export class MatchHud {
       this.by.textContent = '';
       el('span', '', this.by, 'Killed by');
       if (killer.gun) {
-        el('i', 'match-ico', this.by).innerHTML = itemIcon(killer.gun);
+        realGun(el('i', 'match-ico', this.by), killer.gun, killer.look);
         el('span', '', this.by, `${ITEM_DEFS[killer.gun]?.name || ''}${killer.m > 1 ? ` · ${killer.m} m` : ''}`);
       }
       const load = loadedIn(killer, killer.gun);
@@ -240,7 +241,7 @@ export class MatchHud {
     this.kcGun.textContent = '';
     if (k.gun) {
       el('span', '', this.kcGun, `Killed with: ${ITEM_DEFS[k.gun]?.name || ''}`);
-      el('i', 'match-ico', this.kcGun).innerHTML = itemIcon(k.gun);
+      realGun(el('i', 'match-ico', this.kcGun), k.gun, k.look);
     }
     playerCard(this.kcWho, k);
     this.kcHow.textContent = '';

@@ -13,7 +13,7 @@ import { PHASE, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP } from '../
 import { isMatchAct } from '../shared/acts.js';
 import { S2C, ACT, Writer } from '../shared/protocol.js';
 import { AT, HOLD_MAX } from '../shared/comeback.js';
-import { TDM, TEAMS, CAMO_OF, MODE } from '../shared/deathmatch.js';
+import { TDM, TEAMS, MODE } from '../shared/deathmatch.js';
 import { LIGHTS, GUNS, SIDEARMS, CAMOS, PERKS, CARDS, PICS, PVP_XP, WHY, MULTI_S, ASSIST_S, multiXp, allowed, pvpInfo, dashesOf, playedXp, MELEES, EVERYTHING, SLOTS, EXTRAS, extraIn, MEDIC } from '../shared/pvp.js';
 import { hides, listens } from './botsense.js';
 import { Replay, WORTH } from './replay.js';
@@ -215,10 +215,9 @@ export class Deathmatch {
     p.silenced = (on[0].muzzle === 1 ? 1 : 0) | (on[1].muzzle === 1 ? 2 : 0);
     p.lens = LIGHTS[kit.light].lens;
     p.lampPaint = CAMOS[kit.lcamo].item;
-    const own = CAMOS[kit.camo].item, team = CAMO_OF[this.ffa ? 1 : p.team];
-    p.paint = [own || (c.plain ? 0 : team), CAMOS[kit.camo2].item || team];
+    p.paint = [CAMOS[kit.camo].item || 0, CAMOS[kit.camo2].item || 0]; // (none picked: as it came from the factory)
     // the weapons in the places that are bought, as they hang there; the two in the hands' slots have their own places empty (arm)
-    const hung = kit.arms.map((q) => q && { item: q.o.gun, mag: magOf(WEAPONS[q.o.gun], q.parts), parts: q.parts, round: q.round, paint: CAMOS[q.camo].item || (q.o.plain ? 0 : team) });
+    const hung = kit.arms.map((q) => q && { item: q.o.gun, mag: magOf(WEAPONS[q.o.gun], q.parts), parts: q.parts, round: q.round, paint: CAMOS[q.camo].item || 0 });
     p.rack = [null, null, null, null, null, ...hung];
     p.home = [0, 1]; // (which place the weapon in the gun's slot, and the one in the sidearm's, are from)
     if (!p.bot) {

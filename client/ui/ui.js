@@ -315,8 +315,8 @@ export class UI {
     this.summary.hide();
   }
 
-  pickup(itemId, count) {
-    this.pickups.add(itemId, count);
+  pickup(itemId, count, look) {
+    this.pickups.add(itemId, count, look);
   }
 
   addChat(name, text, opts = {}) {

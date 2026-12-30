@@ -2,7 +2,6 @@
 // quickMatch), Rooms or Create room (games.js). A page opened from a game's invite link (?g=CODE) shows
 // that game's invitation instead, and Join goes straight into it - unless it is full or over.
 import { GM } from '../../shared/gm.js';
-import { CAMO_OF } from '../../shared/deathmatch.js';
 import { getStage } from './stage.js';
 import { CAN } from '../render/models/fittings.js';
 import yardPic from './art/card-tdm.jpg';
@@ -26,14 +25,15 @@ import { dropTip } from './unlocks.js';
 import { ProfilePage } from './profilepage.js';
 import { GAME } from '../../shared/brand.js';
 import { setName, el, svgEl, lsGet, lsSet, button, replay } from './dom.js';
-import { glyph, itemIcon } from './icons.js';
+import { glyph } from './icons.js';
+import { realGun, lookOf } from './realpic.js';
 import { RoomList } from './lobbyrooms.js';
 import { Front, CHANNELS } from './front.js';
 import { WaitRoom } from './waitroom.js';
 import './ux-lobby.css';
 import './ux-room.css';
 import './ux-front.css';
-import { kitAt, onKit } from '../net/pvpkit.js';
+import { kitAt, onKit, setOf } from '../net/pvpkit.js';
 import { GameBrowser, GameCreator, gameText, seatsText } from './games.js';
 import { linkedCode, gameInfo, listGames, getLeaderboard, quickMatch } from '../net/lobby.js';
 import { accountState, onAccountChange, refreshAccount } from '../net/account.js';
@@ -521,7 +521,7 @@ export class Splash {
       if (w < 10 || h < 10 || ref === null) return;
       const k = kitAt(lastProgress()?.pvp?.xp || 0);
       const g = GUNS[k.gun];
-      st.stand(ref, w, h, dt, { gun: g.gun, fit: (partIn(k.parts, 'optic') ? FIT.DOT : 0) | (partIn(k.parts, 'muzzle') === 1 ? CAN : 0) | (k.parts << 8), skin: CAMOS[k.camo].item || (g.plain ? 0 : CAMO_OF[0]), level: pvpInfo(lastProgress()?.pvp?.xp || 0).level, close: true });
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: (partIn(k.parts, 'optic') ? FIT.DOT : 0) | (partIn(k.parts, 'muzzle') === 1 ? CAN : 0) | (k.parts << 8), skin: CAMOS[k.camo].item || 0, level: pvpInfo(lastProgress()?.pvp?.xp || 0).level, close: true });
     };
     if (!this.root.hidden) this.raf = requestAnimationFrame(frame);
   }
@@ -616,7 +616,7 @@ export class Splash {
   // the loadout's card: the gun, the sidearm and the camo, as far as the level goes
   _syncKit() {
     const k = kitAt(lastProgress()?.pvp?.xp || 0);
-    this.kitGun.innerHTML = itemIcon(GUNS[k.gun].gun);
+    realGun(this.kitGun, GUNS[k.gun].gun, lookOf(setOf('gun', k.gun)));
     this.kitName.textContent = GUNS[k.gun].name;
     this.kitSub.textContent = `${SIDEARMS[k.side].name} · ${CAMOS[k.camo].name} · ${PERKS[k.perk].name}`;
   }
@@ -799,7 +799,6 @@ export class Splash {
     this.creator.hide();
     this.setPage('rooms');
     this.armory.hide();
-    import('./gunstage.js').then((m) => m.dropGunStage()); // (a match makes its own, if it is asked for)
     releaseStage(); // (the picker's renderer: not needed in play)
   }
 }

@@ -26,4 +26,3 @@ export const TEAMS = [
   { name: 'Cutters', color: '#3fd49a', tint: 0x9cecc8 },
   { name: 'Salvors', color: '#ffc42e', tint: 0xffdf90 },
 ];
-export const CAMO_OF = [ITEM.SKIN_ARCTIC, ITEM.SKIN_CRIMSON]; // each team's, for whoever has not picked one

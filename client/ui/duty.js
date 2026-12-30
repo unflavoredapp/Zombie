@@ -3,7 +3,7 @@
 // the row, and it goes again. In place of the campaign's vitals and slots (hud/vitals.js, hud/weapons.js), off the same data (Hud.update).
 import { WEAPONS, ITEM, ITEM_DEFS } from '../../shared/defs.js';
 import { el, svgEl, clamp } from './dom.js';
-import { itemIcon } from './icons.js';
+import { realGun } from './realpic.js';
 import { classOf } from './classes.js';
 import standPic from './art/man-stand.png';
 import crouchPic from './art/man-crouch.png';
@@ -56,13 +56,13 @@ export class Duty {
     const items = [W[0] | 0, W[1] | 0, W[2] | 0, h.throwItem || W[3] || 0];
     // (what is where: game/controls.js places)
     const all = h.places || items.map((item, k) => ({ item, n: k === 3 ? h.throwCount | 0 : -1, on: k === slot }));
-    all.forEach(({ item: id, n }, k) => {
+    all.forEach(({ item: id, n, look }, k) => {
       const q = this.rows[k];
+      realGun(q.i, id, look); // (as it is, with all that is on it)
       if (q.item === id && q.count === n) return;
       (q.item = id), (q.count = n);
       q.r.classList.toggle('none', !id);
       q.r.classList.toggle('out', !!id && n === 0);
-      q.i.innerHTML = id ? itemIcon(id) : '';
       q.n.textContent = id && n > 1 ? `+${n}` : '';
     });
     const at = all.findIndex((o) => o.on);

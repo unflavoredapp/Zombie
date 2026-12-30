@@ -3,7 +3,8 @@
 // (shared/pvp.js SHOP), for the Dinar a match pays and from its level, or what is ours. Along the foot the one that is picked: what it is, what it does
 // next to the gun you have (gunstats.js), and what it costs. What is worn is this browser's (net/pvpkit.js); what is owned is the server's.
 import { el, svgEl, button } from './dom.js';
-import { itemIcon, glyph } from './icons.js';
+import { glyph } from './icons.js';
+import { realIcon } from './realpic.js';
 import { roundIcon } from './roundicon.js';
 import { picArt, borderArt } from './avatars.js';
 import { cardArt } from './callcards.js';
@@ -16,7 +17,6 @@ import { ROWS, gunNumbers } from './gunstats.js';
 import { CAN } from '../render/models/fittings.js';
 import { FIT, ITEM, LENSES } from '../../shared/defs.js';
 import { ITEM_DEFS, WEAPONS } from '../../shared/defs/itemdefs.js';
-import { CAMO_OF } from '../../shared/deathmatch.js';
 import { roundSays } from '../../shared/rounds.js';
 import { PARTS, PART_SLOTS, goesOn, packParts } from '../../shared/attach.js';
 import { GUNS, SIDEARMS, MELEES, CAMOS, LIGHTS, SLOTS, EXTRAS, LISTS, SHOP, PACKS, ARM_GUN, ARM_SIDE, extraIn, placed, noSale, isOpen, ownParts, partOpen, pvpInfo, rankName, bundleOf } from '../../shared/pvp.js';
@@ -278,12 +278,12 @@ export class Armory {
   fit(p) {
     return (p.optic ? FIT.DOT : 0) | (p.muzzle === 1 ? CAN : 0) | (packParts(p) << 8);
   }
-  // the paint on a gun set up like that (one with no camo on: its own finish, or its side's)
-  skin(o, camo) {
-    return CAMOS[camo || 0].item || (o.plain ? 0 : CAMO_OF[0]);
+  // the paint on a gun set up like that (one with no camo on: its own finish)
+  skin(camo) {
+    return CAMOS[camo || 0].item || 0;
   }
   gunShot(into, o, at) {
-    this.photo(into, itemIcon(o.gun), (m) => m.gunPic(o.gun, this.fit(at), at.asIs ? 0 : this.skin(o, at.camo), at.round || 0));
+    this.photo(into, realIcon(o.gun), (m) => m.gunPic(o.gun, this.fit(at), at.asIs ? 0 : this.skin(at.camo), at.round || 0));
   }
   // how a gun comes out of the shop
   fresh(o) {
@@ -291,14 +291,14 @@ export class Armory {
   }
   art(into, kind, k) {
     into.className = `ar-pic is-${kind}`;
-    if (kind === 'melee') return this.photo(into, itemIcon(MELEES[k].gun), (m) => m.thingPic(MELEES[k].gun));
+    if (kind === 'melee') return this.photo(into, realIcon(MELEES[k].gun), (m) => m.thingPic(MELEES[k].gun));
     if (kind === 'gun' || kind === 'side') return this.gunShot(into, LISTS[kind][k], this.fresh(LISTS[kind][k]));
     if (kind === 'camo') return this.gunShot(into, this.target.o, { ...this.target.at, camo: k });
     if (kind === 'pack') return this.crate(into, PACKS[k]);
     if (PARTS[kind]) return this.photo(into, '', (m) => m.partPic(kind, k));
     const item = kind === 'extra' && EXTRAS[k].item;
-    if (THROWN.includes(item)) return this.photo(into, itemIcon(item), (m) => m.thingPic(item));
-    into.innerHTML = kind === 'slot' ? `<span class="ar-num">${k + EX + 1}</span>` : item ? itemIcon(item) : kind === 'round' ? roundIcon(k) : kind === 'light' ? dot(k) : kind === 'pic' ? picArt(k) : kind === 'border' ? picArt(kitAt(this.xp()).pic) + borderArt(k) : cardArt(k);
+    if (THROWN.includes(item)) return this.photo(into, realIcon(item), (m) => m.thingPic(item));
+    into.innerHTML = kind === 'slot' ? `<span class="ar-num">${k + EX + 1}</span>` : item ? realIcon(item) : kind === 'round' ? roundIcon(k) : kind === 'light' ? dot(k) : kind === 'pic' ? picArt(k) : kind === 'border' ? picArt(kitAt(this.xp()).pic) + borderArt(k) : cardArt(k);
   }
 
   // a pack: its gun in its paint, or else a case in its colours; its name across it
@@ -306,7 +306,7 @@ export class Armory {
     const [a, b] = o.hue, gun = o.items.map((key) => SHOP.get(key)).find((i) => i.kind === 'gun'), case_ = el('div', 'ar-case', into);
     into.style.setProperty('--a', a);
     into.style.setProperty('--b', b);
-    if (gun) this.photo(case_, itemIcon(gun.o.gun), (m) => m.gunPic(gun.o.gun, this.fit(ownParts(gun.o)), CAMOS[o.camo].item, 0));
+    if (gun) this.photo(case_, realIcon(gun.o.gun), (m) => m.gunPic(gun.o.gun, this.fit(ownParts(gun.o)), CAMOS[o.camo].item, 0));
     else case_.innerHTML = CASE;
     el('b', '', into, o.name);
   }
@@ -380,8 +380,8 @@ export class Armory {
       s.ico.textContent = '';
       if (sold) s.ico.innerHTML = glyph('lock');
       else if (w) (this.placing = true), this.gunShot(s.ico, w.o, w.at), (this.placing = false);
-      else if (h?.own && h.item !== ITEM.KNIFE) (this.placing = true), this.photo(s.ico, itemIcon(h.item), (m) => m.thingPic(h.item)), (this.placing = false);
-      else if (h?.item) s.ico.innerHTML = itemIcon(h.item);
+      else if (h?.own && h.item !== ITEM.KNIFE) (this.placing = true), this.photo(s.ico, realIcon(h.item), (m) => m.thingPic(h.item)), (this.placing = false);
+      else if (h?.item) s.ico.innerHTML = realIcon(h.item);
     });
   }
   // what may go into the place that is picked: all of ours that fits it
@@ -611,7 +611,7 @@ export class Armory {
       if (w < 10 || h < 10 || ref === null) return;
       const { o, at } = this.held;
       spin += (this.spin - spin) * Math.min(1, dt * 7);
-      st.stand(ref, w, h, dt, { gun: o.gun, fit: this.fit(at), skin: at.asIs ? 0 : this.skin(o, at.camo), level: this.level, tall: true, spin });
+      st.stand(ref, w, h, dt, { gun: o.gun, fit: this.fit(at), skin: at.asIs ? 0 : this.skin(at.camo), level: this.level, tall: true, spin });
     };
     requestAnimationFrame(frame);
   }

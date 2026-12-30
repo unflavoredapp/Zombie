@@ -7,6 +7,7 @@ import { kit, setKit, onKit, challenges, allOpen } from '../../net/pvpkit.js';
 import { submerged, swimming } from '../../../shared/swim.js';
 import { PRONE, SLOT_PRIMARY, SLOT_THROW, SLOT_RADIO, WATER_LEVEL } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, WEAPONS, STRUCT_DEFS, ZOMBIE_DEFS, CONSUMABLES } from '../../../shared/defs.js';
+import { gunOf } from '../doubles.js';
 import { ACT, ENT, PFLAG } from '../../../shared/protocol.js';
 import { trackedRecipe } from '../tracked.js';
 import { SUPPLIES, SUPPLY_NEED } from '../act.js';
@@ -223,7 +224,7 @@ export const methods = {
     if (victimId === this.myId) {
       this.streak = this.multi = 0;
       const was = this.entities.ents.get(killerId)?.q;
-      this.killedBy = killerId && killerId !== this.myId ? { left: was ? Math.max(1, Math.round((was[7] / 255) * 100)) : 0, id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), ...this.match?.teams.get(killerId) } : null;
+      this.killedBy = killerId && killerId !== this.myId ? { left: was ? Math.max(1, Math.round((was[7] / 255) * 100)) : 0, id: killerId, name: this.name(killerId), color: this.teamColor(killerId), gun, head, m: this.farFrom(killerId), look: gun ? gunOf(this, killerId, gun) : null, ...this.match?.teams.get(killerId) } : null;
       this.owes = killerId !== this.myId ? killerId : 0; // (whom we have a bone to pick with)
       this.killcam.died(killerId, gun);
       return;

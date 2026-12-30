@@ -1,6 +1,7 @@
 // Game: what the server's events in a snapshot do here (decode.js readEvents calls these).
 import { caliberOf } from '../../../shared/ballistics.js';
-import { WEAPONS, ZOMBIE_DEFS, SOUND, KILLER } from '../../../shared/defs.js';
+import { WEAPONS, ZOMBIE_DEFS, SOUND, KILLER, isFirearm } from '../../../shared/defs.js';
+import { gunOf } from '../doubles.js';
 import { currentWeapon } from '../../../shared/playersim.js';
 import { heardShow, loadHeardSeen, saveHeardSeen } from '../../ui/heard.js';
 import { achievementEvent } from '../../net/achievements.js';
@@ -103,7 +104,7 @@ export const methods = {
         g.shakeView(Math.max(0, 1 - d / (radius * 5)) * 1.2, 1.5);
       },
       pickup(item, count) {
-        g.ui.pickup(item, count);
+        g.ui.pickup(item, count, g.match && isFirearm(item) ? () => gunOf(g, g.myId, item) : null);
         g.onboarding.pickup(item);
         g.audio.playLocal('pickup');
       },

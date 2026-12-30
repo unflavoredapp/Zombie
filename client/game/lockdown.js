@@ -12,7 +12,7 @@ import { ITEM, ITEM_DEFS, WEAPONS, isFirearm } from '../../shared/defs.js';
 import { WATER_LEVEL, EYE_HEIGHT } from '../../shared/constants.js';
 import { canReach } from '../../shared/collision.js';
 import { el } from '../ui/dom.js';
-import { itemIcon } from '../ui/icons.js';
+import { realIcon, realGun, lying, drawn } from '../ui/realpic.js';
 import { chuted } from '../../shared/playersim.js';
 import '../ui/ux-lock.css';
 
@@ -155,7 +155,7 @@ export class LockGame {
     this.rows = SHOP.map((o, i) => {
       const r = el('div', 'lk-buy', this.shop);
       el('kbd', '', r, String(i + 1));
-      el('i', '', r).innerHTML = itemIcon(o.item);
+      el('i', '', r).innerHTML = realIcon(o.item);
       const t = el('div', '', r);
       el('b', '', t, o.name);
       el('span', '', t, o.blurb);
@@ -194,7 +194,7 @@ export class LockGame {
       if (T) r.style.setProperty('--c', T.color);
       r.classList.toggle('gun', !!T);
       el('kbd', '', r, String(i + 1));
-      el('i', '', r).innerHTML = itemIcon(t.item);
+      realGun(el('i', '', r), t.item, t.gun && lying(t.gun));
       const d = el('div', '', r);
       el('b', '', d, ITEM_DEFS[t.item]?.name || 'Something');
       if (T) el('span', '', d, `${T.name} · ${this.gunText(t.gun)}`);
@@ -408,7 +408,10 @@ export class LockGame {
         if (k >= 1) e.pop = null;
       }
       if (!isFirearm(e.item) || Math.hypot(e.rx - eye.x, e.rz - eye.z) > 80) continue;
-      guns.push({ x: e.rx, y: e.ry, z: e.rz, tier: readGun(e.q[3]).tier, k });
+      const gun = readGun(e.q[3]);
+      guns.push({ x: e.rx, y: e.ry, z: e.rz, tier: gun.tier, k });
+      // (its picture, for when it is picked up)
+      if (!e.shown && Math.hypot(e.rx - eye.x, e.rz - eye.z) < 14) (e.shown = true), drawn(e.item, lying(gun));
     }
     this.chests.update(eye, t, guns);
   }

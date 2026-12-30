@@ -44,10 +44,10 @@ export const GUNS = [
   { name: 'Double barrel', gun: ITEM.DB_SHOTGUN, fit: 0, level: 3, price: 3000, blurb: 'Two shots, then pray' },
   { name: 'Hunting rifle', gun: ITEM.HUNTING_RIFLE, fit: 0, level: 6, price: 9000, blurb: 'One shot, one second' },
   { name: 'Crossbow', gun: ITEM.CROSSBOW, fit: FIT.DOT, level: 10, price: 12000, blurb: 'One quiet bolt' },
-  { name: 'AA-12', gun: ITEM.AA12, fit: 0, level: 8, price: 15000, blurb: 'Full-auto buckshot', plain: true }, // (last: a kit is kept by its number here. plain: its own grey, unless a camo is picked)
-  { name: 'SAK-21', gun: ITEM.SAK21, fit: 0, level: 5, price: 8000, blurb: 'Hits hard, sees far', plain: true },
-  { name: 'Honey Badger', gun: ITEM.HONEY_BADGER, fit: FIT.DOT, level: 4, price: 6000, blurb: 'Short, quiet, quick', plain: true },
-  { name: 'Hera H6', gun: ITEM.H6, fit: 0, level: 1, blurb: 'Scoped, one bolt at a time', plain: true },
+  { name: 'AA-12', gun: ITEM.AA12, fit: 0, level: 8, price: 15000, blurb: 'Full-auto buckshot' }, // (last: a kit is kept by its number here)
+  { name: 'SAK-21', gun: ITEM.SAK21, fit: 0, level: 5, price: 8000, blurb: 'Hits hard, sees far' },
+  { name: 'Honey Badger', gun: ITEM.HONEY_BADGER, fit: FIT.DOT, level: 4, price: 6000, blurb: 'Short, quiet, quick' },
+  { name: 'Hera H6', gun: ITEM.H6, fit: 0, level: 1, blurb: 'Scoped, one bolt at a time' },
 ];
 export const STARTERS = 4; // the first of them, which bots carry
 export const SIDEARMS = [

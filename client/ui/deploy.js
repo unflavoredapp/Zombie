@@ -4,7 +4,7 @@
 // it (net/pvpkit.js)
 import { el, svgEl, button } from './dom.js';
 import { planOf } from './plan2d.js';
-import { itemIcon } from './icons.js';
+import { realGun, lookOf } from './realpic.js';
 import { drawFlag } from './flags.js';
 import { CLASSES, classOf } from './classes.js';
 import { takesFor } from './unlocks.js';
@@ -12,7 +12,6 @@ import { getStage, releaseStage } from './stage.js';
 import { lobbyRef } from './picker.js';
 import { CAN } from '../render/models/fittings.js';
 import { ITEM, FIT } from '../../shared/defs.js';
-import { CAMO_OF } from '../../shared/deathmatch.js';
 import { GUNS, SIDEARMS, MELEES, CAMOS, SLOTS, EXTRAS, ARM_GUN, ARM_SIDE, extraIn, isOpen, pvpInfo } from '../../shared/pvp.js';
 import { kitAt, setKit, setExtra, putIn, setOf, onKit, challenges } from '../net/pvpkit.js';
 import './ux-deploy.css';
@@ -80,16 +79,17 @@ export class Deploy {
     onKit(() => !this.root.hidden && this.sync());
   }
 
-  // ---- what is in each row: [{ name, ico, on, open, need, pick }], the one carried and the others there are; or nothing
+  // ---- what is in each row: [{ name, pic (which thing), look (what is on it: realpic.js), on, open, need, pick }], the one carried and the others there are; or nothing
   carried() {
     const xp = this.on?.xp() || 0, level = pvpInfo(xp).level, done = challenges(), now = kitAt(xp), c = CLASSES[this.klass];
     const need = (o) => takesFor(o, xp, 0, o.name)?.short || 'Locked';
-    const of = (list, at, pick) => list.map(([o, k]) => ({ name: o.name, ico: itemIcon(o.gun), on: at === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => putIn(pick === 'gun' ? 0 : 1, (pick === 'gun' ? ARM_GUN : ARM_SIDE) + k, now) }));
-    const own = (name, item, n = 0) => [{ name, ico: itemIcon(item), on: true, base: true, open: true, n, pick() {} }];
+    const looks = (kind, k) => lookOf(setOf(kind, k, level));
+    const of = (list, at, pick) => list.map(([o, k]) => ({ name: o.name, pic: o.gun, look: looks(pick, k), on: at === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => putIn(pick === 'gun' ? 0 : 1, (pick === 'gun' ? ARM_GUN : ARM_SIDE) + k, now) }));
+    const own = (name, item, n = 0) => [{ name, pic: item, on: true, base: true, open: true, n, pick() {} }];
     // (a place that has been bought: what of ours may go into it)
     const all = [...EXTRAS.map((o, k) => [o, k]), ...GUNS.map((o, k) => [o, ARM_GUN + k]), ...SIDEARMS.map((o, k) => [o, ARM_SIDE + k])];
-    const extras = (i) => all.filter(([o, k]) => (isOpen(o, level, done) || k === extraIn(now.extra, i)) && k !== ARM_GUN + now.gun && k !== ARM_SIDE + now.side).map(([o, k]) => ({ name: o.name, ico: o.item || o.gun ? itemIcon(o.item || o.gun) : '', on: extraIn(now.extra, i) === k, base: !k, open: true, n: o.n, pick: () => setExtra(i, k) }));
-    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), MELEES.map((o, k) => ({ name: o.name, ico: itemIcon(o.gun), on: now.melee === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => setKit({ melee: k }) })), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('HP shot', ITEM.HP_SHOT, 2) : null, ...SLOTS.map((o, i) => (isOpen(o, level, done) ? extras(i) : null))];
+    const extras = (i) => all.filter(([o, k]) => (isOpen(o, level, done) || k === extraIn(now.extra, i)) && k !== ARM_GUN + now.gun && k !== ARM_SIDE + now.side).map(([o, k]) => ({ name: o.name, pic: o.item || o.gun || 0, look: k >= ARM_SIDE ? looks('side', k - ARM_SIDE) : k >= ARM_GUN ? looks('gun', k - ARM_GUN) : null, on: extraIn(now.extra, i) === k, base: !k, open: true, n: o.n, pick: () => setExtra(i, k) }));
+    return [of(c.guns.map((k) => [GUNS[k], k]), now.gun, 'gun'), of(SIDEARMS.map((o, k) => [o, k]), now.side, 'side'), MELEES.map((o, k) => ({ name: o.name, pic: o.gun, on: now.melee === k, base: !o.price, open: isOpen(o, level, done), need: need(o), pick: () => setKit({ melee: k }) })), own('Grenade', ITEM.GRENADE, 2), c.perk ? own('HP shot', ITEM.HP_SHOT, 2) : null, ...SLOTS.map((o, i) => (isOpen(o, level, done) ? extras(i) : null))];
   }
   list() {
     const l = this.kind >= 0 && this.carried()[this.kind];
@@ -99,7 +99,7 @@ export class Deploy {
     for (const c of l) {
       const b = button(`dp-pick${c.on ? ' on' : ''}${c.open ? '' : ' shut'}`, this.flyL);
       if (c.on) el('span', 'dp-use', b, 'In Use');
-      el('i', 'dp-ico', b).innerHTML = c.ico;
+      realGun(el('i', 'dp-ico', b), c.pic, c.look);
       el('b', '', b, c.name);
       if (!c.open || c.base) el('span', 'dp-sub', b, c.open ? 'Base Item' : c.need);
       b.disabled = !c.open;
@@ -132,7 +132,7 @@ export class Deploy {
       r.b.classList.toggle('none', !c);
       r.b.classList.toggle('on', k === this.kind);
       r.b.disabled = !c;
-      r.ico.innerHTML = c?.ico || '';
+      realGun(r.ico, c?.pic || 0, c?.look);
       r.name.textContent = c?.name || '';
       r.cnt.textContent = c?.n ? String(c.n) : '';
     });
@@ -153,7 +153,7 @@ export class Deploy {
       const w = this.view.clientWidth, h = this.view.clientHeight;
       if (w < 10 || h < 10) return;
       const xp = this.on?.xp() || 0, level = pvpInfo(xp).level, now = kitAt(xp), g = GUNS[now.gun], has = setOf('gun', now.gun, level);
-      st.stand(ref, w, h, dt, { gun: g.gun, fit: (has.optic ? FIT.DOT : 0) | (has.muzzle === 1 ? CAN : 0) | (now.parts << 8), skin: CAMOS[now.camo].item || (g.plain ? 0 : CAMO_OF[this.d?.side || 0]), level, tall: true });
+      st.stand(ref, w, h, dt, { gun: g.gun, fit: (has.optic ? FIT.DOT : 0) | (has.muzzle === 1 ? CAN : 0) | (now.parts << 8), skin: CAMOS[now.camo].item || 0, level, tall: true });
     };
     requestAnimationFrame(frame);
   }
