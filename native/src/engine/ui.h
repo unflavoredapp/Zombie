@@ -35,6 +35,7 @@ class Ui {
   void line(float x0, float y0, float x1, float y1, float w, Ink c);
   void pic(Box b, const std::string& name, Ink c = {}, float round = 0, float grey = 0, Box part = {0, 0, 1, 1});
   void tex(Box b, ID3D11ShaderResourceView* s, Ink c = {}, float round = 0, float grey = 0, Box part = {0, 0, 1, 1});
+  void strip(Box b, const std::string& name, float slant, Ink c = {}, Box part = {0, 0, 1, 1});   // a picture in a frame that leans
   const Pic* picture(const std::string& name) const { auto it = pics.find(name); return it == pics.end() ? nullptr : &it->second; }
 
   float text(float x, float y, std::string_view s, Fnt f, float size, Ink c, Align a = LEFT_, float spread = 0, float shadow = 0);  // y: where the letters stand; gives how wide

@@ -31,6 +31,7 @@ Mid ui_vs(In i) {
   o.at = float4(at * toClip + float2(-1, 1), 0, 1);
   o.p = p;
   o.uv = lerp(i.uv.xy, i.uv.zw, (p / max(h, 1e-3)) * 0.5 + 0.5);
+  if (i.shape.w == 2) o.uv.x -= p.y * i.turn.y / max(i.rect.z, 1) * (i.uv.z - i.uv.x);     // (its frame leans, the picture in it stands straight)
   o.half_ = h;
   float2 t = saturate((p / max(h, 1e-3)) * 0.5 + 0.5);
   o.col = lerp(i.c0, i.c1, t.y);

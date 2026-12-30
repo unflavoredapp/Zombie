@@ -6,10 +6,10 @@
 
 class Screens {
  public:
-  void open();
+  void open(Json tips);
   void draw(float dt);
   bool wantsMouse() const;
-  float nameT = 0;                       // how long the game's name has stood there when it began
+  float nameT = 0;                       // how long what the game is about has stood there when it began
   void dev(const std::string& c, const std::string& a, const std::string& b);
 
  private:
@@ -20,8 +20,10 @@ class Screens {
   int deployKind = -1;
   Scroll flyScroll, setScroll;
   int listening = -1, listenSlot = 0;     // a key is being asked for
+  Json tips;                              // (data/tips.json: by map, by mode, for all)
+  struct { bool on = false; float t = 0, shown = 0; u32 seed = 0; int pics = 0; std::vector<std::string> say; } load;
   void loading();
-  void name(float dt);
+  void intro(float dt);
   void deploy(float dt);
   void pause();
   void settings_();

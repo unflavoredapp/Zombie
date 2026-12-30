@@ -6,9 +6,10 @@ using namespace look;
 
 Screens screens_;
 static Gallery::Figure FIG;
-static const float NAME_STAYS = 1.1f, NAME_GOES = 0.45f;
+static const int introPaint[2] = {4, 9};     // (two camos that look nothing alike)
+static const float NAME_STAYS = 4.6f, NAME_GOES = 0.55f;
 
-void Screens::open() { lobby.open(); }
+void Screens::open(Json t) { tips = std::move(t); lobby.open(); }
 bool Screens::wantsMouse() const { return menu || sets || play.classScreen || hud.typing || play.show == Play::JOIN || play.show == Play::ENDED || play.show == Play::NONE || play.show == Play::LOADING; }
 void Screens::dev(const std::string& c, const std::string& a, const std::string& b) {
   if (c == "menu") menu = a == "on";
@@ -22,14 +23,16 @@ void Screens::draw(float dt) {
   lobby.live(dt);
   if (play.show == Play::NONE) {
     menu = false;
-    // (the name still stands over it: a key or a click takes that away and does nothing else)
+    load.on = false;
+    // (what the game is about still stands over it: a key or a click takes that away and does nothing else)
     if (nameT < NAME_STAYS) { if (ui.pressed || !ui.keys.empty()) nameT = NAME_STAYS; ui.pressed = false; ui.keys.clear(); ui.typed.clear(); }
     lobby.draw(dt, sets);
     if (sets) settings_();
-    name(dt);
+    intro(dt);
     return;
   }
   if (play.show == Play::LOADING) { loading(); return; }
+  load.on = false;
   bool esc = false;
   for (int k : ui.keys) if (k == VK_ESCAPE) esc = true;
   if (listening >= 0) esc = false;
@@ -52,35 +55,128 @@ void Screens::draw(float dt) {
   if (sets) settings_();
 }
 
-// ---------------------------------------------------------------- the game's name, for a moment, when it begins
-void Screens::name(float dt) {
+// ---------------------------------------------------------------- what the game is about, when it begins: three slanted pictures come in one after another, the
+// game's name over them; then they part and the lobby stands there
+void Screens::intro(float dt) {
   if (nameT >= NAME_STAYS + NAME_GOES) return;
   nameT += std::min(dt, 0.05f);
-  float in = smooth(0, 0.35f, nameT), a = 1 - sat((nameT - NAME_STAYS) / NAME_GOES), W = ui.W, H = ui.H, w = 470 * (0.97f + 0.03f * in + 0.012f * nameT);
-  a *= a * (3 - 2 * a);
-  ui.rect({0, 0, W, H}, Ink(0x060a0f, a));
-  ui.glow({W / 2 - 230, H / 2 - 26, 230, 40}, Ink(0x2c6f9e, 0.20f * a * in), 90, 20); ui.glow({W / 2 + 40, H / 2 - 26, 210, 40}, Ink(0xff7a1a, 0.24f * a * in), 90, 20);
-  float h = 0;
-  if (const Pic* p = ui.picture("logo")) h = w * p->h / p->w;
-  logo({W / 2 - w / 2, H / 2 - h / 2, w, h}, MID_, a * in);
+  const float W = ui.W, H = ui.H, S = 0.18f, GAP = 5, w = (W + S * H - 2 * GAP) / 3, out = smooth(0, 1, (nameT - NAME_STAYS) / NAME_GOES), all = 1 - out;
+  auto rise = [&](float at, float long_) { float u = 1 - sat((nameT - at) / long_); return 1 - u * u * u; };
+  ui.rect({0, 0, W, H}, Ink(0x05090d, 1 - sat(out * 1.4f)));
+  static const struct { const char *pic, *title, *say; float middle; } P[3] = {
+      {"load-harrow-1", "EVERYTHING BREAKS", "Walls, roofs, cars. Make your own way in.", 0.45f}, {"intro-guns", "MAKE IT YOURS", "Camos and attachments on every gun you carry.", 0.5f}, {"load-meridian-2", "THREE WAYS TO FIGHT", "Team Deathmatch, Free For All, Search & Destroy.", 0.553f}};
+  for (int k = 0; k < 3; k++) {
+    const float in = rise(0.08f + 0.16f * k, 0.5f), way = k == 1 ? 1.0f : -1.0f;
+    if (in <= 0) continue;
+    Box b{-S * H / 2 + k * (w + GAP), way * (H + 40) * (1 - in + out * out), w, H};
+    // (a picture is as high as the screen, and comes a little nearer all the time)
+    const float near_ = 1 - 0.05f * sat(nameT / 5), part = b.w / (H * 16 / 9) * near_;
+    ui.strip(b, P[k].pic, S, Ink(0.92f, 0.94f, 0.96f), {P[k].middle - part / 2, (1 - near_) / 2, part, near_});
+    auto lean = [&](float y) { return -(y - H / 2) * S; };     // (how far to the side it is at that height)
+    // (the middle of what is seen of it there, and how wide that is)
+    auto mid = [&](float y, float* wide = nullptr) { const float l = std::max(0.0f, b.x + lean(y)), r = std::min(W, b.x + b.w + lean(y)); if (wide) *wide = r - l; return (l + r) / 2; };
+    if (k == 1) {
+      // (what one carries oneself, and two others: each in its own colours)
+      static const int COL[3][2] = {{0, 0}, {1, 1}, {2, 2}};
+      const Json& G = Profile::shop("GUNS");
+      for (int g = 0; g < 3; g++) {
+        const int gun = g == 0 ? profile.kitOf(profile.klass).gun : G[(size_t)(COL[g][0] * 3 + 1) % G.size()]["gun"].i();
+        const int paint = g == 0 ? profile.paintOf(gun) : introPaint[g - 1], parts = g == 0 ? profile.partsOf(gun) : G[(size_t)(COL[g][0] * 3 + 1) % G.size()]["parts"].i(0);
+        const Tex* t = gallery.weapon(gun, parts, paint);
+        if (!t) continue;
+        const float a = rise(0.75f + 0.18f * g, 0.45f) * all, y = 158 + 112.0f * g, gw = 352, gh = gw * Gallery::GH / Gallery::GW;
+        ui.tex({mid(y + gh / 2) - gw / 2 + (1 - a) * 60, b.y + y, gw, gh}, t->srv, Ink(1, 1, 1, a));
+      }
+    }
+    // ---- what it says
+    const float y = H - 118, foot = 250;
+    ui.panel({b.x + lean(H - foot / 2), b.y + H - foot, b.w, foot}, {Ink(0x04080c, 0), Ink(0x04080c, 0.94f), 0, 0, {}, 0, 0, S});
+    float wide = 0;
+    const float a = rise(0.62f + 0.18f * k, 0.4f), x = mid(y, &wide);
+    ui.rect({x - 22, b.y + y - 45, 44, 3}, Ink(CYAN, a));
+    ui.text(x, b.y + y + (1 - a) * 14, P[k].title, F_OSWALD, 31, Ink(0xffffff, a), MID_, 0.02f, 1.5f);
+    const auto rows = ui.wrap(P[k].say, F_SAIRA, 15, wide - 60);
+    for (size_t r = 0; r < rows.size(); r++) ui.text(mid(y + 26 + 20 * r), b.y + y + 28 + 20 * r + (1 - a) * 14, rows[r], F_SAIRA, 15, Ink(0xc9d8e0, a), MID_, 0.01f, 1);
+  }
+  // ---- the name, over the middle of it
+  const float n = rise(1.0f, 0.5f) * (1 - sat(out * 2.2f));
+  if (n > 0) {
+    const float lw = 430 * (1.06f - 0.06f * n), y = H * 0.115f;
+    float h = 0;
+    if (const Pic* p = ui.picture("logo")) h = lw * p->h / p->w;
+    ui.glow({W / 2 - lw / 2 - 30, y - 16, lw + 60, h + 32}, Ink(0x04080c, 0.80f * n), 46, 26);
+    logo({W / 2 - lw / 2, y, lw, h}, MID_, n);
+  }
+  const float bar = (1 - sat(out * 3)) * rise(0.4f, 0.4f);
+  ui.rect({0, H - 3, W, 3}, Ink(0xffffff, 0.10f * bar)); ui.rect({0, H - 3, W * sat(nameT / NAME_STAYS), 3}, Ink(CYAN, bar));
 }
 
-// ---------------------------------------------------------------- while a map is read
+// ---------------------------------------------------------------- while a map is read: the map as one will find it, what is worth knowing about it, how far it is
 void Screens::loading() {
-  float W = ui.W, H = ui.H;
-  const Pic* p = ui.picture("map-" + play.mapId);
-  if (p) { float k = std::max(W / p->w, H / p->h) * 1.02f; ui.pic({(W - p->w * k) / 2, (H - p->h * k) / 2, p->w * k, p->h * k}, "map-" + play.mapId, Ink(0.62f, 0.66f, 0.70f)); }
-  ui.panel({0, H - 230, W, 230}, {Ink(0x050a0e, 0), Ink(0x050a0e, 0.95f)}); ui.panel({0, 0, W, 120}, {Ink(0x050a0e, 0.7f), Ink(0x050a0e, 0)});
-  float x = 64, y = H - 104;
-  ui.text(x, y, play.mapName, F_OSWALD, 46, Ink(0xffffff), LEFT_, 0.01f, 1.5f);
-  ui.text(x, y + 26, std::string(MODES[play.mode].name) + "   \xC2\xB7   " + MODES[play.mode].goal, F_SAIRA, 16, Ink(0xbfd4df), LEFT_, 0.01f, 1);
-  logo({W - 64 - 230, 34, 230, 30}, RIGHT_);
-  float k = play.loaded(), bw = W - 128;
-  static float shown = 0;
-  if (k < shown) shown = 0;
-  shown += (k - shown) * ease(9, ui.dt);
-  ui.rect({x, H - 48, bw, 5}, Ink(0xffffff, 0.14f)); ui.rect({x, H - 48, bw * shown, 5}, Ink(CYAN));
-  ui.text(x + bw, H - 56, std::to_string((int)(shown * 100)) + "%", F_SAIRA_BOLD, 13, Ink(0xdfeaf0), RIGHT_, 0, 1);
+  const float W = ui.W, H = ui.H, STAYS = 4.4f, x = 64;
+  auto& L = load;
+  if (!L.on) {
+    L.on = true; L.t = L.shown = 0; L.seed = (u32)(now() * 1000);
+    L.pics = 0;
+    while (ui.picture("load-" + play.mapId + "-" + std::to_string(L.pics))) L.pics++;
+    // (two about the map, one about what is played, and so on; never the same twice in a row from one match to the next)
+    Rng r(L.seed);
+    auto mixed = [&](const char* of) { std::vector<std::string> l; for (auto& q : tips[of].list()) l.push_back(q.str()); for (size_t i = l.size(); i > 1; i--) std::swap(l[i - 1], l[(size_t)(r.f() * i) % i]); return l; };
+    auto a = mixed(play.mapId.c_str()), b = mixed(MODES[play.mode].id), c = mixed("all");
+    b.insert(b.end(), c.begin(), c.end());
+    const std::string last = L.say.empty() ? "" : L.say[0];
+    L.say.clear();
+    if (a.size() > 1 && a[0] == last) std::swap(a[0], a[1]);
+    for (size_t i = 0, k = 0; i < a.size() || k < b.size();) { for (int n = 0; n < 2 && i < a.size(); n++) L.say.push_back(a[i++]); if (k < b.size()) L.say.push_back(b[k++]); }
+  }
+  L.t += std::min(ui.dt, 0.1f);
+  // ---- the place itself: one picture over the other
+  auto show = [&](int k, float a) {
+    const std::string n = L.pics ? "load-" + play.mapId + "-" + std::to_string((L.seed + k) % L.pics) : "map-" + play.mapId;
+    if (const Pic* p = ui.picture(n)) { const float s = std::max(W / p->w, H / p->h); ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(0.86f, 0.88f, 0.90f, a)); }
+  };
+  const int at = (int)(L.t / STAYS);
+  const float over = smooth(STAYS - 0.7f, STAYS, L.t - at * STAYS);
+  ui.rect({0, 0, W, H}, Ink(0x05090d));
+  show(at, 1);
+  if (over > 0) show(at + 1, over);
+  ui.panel({0, H - 330, W, 330}, {Ink(0x04080c, 0), Ink(0x04080c, 0.97f)}); ui.panel({0, 0, W, 130}, {Ink(0x04080c, 0.72f), Ink(0x04080c, 0)});
+  ui.glow({-140, H - 190, 560, 260}, Ink(0x04080c, 0.55f), 130, 60);
+  logo({W - 64 - 220, 32, 220, 30}, RIGHT_);
+  // ---- what it is called, what is played there
+  const float foot = H - 92;
+  ui.rect({x, foot - 118, 40, 3}, Ink(CYAN));
+  ui.text(x, foot - 60, upper(play.mapName), F_OSWALD, 54, Ink(0xffffff), LEFT_, 0.015f, 2);
+  ui.text(x, foot - 26, std::string(MODES[play.mode].name) + "   \xC2\xB7   " + MODES[play.mode].goal, F_SAIRA, 17, Ink(0xc6d8e2), LEFT_, 0.01f, 1);
+  // ---- ...and from above
+  const float side = 186;
+  Box m{W - 64 - side, foot - 22 - side, side, side};
+  if (ui.picture("plan-" + play.mapId)) {
+    ui.panel({m.x - 1, m.y - 1, side + 2, side + 2}, {Ink(0x08131b, 0.90f), Ink(0x08131b, 0.90f), 0, 1, Ink(0x6fa7c4, 0.55f)});
+    ui.pic(m, "plan-" + play.mapId, Ink(0.60f, 0.76f, 0.88f, 0.95f), 0, 0.85f);
+    if (play.mode == M_BOMB && play.warming()) if (const MapData* map = play.map()) {
+      const Json &A = map->meta["arena"], &sites = A["bomb"]["sites"];
+      const float half = std::max(A["hx"].f(60), A["hz"].f(60)) + 6;
+      for (int k = 0; k < (int)sites.size(); k++) {
+        const float px = m.x + (sites[k]["x"].f() / half * 0.5f + 0.5f) * side, py = m.y + (sites[k]["z"].f() / half * 0.5f + 0.5f) * side;
+        ui.panel({px - 9, py - 9, 18, 18}, {Ink(0x101a20, 0.94f), Ink(0x101a20, 0.94f), 1, 1.4f, Ink(0xffb02e)}); ui.textIn({px - 9, py - 9, 18, 18}, k ? "B" : "A", F_SAIRA_BOLD, 13, Ink(0xffffff));
+      }
+    }
+  }
+  // ---- how far it is
+  const float k = play.loaded(), bw = W - 2 * x;
+  if (k < L.shown) L.shown = k;
+  L.shown += (k - L.shown) * ease(9, ui.dt);
+  ui.rect({x, foot, bw, 5}, Ink(0xffffff, 0.15f)); ui.rect({x, foot, bw * L.shown, 5}, Ink(CYAN)); ui.glow({x, foot, bw * L.shown, 5}, Ink(CYAN, 0.30f), 9);
+  // ---- and something worth knowing, under it
+  if (!L.say.empty()) {
+    const float u = L.t - at * STAYS, a = std::min(sat(u * 3), 1 - over), y = foot + 38;
+    float tx = x;
+    ui.panel({tx, y - 16, 38, 21}, {Ink(CYAN, a), Ink(CYAN, a), 2}); ui.textIn({tx, y - 16, 38, 21}, "TIP", F_SAIRA_BOLD, 13, Ink(0x04121b, a), MID_, 0.04f);
+    tx += 50;
+    ui.text(tx, y, ui.cut(L.say[at % L.say.size()], F_SAIRA, 18, bw - 130), F_SAIRA, 18, Ink(0xeef5f8, a), LEFT_, 0, 1);
+  }
+  ui.text(x + bw, foot + 38, std::to_string((int)(L.shown * 100)) + "%", F_SAIRA_BOLD, 16, Ink(0xdfeaf0), RIGHT_, 0, 1);
 }
 
 // ---------------------------------------------------------------- who one goes in as, and where

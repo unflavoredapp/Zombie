@@ -159,6 +159,18 @@ void Ui::pic(Box b, const std::string& name, Ink c, float round, float grey, Box
   float kx = (float)p->w / p->tex.w, ky = (float)p->h / p->tex.h;
   tex(b, p->tex.srv, c, round, grey, {part.x * kx, part.y * ky, part.w * kx, part.h * ky});
 }
+void Ui::strip(Box b, const std::string& name, float slant, Ink c, Box part) {
+  const Pic* p = picture(name);
+  if (!p || !p->tex.srv) return;
+  float kx = (float)p->w / p->tex.w, ky = (float)p->h / p->tex.h;
+  Quad q{};
+  q.rect = {b.x * U, b.y * U, b.w * U, b.h * U};
+  q.uv = {part.x * kx, part.y * ky, (part.x + part.w) * kx, (part.y + part.h) * ky};
+  q.c0 = q.c1 = v4(c);
+  q.shape = {0, 0, 0, 2};
+  q.turn = {0, slant, 0, 1};
+  put(q, p->tex.srv);
+}
 void Ui::clip(Box b) {
   if (!clips.empty()) { Box o = clips.back(); float x1 = std::min(b.x + b.w, o.x + o.w), y1 = std::min(b.y + b.h, o.y + o.h); b.x = std::max(b.x, o.x); b.y = std::max(b.y, o.y); b.w = std::max(0.0f, x1 - b.x); b.h = std::max(0.0f, y1 - b.y); }
   clips.push_back(b);

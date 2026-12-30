@@ -58,7 +58,7 @@ game)
   LIBS="-ld3d11 -ldxgi -luuid -lgdi32 -lole32 -ldwmapi -lavrt -lwinmm -lshell32"
   C=$COOKED
   # (what changes often lies apart from what is large)
-  data look news.json=data/news.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/tints.bin
+  data look news.json=data/news.json tips.json=data/tips.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/tints.bin
   data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
   data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex

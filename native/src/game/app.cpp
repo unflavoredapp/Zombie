@@ -30,7 +30,7 @@ bool App::open(const Pack* a, const Pack* m) {
   people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
   { Blob w = assets->get("words.json"); social.load(besideExe("data\\friends.json"), Json::parse(std::string_view((const char*)w.p, w.n))); }
-  screens_.open();
+  { Blob t = assets->get("tips.json"); screens_.open(Json::parse(std::string_view((const char*)t.p, t.n))); }
   logf("app: %s, %u MB, %d x %d at %d Hz, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, window.refresh(), settings.quality);
   timeBeginPeriod(1);
   last = now();

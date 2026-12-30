@@ -301,7 +301,7 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     c += tile * (base * 0.8 + skyNow.rgb * 0.4 + float3(0.16, 0.34, 0.40) * on) * exp(-way_ * float3(1.2, 0.25, 0.18)) * (0.50 + 1.7 * caustic(b * 1.3));
   }
 #else
-  if (kind == POOL && ng.y > 0.5) c += float3(0.010, 0.050, 0.062) * on;
+  if (kind == POOL && ng.y > 0.5) c += (float3(0.020, 0.105, 0.125) + base * float3(0.05, 0.22, 0.26)) * on;
 #endif
   [branch] if (dot(sunCol, 1) > 1e-4) c += sane(lit(s, V, sunDir, sunCol * sunAt(i.wp, ng, i.at.xy, way.w)));
   c = sane(c) + lampsOn(s, V, i.wp);

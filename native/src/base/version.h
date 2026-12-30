@@ -2,4 +2,4 @@
 #pragma once
 #define GAME_NAME "ForceFire"
 #define GAME_WIDE L"ForceFire"
-#define OG_VERSION "2.5.2"
+#define OG_VERSION "2.5.3"

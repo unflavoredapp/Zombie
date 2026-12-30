@@ -1,6 +1,12 @@
 [
  [
   "30.12.2026",
+  "Game",
+  "New loading screens",
+  "When the game starts it shows what it is about. Before a match you see the map, where its sites are, and something worth knowing about it."
+ ],
+ [
+  "30.12.2026",
   "Fix",
   "The black ground is gone",
   "On some graphics chips the ground outside stayed black, and walls and trees had gaps. The game now checks your card behind the loading screen and draws so that nothing is missing."

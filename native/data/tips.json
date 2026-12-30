@@ -1,0 +1,39 @@
+{
+ "meridian": [
+  "The aquarium in the concourse can be shot out. When it bursts, the water takes everybody off their feet.",
+  "Every few minutes the lights go down for the show. For 24 seconds nobody hears you coming.",
+  "Press E at the panel in the plant room and the whole house goes dark.",
+  "Every lamp can be shot out. A dark corner is a good place to wait.",
+  "An escalator starts when somebody steps on it. If one is running, you are not alone.",
+  "The pillars carry the gallery. Take them away and it comes down on whoever stands under it.",
+  "Vents lead from the cloakroom, the offices and the corridor straight into the hall.",
+  "Stairs outside go up to the roof. Break a skylight and drop into the middle of it."
+ ],
+ "harrow": [
+  "These walls are only brick. A grenade makes a door where there was none.",
+  "Five of the houses can be gone into. Each has a stair and windows to shoot from.",
+  "The Long Walk runs along the whole south side, out of sight of the street. It is the quiet way to B.",
+  "The grain hall is the short way through the middle, and everybody knows it.",
+  "Lost? The clock tower stands where the two streets cross.",
+  "A car is good cover until a grenade finds it."
+ ],
+ "tdm": [
+  "Stay near your side. Two guns on one door win most fights.",
+  "The first side to 75 kills wins, and every death of yours is one for them."
+ ],
+ "ffa": [
+  "Nobody is on your side here. Look behind you now and then.",
+  "Every shot tells the others where you are. Move on after a kill."
+ ],
+ "snd": [
+  "The bomb lies on the ground in the attackers' spawn. Whoever walks over it carries it.",
+  "The bomb takes a code on its keypad, to arm it and to stop it. Keep the way behind you covered.",
+  "Nobody comes back before the next round. Take your time."
+ ],
+ "all": [
+  "Rounds go through thin walls. Shoot where you heard the steps.",
+  "Rubble only hurts when it falls on you. You can climb over all of it.",
+  "Friends in your match have a green arrow, and you both get double XP and Dinar.",
+  "Every gun wears its own camo and attachments. Set yours up in the inventory."
+ ]
+}
