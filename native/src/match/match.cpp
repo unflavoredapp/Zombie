@@ -25,7 +25,9 @@ void Match::start(const MatchDef& d) {
   attackers = 0;
   bomb = {};
   begun = false; heard = 0;
+  chat.begin(this);
 }
+int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }
 Player* Match::add(const std::string& name, int team, bool bot) {
   Player p;
   p.id = (int)pl.size(); p.used = true; p.bot = bot; p.name = name; p.look = (int)(hashStr(name) % 3);
@@ -164,7 +166,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
   p.aiming = false;
   if (rounds_()) p.out = true;
   drop(p, p.cur < 2 ? p.cur : 0);
-  if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); }
+  if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); chat.dropped(bomb.p); }
   nav.markDanger(p.p, 60);
   Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
   const GunDef* d = guns.of(item);
@@ -183,6 +185,8 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
     for (auto& h : p.hurts) if (h.by != NOONE && h.by != by && h.much > 8 && time - h.at < 8) { pl[h.by].assists++; pay(pl[h.by], PAY_ASSIST, 250); }
   } else if (def.mode == M_TDM && by == p.id) score[p.team ^ 1]++;
   for (auto& m : minds) m->heardDeath(*this, p, by);
+  chat.fell(p, by != NOONE ? &pl[by] : nullptr, head, item == guns.grenade || (d && d->rocketSpeed > 0));
+  if (rounds_()) { int up = 0, left = 0; for (auto& q : pl) if (q.used && q.alive) (q.team == p.team ? up : left)++; if (up == 1) chat.alone(p.team, left); }
 }
 void Match::drop(Player& p, int s) {
   Carry& c = p.slot[s];
@@ -238,6 +242,7 @@ void Match::step() {
     if (world.fits(qb, 0.34f, b.tall())) b.p = qb;
   }
   things();
+  chat.tick();
   world.step(TICK);
   rules();
 }
@@ -254,6 +259,7 @@ void Match::finish(int team) {
     if (n) pay(p, PAY_PLAYED, n);
   }
   emit({Ev::OVER, NOONE, NOONE, 0, team});
+  chat.over();
 }
 void Match::rules() {
   if (phase == OVER) return;
@@ -291,6 +297,7 @@ void Match::bombRules() {
     phase = ROUND_OVER; phaseT = 6; rounds[team]++; score[0] = rounds[0]; score[1] = rounds[1];
     for (auto& p : pl) if (p.used && p.team == team) pay(p, PAY_ROUND, 600);
     emit({Ev::ROUND, NOONE, NOONE, how, -1 - team});
+    chat.round(team);
   };
   if (phase == ROUND_OVER) {
     if (bomb.s == Bomb::ARMED) bomb.s = Bomb::CUT;
@@ -307,16 +314,17 @@ void Match::bombRules() {
     if (bomb.s == Bomb::LIES && p.team == attackers && dist(p.p, bomb.p) < 1.3f) { bomb.s = Bomb::CARRIED; bomb.by = p.id; p.bomb = true; emit({Ev::TAKEN, p.id, NOONE, 0, 1}); }
     bool use = (p.cmd.b & BT_USE) && p.ground;
     if (p.bomb && use && siteAt(p.p) >= 0) {
-      if (p.actT <= 0) emit({Ev::ARMED, p.id, NOONE, 0, 0, p.p});
+      if (p.actT <= 0) { emit({Ev::ARMED, p.id, NOONE, 0, 0, p.p}); chat.hands(p, true); }
       p.actT += TICK;
       if (p.actT >= ARM_T) {
         p.actT = 0; p.bomb = false; p.plants++;
         bomb.s = Bomb::ARMED; bomb.site = siteAt(p.p); bomb.by = p.id; bomb.t = FUSE; bomb.p = p.p + lookDir(p.yaw, 0) * 0.55f; bomb.p.y = world.ground(bomb.p.x, bomb.p.z, p.p.y + 0.2f, 0.1f);
         pay(p, PAY_ARM, 2000);
         emit({Ev::ARMED, p.id, NOONE, 0, 1, bomb.p});
+        chat.armed(&p, bomb.site ? "at B" : "at A");
       }
     } else if (bomb.s == Bomb::ARMED && p.team != attackers && use && dist(p.p, bomb.p) < REACH) {
-      if (p.actT <= 0) emit({Ev::CUT, p.id, NOONE, 0, 0, p.p});
+      if (p.actT <= 0) { emit({Ev::CUT, p.id, NOONE, 0, 0, p.p}); chat.hands(p, false); }
       p.actT += TICK;
       if (p.actT >= CUT_T) { p.actT = 0; p.cuts++; bomb.s = Bomb::CUT; pay(p, PAY_CUT, 3000); emit({Ev::CUT, p.id, NOONE, 0, 1, bomb.p}); endRound(attackers ^ 1, 2); return; }
     } else p.actT = 0;

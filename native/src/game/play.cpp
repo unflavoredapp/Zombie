@@ -3,7 +3,7 @@
 #include "../match/bots.h"
 
 Play play;
-std::vector<std::string> BOT_NAMES;
+static Json WORDS;
 static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90;
 
 std::string mapTitle(const std::string& id) {
@@ -11,13 +11,18 @@ std::string mapTitle(const std::string& id) {
   auto it = N.find(id);
   return it == N.end() ? id : it->second;
 }
-void Play::open(const Pack* a, const Pack* m_) { assets = a; maps = m_; }
+void Play::open(const Pack* a, const Pack* m_) {
+  assets = a; maps = m_;
+  Blob w = a->get("words.json");
+  WORDS = Json::parse(std::string_view((const char*)w.p, w.n));
+  for (auto& n : WORDS["names"].list()) people.names.push_back(n.str());
+}
 
 // ---------------------------------------------------------------- in, out
-void Play::start(Mode md, const std::string& map_, int players, float skill, float from) {
+void Play::start(Mode md, const std::string& map_, int players, float skill, const RoomOf* into) {
   leave();
   mode = md; mapId = map_; mapName = mapTitle(map_);
-  from_ = from;
+  into_ = into ? *into : RoomOf{};
   if (!sim) sim = std::make_unique<Worker>();
   loading = 0.03f; stageOfLoad = 0;
   loadingWhat = "Reading the map";
@@ -32,7 +37,9 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, flo
   std::string name = profile.name.empty() ? "Player" : profile.name;
   u32 xp = profile.xp;
   state(LOADING);
-  sim->go([this, kit, name, xp, players] {
+  std::unordered_map<std::string, u32> xpOf;
+  for (auto& n : people.names) xpOf[n] = people.of(n).xp;
+  sim->go([this, kit, name, xp, players, xpOf]() mutable {
     if (!data || data->id != mapId) {
       auto d = std::make_unique<MapData>();
       if (!d->load(maps->get(mapId + ".map").reader())) { logf("play: no map %s", mapId.c_str()); stageOfLoad = -1; return; }
@@ -43,38 +50,36 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, flo
     if (models_.empty()) loadModels(assets->get("models.bin").reader(), models_);
     loading = 0.45f;
     def.map = data.get(); def.models = &models_;
+    m.chat.load(WORDS, mapId);
     m.start(def);
     loading = 0.8f;
-    Player* p = m.add(name, def.mode == M_FFA ? 0 : -1, false);
+    // whoever is in it already, and a place for us on the side that is short
+    bool on = !into_.who.empty(), ffa = def.mode == M_FFA;
+    Rng r(def.seed);
+    RoomOf room = into_;
+    if (on) while ((int)room.who.size() >= players) room.who.pop_back();
+    else room.fill(r, players - 1);
+    int n[2] = {0, 0};
+    for (auto& s : room.who) n[s.team]++;
+    Player* p = m.add(name, ffa ? 0 : n[0] <= n[1] ? 0 : 1, false);
     me = p->id;
     p->xpAll = xp; p->level = levelAt(xp).level; p->pic = profile.pic; p->border = profile.border; p->card = profile.card; p->kit = kit; p->klass = kit.klass; p->ping = 0;
-    std::vector<int> pick(BOT_NAMES.size());
-    for (size_t i = 0; i < pick.size(); i++) pick[i] = (int)i;
-    Rng r(def.seed);
-    for (int k = 1; k < players; k++) {
-      std::string n = "bot" + std::to_string(k);
-      if (!pick.empty()) { size_t i = (size_t)r.i(0, (int)pick.size() - 1); n = BOT_NAMES[pick[i]]; pick[i] = pick.back(); pick.pop_back(); }
-      Player* q = m.add(n, def.mode == M_FFA ? 0 : -1, true);
+    for (auto& s : room.who) {
+      Player* q = m.add(s.name, ffa ? 0 : s.team, true);
       if (!q) break;
-      u32 h = hashU32((u32)hashStr(n));
-      q->xpAll = 0; q->level = 1; q->pic = (int)(h % 12); q->border = (int)((h >> 5) % 4); q->card = (int)((h >> 9) % 10);
+      u32 h = hashU32((u32)hashStr(s.name));
+      q->xpAll = xpOf[s.name]; q->level = levelAt(q->xpAll).level; q->pic = (int)(h % 12); q->border = (int)((h >> 5) % 4); q->card = (int)((h >> 9) % 10);
+      q->kills = s.kills; q->deaths = s.deaths; q->score = s.kills * 60;
     }
-    // (a match that has been going on: some of it, and the score that goes with the rest)
-    if (from_ > 0 && !m.rounds_()) {
-      int steps = (int)(std::min(38.0f, from_ * 480) * 60);
-      for (int i = 0; i < steps; i++) { m.step(); m.ev.clear(); if (i % 60 == 0) loading = 0.8f + 0.17f * i / steps; }
-      m.clock = 480 * (1 - from_);
-      int n = (int)(from_ * m.goal * 0.92f);
-      for (int k = 0; k < n; k++) {
-        int by = r.i(1, (int)m.pl.size() - 1);
-        Player& q = m.pl[by];
-        Player* w = nullptr;
-        for (int t = 0; t < 20 && !w; t++) { Player& c = m.pl[r.i(1, (int)m.pl.size() - 1)]; if (m.foes(q, c)) w = &c; }
-        if (!w) continue;
-        q.kills++; q.score += 50 + (r.chance(0.3f) ? 50 : 0); w->deaths++;
-        if (def.mode == M_TDM && m.score[q.team] < m.goal - 8) m.score[q.team]++;
+    // (a match that has been going on: as it stood, and the last of it for real, so that they are about)
+    if (on) {
+      m.score[0] = room.score[0]; m.score[1] = room.score[1];
+      if (m.rounds_()) { m.rounds[0] = room.score[0]; m.rounds[1] = room.score[1]; m.round = 1 + room.score[0] + room.score[1]; }
+      else {
+        int steps = 20 * 60;
+        m.clock = std::max(75.0f, room.clock);
+        for (int i = 0; i < steps && m.phase != Match::OVER; i++) { m.step(); m.ev.clear(); m.clock += TICK; if (i % 60 == 0) loading = 0.8f + 0.17f * i / steps; }
       }
-      if (def.mode == M_FFA) for (auto& q : m.pl) q.kills = std::min(q.kills, m.goal - 6);
     }
     loading = 0.97f;
     stageOfLoad = 1;
@@ -82,7 +87,13 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, flo
 }
 void Play::leave() {
   if (sim) sim->wait();
-  if (show != NONE && show != LOADING) { profile.st.secs += matchTime; matchTime = 0; profile.save(); }
+  if (show != NONE && show != LOADING) {
+    profile.st.secs += matchTime; matchTime = 0; profile.save();
+    // (what the others earned here is theirs)
+    for (auto& p : m.pl) if (p.used && p.bot) { Soul& s = people.of(p.name); s.kills += p.kills; s.deaths += p.deaths; if (p.xpAll > s.xp) s.xp = p.xpAll; if (m.phase == Match::OVER && (m.def.mode == M_FFA ? p.id == m.winner : p.team == m.winner)) s.wins++; }
+    for (auto& s : into_.who) { Soul& q = people.of(s.name); q.kills -= s.kills; q.deaths -= s.deaths; }
+    people.save();
+  }
   sound.quiet();
   show = NONE;
 }
@@ -265,6 +276,12 @@ void Play::award() {
 }
 
 // ---------------------------------------------------------------- what the keys ask for
+void Play::tell(RoomOf& r) const {
+  r.who.clear();
+  for (auto& p : m.pl) if (p.used && p.bot) r.who.push_back({p.name, m.def.mode == M_FFA ? (int)r.who.size() & 1 : p.team, p.kills, p.deaths, true});
+  r.score[0] = m.score[0]; r.score[1] = m.score[1]; r.clock = m.clock; r.next = 2; r.over = m.phase == Match::OVER ? 6.0f : 0;
+  if (m.def.mode == M_FFA) { r.score[0] = 0; for (auto& s : r.who) r.score[0] = std::max(r.score[0], s.kills); }
+}
 void Play::deploy(int k) {
   klass = profile.klass = clampv(k, 0, 4);
   wantIn = true;
@@ -274,7 +291,7 @@ void Play::deploy(int k) {
 void Play::change() { if (show == LIVE || show == WATCH) classScreen = !classScreen; }
 void Play::skip() { if (show == REPLAY || show == FALLING) { state(WATCH); stage.cut(); watching = killer; if (!m.rounds_()) classScreen = true; } else if (show == FINAL) { state(ENDED); stage.cut(); } }
 void Play::again() { if (show == WATCH && killer != NOONE) toReplay(rt0, rt1, killer); }
-void Play::send(const std::string& t, bool team) { if (!t.empty() && sim) { sim->wait(); m.say(m.pl[me], t, team); } }
+void Play::send(const std::string& t, bool team) { if (!t.empty() && sim) { sim->wait(); m.say(m.pl[me], t, team); m.chat.hear(m.pl[me], t); } }
 void Play::input(float dt, bool keys) {
   const Window& w = window;
   const Settings& s = settings;

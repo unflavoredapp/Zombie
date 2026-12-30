@@ -4,9 +4,13 @@
 #include <cstdio>
 
 using Bytes = std::vector<u8>;
+// (names are utf-8 everywhere; Windows wants them told in its own way: base.cpp)
+FILE* openFile(const char* path, const char* how);
+void eraseFile(const char* path);
+void moveFile(const char* from, const char* to);   // in the place of what is there
 
 inline bool readFile(const char* path, Bytes& out) {
-  FILE* f = std::fopen(path, "rb");
+  FILE* f = openFile(path, "rb");
   if (!f) return false;
   std::fseek(f, 0, SEEK_END);
   long n = std::ftell(f);
@@ -17,7 +21,7 @@ inline bool readFile(const char* path, Bytes& out) {
   return got == out.size();
 }
 inline bool writeFile(const char* path, const void* p, size_t n) {
-  FILE* f = std::fopen(path, "wb");
+  FILE* f = openFile(path, "wb");
   if (!f) return false;
   size_t put = std::fwrite(p, 1, n, f);
   std::fclose(f);

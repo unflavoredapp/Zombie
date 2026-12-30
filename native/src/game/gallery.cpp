@@ -42,6 +42,32 @@ const Tex* Gallery::weapon(int item, int parts, int paint) {
   if (shots.size() > 150) { auto old = shots.begin(); for (auto i = shots.begin(); i != shots.end(); ++i) if (i->second.used < old->second.used) old = i; old->second.tex.free(); shots.erase(old); }
   return &s.tex;
 }
+const Tex* Gallery::part(int slot, int k) {
+  u64 key = 1ull << 60 | (u64)slot << 8 | (u64)k;
+  auto it = shots.find(key);
+  if (it != shots.end()) { it->second.used = time; return it->second.tex ? &it->second.tex : nullptr; }
+  const Shown* w = nullptr;
+  for (auto& s : armory.shown) if (s.slot == slot && s.k == k) w = &s;
+  if (!w || made >= 2 || ui.dry) return nullptr;
+  made++;
+  Shot& s = shots[key];
+  s.used = time;
+  models.begin();
+  Thing t;
+  t.bank = 0; t.light = vec3(0.34f, 0.36f, 0.39f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.radius = 9;
+  mat4 one;
+  t.bones = t.was = models.bone(&one, 1);
+  Box3 b;
+  for (auto& q : w->pieces) if (q.kind == 0) { t.mesh = q.mesh; models.add(t); b.add(models.banks[0].list[q.mesh].box); }
+  if (b.lo.x > b.hi.x) b.lo = vec3(-0.05f), b.hi = vec3(0.05f);
+  vec3 mid = (b.lo + b.hi) * 0.5f, ext = b.hi - b.lo;
+  quat q = eulerYXZ(-0.28f, -PI / 2 - 0.62f, 0);
+  vec3 eye = mid + rotate(q, {0, 0, 1}) * 2;
+  float hw = std::max(0.02f, (ext.z * 0.82f + ext.x * 0.58f) * 0.60f), hh = std::max(ext.y * 0.62f + (ext.z + ext.x) * 0.12f, hw * GH / GW);
+  hw = hh * GW / GH;
+  models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.2f, 5)) * lookAt(eye, mid, {0, 1, 0}), eye, normalize(vec3(-0.75f, 0.85f, -0.25f)), vec3(2.8f, 2.7f, 2.5f));
+  return &s.tex;
+}
 void Gallery::figure(Figure& f, int w, int h, float dt, int look, int item, int parts, int paint, float zoom, float lift) {
   BodyIn in = f.man.in;
   f.man.look = look;

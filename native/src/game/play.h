@@ -3,7 +3,7 @@
 #pragma once
 #include "../engine/window.h"
 #include "stage.h"
-#include "profile.h"
+#include "people.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -50,10 +50,11 @@ class Play {
   enum Show { NONE, LOADING, JOIN, LIVE, FALLING, REPLAY, WATCH, FINAL, ENDED } show = NONE;
   // ---- in and out
   void open(const Pack* assets, const Pack* maps);
-  void start(Mode mode, const std::string& map, int players, float skill, float from = 0);  // from: how far along a match one comes into is (0..1)
+  void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr);  // into: a match that is on already
   bool frame(float dt, bool keys);         // keys: they are the game's now, not a screen's
   void draw(View& v);
   void leave();
+  void tell(RoomOf& r) const;              // how it stood when we left: the room goes on from there
   float loaded() const { return loading.load(); }
   std::string loadingWhat;
 
@@ -110,7 +111,7 @@ class Play {
   std::atomic<float> loading{0};
   std::atomic<int> stageOfLoad{0};
   MatchDef def;
-  float from_ = 0;
+  RoomOf into_;
   // what a job gives back
   struct Done {
     std::vector<std::pair<double, Ev>> ev;
@@ -156,5 +157,4 @@ class Play {
   float seeT = 0;
 };
 extern Play play;
-extern std::vector<std::string> BOT_NAMES;
 std::string mapTitle(const std::string& id);

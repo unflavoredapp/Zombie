@@ -7,7 +7,7 @@ const req = createRequire(path.join(process.env.RESVG || process.cwd(), 'x.js'))
 const { Resvg } = req('@resvg/resvg-js');
 const out = process.argv[2], root = path.resolve(import.meta.dirname, '../..');
 const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^(rank|sign|ico|cls)-/.test(l) && !/^(emblem|vipcrown) /.test(l));
+const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^((rank|sign|ico|cls|border|take)-|bag)/.test(l) && !/^(emblem|vipcrown) /.test(l));
 let n = 0;
 function draw(name, svg, w, pad = 0) {
   // (white where the page would have had its own colour)
@@ -34,6 +34,17 @@ draw('emblem', src('client/ui/emblem.js').match(/EMBLEM = '([\s\S]*?)';/)[1], 32
 const ico = src('client/ui/classes.js').match(/const ICO = \{([\s\S]*?)\};/)[1];
 for (const m of ico.matchAll(/(\w+): '(<svg[^']+)'/g)) draw(`cls-${m[1].toLowerCase()}`, m[2].replace('<svg', '<svg fill="#fff"'), 72, 0.04);
 draw('vipcrown', '<svg viewBox="0 0 24 14"><path fill="#fff" d="M2 3L7.500 7L12 1L16.500 7L22 3L20 13H4Z"/></svg>', 96, 0.03);
+{  // the borders round a player's picture (avatars.js: its pictures are vite's to load, so only the drawing is taken from it)
+  const a = src('client/ui/avatars.js'), body = a.slice(a.indexOf('const EDGE'), a.indexOf('export const picArt'));
+  const pre = [...a.matchAll(/^const (?!PIC\b|EDGE\b)[\w{, }]+ = [\s\S]*?;$/gm)].map((m) => m[0]).filter((t) => !/import\.meta|glob/.test(t) && a.indexOf(t) < a.indexOf('const EDGE')).join('\n');
+  const EDGE = new Function(`${pre}\n${body}\nreturn EDGE;`)();
+  EDGE.forEach((f, k) => draw(`border-${k}`, `<svg viewBox="0 0 64 64">${f(`e${k}`)}</svg>`, 128));
+}
+{  // what goes on a weapon, and the two halves of the shop (armory.js)
+  const a = src('client/ui/armory.js'), T = new Function(`return ${a.match(/const TAKES = (\{[\s\S]*?\n\});/)[1]}`)();
+  for (const k in T) draw(`take-${k}`, T[k].replace('<svg ', '<svg fill="#fff" '), 48);
+  draw('bag', a.match(/const BAG = '(.*?)';/)[1].replace('<svg ', '<svg color="#fff" '), 64);
+}
 const { glyph, GLYPH_NAMES } = await import(path.join(root, 'client/ui/icons.js'));
 for (const g of GLYPH_NAMES) { const s = glyph(g).match(/<svg[\s\S]*<\/svg>/); if (s) draw(`ico-${g}`, s[0].replace('<svg', '<svg color="#fff"'), 72, 0.04); }
 fs.writeFileSync(path.join(out, 'list.txt'), lines.join('\n') + '\n');

@@ -17,6 +17,7 @@ struct Pack {
   const u8* base = nullptr;
   const Entry* list = nullptr;
   u32 count = 0;
+  const Pack* next = nullptr;   // where to look when it is not in this one
   bool open(const void* data) {
     if (!data || std::memcmp(data, "OGPK", 4)) return false;
     base = (const u8*)data;
@@ -32,7 +33,7 @@ struct Pack {
       if (list[m].hash < h) a = m + 1; else b = m;
     }
     if (a < count && list[a].hash == h) return {base + list[a].at, (size_t)list[a].size};
-    return {};
+    return next ? next->get(name) : Blob{};
   }
   const char* nameAt(u32 i) const { return (const char*)base + list[i].name; }
 };

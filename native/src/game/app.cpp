@@ -21,6 +21,8 @@ bool App::open(const Pack* a, const Pack* m) {
   guns.load(armory.info);
   sound.open(*assets);
   apply();
+  profile.load(besideExe("data\\profile.json"));
+  people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
   screens_.open();
   logf("app: %s, %u MB, %d x %d, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, settings.quality);
@@ -42,7 +44,7 @@ void App::apply() {
 }
 void App::close() {
   play.leave();
-  settings.save(); profile.save();
+  settings.save(); profile.save(); people.save();
   sound.close();
   timeEndPeriod(1);
   renderer.close();
@@ -118,7 +120,7 @@ void App::script() {
     // (held up until something has come about)
     if (s.rfind("wait ", 0) == 0) {
       std::string w = s.substr(5);
-      bool yes = w == "dead" ? play.show == Play::FALLING : w == "replay" ? play.show == Play::REPLAY : w == "watch" ? play.show == Play::WATCH : w == "over" ? play.show == Play::ENDED : w == "final" ? play.show == Play::FINAL : w == "kill" ? play.gainKills > 0 && play.gainT < 0.2f : w == "live" ? play.show == Play::LIVE : w == "seen" ? [&] { for (size_t q = 0; q < play.seenT.size(); q++) if (play.seenT[q] < 0.05f) return true; return false; }() : true;
+      bool yes = w == "dead" ? play.show == Play::FALLING : w == "replay" ? play.show == Play::REPLAY : w == "watch" ? play.show == Play::WATCH : w == "over" ? play.show == Play::ENDED : w == "final" ? play.show == Play::FINAL : w == "kill" ? play.gainKills > 0 && play.gainT < 0.2f : w == "join" ? play.show == Play::JOIN : w == "live" ? play.show == Play::LIVE : w == "seen" ? [&] { for (size_t q = 0; q < play.seenT.size(); q++) if (play.seenT[q] < 0.05f) return true; return false; }() : true;
       if (!yes) { devT = todo[i].at; break; }
     }
     todo.erase(todo.begin() + i--);
@@ -134,6 +136,7 @@ void App::script() {
     else if (c == "key") window.pressed.push_back((u16)keyOf(w[1]));
     else if (c == "turn") { window.dx += (float)atof(w[1]); window.dy += (float)atof(w[2]); }
     else if (c == "mouse") { window.mx = atoi(w[1]); window.my = atoi(w[2]); }
+    else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
     else if (c == "tp" || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "quit") out = true;

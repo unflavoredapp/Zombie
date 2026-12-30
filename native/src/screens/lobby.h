@@ -1,8 +1,9 @@
 // The lobby: the rooms there are, a room, the shop, the inventory, oneself.
 #pragma once
 #include "parts.h"
+#include "../game/hud.h"
+#include "../game/people.h"
 
-struct RoomOf { std::string name; int mode = 0; std::string map; int players = 0, most = 16; float along = 0; int score[2] = {0, 0}; std::vector<std::string> who[2]; float skill = 0.5f; bool mine = false; };
 class Lobby {
  public:
   void open();
@@ -14,7 +15,8 @@ class Lobby {
   enum Page { ROOMS, ROOM, SHOP, STORE, SELF, RANKS, NAME } page = ROOMS;
   int tab = 0;                       // of the rooms: list, map, own
   std::vector<RoomOf> rooms;
-  int look_ = -1, in = -1;
+  int look_ = -1, in = -1, rankTab = 0;
+  float saveT = 0;
   float t = 0;
   std::string name;
   bool nameFocus = true;
@@ -32,7 +34,9 @@ class Lobby {
   void naming();
   void self(Box b);
   void ranks(Box b);
+  void best(Box b);
   void shop(Box b, bool own, float dt);
+  void page_(int which) { page = which == 0 ? SHOP : which == 1 ? STORE : ROOMS; if (which < 2) shopPick = -1; }  // out of the window, or to its other half
   void go(const RoomOf& r);
   void quick();
   void fresh();

@@ -25,7 +25,7 @@ bool Hud::gunPic(Box b, int item, Ink c, float grey) {
   ui.pic({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, n, c, 0, grey);
   return true;
 }
-void Hud::rank(float x, float y, float s, int level) { ui.pic({x, y, s, s}, "rank-" + std::to_string(clampv(level, 1, 119))); }
+void Hud::rank(float x, float y, float s, int level, float a) { ui.pic({x, y, s, s}, "rank-" + std::to_string(clampv(level, 1, 119)), Ink(1, 1, 1, a)); }
 
 bool Hud::spot(const Play&, vec3 w, float& x, float& y, float* away) const {
   const Camera& c = stage.cam;
@@ -376,7 +376,7 @@ void Hud::heads(Play& p) {
     std::string lv = std::to_string(q.level);
     float nw = ui.width(q.name, F_SAIRA_BOLD, 12), lw = ui.width(lv, F_SAIRA_BOLD, 10), all = nw + 5 + 12 + 3 + lw, tx = x - all / 2, ty = y - s * 1.5f - 6;
     ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : Ink(0xeafff2, na), LEFT_, 0, 1);
-    rank(tx + nw + 5, ty - 10.5f, 12, q.level);
+    rank(tx + nw + 5, ty - 10.5f, 12, q.level, na);
     ui.text(tx + nw + 20, ty - 0.5f, lv, F_SAIRA_BOLD, 10, Ink(0xe8eef0, na), LEFT_, 0, 1);
   }
 }
@@ -407,7 +407,7 @@ void Hud::gains(Play& p) {
   if (p.gainT < 0.02f && barShown > f0) f0 = std::min(f1, barShown);
   barShown = go;
   const float bw = 192, bx = X - bw / 2 + 28, by = y + 17;
-  rank(bx - 66, by - 11, 23, now.level);
+  rank(bx - 66, by - 11, 23, now.level, all);
   ui.text(bx - 7, by + 5, "Level " + std::to_string(now.level), F_SAIRA_BOLD, 12.5f, Ink(1, 1, 1, all), RIGHT_, 0, 1);
   ui.rect({bx - 0.8f, by - 1.6f, bw + 1.6f, 5.6f}, Ink(0, 0, 0, 0.5f * all));
   ui.rect({bx, by - 0.8f, bw, 4}, Ink(0x20282c, 0.85f * all));
@@ -522,7 +522,7 @@ void Hud::scoreboard(Play& p, float a) {
       bool me = q->id == p.me;
       if (me) { ui.shade({cx, cy, cw, rh}, Ink(0x1d5f86, 0.85f * a), Ink(0x12384f, 0.55f * a)); ui.rect({cx, cy, 2.2f, rh}, Ink(0x58d0ff, a)); }
       float ty = cy + rh / 2 + 4.6f, na = q->alive ? 1 : 0.5f;
-      rank(cx + 9, cy + rh / 2 - 8, 16, q->level);
+      rank(cx + 9, cy + rh / 2 - 8, 16, q->level, a * na);
       ui.text(cx + 42, ty, std::to_string(q->level), F_SAIRA, 11, Ink(0x9fc8d8, a * na), RIGHT_);
       ui.text(cx + 48, ty, ui.cut(q->name, F_SAIRA_BOLD, 13, cw - 260), F_SAIRA_BOLD, 13, Ink(me ? 0xffffff : 0xe8eff2, a * na));
       const std::string V[5] = {std::to_string(q->ping), std::to_string(q->kills), std::to_string(q->assists), std::to_string(q->deaths), thousands(q->score)};

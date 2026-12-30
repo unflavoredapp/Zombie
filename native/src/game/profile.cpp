@@ -110,6 +110,5 @@ void Profile::save() const {
   // (never half of it on disk: beside it first, then in its place)
   std::string t = file + ".new";
   if (!writeFile(t.c_str(), o.s.data(), o.s.size())) { logf("profile: not written"); return; }
-  std::remove(file.c_str());
-  std::rename(t.c_str(), file.c_str());
+  moveFile(t.c_str(), file.c_str());
 }

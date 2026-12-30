@@ -11,7 +11,6 @@ void BotMind::begin(Match& m, Player& p) {
   int k = temper == 3 ? 3 : temper == 1 && rng.chance(0.35f) ? 3 : rng.chance(0.2f) ? 4 : rng.chance(0.2f) ? 2 : rng.chance(0.4f) ? 1 : 0;
   p.kit = m.kitFor(k, rng);
   p.card = rng.i(0, 9); p.pic = rng.i(0, 11); p.border = rng.i(0, 9);
-  talkT = rng.f(5, 60);
 }
 void BotMind::newRound(Match& m) {
   way.clear(); hasGoal = holding = hasWatch = false; target = NOONE; job = rng.i(0, 5);
@@ -36,8 +35,7 @@ void BotMind::heardDeath(Match& m, const Player& dead, int by) {
   if (dead.id < 128) foes[dead.id].now = false, foes[dead.id].t = -99;
   if (target == dead.id) target = NOONE;
   const Player& me = m.pl[who];
-  if (by == who && me.alive) { nextGoal = std::min(nextGoal, (float)m.time + rng.f(0.3f, 1.4f)); if (talkT > 6 && rng.chance(0.10f)) talkT = rng.f(0.6f, 2.5f); }
-  if (dead.id == who) { if (rng.chance(0.16f)) talkT = rng.f(1, 3); }
+  if (by == who && me.alive) { nextGoal = std::min(nextGoal, (float)m.time + rng.f(0.3f, 1.4f)); }
   // (a mate falls near by: whoever did it is over there)
   else if (by != NOONE && me.alive && !m.foes(me, dead) && dist(me.p, dead.p) < 25 && m.foes(me, m.pl[by])) { Seen& f = foes[by]; if (m.time - f.t > 1) { f.p = m.pl[by].p + vec3(rng.gauss(), 0, rng.gauss()) * 3.0f; f.t = (float)m.time - 1; } }
 }
@@ -251,7 +249,6 @@ void BotMind::think(Match& m, Player& p) {
   Cmd& c = p.cmd;
   float t = (float)m.time;
   c.b = 0; c.free = false;
-  if (talkT > 0 && (talkT -= TICK) <= 0) { talkT = rng.f(30, 140); if (!m.lines.empty()) { auto& L = m.lines[(size_t)rng.i(0, (int)m.lines.size() - 1)]; m.say(p, L.second, L.first == "team"); } }
   if (!p.alive) { way.clear(); hasGoal = holding = false; target = NOONE; yaw = p.yaw; pitch = 0; vy = vp = 0; if (rng.chance(0.002f)) p.kit = m.kitFor(p.kit.klass, rng); return; }
   if (p.aliveT < 0.05f) { yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = t; }
   if (t > nextLook) { nextLook = t + rng.f(0.08f, 0.14f); look(m, p); }

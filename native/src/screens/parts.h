@@ -1,7 +1,6 @@
 // What the screens are put together from: buttons, ticks, sliders, lists, lines to type in. All in the one look: deep blue plates, cyan where it counts.
 #pragma once
 #include "../engine/ui.h"
-#include "../game/hud.h"
 
 namespace look {
 constexpr u32 PLATE = 0x0a141d, PLATE2 = 0x101f2c, LINE = 0x3b5c72, CYAN = 0x2fb2ec, BRIGHT = 0x5cc8ff, TEXT = 0xe9f1f5, DIM = 0x8ea6b4, GOLD = 0xf5c542, GREEN = 0x3fd49a, RED = 0xe0553f;

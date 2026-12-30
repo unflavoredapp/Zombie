@@ -1,4 +1,5 @@
 #include "window.h"
+#include "packs.h"
 #include "../base/log.h"
 #include <windowsx.h>
 #include <dwmapi.h>
@@ -22,6 +23,14 @@ std::string besideExe(const char* name) {
   std::wstring p(b, n);
   size_t k = p.find_last_of(L"\\/");
   return narrow(p.substr(0, k + 1)) + name;
+}
+
+bool mount(Pack& p, const char* dll) {
+  HMODULE m = LoadLibraryExW(wide(besideExe(dll)).c_str(), nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!m) { logf("packs: %s is not there (%lu)", dll, GetLastError()); return false; }
+  const void* at = (const void*)GetProcAddress(m, "pack");
+  if (!at || !p.open(at)) { logf("packs: %s holds nothing of ours", dll); return false; }
+  return true;
 }
 
 bool Window::open(const char* title, int W, int H, Mode m, int icon) {
@@ -210,7 +219,7 @@ std::string keyName(int k) {
   switch (k) {
     case VK_LSHIFT: return "Shift"; case VK_RSHIFT: return "Right Shift"; case VK_LCONTROL: return "Ctrl"; case VK_RCONTROL: return "Right Ctrl"; case VK_LMENU: return "Alt"; case VK_RMENU: return "Right Alt";
     case VK_SPACE: return "Space"; case VK_TAB: return "Tab"; case VK_RETURN: return "Enter"; case VK_ESCAPE: return "Esc"; case VK_BACK: return "Backspace"; case VK_UP: return "Up"; case VK_DOWN: return "Down"; case VK_LEFT: return "Left"; case VK_RIGHT: return "Right";
-    case VK_CAPITAL: return "Caps Lock"; case VK_DELETE: return "Delete"; case VK_INSERT: return "Insert"; case VK_HOME: return "Home"; case VK_END: return "End"; case VK_PRIOR: return "Page Up"; case VK_NEXT: return "Page Down"; case VK_ADD: return "Num +"; case VK_SUBTRACT: return "Num -";
+    case VK_CAPITAL: return "Caps Lock"; case VK_DELETE: return "Delete"; case VK_INSERT: return "Insert"; case VK_HOME: return "Home"; case VK_END: return "End"; case VK_PRIOR: return "Page Up"; case VK_NEXT: return "Page Down"; case VK_ADD: return "Num +"; case VK_SUBTRACT: return "Num -"; case VK_OEM_PLUS: return "+"; case VK_OEM_MINUS: return "-";
   }
   if (k >= VK_F1 && k <= VK_F24) return "F" + std::to_string(k - VK_F1 + 1);
   if (k >= VK_NUMPAD0 && k <= VK_NUMPAD9) return "Num " + std::to_string(k - VK_NUMPAD0);

@@ -11,7 +11,7 @@ class Hud {
   // for the other screens too
   void minimap(Play& p, Box b, float metres, bool all, bool blue);     // metres: how much of it is seen across
   static bool gunPic(Box b, int item, Ink c = {}, float grey = 0);      // its picture, as large as fits
-  static void rank(float x, float y, float s, int level);               // its badge, by its left top corner
+  static void rank(float x, float y, float s, int level, float a = 1);               // its badge, by its left top corner
   void scoreboard(Play& p, float a);
 
  private:

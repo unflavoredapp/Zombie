@@ -4,6 +4,7 @@
 #include "../base/rng.h"
 #include "guns.h"
 #include "nav.h"
+#include "chat.h"
 #include <memory>
 
 constexpr float TICK = 1.0f / 60;
@@ -107,8 +108,8 @@ class Match {
   int score[2] = {0, 0}, goal = 75, winner = -1, round = 1, rounds[2] = {0, 0};
   enum Phase : u8 { WARMUP, PLAY, ROUND_OVER, OVER } phase = WARMUP;
   float phaseT = 0;
-  std::vector<std::string> botNames;
-  std::vector<std::pair<std::string, std::string>> lines;  // what bots say: when, what
+  Chat chat;                            // what the bots write
+  int foeOf(int id) const;              // whom a bot is after (NOONE: nobody he sees)
   // search and destroy
   struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; int site = -1, by = NOONE; float t = 0; } bomb;
   int attackers = 0;
@@ -127,9 +128,9 @@ class Match {
   bool sees(const Player& a, const Player& b) const;   // is any of b to be seen from a's eyes
   void say(Player& p, const std::string& t, bool team);
   static bool aimable(const Player& p);
-  float spreadOf(const Player& p, const GunDef& d, bool aim) const;
-  float climbOf(const Player& p, const GunDef& d, bool aim) const;
-  float sideOf(const Player& p, const GunDef& d, bool aim) const;
+  static float spreadOf(const Player& p, const GunDef& d, bool aim);
+  static float climbOf(const Player& p, const GunDef& d, bool aim);
+  static float sideOf(const Player& p, const GunDef& d, bool aim);
   ItemKind kindOf(int item) const;
   bool rounds_() const { return def.mode == M_BOMB; }
   const Json& arena() const { return def.map->meta["arena"]; }
@@ -162,5 +163,4 @@ class Match {
   size_t heard = 0;
   bool begun = false;                   // (rounds: the first of them has)
   void bots();
-  float chatT = 0;
 };

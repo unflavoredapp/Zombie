@@ -7,7 +7,7 @@ static constexpr float SL_TIME = 0.75f, SL_SPEED = 9.4f, SL_SLOW = 6.4f, SL_TURN
 static constexpr float V_LOW = 0.5f, V_HIGH = 1.4f, V_REACH = 0.4f, V_OVER = 0.14f, V_SPEED = 3.6f, V_COST = 5, SILL = 1.25f;
 static constexpr float HEAT_MAX = 10, HEAT_COOL = 9, BLOOM = 2.5f, CLIMB = 0.3f, CLIMB_FULL = 8, AIM_SPREAD = 0.35f, AIM_CLIMB = 0.5f, LOW_SPREAD = 0.7f, PRONE_SPREAD = 0.5f, AIR_SPREAD = 0.05f, SIDE = 0.3f;
 
-float Match::spreadOf(const Player& p, const GunDef& d, bool aim) const {
+float Match::spreadOf(const Player& p, const GunDef& d, bool aim) {
   int parts = p.held().parts;
   PartsFx f = guns.fx(parts, p.st == LIES_DOWN);
   float sp = std::hypot(p.v.x, p.v.z), h = std::min(p.heat, HEAT_MAX) / HEAT_MAX;
@@ -19,11 +19,11 @@ float Match::spreadOf(const Player& p, const GunDef& d, bool aim) const {
   if (aim) s *= AIM_SPREAD;
   return s;
 }
-float Match::climbOf(const Player& p, const GunDef& d, bool aim) const {
+float Match::climbOf(const Player& p, const GunDef& d, bool aim) {
   float r = std::min(p.heat, CLIMB_FULL);
   return d.recoil * CLIMB * r * std::sqrt(r / CLIMB_FULL) * (aim ? AIM_CLIMB : 1) * guns.fx(p.held().parts, p.st == LIES_DOWN).kick;
 }
-float Match::sideOf(const Player& p, const GunDef& d, bool aim) const {
+float Match::sideOf(const Player& p, const GunDef& d, bool aim) {
   if (p.heat <= 0) return 0;
   float n = (float)(d.mag - p.held().mag);
   return climbOf(p, d, aim) * SIDE * (std::sin(n * 0.52f + d.damage) + 0.45f * std::sin(n * 0.23f + d.damage * 2));

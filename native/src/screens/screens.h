@@ -1,6 +1,7 @@
 // The screens: the lobby and its rooms, what is shown while a map is read, the deploy window, the menu in a match, the end of one, settings.
 #pragma once
 #include "parts.h"
+#include "../game/hud.h"
 #include "../game/settings.h"
 
 class Screens {

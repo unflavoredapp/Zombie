@@ -17,6 +17,9 @@ int main(int argc, char** argv) {
   static MapData m;
   if (!m.load(Reader(c.data(), c.size()))) return 2;
   static Match M;
+  Bytes words;
+  if (readFile((dir + "/words.json").c_str(), words)) M.chat.load(Json::parse(std::string_view((const char*)words.data(), words.size())), id);
+  int talk = getenv("TALK") ? atoi(getenv("TALK")) : 0;
   MatchDef d;
   d.mode = (Mode)atoi(argv[3]); d.map = &m; d.models = &models; d.seed = 3; d.skill = argc > 6 ? (float)atof(argv[6]) : 0.55f;
   M.start(d);
@@ -41,6 +44,7 @@ int main(int argc, char** argv) {
     M.take(ev);
     for (auto& e : ev) {
       count[e.k]++;
+      if (e.k == Ev::SAY && talk-- > 0) std::printf("  %5.0f %s%s: %s\n", M.time, M.pl[e.who].name.c_str(), e.n ? " (team)" : "", e.text.c_str());
       if (e.k == Ev::SHOT) shots++;
       if (e.k == Ev::MARK) hits++;
       if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : "?"]++; lives.push_back(M.pl[e.who].aliveT); }
