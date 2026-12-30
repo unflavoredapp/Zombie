@@ -1,5 +1,6 @@
 #include "hud.h"
 #include "settings.h"
+#include "gallery.h"
 
 Hud hud;
 const u32 TEAL = 0x43dcef;
@@ -10,6 +11,7 @@ static std::string two(int n) { char b[8]; std::snprintf(b, sizeof b, "%02d", n)
 static std::string three(int n) { char b[8]; std::snprintf(b, sizeof b, "%03d", clampv(n, 0, 999)); return b; }
 static std::string clockText(float s) { int n = std::max(0, (int)std::ceil(s)); return two(n / 60) + ":" + two(n % 60); }
 
+static std::string upper_(std::string s) { for (auto& c : s) if ((u8)c < 128) c = (char)toupper((u8)c); return s; }
 float keyCap(float x, float y, const std::string& k, float size, float a) {
   float w = std::max(size * 1.45f, ui.width(k, F_SAIRA_BOLD, size) + size * 0.7f), h = size * 1.45f;
   PanelLook l{Ink(0xf4f7f8, 0.95f * a), Ink(0xccd6da, 0.95f * a), 2.5f};
@@ -25,7 +27,13 @@ bool Hud::gunPic(Box b, int item, Ink c, float grey) {
   ui.pic({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, n, c, 0, grey);
   return true;
 }
-void Hud::rank(float x, float y, float s, int level, float a) { ui.pic({x, y, s, s}, "rank-" + std::to_string(clampv(level, 1, 119)), Ink(1, 1, 1, a)); }
+void Hud::rank(float x, float y, float s, int level, float a, int dashes) {
+  ui.pic({x, y, s, s}, "rank-" + std::to_string(clampv(level, 1, 119)), Ink(1, 1, 1, a));
+  if (dashes < 0) return;
+  // (a sixth of the way to the next level each)
+  float k = s / 64, h = std::max(4.6f * k, 1.5f / ui.U * 1.0f);
+  for (int i = 0; i < 6; i++) { Box b{x + (0.5f + i * 10.8f) * k, y + 69 * k, 9 * k, h}; ui.rect({b.x - 0.5f, b.y - 0.5f, b.w + 1, b.h + 1}, Ink(0x0b0d10, a)); ui.rect(b, i < dashes ? Ink(0xffcb2e, a) : Ink(0x565b63, a)); }
+}
 
 bool Hud::spot(const Play&, vec3 w, float& x, float& y, float* away) const {
   const Camera& c = stage.cam;
@@ -39,39 +47,55 @@ bool Hud::spot(const Play&, vec3 w, float& x, float& y, float* away) const {
 }
 
 // ---------------------------------------------------------------- the score, in the middle of the top
+// (the wide figures are drawn a little fatter than the letters are cut)
+static float fat(float x, float y, const std::string& t, float size, Ink c, Align al, float gap, float shade = 1) {
+  float o = size * 0.0125f;
+  float w = ui.text(x - o, y - o, t, F_MICHROMA, size, c, al, gap, shade);
+  ui.text(x + o, y - o, t, F_MICHROMA, size, c, al, gap); ui.text(x - o, y + o, t, F_MICHROMA, size, c, al, gap); ui.text(x + o, y + o, t, F_MICHROMA, size, c, al, gap);
+  return w;
+}
 void Hud::top(Play& p) {
   const float X = ui.W / 2, Y = 19;
   bool ffa = p.mode == M_FFA;
   int a = p.board.score[0], b = p.board.score[1];
-  if (ffa) { a = p.mine.kills; b = 0; for (auto& q : p.pl) if (q.used && q.id != p.me) b = std::max(b, q.kills); }
+  const Player* rival = nullptr;
+  if (ffa) { a = p.mine.kills; for (auto& q : p.pl) if (q.used && q.id != p.me && (!rival || q.kills > rival->kills)) rival = &q; b = rival ? rival->kills : 0; }
   ui.shade({X - 194, Y, 110, 40}, Ink(0x104a56, 0), Ink(0x104a56, 0.62f)); ui.rect({X - 84, Y, 168, 40}, Ink(0x104a56, 0.62f)); ui.shade({X + 84, Y, 110, 40}, Ink(0x104a56, 0.62f), Ink(0x104a56, 0));
-  // each side's number, and its sign beside it: ours lit
+  // each side's number, and its sign beside it: ours lit. Everyone for themselves: ourselves, and the best of the others by name
   for (int s = 0; s < 2; s++) {
     float dir = s ? 1.0f : -1.0f;
     bool ours = ffa ? s == 0 : p.mine.team == s;
     std::string n = three(s ? b : a);
-    if (s) ui.text(X + 96, Y + 32, n, F_MICHROMA, 26, WHITE, LEFT_, -0.05f, 1); else ui.text(X - 96, Y + 32, n, F_MICHROMA, 26, WHITE, RIGHT_, -0.05f, 1);
-    if (ffa) { ui.text(X + dir * 73, Y + 25, s ? "Best" : "You", F_SAIRA, 12, Ink(s ? 0x9fb4bb : 0x6ff0d0), MID_, 0, 1); continue; }
+    if (ffa) {
+      std::string who = s ? rival ? rival->name : "" : "You";
+      float w = ui.width(who, F_SAIRA_BOLD, 11.2f);
+      if (w > 64) { while (who.size() > 1 && ui.width(who + "...", F_SAIRA_BOLD, 11.2f) > 64) who.pop_back(); who += "..."; w = ui.width(who, F_SAIRA_BOLD, 11.2f); }
+      ui.text(X + dir * 56, Y + 22.5f, who, F_SAIRA_BOLD, 11.2f, Ink(s ? 0xffc42e : 0x3fd49a), s ? LEFT_ : RIGHT_, 0, 1);
+      fat(X + dir * (61 + w), Y + 32, n, 26, WHITE, s ? LEFT_ : RIGHT_, -0.05f);
+      continue;
+    }
+    fat(X + dir * 96, Y + 32, n, 26, WHITE, s ? LEFT_ : RIGHT_, -0.05f);
     Box e{X + dir * 73 - 17, Y + 3, 34, 34};
     if (ours) { Ink t = teamInk(s); ui.glow({e.x + 4, e.y + 4, 26, 26}, t.fade(0.34f), 12, 13); ui.pic(e, "sign-" + std::to_string(s), t.mixed(WHITE, 0.35f)); ui.pic(e.in(1.2f), "sign-" + std::to_string(s), WHITE); }
     else ui.pic(e, "sign-" + std::to_string(s), Ink(0x8fa2a8, 0.5f));
   }
-  // what is played, to how many, how long is left
-  auto plate = [&](float y, float h, Ink t, Ink f, float s0, float s1) {
-    // (narrower at one of its ends)
-    for (int i = 0; i < 8; i++) { float u = i / 8.0f, k = mixf(s0, s1, u); ui.rect({X - 51 + k, y + h * u, 102 - 2 * k, h / 8 + 0.4f}, t.mixed(f, u)); }
+  // what is played, to how many, how long is left: two plates with a corner off, the upper one's below, the lower one's above
+  auto plate = [&](float y, float h, Ink t, Ink f, bool below) {
+    const float n = 8;
+    ui.panel({X - 51, below ? y : y + n, 102, h - n}, {below ? t : t.mixed(f, n / h), below ? t.mixed(f, 1 - n / h) : f});
+    for (int i = 0; i < 16; i++) { float u = (i + 0.5f) / 16, k = 8 * (below ? u : 1 - u), at = (below ? h - n : 0) + n * u; ui.rect({X - 51 + k, y + at - n / 32, 102 - 2 * k, n / 16 + 0.05f}, t.mixed(f, at / h)); }
   };
-  plate(Y, 16, Ink(0x08121a, 0.92f), Ink(0x08121a, 0.92f), 0, 6);
-  plate(Y + 34.5f, 16, Ink(0x061a22, 0.95f), Ink(0x0e3e4c, 0.95f), 6, 0);
+  plate(Y, 16, Ink(0x08121a, 0.92f), Ink(0x08121a, 0.92f), true);
+  plate(Y + 34.5f, 16, Ink(0x061a22, 0.95f), Ink(0x0e3e4c, 0.95f), false);
   float ts = 11;
   std::string name = MODES[p.mode].name;
   while (ts > 8 && ui.width(name, F_SAIRA_BOLD, ts) > 92) ts -= 0.5f;
   ui.textIn({X - 51, Y, 102, 15}, name, F_SAIRA_BOLD, ts, Ink(TEAL));
   std::string goal = std::to_string(p.board.goal) + (p.mode == M_BOMB ? " wins" : " kills");
-  ui.textIn({X - 51, Y + 16, 102, 18.5f}, goal, F_MICHROMA, 10, WHITE, MID_, -0.02f, 1);
+  fat(X, Y + 28.6f, goal, 10.4f, WHITE, MID_, -0.02f);
   float left = p.board.phase == Match::WARMUP ? p.board.phaseT : p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? p.board.bomb.t : p.board.clock;
   Ink ci = p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? Ink(0xff6a4a) : left < 30 && p.board.phase == Match::PLAY ? Ink(0xffc44d) : WHITE;
-  ui.textIn({X - 51, Y + 34.5f, 102, 16}, clockText(left), F_MICHROMA, 14.5f, ci, MID_, -0.02f);
+  fat(X, Y + 47.6f, clockText(left), 15.6f, ci, MID_, -0.02f, 0);
   if (p.board.phase == Match::WARMUP && p.mode != M_BOMB) ui.text(X, Y + 68, "Starts in " + std::to_string((int)std::ceil(p.board.phaseT)), F_SAIRA_BOLD, 14, WHITE, MID_, 0, 1);
 }
 void Hud::bombs(Play& p) {
@@ -385,7 +409,7 @@ void Hud::heads(Play& p) {
 void Hud::gains(Play& p) {
   if (p.gainT > 4.6f) return;
   const float X = ui.W / 2, R = X + 38;
-  float all = p.gainT > 4.2f ? sat(1 - (p.gainT - 4.2f) / 0.35f) : 1, y = ui.H * 0.595f;
+  float all = p.gainT > 4.2f ? sat(1 - (p.gainT - 4.2f) / 0.35f) : 1, y = ui.H * 0.61f;
   float top = y;
   for (size_t i = 0; i < p.gains.size(); i++) {
     const ScoreLine& g = p.gains[i];
@@ -406,17 +430,37 @@ void Hud::gains(Play& p) {
   float f0 = was.frac(), f1 = now.frac(), go = f0 + (f1 - f0) * smooth(0.25f, 0.95f, p.gainT);
   if (p.gainT < 0.02f && barShown > f0) f0 = std::min(f1, barShown);
   barShown = go;
-  const float bw = 192, bx = X - bw / 2 + 28, by = y + 17;
-  rank(bx - 66, by - 11, 23, now.level, all);
-  ui.text(bx - 7, by + 5, "Level " + std::to_string(now.level), F_SAIRA_BOLD, 12.5f, Ink(1, 1, 1, all), RIGHT_, 0, 1);
-  ui.rect({bx - 0.8f, by - 1.6f, bw + 1.6f, 5.6f}, Ink(0, 0, 0, 0.5f * all));
-  ui.rect({bx, by - 0.8f, bw, 4}, Ink(0x20282c, 0.85f * all));
-  ui.rect({bx, by - 0.8f, bw * go, 4}, Ink(0xf6d24a, all)); ui.rect({bx, by - 0.8f, bw * std::min(go, was.frac()), 4}, Ink(0xffffff, all));
-  ui.text(bx + bw + 8, by + 5, std::to_string(std::min(LEVELS, now.level + 1)), F_SAIRA_BOLD, 12.5f, Ink(1, 1, 1, all), LEFT_, 0, 1);
-  ui.text(bx + bw / 2, by + 19, thousands(now.into) + " / " + thousands(now.need), F_SAIRA, 11, Ink(0xe2eaed, all), MID_, 0, 1);
+  std::string from = "Level " + std::to_string(now.level), to = std::to_string(std::min(LEVELS, now.level + 1));
+  const float bw = 240, fw = ui.width(from, F_SAIRA_BOLD, 13.6f), tw = ui.width(to, F_SAIRA_BOLD, 13.6f), full = 30.4f + 8 + fw + 8 + bw + 8 + tw, by = y + 9.6f + 17;
+  float lx = X - full / 2;
+  rank(lx, by - 17, 28.5f, now.level, all, dashesOf(p.xpNow));
+  lx += 38.4f;
+  ui.text(lx, by + 5, from, F_SAIRA_BOLD, 13.6f, Ink(1, 1, 1, all), LEFT_, 0, 1.2f);
+  lx += fw + 8;
+  ui.rect({lx - 0.8f, by - 4, bw + 1.6f, 8}, Ink(0xffffff, 0.24f * all)); ui.rect({lx, by - 3.2f, bw, 6.4f}, Ink(0x080a0d, 0.82f * all));
+  ui.rect({lx, by - 3.2f, bw * go, 6.4f}, Ink(0xfff3c4, all)); ui.rect({lx, by - 3.2f, bw * std::min(go, was.frac()), 6.4f}, Ink(0xd99a24, all));
+  ui.text(lx + bw + 8, by + 5, to, F_SAIRA_BOLD, 13.6f, Ink(1, 1, 1, all), LEFT_, 0, 1.2f);
+  ui.text(X, by + 27, thousands(now.into) + " / " + thousands(now.need), F_SAIRA_BOLD, 11.2f, Ink(0xdfe4e9, all), MID_, 0, 1.2f);
 }
 void Hud::banner(Play& p) {
   auto& b = p.banner;
+  if (b.place && b.t < b.dur) {
+    // where we are: its name in wide letters over a stroke of the brush
+    float a = sat(b.t / 0.35f) * sat((b.dur - b.t) / 0.6f), X = ui.W / 2, Y = ui.H * 0.335f, open = smooth(0, 0.5f, b.t);
+    std::string t = upper_(b.title);
+    float w = ui.width(t, F_OSWALD_LIGHT, 54, 0.24f), sw = ui.width(b.sub, F_OSWALD_LIGHT, 16, 0.08f);
+    auto brush = [&](float y, float h, float half, float dark, u32 seed) {
+      int n = std::max(4, (int)(h / 2.6f));
+      for (int i = 0; i < n; i++) {
+        float u = (i + 0.5f) / n, l = half * open * (1 + 0.075f * ((hashU32(seed + i * 7) & 255) / 255.0f - 0.35f)) - std::fabs(u - 0.5f) * 26, r = half * open * (1 + 0.075f * ((hashU32(seed + i * 13 + 5) & 255) / 255.0f - 0.35f)) - std::fabs(u - 0.5f) * 26;
+        if (l + r > 0) ui.rect({X - l, y + i * h / n, l + r, h / n + 0.4f}, Ink(0x0c0e11, dark * a));
+      }
+    };
+    brush(Y - 43, 56, w / 2 + 52, 0.74f, 11); brush(Y + 19, 22, sw / 2 + 26, 0.74f, 77);
+    ui.text(X, Y, t, F_OSWALD_LIGHT, 54, Ink(0xf3ece0, a), MID_, 0.24f, 1);
+    ui.text(X, Y + 36, b.sub, F_OSWALD_LIGHT, 16, Ink(0xd9d2c4, a), MID_, 0.08f, 1);
+    return;
+  }
   if (b.t > b.dur || b.title.empty()) return;
   float in = sat(b.t / 0.18f), a = in * sat((b.dur - b.t) / 0.4f), y = ui.H * 0.205f, X = ui.W / 2;
   Ink c = b.team >= 0 && p.mode != M_FFA ? teamInk(b.team).mixed(WHITE, 0.25f) : WHITE;
@@ -435,14 +479,44 @@ void Hud::hurt(Play& p) {
     ui.ring(X, Y, 118, 9, Ink(0xe8240f, a), m - 0.30f, m + 0.30f); ui.ring(X, Y, 121, 3, Ink(0xffb0a0, a), m - 0.22f, m + 0.22f);
   }
 }
+static void skip(float x, float y) { x -= 34; x += keyCap(x, y - 15, "Space", 10.5f) + 7; ui.text(x, y - 11, "Skip", F_OSWALD_LIGHT, 14.4f, WHITE, LEFT_, 0, 1); }
+// Somebody's own card: their name, their picture in its border, the strip they picked beside it, and at its right the badge of their rank with its dashes over their
+// level. x: its middle, bottom: its lower edge, s: how large
+void Hud::card(Play& p, const Player& q, float x, float bottom, float s, float a) {
+  const float pw = 73.6f * s, aw = 320 * s, rw = 62.4f * s, gap = 6.4f * s, all = pw + gap + aw + gap + rw, cx = x - all / 2, cy = bottom - pw;
+  Ink w = WHITE.fade(a);
+  ui.text(cx, cy - 9 * s, q.name, F_OSWALD, 17.6f * s, w, LEFT_, 0, 1.2f);
+  ui.pic({cx, cy, pw, pw}, "pic-" + std::to_string(clampv(q.pic, 0, 11)), w); ui.pic({cx, cy, pw, pw}, "border-" + std::to_string(clampv(q.border, 0, 9)), w);
+  Box art{cx + pw + gap, cy, aw, pw};
+  std::string strip = "strip-" + std::to_string(clampv(q.card, 0, 9));
+  if (const Pic* c = ui.picture(strip)) { float k = std::max(art.w / c->w, art.h / c->h), u = art.w / (c->w * k), v = art.h / (c->h * k); ui.pic(art, strip, w, 0, 0, {(1 - u) / 2, (1 - v) / 2, u, v}); }
+  // (a light that goes across it now and then)
+  float g = std::fmod(ui.time, 5.5f) / 5.5f;
+  if (g > 0.55f && g < 0.85f) { float sx = art.x - 60 + (art.w + 60) * smooth(0.55f, 0.85f, g); ui.clip(art); ui.shade({sx, art.y, 26, art.h}, Ink(1, 1, 1, 0), Ink(1, 1, 1, 0.30f * a)); ui.shade({sx + 26, art.y, 26, art.h}, Ink(1, 1, 1, 0.30f * a), Ink(1, 1, 1, 0)); ui.unclip(); }
+  float rx = art.x + aw + gap + rw / 2;
+  rank(rx - 17 * s, cy + 3 * s, 34 * s, q.level, a, dashesOf(q.xpAll));
+  ui.text(rx, cy + 63 * s, std::to_string(q.level), F_OSWALD, 20 * s, (p.mode == M_FFA ? Ink(0xffc542) : teamInk(q.team)).fade(a), MID_, 0, 1.2f);
+}
 void Hud::recorder(Play& p) {
-  bool final_ = p.show == Play::FINAL;
   float W = ui.W, H = ui.H, k = sat(p.replayAt);
+  if (p.show != Play::REPLAY) {
+    // the end of a match, shown to everybody alike: whose it was at the top, and at the foot their card, so that all of them see who that is
+    ui.panel({0, 0, W, 116}, {Ink(0, 0, 0, 0.58f), Ink(0, 0, 0, 0)}); ui.panel({0, H - 170, W, 170}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0.72f)});
+    ui.text(W / 2, 49, p.show == Play::MVP ? "MVP" : "FINAL KILL", F_OSWALD, 32, WHITE, MID_, 0.06f, 1.4f);
+    if (p.watching != NOONE && p.watching < (int)p.pl.size()) {
+      const Player& q = p.pl[p.watching];
+      ui.text(W / 2, 77, q.name, F_OSWALD_LIGHT, 18.4f, p.mode == M_FFA ? Ink(0xffc542) : teamInk(q.team), MID_, 0, 1.2f);
+      float in = smooth(0, 0.35f, p.showT);
+      card(p, q, W / 2, H - 22 + 40 * (1 - in), 1.25f, in);
+    }
+    skip(W / 2, H * 0.66f);
+    return;
+  }
   // dark at its edges, fine lines over it all
   ui.shade({0, 0, W * 0.16f, H}, Ink(0, 0, 0, 0.62f), Ink(0, 0, 0, 0)); ui.shade({W * 0.84f, 0, W * 0.16f, H}, Ink(0, 0, 0, 0), Ink(0, 0, 0, 0.62f));
   ui.panel({0, 0, W, 96}, {Ink(0, 0, 0, 0.66f), Ink(0, 0, 0, 0)}); ui.panel({0, H - 150, W, 150}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0.78f)});
   for (float y = 0; y < H; y += 3) ui.rect({0, y, W, 0.8f}, Ink(0, 0, 0, 0.10f));
-  ui.text(51, 64, final_ ? "FINAL KILL" : "KILL CAM", F_OSWALD_LIGHT, 43, WHITE, LEFT_, 0.02f, 1);
+  ui.text(51, 60, "KILL CAM", F_OSWALD_LIGHT, 43, WHITE, LEFT_, 0.02f, 1);
   float bx = 51, bw = W - 102;
   ui.rect({bx, 75, bw, 6}, Ink(0xeef1f2, 0.22f)); ui.rect({bx, 75, bw * k, 6}, Ink(0xeef1f2));
   for (float c : {0.015f, 0.045f, 0.10f}) ui.rect({bx + bw * c, 75, 2.4f, 6}, Ink(0x10161a));
@@ -456,10 +530,10 @@ void Hud::recorder(Play& p) {
   char t[24];
   std::snprintf(t, sizeof t, "0:%02d.%d", (int)left, (int)(left * 10) % 10);
   ui.text(W / 2, y0 + 28, t, F_SAIRA_BOLD, 17, WHITE, MID_, 0, 1);
-  int who = final_ ? p.watching : p.killer;
+  int who = p.killer;
   if (who == NOONE || who >= (int)p.pl.size()) return;
   const Player& q = p.pl[who];
-  if (!final_) {
+  {
     ui.text(x1 - 16, y0 + 28, "Victim: " + p.mine.name, F_SAIRA, 15, WHITE, RIGHT_, 0, 1);
     // us, in the picture
     float x, y;
@@ -470,73 +544,78 @@ void Hud::recorder(Play& p) {
       ui.rect({x - 26, y - 1, 52, 4}, Ink(0x080a0d, 0.8f)); ui.rect({x - 26, y - 1, 52 * sat(stage.now[p.me].hp / 100), 4}, Ink(0xffcb2e));
     }
     const GunDef* d = guns.of(p.killedBy);
-    ui.text(x0 + 118, H - 96, "Killed with: " + (p.killedBy == guns.grenade ? std::string("Frag grenade") : d ? d->name : "?"), F_SAIRA, 15, WHITE, MID_, 0, 1);
-    gunPic({x0 + 10, H - 90, 216, 66}, p.killedBy);
-    std::vector<std::pair<std::string, std::string>> how;
-    how.push_back({std::to_string((int)p.killedFar) + "m", "Range"});
-    if (p.killedHead) how.push_back({"", "Headshot"});
-    float hx = x1 - how.size() * 86 + 10;
-    for (auto& [n, w] : how) { ui.panel({hx, H - 92, 76, 66}, {Ink(0x59616b, 0.95f), Ink(0x353a41, 0.95f)}); if (n.empty()) ui.pic({hx + 21, H - 86, 34, 34}, "ico-skull"); else ui.textIn({hx, H - 90, 76, 40}, n, F_SAIRA_BOLD, 21, WHITE); ui.textIn({hx, H - 48, 76, 18}, w, F_SAIRA, 12, Ink(0xdfe6ea)); hx += 86; }
+    ui.text(x0 + 132, H - 114, "Killed with: " + (p.killedBy == guns.grenade ? std::string("Frag grenade") : d ? d->name : "?"), F_OSWALD_LIGHT, 15, WHITE, MID_, 0, 1);
+    if (const Tex* g = gallery.weapon(p.killedBy, p.killedParts, p.killedPaint)) ui.tex({x0 + 20, H - 100, 224, 224.0f * Gallery::GH / Gallery::GW}, g->srv); else gunPic({x0 + 20, H - 92, 224, 74}, p.killedBy);
+    struct Tile { std::string n, what; bool head; };
+    std::vector<Tile> how;
+    if (p.killedFar > 1) how.push_back({std::to_string((int)std::lround(p.killedFar)) + " m", "Distance", false});
+    if (p.killedHits > 0) how.push_back({std::to_string(p.killedHits), p.killedHits == 1 ? "Hit" : "Hits", false});
+    if (p.killedHead) how.push_back({"", "Headshot", true});
+    float hx = x1 - how.size() * 86.4f + 9.6f;
+    for (auto& t : how) {
+      Box q{hx, H - 95, 76.8f, 71};
+      ui.panel(q, {t.head ? Ink(0xd99a24) : Ink(0x59616b), t.head ? Ink(0x7d5410) : Ink(0x353a41)});
+      if (t.head) ui.pic({q.x + 18, q.y + 6, 41, 41}, "mark-head"); else ui.textIn({q.x, q.y, q.w, 53}, t.n, F_OSWALD, 24, WHITE);
+      ui.rect({q.x, q.y + 53, q.w, 18}, Ink(0x080a0c, 0.72f)); ui.textIn({q.x, q.y + 53, q.w, 18}, t.what, F_OSWALD_LIGHT, 11.2f, WHITE);
+      hx += 86.4f;
+    }
+    card(p, q, W / 2, H - 17.6f, 1);
+    skip(W / 2, H * 0.66f);
   }
-  // who it was
-  float cw2 = 252, cx = W / 2 - cw2 / 2, cy = H - 92;
-  ui.pic({cx, cy, cw2, 60}, "strip-" + std::to_string(clampv(q.card, 0, 9)), Ink(0.8f, 0.8f, 0.8f)); ui.rect({cx, cy, cw2, 60}, Ink(0x06090c, 0.30f));
-  ui.pic({cx + 5, cy + 5, 50, 50}, "pic-" + std::to_string(clampv(q.pic, 0, 11)));
-  ui.text(cx + 64, cy + 27, ui.cut(q.name, F_SAIRA_BOLD, 17, 180), F_SAIRA_BOLD, 17, WHITE, LEFT_, 0, 1);
-  rank(cx + 63, cy + 34, 17, q.level);
-  ui.text(cx + 85, cy + 47, "Level " + std::to_string(q.level), F_SAIRA, 12.5f, Ink(0xe6ecee), LEFT_, 0, 1);
-  // the keys
-  float ky = H - 16, kx = W / 2 - 74;
-  kx += keyCap(kx, ky - 4, "Space", 9.5f) + 6; ui.text(kx, ky, "Skip", F_SAIRA, 12, WHITE, LEFT_, 0, 1);
 }
 
 // ---------------------------------------------------------------- everybody, side by side
 void Hud::scoreboard(Play& p, float a) {
   if (a < 0.01f) return;
   bool ffa = p.mode == M_FFA;
-  float W = std::min(ui.W - 60, 760.0f), x = ui.W / 2 - W / 2, y = 92;
   std::vector<const Player*> l[2];
-  for (auto& q : p.pl) if (q.used) l[ffa ? 0 : q.team].push_back(&q);
-  for (auto& v : l) std::sort(v.begin(), v.end(), [](const Player* m, const Player* n) { return m->score != n->score ? m->score > n->score : m->id < n->id; });
-  if (ffa) { std::vector<const Player*> all = l[0]; l[0].clear(); size_t h = (all.size() + 1) / 2; for (size_t i = 0; i < all.size(); i++) l[i >= h].push_back(all[i]); }
-  ui.panel({x, y, W, 27}, {Ink(0x173447, 0.96f * a), Ink(0x0d1f2c, 0.96f * a), 0, 1, Ink(0x3f6f86, 0.7f * a)});
-  ui.text(x + 13, y + 18.5f, std::string(MODES[p.mode].name) + "  \xC2\xB7  " + p.mapName, F_SAIRA_BOLD, 14, Ink(1, 1, 1, a));
-  ui.text(x + W - 13, y + 18.5f, MODES[p.mode].goal, F_SAIRA, 12, Ink(0x9fc0ce, a), RIGHT_);
-  y += 32;
-  float gw = 6, cw = (W - gw) / 2, rh = 22.5f;
+  int first = ffa ? 0 : p.mine.team;                       // (our own side is the left one)
+  for (auto& q : p.pl) if (q.used) l[ffa ? 0 : q.team == first ? 0 : 1].push_back(&q);
+  for (auto& v : l) std::sort(v.begin(), v.end(), [](const Player* m, const Player* n) { return m->kills != n->kills ? m->kills > n->kills : m->deaths != n->deaths ? m->deaths < n->deaths : m->id < n->id; });
   size_t rows = std::max(l[0].size(), l[1].size());
-  if (rows > 12) rh = 18.5f;
-  for (int s = 0; s < 2; s++) {
-    float cx = x + s * (cw + gw), cy = y;
-    Ink t = ffa ? Ink(TEAL) : teamInk(s);
-    ui.panel({cx, cy, cw, 33 + rows * rh}, {Ink(0x0a141c, 0.93f * a), Ink(0x070e14, 0.93f * a), 0, 1, Ink(0x2b4757, 0.6f * a)});
-    ui.rect({cx, cy, cw, 2}, t.fade(a));
-    if (!ffa) { ui.pic({cx + 10, cy + 5, 24, 24}, "sign-" + std::to_string(s), t.fade(a)); ui.text(cx + 42, cy + 22, std::string(TEAMS[s].name) + "  " + std::to_string(p.board.score[s]), F_SAIRA_BOLD, 15, t.fade(a)); }
-    const float C[6] = {cw - 178, cw - 142, cw - 106, cw - 72, cw - 38, cw - 12};
-    static const char* H[] = {"Ping", "Kills", "Assists", "Deaths", "Score"};
-    const float K[5] = {cw - 184, cw - 146, cw - 101, cw - 58, cw - 12};
-    (void)C;
-    for (int i = 0; i < 5; i++) ui.text(cx + K[i], cy + 21, H[i], F_SAIRA, 11, Ink(0x9fb9c4, a), RIGHT_);
-    cy += 33;
+  bool end = p.show == Play::ENDED;
+  const float W = std::min(ui.W - 40, ffa ? 620.0f : 1110.0f), x = (ui.W - W) / 2;
+  float rh = std::min(ffa ? 36.0f : 39.0f, (ui.H - (end ? 330 : 190)) / std::max<size_t>(1, rows)), all = 42 + 8 + 3 + 48 + rows * rh + 8;
+  float y = std::max(end ? 92.0f : 74.0f, ui.H * (end ? 0.45f : 0.43f) - all / 2);
+  ui.panel({x, y, W, 42}, {Ink(0x20384b, 0.98f * a), Ink(0x101d29, 0.98f * a), 0, 1, Ink(0x446a86, a)});
+  ui.text(x + 18, y + 27, std::string(MODES[p.mode].name) + " \xC2\xB7 " + p.mapName, F_OSWALD_LIGHT, 17, Ink(1, 1, 1, a));
+  ui.text(x + W - 18, y + 26.5f, MODES[p.mode].goal, F_OSWALD_LIGHT, 14.5f, Ink(0x8fb0c6, a), RIGHT_);
+  y += 50;
+  const float cw = ffa ? W : (W - 10) / 2;
+  for (int s = 0; s < (ffa ? 1 : 2); s++) {
+    float cx = x + s * (cw + 10), cy = y;
+    int team = ffa ? 0 : s ? 1 - first : first;
+    Ink t = ffa ? Ink(0x4fc3f2) : teamInk(team);
+    ui.panel({cx, cy, cw, 3 + 48 + rows * rh + 8}, {Ink(0x080e15, 0.93f * a), Ink(0x080e15, 0.93f * a), 0, 1, Ink(0x2c4458, a)});
+    ui.rect({cx, cy, cw, 3}, t.fade(a));
+    cy += 3;
+    if (!ffa) { ui.glow({cx + 20, cy + 10, 30, 28}, t.fade(0.5f * a), 14, 8); ui.pic({cx + 14, cy + 3, 42, 42}, "sign-" + std::to_string(team), Ink(0xffffff, a)); }
+    ui.text(cx + (ffa ? 16 : 85), cy + 32, ffa ? std::string("Free-for-all") : std::string(TEAMS[team].name) + " \xC2\xB7 " + std::to_string(p.board.score[team]), F_OSWALD, 20, t.fade(a));
+    static const char* H[4] = {"Ping", "Kills", "Assists", "Deaths"};
+    auto col = [&](int i) { return cx + cw - 16 - (3 - i) * 54.0f; };
+    for (int i = 0; i < 4; i++) ui.text(col(i), cy + 30, H[i], F_OSWALD_LIGHT, 13, Ink(0x8fb0c6, a), RIGHT_);
+    ui.rect({cx + 1, cy + 47, cw - 2, 1}, Ink(0x2c4458, a));
+    cy += 48;
+    int n = 0;
     for (auto* q : l[s]) {
       bool me = q->id == p.me;
-      if (me) { ui.shade({cx, cy, cw, rh}, Ink(0x1d5f86, 0.85f * a), Ink(0x12384f, 0.55f * a)); ui.rect({cx, cy, 2.2f, rh}, Ink(0x58d0ff, a)); }
-      float ty = cy + rh / 2 + 4.6f, na = q->alive ? 1 : 0.5f;
-      rank(cx + 9, cy + rh / 2 - 8, 16, q->level, a * na);
-      ui.text(cx + 42, ty, std::to_string(q->level), F_SAIRA, 11, Ink(0x9fc8d8, a * na), RIGHT_);
-      ui.text(cx + 48, ty, ui.cut(q->name, F_SAIRA_BOLD, 13, cw - 260), F_SAIRA_BOLD, 13, Ink(me ? 0xffffff : 0xe8eff2, a * na));
-      const std::string V[5] = {std::to_string(q->ping), std::to_string(q->kills), std::to_string(q->assists), std::to_string(q->deaths), thousands(q->score)};
-      for (int i = 0; i < 5; i++) ui.text(cx + K[i], ty, V[i], i ? F_SAIRA_BOLD : F_SAIRA, 12.5f, Ink(i ? 0xffffff : 0x8fb0bd, a * na), RIGHT_);
+      if (me) { ui.shade({cx + 1, cy, cw - 2, rh}, Ink(0x1b4663, a), Ink(0x173a53, a)); ui.rect({cx + 1, cy, 3, rh}, Ink(0x4fc3f2, a)); }
+      else if (!(n & 1)) ui.rect({cx + 1, cy, cw - 2, rh}, Ink(0x203446, 0.4f * a));
+      n++;
+      float ty = cy + rh / 2 + 5.8f, na = q->alive || end ? a : a * 0.5f, is = std::min(22.4f, rh * 0.62f);
+      rank(cx + 12, cy + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
+      ui.text(cx + 65, ty, std::to_string(q->level), F_OSWALD_LIGHT, 14, Ink(0x8fb0c6, na), RIGHT_);
+      ui.text(cx + 71, ty, ui.cut(q->name, F_OSWALD_LIGHT, 16.5f, cw - 300), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na));
+      const int V[4] = {q->ping, q->kills, q->assists, q->deaths};
+      for (int i = 0; i < 4; i++) ui.text(col(i), ty, std::to_string(V[i]), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na), RIGHT_);
       cy += rh;
-      ui.rect({cx + 8, cy - 0.5f, cw - 16, 0.6f}, Ink(0x25404e, 0.5f * a));
     }
   }
 }
 
 void Hud::draw(Play& p, float fps) {
   if (p.show == Play::NONE || p.show == Play::LOADING || !p.map()) return;
-  bool then = p.show == Play::REPLAY || p.show == Play::FINAL;
-  if (then) { recorder(p); return; }
+  if (p.then()) { recorder(p); return; }
   if (p.show == Play::ENDED) return;
   if (p.show != Play::FALLING && p.show != Play::JOIN) heads(p);
   if (p.show == Play::LIVE) { aim(p); hurt(p); }

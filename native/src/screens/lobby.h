@@ -10,6 +10,7 @@ class Lobby {
   void back();                       // out of a match
   void draw(float dt, bool& sets);
   void dev(const std::string& c, const std::string& a, const std::string& b);
+  int where() const { return page; }
 
  private:
   enum Page { ROOMS, ROOM, SHOP, STORE, SELF, RANKS, NAME } page = ROOMS;

@@ -57,9 +57,11 @@ game)
   V=$(sed -n 's/.*OG_VERSION "\(.*\)".*/\1/p' src/base/version.h); VC=$(echo $V | tr . ,),0
   LIBS="-ld3d11 -ldxgi -luuid -lgdi32 -lole32 -ldwmapi -lavrt -lwinmm -lshell32"
   C=$COOKED
-  data screens news.json=data/news.json $C/shaders.bin $C/fonts.bin $C/ui.pics $C/words.json
+  # (what changes often lies apart from what is large)
+  data look news.json=data/news.json $C/shaders.bin $C/words.json
+  data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
-  data models $C/models.bin $C/arms.bin $C/bodies.bin
+  data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex
   data sounds $C/sounds.bin
   for m in $MAPS; do [ -f $C/$m.map ] && data map_$m $C/$m.map $C/$m.sky; done
   compile $CORE $PHYSICS $ENGINE $MATCH $GAME
@@ -70,7 +72,7 @@ game)
   library engine "-lphysics -lcore" $ENGINE
   library match "-lphysics -lcore" $MATCH
   $CXX -s -mwindows -Wl,--no-insert-timestamp -o "$OUT/Game.exe" $(objs $GAME) $OBJ/game.res.o -L$OBJ -lmatch -lengine -lphysics -lcore $LIBS
-  for f in $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libstdc++-6.dll $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libgcc_s_seh-1.dll /usr/$T/lib/libwinpthread-1.dll; do $T-strip -o "$OUT/$(basename $f)" $f; done
+  for f in $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libstdc++-6.dll $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libgcc_s_seh-1.dll /usr/$T/lib/libwinpthread-1.dll; do [ -f "$OUT/$(basename $f)" ] || $T-strip -o "$OUT/$(basename $f)" $f; done   # (stripping marks them with the time: once is enough)
   # the launcher knows how every other file has to be
   python3 - "$OUT" > $OBJ/files.new <<'PY'
 import os, sys, zlib

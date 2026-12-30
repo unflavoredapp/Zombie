@@ -7,7 +7,7 @@ const req = createRequire(path.join(process.env.RESVG || process.cwd(), 'x.js'))
 const { Resvg } = req('@resvg/resvg-js');
 const out = process.argv[2], root = path.resolve(import.meta.dirname, '../..');
 const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^((rank|sign|ico|cls|border|take)-|bag)/.test(l) && !/^(emblem|vipcrown) /.test(l));
+const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^((rank|sign|ico|cls|border|take|mark)-|bag)/.test(l) && !/^(emblem|vipcrown) /.test(l));
 let n = 0;
 function draw(name, svg, w, pad = 0) {
   // (white where the page would have had its own colour)
@@ -44,6 +44,10 @@ draw('vipcrown', '<svg viewBox="0 0 24 14"><path fill="#fff" d="M2 3L7.500 7L12 
   const a = src('client/ui/armory.js'), T = new Function(`return ${a.match(/const TAKES = (\{[\s\S]*?\n\});/)[1]}`)();
   for (const k in T) draw(`take-${k}`, T[k].replace('<svg ', '<svg fill="#fff" '), 48);
   draw('bag', a.match(/const BAG = '(.*?)';/)[1].replace('<svg ', '<svg color="#fff" '), 64);
+}
+{  // how somebody was brought down
+  const { killMark } = await import('../../client/ui/killmark.js');
+  for (const k of ['gun', 'head', 'blade', 'blast']) draw(`mark-${k}`, killMark(k).replace('viewBox="0 0 160 92"', 'viewBox="46 0 68 76"'), 136);
 }
 const { glyph, GLYPH_NAMES } = await import(path.join(root, 'client/ui/icons.js'));
 for (const g of GLYPH_NAMES) { const s = glyph(g).match(/<svg[\s\S]*<\/svg>/); if (s) draw(`ico-${g}`, s[0].replace('<svg', '<svg color="#fff"'), 72, 0.04); }

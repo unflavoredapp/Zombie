@@ -78,6 +78,7 @@ class Gpu {
   void use(ID3D11VertexShader* v, ID3D11PixelShader* p, ID3D11InputLayout* l);
   void triangle() { ctx->Draw(3, 0); }
   void bindSamplers();
+  void aniso(int n);
 
   // what the card spends on each pass, a few frames late
   void timeStart();

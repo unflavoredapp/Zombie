@@ -6,15 +6,6 @@
 Profile profile;
 const ClassDef CLASSES_[5] = {{"Assault", {0, 1, 8}, 3}, {"Scout", {2, 9, 0}, 2}, {"Medic", {2, 1, 9}, 3}, {"Sniper", {5, 10, 6}, 3}, {"Heavy", {3, 7, 4}, 3}};
 
-static u32 needOf(int level) { u32 l = (u32)std::min(50, level); return 15000 + 9000 * l + 500 * l * l; }
-LevelAt levelAt(u32 xp) {
-  LevelAt o;
-  o.into = xp;
-  while (o.level < LEVELS && o.into >= needOf(o.level)) o.into -= needOf(o.level++);
-  o.need = o.level < LEVELS ? needOf(o.level) : 0;
-  return o;
-}
-u32 xpFor(int level) { u32 n = 0; for (int l = 1; l < level; l++) n += needOf(l); return n; }
 std::string rankName(int level) {
   const Json& sets = armory.info["pvp"]["SETS"];
   int k = clampv(level, 1, LEVELS) - 1;

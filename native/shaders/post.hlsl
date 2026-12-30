@@ -4,11 +4,14 @@
 //! ps_5_0 ao_ps
 //! ps_5_0 aoblur_ps
 //! ps_5_0 smooth_ps
+//! ps_5_0 smooth_ps LOW=1
 //! ps_5_0 down_ps
 //! ps_5_0 down_ps FIRST=1
+//! ps_5_0 quarter_ps
 //! ps_5_0 up_ps
 //! ps_5_0 bright_ps
 //! ps_5_0 finish_ps
+//! ps_5_0 finish_ps WIDER=1
 //! ps_5_0 copy_ps
 //! ps_5_0 blur_ps
 //! ps_5_0 portrait_ps
@@ -93,6 +96,34 @@ float3 tame(float3 c) { return c / (1 + luma(c)); }
 float3 wild(float3 c) { return c / max(1 - luma(c), 1e-3); }
 float4 smooth_ps(Mid i) : SV_Target {
   float2 uv = i.uv;
+#ifdef LOW
+  // the same with a third of the reading: seven of the nine depths in two goes, five of the nine colours, the picture before read plainly
+  float4 ga = depthTex.GatherRed(smpPoint, uv - px.xy * 0.5), gb = depthTex.GatherRed(smpPoint, uv + px.xy * 0.5);   // (each: left below, right below, right above, left above)
+  float2 best_ = 0;
+  float bd_ = ga.y;
+  if (ga.x > bd_) { bd_ = ga.x; best_ = float2(-1, 0); }
+  if (ga.z > bd_) { bd_ = ga.z; best_ = float2(0, -1); }
+  if (ga.w > bd_) { bd_ = ga.w; best_ = float2(-1, -1); }
+  if (gb.x > bd_) { bd_ = gb.x; best_ = float2(0, 1); }
+  if (gb.y > bd_) { bd_ = gb.y; best_ = float2(1, 1); }
+  if (gb.z > bd_) { bd_ = gb.z; best_ = float2(1, 0); }
+  best_ *= px.xy;
+  float2 go = moveTex.SampleLevel(smpPoint, uv + best_, 0);
+  if (go.x > 5) {
+    float4 w = mul(invViewProj, float4((uv + best_) * float2(2, -2) + float2(-1, 1), max(bd_, 1e-7), 1));
+    float4 q = mul(lastViewProj, w / w.w), r = mul(viewProjSteady, w / w.w);
+    go = (q.xy / q.w - r.xy / r.w) * float2(0.5, -0.5);
+  }
+  float3 s0 = toY(tame(max(tex0.SampleLevel(smpPoint, uv, 0).rgb, 0))), s1 = toY(tame(max(tex0.SampleLevel(smpPoint, uv + float2(0, -px.y), 0).rgb, 0))), s2 = toY(tame(max(tex0.SampleLevel(smpPoint, uv + float2(0, px.y), 0).rgb, 0))), s3 = toY(tame(max(tex0.SampleLevel(smpPoint, uv + float2(-px.x, 0), 0).rgb, 0))), s4 = toY(tame(max(tex0.SampleLevel(smpPoint, uv + float2(px.x, 0), 0).rgb, 0)));
+  float3 cc = s0 * kB.x + s1 * kB.y + s2 * kB.z + s3 * kB.w + s4 * kC.x;    // (how much each counts, by this frame's nudge: they come to 1)
+  float3 a1 = (s0 + s1 + s2 + s3 + s4) * 0.2, dv = sqrt(max((s0 * s0 + s1 * s1 + s2 * s2 + s3 * s3 + s4 * s4) * 0.2 - a1 * a1, 0)) * 1.35;
+  float2 from = uv + go;
+  if (any(from < 0) || any(from > 1) || kA.x > 0.5) return float4(wild(fromY(cc)), 1);
+  float3 hh = toY(tame(max(tex1.SampleLevel(smpLinear, from, 0).rgb, 0) * kA.y)), oo = hh - a1, uu = abs(oo / (dv + 1e-5));
+  float kk = max(uu.x, max(uu.y, uu.z));
+  if (kk > 1) hh = a1 + oo / kk;
+  return float4(wild(fromY(lerp(hh, cc, lerp(0.085, 0.24, saturate(length(go * px.zw) / 30))))), 1);
+#else
   // (whatever is nearest round here decides how it moved: its edge goes with it)
   float2 best = 0;
   float bd = -1;
@@ -129,6 +160,7 @@ float4 smooth_ps(Mid i) : SV_Target {
   if (k > 1) h = mid + o / k;
   float move = length(mv * px.zw), a = lerp(0.075, 0.2, saturate(move / 40));
   return float4(wild(fromY(lerp(h, c, a))), 1);
+#endif
 }
 
 // ---- the glow round what is bright
@@ -144,6 +176,13 @@ float4 down_ps(Mid i) : SV_Target {
 #else
   return float4((k + l + m + n) * 0.125 + (a + c + g + j) * 0.03125 + (b + d + f + h) * 0.0625 + e * 0.125, 1);
 #endif
+}
+// (a quick one: straight to a quarter of the size, four looks at four dots each)
+float4 quarter_ps(Mid i) : SV_Target {
+  float2 p = px.xy;
+  float3 a = S(-1, -1), b = S(1, -1), c = S(-1, 1), d = S(1, 1);
+  float wa = 1 / (1 + luma(a)), wb = 1 / (1 + luma(b)), wc = 1 / (1 + luma(c)), wd = 1 / (1 + luma(d));
+  return float4(min((a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd), 60), 1);
 }
 float4 up_ps(Mid i) : SV_Target {
   float2 p = px.xy;
@@ -180,6 +219,21 @@ float3 film(float3 x) {
 float4 finish_ps(Mid i) : SV_Target {
   float2 uv = i.uv;
   // kA: glow, vignette, sharpness, grain | kB: hurt (red), flash (white), colour left, fade to black | kC: a tint, contrast
+#ifdef WIDER
+  // from a smaller picture to a larger: read through a curve that keeps its edges (Catmull-Rom, a little steeper)
+  float3 c;
+  {
+    const float A = 0.72;
+    float2 p = uv * px.zw, t1 = floor(p - 0.5) + 0.5, f = p - t1, f2 = f * f, f3 = f2 * f;
+    float2 w0 = A * (-f + 2 * f2 - f3), w1 = 1 + (A - 3) * f2 + (2 - A) * f3, w2 = A * f + (3 - 2 * A) * f2 + (A - 2) * f3, w3 = A * (f3 - f2), w12 = w1 + w2;
+    float2 t0 = (t1 - 1) * px.xy, t3 = (t1 + 2) * px.xy, t12 = (t1 + w2 / w12) * px.xy;
+    float3 m = tex0.SampleLevel(smpLinear, t12, 0).rgb, u = tex0.SampleLevel(smpLinear, float2(t12.x, t0.y), 0).rgb, d = tex0.SampleLevel(smpLinear, float2(t12.x, t3.y), 0).rgb, l = tex0.SampleLevel(smpLinear, float2(t0.x, t12.y), 0).rgb, r = tex0.SampleLevel(smpLinear, float2(t3.x, t12.y), 0).rgb;
+    float km = w12.x * w12.y, ku = w12.x * w0.y, kd = w12.x * w3.y, kl = w0.x * w12.y, kr = w3.x * w12.y;
+    c = (m * km + u * ku + d * kd + l * kl + r * kr) / (km + ku + kd + kl + kr);
+    // (never past what lies round it: no bright rims)
+    c = clamp(c, min(m, min(min(u, d), min(l, r))) * 0.92, max(m, max(max(u, d), max(l, r))) * 1.08);
+  }
+#else
   float3 c = tex0.SampleLevel(smpLinear, uv, 0).rgb;
   if (kA.z > 0) {
     float3 n = tex0.SampleLevel(smpLinear, uv + float2(0, -px.y), 0).rgb, s = tex0.SampleLevel(smpLinear, uv + float2(0, px.y), 0).rgb, w = tex0.SampleLevel(smpLinear, uv + float2(-px.x, 0), 0).rgb, e = tex0.SampleLevel(smpLinear, uv + float2(px.x, 0), 0).rgb;
@@ -188,6 +242,7 @@ float4 finish_ps(Mid i) : SV_Target {
     float k = -amp * lerp(0.08, 0.2, kA.z);
     c = max((c + (n + s + w + e) * k) / (1 + 4 * k), 0);
   }
+#endif
   c = lerp(c, tex1.SampleLevel(smpLinear, uv, 0).rgb, kA.x);
   float2 q = (uv - 0.5) * float2(1.05, 0.95);
   float vig = 1 - kA.y * smoothstep(0.12, 0.62, dot(q, q));

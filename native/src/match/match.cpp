@@ -1,4 +1,5 @@
 #include "match.h"
+#include "level.h"
 #include "bots.h"
 #include "../base/log.h"
 
@@ -142,7 +143,7 @@ void Match::spawn(Player& p, bool) {
 }
 void Match::heal(Player& p, float n) { p.hp = std::min(100.0f, p.hp + n); }
 void Match::pay(Player& p, PayWhy why, int n) {
-  p.xp += n; p.xpAll += (u32)n; p.score += n / 10;
+  p.xp += n; p.xpAll += (u32)n; p.score += n / 10; p.level = levelAt(p.xpAll).level;
   emit({Ev::PAY, p.id, NOONE, 0, n, {}, {}, {}, (float)why});
 }
 void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at) {
@@ -249,6 +250,10 @@ void Match::step() {
 void Match::finish(int team) {
   if (phase == OVER) return;
   phase = OVER; phaseT = 14; winner = team;
+  // whoever did most of all, and of two the same whoever fell less
+  best = NOONE;
+  for (auto& p : pl) if (p.used && p.score > 0 && (best == NOONE || p.score > pl[best].score || (p.score == pl[best].score && p.deaths < pl[best].deaths))) best = p.id;
+  if (best != NOONE) pay(pl[best], PAY_MVP, 2500);
   for (auto& p : pl) if (p.used) {
     bool won = def.mode == M_FFA ? p.id == team : p.team == team;
     if (won) pay(p, PAY_WIN, 5000);

@@ -25,6 +25,8 @@ class App {
   void tellPace(float dt);                // how it runs, every so often, into the log
   std::vector<float> took;
   float tookT = 0;
+  void keepUp(float dt);                 // the size of the picture, so that it stays smooth (settings.scale 0)
+  float slowCard = 0, slowFrame = 0, fits = 0; int since = 0;
 #if defined(DEV)
   void script();
   struct Do { double at; std::string what; };
@@ -34,6 +36,7 @@ class App {
   bool look = true;
   std::string snap;
   int snapWait = 0;
+  double apeTill = 0; Rng ape{1};
 #endif
 };
 extern App app;

@@ -1,15 +1,12 @@
 // Who the player is: name, experience, dinar, what they own and how it is set up. Kept in data/profile.json beside the game.
 #pragma once
 #include "../base/json.h"
+#include "../match/level.h"
 #include "../match/match.h"
 #include <map>
 #include <set>
 
-struct LevelAt { int level = 1; u32 into = 0, need = 1; float frac() const { return need ? (float)into / need : 1; } };
-LevelAt levelAt(u32 xp);
-u32 xpFor(int level);                    // all of it, up to this level
 std::string rankName(int level);
-constexpr int LEVELS = 119;
 
 struct ClassDef { const char* name; int guns[3]; int count; };  // (places in the shop's list of guns)
 extern const ClassDef CLASSES_[5];

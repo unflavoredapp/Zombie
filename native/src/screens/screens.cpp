@@ -28,12 +28,12 @@ void Screens::draw(float dt) {
       bool all = k == settings.keys[A_CHAT][0] || k == settings.keys[A_CHAT][1], team = k == settings.keys[A_TEAMCHAT][0] || k == settings.keys[A_TEAMCHAT][1];
       if (k && (all || team)) { hud.typing = true; hud.typingTeam = team; hud.line.clear(); ui.typed.clear(); break; }
       if (k == settings.keys[A_CLASS][0] && play.show == Play::LIVE) { play.change(); break; }
-      if (k == VK_SPACE && (play.show == Play::REPLAY || play.show == Play::FINAL || play.show == Play::FALLING)) { play.skip(); break; }
+      if (k == VK_SPACE && (play.then() || play.show == Play::FALLING)) { play.skip(); break; }
       if (k == 'R' && play.show == Play::WATCH && play.killer != NOONE) { play.again(); break; }
     }
   }
   if (esc) { if (sets) sets = false; else if (play.classScreen && play.show == Play::LIVE) play.classScreen = false; else menu = !menu; ui.sound = "ui_click"; }
-  if (play.show == Play::ENDED) { ended(dt); if (!menu) return; }
+  if (play.show == Play::ENDED) { ended(dt); if (!menu) { for (int k : ui.keys) if (k == 'R' && play.bestReel()) play.again(); return; } }
   deployA += ((play.classScreen ? 1 : 0) - deployA) * ease(20, dt);
   bool under = menu || sets;
   if (play.classScreen && play.show != Play::ENDED) { ui.blocked = under; deploy(dt); ui.blocked = false; }
@@ -265,13 +265,13 @@ void Screens::ended(float dt) {
   LevelAt l = levelAt(profile.xp);
   float w = 420, x = W / 2 - w / 2, y = ui.H - 118;
   plate({x, y, w, 56}, 0.94f * a);
-  hud.rank(x + 12, y + 11, 34, l.level);
+  hud.rank(x + 12, y + 8, 34, l.level, 1, dashesOf(profile.xp));
   ui.text(x + 58, y + 22, rankName(l.level), F_SAIRA_BOLD, 14, Ink(0xffffff, a));
   ui.text(x + w - 14, y + 22, "+" + thousands(play.mine.xp) + " XP    +" + thousands(play.mine.xp / 10) + " dinar", F_SAIRA_BOLD, 13, Ink(GOLD, a), RIGHT_);
   ui.rect({x + 58, y + 34, w - 72, 5}, Ink(0x22313c)); ui.rect({x + 58, y + 34, (w - 72) * l.frac() * smooth(0.4f, 1.8f, t), 5}, Ink(CYAN));
   bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
   float left = 25 - t;
-  ui.text(W / 2, ui.H - 60 - 62, "", F_SAIRA, 10, Ink(DIM), MID_);
+  if (play.bestReel()) { float rx = W / 2 - 414; rx += keyCap(rx, ui.H - 42, "R", 10.5f) + 7; ui.text(rx, ui.H - 29, "Watch the best play", F_SAIRA, 13, Ink(0x9fb6c2), LEFT_, 0, 1); }
   if (left < 10 && left > 0) ui.text(W / 2 + 222, ui.H - 29, "Lobby in " + std::to_string((int)std::ceil(left)), F_SAIRA, 12, Ink(0x9fb6c2), LEFT_, 0, 1);
   if (next) { Mode m = play.mode; std::string id = play.mapId; int n = (int)play.pl.size(); play.start(m, id, n, 0.5f); return; }
   if (out || left <= 0) leaveMatch();
@@ -306,10 +306,7 @@ void Screens::settings_() {
   auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + "%"; };
   if (setTab == 0) {
     { Box r = row("Quality", "Low: plain light, fast. High: the light of every corner"); int q = settings.quality; if (choice({r.x + r.w - 250, r.y + 9, 250, 24}, {"Low", "Medium", "High"}, q)) { settings.quality = q; settings.chosen = true; app.apply(); } }
-    float sc = (float)settings.scale;
-    slide("Resolution", "Of the screen's own. Lower is faster and softer", sc, 50, 100, [](float v) { return std::to_string((int)std::lround(v)) + "%"; });
-    if ((int)std::lround(sc) != settings.scale) { settings.scale = (int)std::lround(sc); }
-    if (!ui.down && settings.scale != renderer.q.scale) { settings.chosen = true; app.apply(); }
+    { Box r = row("Resolution", "Auto: as fine as it can be and stay smooth"); static const int C[5] = {0, 100, 85, 70, 60}; int q = 0; for (int i = 0; i < 5; i++) if (C[i] == settings.scale) q = i; if (choice({r.x + r.w - 300, r.y + 9, 300, 24}, {"Auto", "100%", "85%", "70%", "60%"}, q)) { settings.scale = C[q]; changed = true; app.apply(); } }
     { Box r = row("Window", "Over the whole screen, or in a window"); int q = settings.full; if (choice({r.x + r.w - 200, r.y + 9, 200, 24}, {"Window", "Full screen"}, q)) { settings.full = q; app.apply(); changed = true; } }
     slide("Field of view", "How much is seen at once", settings.fov, 60, 100, [](float v) { return std::to_string((int)std::lround(v)) + "\xC2\xB0"; });
     { Box r = row("Frames a second", "At the most"); static const int C[5] = {0, 60, 120, 144, 240}; int q = 0; for (int i = 0; i < 5; i++) if (C[i] == settings.cap) q = i; if (choice({r.x + r.w - 300, r.y + 9, 300, 24}, {"All", "60", "120", "144", "240"}, q)) settings.cap = C[q], changed = true; }

@@ -4,12 +4,12 @@
 #include "render.h"
 
 struct Thing {
-  int bank = 0, mesh = -1;
+  int bank = 0, mesh = -1;      // of: 0 weapons and hands, 1 soldiers, 2 cars and what else has pictures of its own
   u32 bones = 0, was = 0;       // where its bones begin (Models::bone gives them out)
   u8 kind = 0;                  // 0 solid, 1 clear glass, 2 what shines in a sight
   u8 flags = 0;                 // 1 a hand, 2 our own weapon
   bool shadow = true, seen = true;
-  int layer = 0;                // a soldier's picture
+  int layer = 0;                // which picture (soldiers, cars)
   vec3 light; float sun = 1;
   vec3 way; float open = 1;     // how much of the sky it sees
   vec3 tint{1, 1, 1}; float shine = 1;
@@ -33,7 +33,7 @@ class Models {
   void put();                                      // the frame's bones to the card
   LitAt litAt(vec3 p) const;
   void hook();                                     // into the renderer's passes
-  MeshBank banks[2];
+  MeshBank banks[3];
   float time = 0;
   // what has been added since begin(), by itself, for the screens: onto a picture of its own (made w x h if it is not), clear where there is nothing
   void portrait(Tex& to, int w, int h, const mat4& viewProj, vec3 eye, vec3 sunDir, vec3 sun);
@@ -46,8 +46,8 @@ class Models {
   CBuf<mat4> cast;
   CBuf<ThingData> data;
   CBuf<LookData> looks;
-  Buf vb[2], ib[2], bones;
-  Tex gunCol, gunWay, bodyCol, bodyWay;
+  Buf vb[3], ib[3], bones;
+  Tex gunCol, gunWay, bodyCol, bodyWay, rideCol, rideWay;
   ID3D11InputLayout* in = nullptr;
   struct Row { vec4 r[3]; };
   std::vector<Row> list;

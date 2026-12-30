@@ -1,3 +1,4 @@
+#include "../screens/lobby.h"
 #include "app.h"
 #include "../screens/screens.h"
 extern "C" __declspec(dllimport) unsigned __stdcall timeBeginPeriod(unsigned);
@@ -25,7 +26,7 @@ bool App::open(const Pack* a, const Pack* m) {
   people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
   screens_.open();
-  logf("app: %s, %u MB, %d x %d, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, settings.quality);
+  logf("app: %s, %u MB, %d x %d at %d Hz, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, window.refresh(), settings.quality);
   timeBeginPeriod(1);
   last = now();
 #if defined(DEV)
@@ -36,7 +37,8 @@ bool App::open(const Pack* a, const Pack* m) {
 }
 void App::apply() {
   Quality q = settings.picture();
-  bool anew = q.scale != renderer.q.scale || q.shadows != renderer.q.shadows || q.ao != renderer.q.ao || q.rich != renderer.q.rich;
+  if (!settings.scale) q.scale = clampv(renderer.q.scale, 60, 100);   // (it finds its own)
+  bool anew = q.scale != renderer.q.scale || q.aniso != renderer.q.aniso || q.shadows != renderer.q.shadows || q.ao != renderer.q.ao || q.rich != renderer.q.rich;
   renderer.q = q;
   if (anew) renderer.resize(window.w, window.h);
   if ((window.now == Window::FULL) != settings.full) window.mode(settings.full ? Window::FULL : Window::WINDOWED);
@@ -61,8 +63,24 @@ void App::tellPace(float dt) {
   auto at = [&](double k) { return took[std::min(n - 1, (size_t)(k * n))]; };
   std::string how;
   for (auto& s : gpu.spent) if (s.ms > 0.15f) { char b[64]; std::snprintf(b, sizeof b, " %s %.1f", s.what, s.ms); how += b; }
-  logf("pace: %.0f a second, a frame %.1f ms, 99%% under %.1f, worst %.1f; card %.1f ms (%s), match %.2f ms, %d draws, %d triangles, %d x %d at %d%%, quality %d", 1000 * n / sum, sum / n, at(0.99), took.back(), gpu.spentAll, how.c_str(), play.simMs, renderer.draws, renderer.tris, window.w, window.h, settings.scale, settings.quality);
+  logf("pace: %.0f a second, a frame %.1f ms, 99%% under %.1f, worst %.1f; card %.1f ms (%s), match %.2f ms, %d draws, %d triangles, %d x %d at %d%%, quality %d", 1000 * n / sum, sum / n, at(0.99), took.back(), gpu.spentAll, how.c_str(), play.simMs, renderer.draws, renderer.tris, window.w, window.h, renderer.q.scale, settings.quality);
   took.clear();
+}
+void App::keepUp(float dt) {
+  if (settings.scale || gpu.spent.empty()) return;
+  since++;
+  slowCard += (gpu.spentAll - slowCard) * 0.06f; slowFrame += (dt * 1000 - slowFrame) * 0.06f;
+  if (since < 40) { if (since == 1) slowCard = gpu.spentAll, slowFrame = dt * 1000; return; }
+  // what does not change with the size, what does
+  float stays = 1.2f, grows = 0;
+  for (auto& s : gpu.spent) { std::string_view w = s.what; float k = w == "shadows" ? 1.0f : w == "models" ? 0.45f : w == "finish" ? 0.6f : w == "depth" ? 0.6f : 0; stays += s.ms * k; grows += s.ms * (1 - k); }
+  float now_ = renderer.q.scale / 100.0f, hz = settings.cap ? (float)settings.cap : clampv(window.refresh() * 1.15f, 75.0f, 144.0f), want = 1000 / hz * 0.95f;
+  float full = grows / std::max(0.05f, now_ * now_), best = std::sqrt(std::max(0.05f, want - stays) / std::max(0.2f, full));
+  int to = clampv((int)std::lround(best * 20) * 5, 60, 100);
+  bool late = slowFrame > want * 1.05f && slowCard > slowFrame * 0.6f;
+  fits = to > renderer.q.scale ? fits + dt : 0;
+  if (to < renderer.q.scale && late) { renderer.rescale(to); since = 0; }
+  else if (fits > 4) { renderer.rescale(renderer.q.scale + 5); since = 0; fits = 0; }
 }
 void App::pace(double t0) {
   if (settings.cap <= 0) return;
@@ -120,7 +138,7 @@ bool App::frame() {
   if (on && drawn) gpu.timeEnd();
   // (a screen of the lobby is drawn as often as it is shown and no more: the machine is to keep quiet there)
   if (drawn) gpu.present(settings.vsync || !on ? 1 : 0);
-  if (on) { pace(t0); tellPace(dt); }
+  if (on) { pace(t0); tellPace(dt); keepUp(dt); }
   if (gpu.lost) { logf("app: the card went away"); return false; }
   return true;
 }
@@ -135,7 +153,7 @@ void App::script() {
     // (held up until something has come about)
     if (s.rfind("wait ", 0) == 0) {
       std::string w = s.substr(5);
-      bool yes = w == "dead" ? play.show == Play::FALLING : w == "replay" ? play.show == Play::REPLAY : w == "watch" ? play.show == Play::WATCH : w == "over" ? play.show == Play::ENDED : w == "final" ? play.show == Play::FINAL : w == "kill" ? play.gainKills > 0 && play.gainT < 0.2f : w == "join" ? play.show == Play::JOIN : w == "live" ? play.show == Play::LIVE : w == "seen" ? [&] { for (size_t q = 0; q < play.seenT.size(); q++) if (play.seenT[q] < 0.05f) return true; return false; }() : true;
+      bool yes = w == "dead" ? play.show == Play::FALLING : w == "replay" ? play.show == Play::REPLAY : w == "watch" ? play.show == Play::WATCH : w == "over" ? play.show == Play::ENDED : w == "final" ? play.show == Play::FINAL : w == "mvp" ? play.show == Play::MVP : w == "kill" ? play.gainKills > 0 && play.gainT < 0.2f : w == "join" ? play.show == Play::JOIN : w == "live" ? play.show == Play::LIVE : w == "seen" ? [&] { for (size_t q = 0; q < play.seenT.size(); q++) if (play.seenT[q] < 0.05f) return true; return false; }() : true;
       if (!yes) { devT = todo[i].at; break; }
     }
     todo.erase(todo.begin() + i--);
@@ -151,11 +169,28 @@ void App::script() {
     else if (c == "key") window.pressed.push_back((u16)keyOf(w[1]));
     else if (c == "turn") { window.dx += (float)atof(w[1]); window.dy += (float)atof(w[2]); }
     else if (c == "mouse") { window.mx = atoi(w[1]); window.my = atoi(w[2]); }
+    else if (c == "quality") { settings.quality = atoi(w[1]); settings.scale = n > 2 ? atoi(w[2]) : 100; settings.chosen = true; apply(); }
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
-    else if (c == "tp" || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); }   // presses about at random for so long (seconds, which one)
     else if (c == "quit") out = true;
     else screens_.dev(c, w[1], w[2]);
+  }
+  if (devT < apeTill) {
+    static int lx = 0, ly = 0;
+    static float said = 0;
+    static const int KEYS[] = {VK_ESCAPE, VK_TAB, VK_SPACE, VK_RETURN, 'W', 'A', 'S', 'D', 'R', 'E', 'G', 'M', 'T', 'Y', 'B', '1', '2', '3', '4', '5', '6', '7', '8', 'C', 'Z', 'Q', 'F', VK_LSHIFT, VK_LCONTROL, K_WHEELDOWN, K_WHEELUP, K_MOUSE2, K_MOUSE1};
+    float u = ape.f();
+    if (u < 0.30f) { lx = ape.i(0, window.w - 1); ly = ape.i(0, window.h - 1); }
+    window.mx = lx; window.my = ly;
+    if (u < 0.45f) window.pressed.push_back((u16)K_MOUSE1), window.down[K_MOUSE1] = true; else window.down[K_MOUSE1] = ape.f() < 0.3f;
+    if (u > 0.45f && u < 0.62f) { int k = KEYS[ape.i(0, (int)std::size(KEYS) - 1)]; window.pressed.push_back((u16)k); window.down[k] = ape.f() < 0.5f; }
+    if (ape.f() < 0.05f) { window.dx += ape.f(-400, 400); window.dy += ape.f(-150, 150); }
+    if (ape.f() < 0.03f) window.wheel += ape.f() < 0.5f ? -1 : 1;
+    if (ape.f() < 0.02f) { window.typed.push_back((char)ape.i(32, 122)); }
+    out = false;
+    if (devT > said) { said = devT + 20; logf("ape %.0f: show %d page %d", devT, (int)play.show, lobby.where()); }
   }
   for (int k = 0; k < K_COUNT; k++) if (held[k]) window.down[k] = true;
   if (devDt > 0) { window.front = true; window.held = true; }

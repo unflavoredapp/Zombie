@@ -18,7 +18,7 @@ struct Settings {
   bool invert = false, holdAim = true, holdCrouch = true, holdSprint = true, bob = true;
   float shake = 1;
   int quality = 1;             // 0 low, 1 medium, 2 high
-  int scale = 100;             // of the screen's own size
+  int scale = 0;               // of the screen's own size, in hundredths (0: as much of it as keeps it smooth)
   bool vsync = false, full = true, showFps = true;
   int cap = 0;                 // frames a second at the most (0: as many as there are)
   float volume = 0.5f, effects = 0.9f, voices = 0.9f, music = 0.5f;

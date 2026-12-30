@@ -11,6 +11,7 @@ class People {
   void save();
   Soul& of(const std::string& name) { dirty = true; return all[name]; }
   int level(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 1 : levelAt(it->second.xp).level; }
+  u32 xpOf(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 0 : it->second.xp; }
   std::vector<std::pair<std::string, Soul>> best(size_t n) const;
   std::vector<std::string> names;                     // everybody there is
   std::string someone(Rng& r, const std::vector<Seat>& but) const;

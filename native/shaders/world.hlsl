@@ -63,6 +63,14 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float cut = surfCut.Sample(smpAniso, float3(i.uv, look.w < 0 ? -look.w - 1 : 0));
   clip(cut - 0.5);
 #endif
+  float3 wa = abs(i.n);
+  float2 mp = wa.y > 0.6 ? i.wp.xz : wa.x > wa.z ? i.wp.zy : i.wp.xy;
+  float4 big = noiseTex.Sample(smpWrap, mp * 0.043);
+  // (what has come off it, has here and there: else the same patches would be seen again every three metres)
+  float other = matMore[i.id.x].x;
+#ifdef LOW
+  if (other >= 0) { float gone = noiseTex.SampleLevel(smpWrap, mp * 0.029 + 0.13, 0).r * 0.75 + big.g * 0.25; if (smoothstep(0.48, 0.58, gone) <= fine(i.at.xy)) uvl.z = other; }
+#endif
   float4 a = surfCol.Sample(smpAniso, uvl);
   float3 V = eye - i.wp;
   float dist = length(V);
@@ -77,10 +85,7 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
   float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   float2 w = (surfWay.Sample(smpAniso, uvl) * 2 - 1) * look.z;
-  float3 wn = abs(ng);
-  float2 mp = wn.y > 0.6 ? i.wp.xz : wn.x > wn.z ? i.wp.zy : i.wp.xy;
-  // (what has come off it, has here and there: else the same patches would be seen again every three metres)
-  float other = matMore[i.id.x].x;
+#ifndef LOW
   [branch] if (other >= 0) {
     float gone = noiseTex.SampleLevel(smpWrap, mp * 0.029 + 0.13, 0).r * 0.75 + noiseTex.SampleLevel(smpWrap, mp * 0.11 + 0.61, 0).g * 0.25;
     float k = smoothstep(0.50, 0.58, gone);
@@ -88,12 +93,16 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     a = lerp(surfCol.SampleGrad(smpAniso, o, ux * 0.83, uy * 0.83), a, k);
     w = lerp((surfWay.SampleGrad(smpAniso, o, ux * 0.83, uy * 0.83) * 2 - 1) * look.z, w, k);
   }
+#endif
   float3 n = normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
 
   // the lie of the land in it: no two walls quite one colour, none the same all over
   float shade = (i.id.y & 255) / 255.0;
-  float4 big = noiseTex.Sample(smpWrap, mp * 0.043);
+#ifdef LOW
+  float4 mid = big.gbar;
+#else
   float4 mid = noiseTex.Sample(smpWrap, mp * 0.31 + 0.37);
+#endif
   float3 albedo = a.rgb * tint.rgb * i.col * (0.93 + 0.14 * shade) * (0.84 + 0.32 * big.r) * (0.93 + 0.14 * mid.g);
   float rough = saturate(a.a * tint.a * (0.92 + 0.16 * mid.r));
 
@@ -142,7 +151,12 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float nv = saturate(dot(n, V));
   float3 r = reflect(-V, n);
   float open = saturate(luma(base) / max(luma(skyUp) * 0.318, 1e-3) * 1.15);
+#ifdef LOW
+  float3 env = skyUp * 0.318 * (0.55 + 0.45 * saturate(r.y + 0.4));
+  [branch] if (s.rough < 0.5) env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+#else
   float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+#endif
   env = lerp(base * (0.7 + 0.6 * saturate(dot(way.xyz, r) + 0.3)), env, open * open);
   c += env * mirrored(s.f0, s.rough, nv) * lerp(s.ao, 1, 0.3);
   if (look.w > 0) c += a.rgb * tint.rgb * look.w * 0.55;

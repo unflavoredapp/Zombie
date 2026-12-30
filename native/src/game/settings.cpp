@@ -22,7 +22,7 @@ void Settings::load(const std::string& path) {
   num("sens", sens, 0.05f, 4); num("aimSens", aimSens, 0.2f, 3); num("fov", fov, 60, 100); num("shake", shake, 0, 1);
   num("volume", volume, 0, 1); num("effects", effects, 0, 1); num("voices", voices, 0, 1); num("music", music, 0, 1);
   yes("invert", invert); yes("holdAim", holdAim); yes("holdCrouch", holdCrouch); yes("holdSprint", holdSprint); yes("bob", bob); yes("vsync", vsync); yes("full", full); yes("showFps", showFps); yes("botVoices", botVoices); yes("chosen", chosen);
-  whole("quality", quality, 0, 2); whole("scale", scale, 50, 100); whole("cap", cap, 0, 500);
+  whole("quality", quality, 0, 2); if (j["v"].i() >= 2) whole("scale", scale, 0, 100); whole("cap", cap, 0, 500);
   server = j["server"].str();
   const Json& k = j["keys"];
   for (int a = 0; a < A_COUNT; a++) if (k.has(ACTS[a].id)) for (int i = 0; i < 2; i++) keys[a][i] = (u16)clampv(k[ACTS[a].id][i].i(), 0, K_COUNT - 1);
@@ -34,7 +34,7 @@ void Settings::save() const {
   o.key("sens").num(sens).key("aimSens").num(aimSens).key("fov").num(fov).key("shake").num(shake);
   o.key("volume").num(volume).key("effects").num(effects).key("voices").num(voices).key("music").num(music);
   o.key("invert").yes(invert).key("holdAim").yes(holdAim).key("holdCrouch").yes(holdCrouch).key("holdSprint").yes(holdSprint).key("bob").yes(bob).key("vsync").yes(vsync).key("full").yes(full).key("showFps").yes(showFps).key("botVoices").yes(botVoices).key("chosen").yes(chosen);
-  o.key("quality").num(quality).key("scale").num(scale).key("cap").num(cap).key("server").str(server);
+  o.key("v").num(2).key("quality").num(quality).key("scale").num(scale).key("cap").num(cap).key("server").str(server);
   o.key("keys").open('{');
   for (int a = 0; a < A_COUNT; a++) o.key(ACTS[a].id).open('[').num(keys[a][0]).num(keys[a][1]).close(']');
   o.close('}').close('}');
@@ -42,9 +42,10 @@ void Settings::save() const {
 }
 Quality Settings::picture() const {
   Quality q;
-  q.scale = scale;
+  q.scale = scale ? clampv(scale, 50, 100) : 100;
   q.shadows = quality == 0 ? 1 : 2;
   q.ao = quality >= 1; q.rich = quality >= 1; q.smooth = true;
   q.sharpSurfaces = quality >= 1;
+  q.aniso = quality == 0 ? 3 : quality == 1 ? 6 : 10;
   return q;
 }

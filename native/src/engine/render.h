@@ -20,6 +20,7 @@ struct Quality {
   bool rich = true;     // worn corners and all
   bool sharpSurfaces = true;
   int scale = 100;      // of the screen's own size, in hundredths
+  int aniso = 6;        // how well what lies at a slant is read
 };
 struct View {
   Camera cam;
@@ -43,6 +44,7 @@ class Renderer {
   bool open(HWND wnd, int w, int h, const Pack& assets);
   void close();
   void resize(int w, int h);
+  void rescale(int hundredths);       // the world drawn smaller or larger than the screen, from the next frame on
   void setMap(const MapData& m, const std::vector<Model>& models, Blob sky);
   // a square of the map drawn anew (its mesh is made elsewhere, on any thread)
   void setCell(int k, const MeshOut lists[3]);
@@ -103,7 +105,7 @@ class Renderer {
   Tex shadow, half, ao, aoSoft, hist[2], bloom[6], soft[2], tiny;
   ID3D11Texture2D* tinyRead[3] = {};
   int histAt = 0, tinyAt = 0;
-  bool histOk = false;
+  bool histOk = false, shadowsOld = true;
   float histExpose = 1, tinyExpose[3] = {1, 1, 1};
   mat4 lastSteady;
   int frameNo = 0, cutLeft = 6;
@@ -112,6 +114,7 @@ class Renderer {
   void putLoose();
   void drawLoose(int list, int pass);
   void makeTargets();
+  void makePictures();
   void loadSurfaces(Blob b);
   void makeNoise();
   void makeSky(Blob b);

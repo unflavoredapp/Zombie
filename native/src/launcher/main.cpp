@@ -69,6 +69,10 @@ static void lookThrough() {
     done += (double)f.size;
   }
   if (gone) { check.tell(bad + (gone > 1 ? " and " + std::to_string(gone - 1) + " more are" : " is") + " missing or damaged. Put the game's files back, then try again.", "Log file, above, says more"); check.state = 2; return; }
+  // (Windows goes through a new file the first time it is opened as a program: better here, where one sees something happen, than in the dark)
+  double t0 = now();
+  for (auto& f : FILES) if (f.size > 4000000) { check.tell(std::string("Windows is looking through ") + f.name); if (HMODULE m = LoadLibraryW(wide(besideExe(f.name)).c_str())) FreeLibrary(m); }
+  logf("launcher: opened them in %.1f s", now() - t0);
   check.now = 1;
   check.tell(gpu.card.empty() ? "Graphics card" : gpu.card, "Looking at the graphics card (step 2 of 2)");
   check.all = 1;
@@ -92,6 +96,54 @@ static bool launch() {
   child = p.hProcess; childT = 0;
   return true;
 }
+// ---------------------------------------------------------------- a new version, laid beside this one
+// update\ holds the files that are new, update\ready.txt their names and check sums (written last: without it nothing is touched). What is in use can still be
+// given another name: the old ones go to old\, the new ones take their places, and we begin again as the new launcher.
+static bool takeUpdate() {
+  Bytes list;
+  if (!readFile(besideExe("update\\ready.txt").c_str(), list) || list.empty()) return false;
+  std::vector<std::pair<std::string, u32>> l;
+  std::string t((const char*)list.data(), list.size());
+  for (size_t p = 0; p < t.size();) {
+    size_t q = t.find('\n', p);
+    if (q == std::string::npos) q = t.size();
+    std::string one = t.substr(p, q - p);
+    p = q + 1;
+    while (!one.empty() && (u8)one.back() <= 32) one.pop_back();
+    size_t k = one.find(' ');
+    if (k != std::string::npos && one.find_first_of("/\\:") == std::string::npos) l.push_back({one.substr(k + 1), (u32)std::strtoul(one.c_str(), nullptr, 16)});
+  }
+  if (l.empty()) return false;
+  // (all of them whole, or none)
+  for (auto& [name, crc] : l) {
+    Bytes b;
+    if (!readFile(besideExe(("update\\" + name).c_str()).c_str(), b) || crcOf(0, b.data(), b.size()) != crc) { logf("launcher: the update is not whole: %s", name.c_str()); return false; }
+  }
+  CreateDirectoryW(wide(besideExe("old")).c_str(), nullptr);
+  for (auto& [name, crc] : l) {
+    std::wstring at = wide(besideExe(name.c_str())), from = wide(besideExe(("update\\" + name).c_str())), old = wide(besideExe(("old\\" + name).c_str()));
+    if (GetFileAttributesW(at.c_str()) != INVALID_FILE_ATTRIBUTES && !MoveFileExW(at.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) { logf("launcher: %s stays as it is (%lu)", name.c_str(), GetLastError()); continue; }
+    if (!MoveFileExW(from.c_str(), at.c_str(), MOVEFILE_REPLACE_EXISTING)) { logf("launcher: the new %s does not go in (%lu)", name.c_str(), GetLastError()); MoveFileExW(old.c_str(), at.c_str(), 0); }
+  }
+  DeleteFileW(wide(besideExe("update\\ready.txt")).c_str());
+  logf("launcher: %zu new files", l.size());
+  std::wstring exe = wide(besideExe("oneshotGG.exe")), cmd = L"\"" + exe + L"\" new", dir = wide(besideExe(""));
+  STARTUPINFOW s{};
+  s.cb = sizeof s;
+  PROCESS_INFORMATION p{};
+  if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &s, &p)) return false;
+  AllowSetForegroundWindow(p.dwProcessId);
+  return true;
+}
+static void clearOld() {  // (what the last update left: none of it is in use any more)
+  WIN32_FIND_DATAW f;
+  std::wstring dir = wide(besideExe("old\\"));
+  HANDLE h = FindFirstFileW((dir + L"*").c_str(), &f);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW((dir + f.cFileName).c_str()); while (FindNextFileW(h, &f));
+  FindClose(h);
+  RemoveDirectoryW(dir.substr(0, dir.size() - 1).c_str());
+}
 static void sweep(Box b, const std::string& pic, Ink c = {}) {
   const Pic* p = ui.picture(pic);
   if (!p) { ui.rect(b, Ink(0x0b141c)); return; }
@@ -99,21 +151,26 @@ static void sweep(Box b, const std::string& pic, Ink c = {}) {
   ui.pic(b, pic, c, 0, 0, {(1 - w) / 2, (1 - h) / 2, w, h});
 }
 
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
-  CreateMutexW(nullptr, TRUE, L"oneshotGG-launcher");
-  if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG launcher")) { ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); } return 0; }
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
+  bool anew = line && std::strstr(line, "new");         // (begun by the launcher before us, which is still on its way out)
+  HANDLE only = CreateMutexW(nullptr, TRUE, L"oneshotGG-launcher");
+  if (anew && GetLastError() == ERROR_ALREADY_EXISTS) WaitForSingleObject(only, 5000);
+  else if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG launcher")) { ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); } return 0; }
   if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG")) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); return 0; }  // (it is running already)
   CreateDirectoryW(wide(besideExe("data")).c_str(), nullptr);
   moveFile(besideExe("data\\launcher.txt").c_str(), besideExe("data\\launcher-last.txt").c_str());
   logOpen(besideExe("data\\launcher.txt").c_str());
+  if (!anew && takeUpdate()) { ReleaseMutex(only); return 0; }
+  clearOld();
   settings.load(besideExe("data\\settings.json"));
   window.frameless = true; window.fixed = true;
   int W = 1080, H = 676;
 #if defined(DEV)
   if (const char* e = getenv("OG_SIZE")) sscanf(e, "%dx%d", &W, &H);
 #endif
-  Pack pack;
-  if (!mount(pack, "screens.dll")) { MessageBoxW(nullptr, L"screens.dll is missing or damaged. Put the game's files back into this folder.", L"oneshotGG", MB_ICONERROR); return 1; }
+  static Pack pack, pics;
+  if (!mount(pack, "look.dll") || !mount(pics, "screens.dll")) { MessageBoxW(nullptr, L"look.dll or screens.dll is missing or damaged. Put the game's files back into this folder.", L"oneshotGG", MB_ICONERROR); return 1; }
+  pack.next = &pics;
   if (!window.open("oneshotGG launcher", W, H, Window::WINDOWED)) return 1;
   if (!gpu.open(window.wnd, window.w, window.h) || !gpu.shaders(pack.get("shaders.bin")) || !ui.open(pack)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", L"oneshotGG", MB_ICONERROR); return 1; }
   std::vector<News> news;

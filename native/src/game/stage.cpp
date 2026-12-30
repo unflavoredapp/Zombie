@@ -6,6 +6,12 @@ static constexpr float CLIMB_UP = 45, CLIMB_DOWN = 16;
 
 bool Stage::open(const Pack& assets) {
   if (!armory.load(assets.get("arms.bin"), models.banks[0]) || !bodies.load(assets.get("bodies.bin"), models.banks[1])) { logf("stage: no weapons or no soldiers"); return false; }
+  Reader r = assets.get("rides.bin").reader();
+  if (const u8* h = r.take(4); h && !std::memcmp(h, "OGRI", 4)) {
+    models.banks[2].load(r);
+    rides.resize(r.get<u32>());
+    for (auto& q : rides) { q.name = r.str(); q.lo = r.get<vec3>(); q.hi = r.get<vec3>(); u32 n = r.get<u32>(); for (u32 k = 0; k < n; k++) q.mesh[k & 1] = r.get<i32>(); if (n < 2) q.mesh[1] = q.mesh[0]; }
+  }
   if (!models.open(assets) || !fx.open(assets)) return false;
   models.hook();
   fx.hook();
@@ -15,6 +21,19 @@ void Stage::begin(const MapData* m, const PhysWorld* w) {
   map = m; world = w;
   men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
   fx.clear();
+  // the cars left in its streets
+  static const struct { const char* name; vec3 c; } PAINTS[] = {{"white", {0.62f, 0.59f, 0.52f}}, {"sand", {0.52f, 0.43f, 0.28f}}, {"blue", {0.10f, 0.18f, 0.27f}}, {"red", {0.36f, 0.07f, 0.05f}}, {"green", {0.13f, 0.20f, 0.12f}}, {"grey", {0.20f, 0.20f, 0.19f}}, {"black", {0.05f, 0.05f, 0.05f}}};
+  parked.clear();
+  for (auto& c : m->meta["cars"].list()) for (size_t k = 0; k < rides.size(); k++) if (rides[k].name == c["model"].str()) {
+    Parked p;
+    p.ride = (int)k;
+    p.at = trs({c["x"].f(), c["y"].f(), c["z"].f()}, axisAngle({0, 1, 0}, c["ry"].f()));
+    p.mid = p.at.pos() + vec3(0, 0.9f, 0);
+    p.tint = vec3(0.6f);
+    for (auto& q : PAINTS) if (c["paint"].str() == q.name) p.tint = q.c * 1.1f;
+    p.light = models.litAt(p.mid + vec3(0, 0.9f, 0));
+    parked.push_back(p);
+  }
   cut();
 }
 void Stage::cut() {
@@ -351,7 +370,7 @@ void Stage::draw(View& v) {
   v.cam = cam;
   models.begin();
   models.time = time;
-  float zoom = std::tan(fovBase * PI / 360) / std::max(0.05f, std::tan(cam.fov / 2));
+  float zoom = std::tan(fovBase * PI / 360) / std::max(0.05f, std::tan(cam.fov / 2)) * (renderer.q.rich ? 1.0f : 0.72f);
   for (size_t i = 0; i < now.size(); i++) {
     if (!(now[i].f & O_USED)) continue;
     bool own = (int)i == eyes.who && lastWho >= 0;
@@ -362,6 +381,14 @@ void Stage::draw(View& v) {
     men[i].draw(cam.eye, zoom, 0, own);
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);
+  for (auto& c : parked) {
+    float d = dist(c.mid, cam.eye) / std::max(1.0f, zoom);
+    if (d > 260) continue;
+    Thing t;
+    t.bank = 2; t.layer = c.ride; t.mesh = rides[c.ride].mesh[d > 26]; t.bones = t.was = models.bone(&c.at, 1);
+    t.light = c.light.light; t.way = c.light.way; t.sun = c.light.sun; t.open = c.light.open; t.tint = c.tint; t.paintAt = {1, 0, 0}; t.at = c.mid; t.radius = 3.4f;
+    models.add(t);
+  }
   if (lastWho >= 0) arms.draw(cam.eye, cam.rot, models.litAt(cam.eye), 0, vec3(1.0f));
   // ---- what has been thrown, what was dropped, the bomb
   auto put = [&](const Thing1& t, const mat4& m, float r) { if (const Held* h = armory.held(t.item)) if (dist(t.p, cam.eye) < 70) weapon(*h, m, t.parts, t.paint, models.litAt(t.p + vec3(0, 0.2f, 0)), r); };

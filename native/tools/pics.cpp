@@ -1,5 +1,6 @@
 // Pictures somebody else made (decoded to plain dots by tools/pics.py), packed for the graphics card.
 //   pics set <out> <size> <a.rgba> <b.rgba> ...        several of one size, down to a single dot, each with the lie of its cloth read off its light and dark: a soldier's skin
+//   pics rides <out> <size> <a.rgba> ...              the same for what is made of metal: how rough it is stands in the fourth part, hardly any relief
 //   pics ui <out> <dir with list.txt>                  each by itself, at its own size: what the screens show
 // list.txt: name w h file, a line each
 #include "bc.h"
@@ -10,7 +11,8 @@
 static float toLin(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 static float toScr(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f; }
 
-static int set(int argc, char** argv) {
+static int set(int argc, char** argv, bool cloth) {
+  float deep = cloth ? 2.2f : 0.5f;
   int N = atoi(argv[3]), layers = argc - 4, mips = 0;
   for (int s = N; s >= 4; s /= 2) mips++;
   Writer w;
@@ -38,8 +40,8 @@ static int set(int argc, char** argv) {
       for (int x = 0; x < N; x++) {
         size_t i = (size_t)y * N + x;
         auto H = [&](int X, int Y) { return h[(size_t)clampv(Y, 0, N - 1) * N + clampv(X, 0, N - 1)]; };
-        float dx = (H(x + 1, y) - H(x - 1, y)) * 2.2f, dy = (H(x, y + 1) - H(x, y - 1)) * 2.2f;
-        t[i] = {vec3(toLin(f[i * 4] / 255.0f), toLin(f[i * 4 + 1] / 255.0f), toLin(f[i * 4 + 2] / 255.0f)), 0.82f, normalize(vec3(-dx, -dy, 1))};
+        float dx = (H(x + 1, y) - H(x - 1, y)) * deep, dy = (H(x, y + 1) - H(x, y - 1)) * deep;
+        t[i] = {vec3(toLin(f[i * 4] / 255.0f), toLin(f[i * 4 + 1] / 255.0f), toLin(f[i * 4 + 2] / 255.0f)), cloth ? 0.82f : f[i * 4 + 3] / 255.0f, normalize(vec3(-dx, -dy, 1))};
       }
     }, 32);
     for (int n = N, m = 0; m < mips; m++, n /= 2) {
@@ -102,5 +104,6 @@ static int ui(char** argv) {
 }
 int main(int argc, char** argv) {
   if (argc < 4) return 1;
-  return std::string(argv[1]) == "set" ? set(argc, argv) : ui(argv);
+  std::string w = argv[1];
+  return w == "set" || w == "rides" ? set(argc, argv, w == "set") : ui(argv);
 }

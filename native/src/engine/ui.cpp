@@ -260,10 +260,14 @@ float Ui::text(float x, float y, std::string_view s, Fnt f, float size, Ink c, A
   const Font& F = fonts[f];
   int px = std::max(5, (int)std::lround(size * U));
   float k = size * U / F.upem, X = x * U, Y = std::round(y * U);
+  // (whoever runs the game: the tag before their name is red wherever it stands)
+  const size_t gm = s.find("[GM]");
+  const Ink red(1.0f, 0.165f, 0.165f, c.a);
   for (int pass = shadow > 0 ? 0 : 1; pass < 2; pass++) {
     float at = X, off = pass ? 0 : std::max(1.0f, U * size * 0.05f);
     u32 last = 0;
     for (size_t i = 0; i < s.size();) {
+      bool tag = gm != std::string_view::npos && i >= gm && i < gm + 4;
       u32 ch = nextLetter(s, i);
       const Glyph* g = outline(f, ch);
       if (!g) continue;
@@ -276,7 +280,7 @@ float Ui::text(float x, float y, std::string_view s, Fnt f, float size, Ink c, A
         Quad q{};
         q.rect = {fx + p->x + off * 0.3f, Y + p->y + off, (float)p->w, (float)p->h};
         q.uv = {p->u0, p->v0, p->u1, p->v1};
-        Ink ink = pass ? c : Ink(0, 0, 0, c.a * shadow);
+        Ink ink = !pass ? Ink(0, 0, 0, c.a * shadow) : tag ? red : c;
         q.c0 = q.c1 = v4(ink);
         q.shape = {0, 0, 0, 1};
         put(q);

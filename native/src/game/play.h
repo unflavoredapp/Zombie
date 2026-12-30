@@ -42,12 +42,12 @@ class Worker {
 struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
 struct ScoreLine { std::string text; int n = 0; bool big = false; float t = 0; };
 struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; };
-struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; };
+struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; bool place = false; };
 struct HurtFrom { vec3 at; float t = 0, much = 0; };
 
 class Play {
  public:
-  enum Show { NONE, LOADING, JOIN, LIVE, FALLING, REPLAY, WATCH, FINAL, ENDED } show = NONE;
+  enum Show { NONE, LOADING, JOIN, LIVE, FALLING, REPLAY, WATCH, FINAL, MVP, ENDED } show = NONE;  // FINAL: the kill that ended it, MVP: the best few seconds of whoever did most
   // ---- in and out
   void open(const Pack* assets, const Pack* maps);
   void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr);  // into: a match that is on already
@@ -80,7 +80,7 @@ class Play {
   bool bigMap = false, boardUp = false;
   float mapZoom = 1;
   int watching = NOONE;                    // whose eyes, when not our own
-  int killer = NOONE; int killedBy = 0, killedParts = 0, killedPaint = 0; bool killedHead = false; float killedFar = 0;
+  int killer = NOONE; int killedBy = 0, killedParts = 0, killedPaint = 0; bool killedHead = false; float killedFar = 0; int killedHits = 0;
   float showT = 0;                         // how long this has been shown
   float replayAt = 0, replayLen = 1;       // how far through it
   bool wantIn = false;                     // OK has been pressed: in as soon as one may
@@ -98,7 +98,9 @@ class Play {
   int bestId = NOONE;                      // who was best, once it is over
   double matchTime = 0;
   float simMs = 0;
-  bool over() const { return show == ENDED || show == FINAL; }
+  bool over() const { return show == ENDED || show == FINAL || show == MVP; }
+  bool bestReel() const { return bestId != NOONE && bestId < (int)bests.size() && bests[bestId].reel.at.size() > 10; }
+  bool then() const { return show == REPLAY || show == FINAL || show == MVP; }
   bool leftEarly = false;
   void dev(const std::string& what, float x, float y, float z);
 
@@ -127,12 +129,21 @@ class Play {
   } out;
   Moment a, b;
   float acc = 0, shownK = 0;
-  std::deque<Moment> tape;
+  std::deque<std::shared_ptr<const Moment>> tape;   // the last few seconds
   std::deque<std::pair<double, Ev>> said;
+  struct Reel { std::vector<std::shared_ptr<const Moment>> at; std::vector<std::pair<double, Ev>> said; } reel;   // a piece of them: the one that is shown
+  void cut(Reel& r, double t0, double t1) const;
+  // everybody's best few seconds so far
+  struct Did { double t; float worth; };
+  struct Best { float worth = 0; double from = 0, to = 0; bool due = false; Reel reel; };
+  std::vector<std::deque<Did>> runs;
+  std::vector<Best> bests;
+  void did(int who, float worth, double t);
   // ---- the keys
   float yaw = 0, pitch = 0;
   u32 stick = 0;                           // pressed since the last step was asked for
   int wantSlot = -1;
+  double cameT = 0;                        // when this life began
   bool prone = false, crouchOn = false, aimOn = false, sprintOn = false;
   void input(float dt, bool keys);
   void collect();
@@ -140,7 +151,8 @@ class Play {
   void moment(Moment& o) const;
   void happened(double t, const Ev& e);    // for the screens
   void state(Show s);
-  void toReplay(double t0, double t1, int who);
+  bool toReplay(int who);                  // what is on the reel, from its beginning
+  void afterReplay();
   void replay(float dt);
   double rt = 0, rt0 = 0, rt1 = 0;
   int rwho = NOONE;

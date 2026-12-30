@@ -6,3 +6,5 @@ data
 shots/
 docs/pr-images/
 merge-dist
+
+!native/data

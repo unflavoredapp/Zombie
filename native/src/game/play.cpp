@@ -4,7 +4,7 @@
 
 Play play;
 static Json WORDS;
-static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90;
+static constexpr float FALL = 0.85f, LEAD = 3.4f, TAIL = 0.9f, LEAST = 2, BEFORE = 1.3f, KEPT = 14, SEES = 90, RUN = 7;
 
 std::string mapTitle(const std::string& id) {
   static const std::map<std::string, std::string> N = {{"harrow", "Harrow Cross"}, {"meridian", "Meridian Hall"}, {"kestrel", "Kestrel Depot"}, {"frostpeak", "Frostpeak Station"}, {"pelican", "Pelican Rock"}};
@@ -26,7 +26,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   if (!sim) sim = std::make_unique<Worker>();
   loading = 0.03f; stageOfLoad = 0;
   loadingWhat = "Reading the map";
-  feed.clear(); gains.clear(); chat.clear(); hurts.clear(); tape.clear(); said.clear();
+  feed.clear(); gains.clear(); chat.clear(); hurts.clear(); tape.clear(); said.clear(); reel = {}; runs.clear(); bests.clear();
   gainT = markT = listT = 99; gainSum = gainShown = gainKills = 0; banner = {}; killer = watching = NOONE; bigMap = boardUp = false; wantIn = false; classScreen = false; awarded = false; acc = shownK = 0; a = b = {};
   xpWas = xpNow = profile.xp;
   klass = profile.klass;
@@ -157,10 +157,10 @@ void Play::run(int n) {
 void Play::collect() {
   for (auto& mo : out.moments) {
     a = std::move(b); b = std::move(mo);
-    if (tape.empty() || b.t - tape.back().t > 0.03) tape.push_back(b);
+    if (tape.empty() || b.t - tape.back()->t > 0.03) tape.push_back(std::make_shared<const Moment>(b));
   }
   if (a.t < 0) a = b;
-  while (!tape.empty() && tape.front().t < b.t - KEPT) tape.pop_front();
+  while (!tape.empty() && tape.front()->t < b.t - KEPT) tape.pop_front();
   while (!said.empty() && said.front().first < b.t - KEPT) said.pop_front();
   for (auto& [id, mesh] : out.fresh) stage.rubble[id] = mesh;
   if (stage.rubble.size() > 160) { u32 oldest = ~0u; for (auto& [id, q] : stage.rubble) oldest = std::min(oldest, id); stage.rubble.erase(oldest); }
@@ -178,6 +178,7 @@ void Play::collect() {
     if (now_) { stage.event(e, &m.world); if (!stage.mute) stage.sounds(e, &m.world); }
     happened(t, e);
   }
+  for (auto& q : bests) if (q.due && b.t >= q.to) { cut(q.reel, q.from, q.to); q.due = false; }
   for (auto& e : out.phys) {
     if (!now_) continue;
     fx.phys(e);
@@ -211,21 +212,26 @@ void Play::happened(double t, const Ev& e) {
       f.mine = e.by == me || e.who == me;
       feed.push_back(f);
       if (feed.size() > 6) feed.pop_front();
-      if (e.by != NOONE && e.by != e.who) lastKillT = t, lastKillBy = e.by, lastKillItem = e.item;
+      if (e.by != NOONE && e.by != e.who) { lastKillT = t; lastKillBy = e.by; lastKillItem = e.item; did(e.by, e.n ? 1.35f : 1, t); }
       if (e.who == me) {
         killer = e.by != NOONE && e.by != me ? e.by : NOONE; killedBy = e.item; killedHead = e.n; killedParts = f.parts; killedPaint = f.paint; killedFar = killer != NOONE ? dist(m.pl[killer].p, d.p) : 0;
+        killedHits = 0;
+        for (auto& [at, q] : said) if (q.k == Ev::MARK && q.who == e.by && q.by == me && at > cameT) killedHits++;
         diedT = t; deadAt = d.p; deadYaw = yaw;
         wantIn = false; watching = NOONE; bigMap = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
         profile.st.deaths++;
-        if (show != ENDED && show != FINAL) state(FALLING);
+        if (!over()) state(FALLING);
       }
       if (e.by == me && e.who != me) { profile.st.kills++; if (e.n) profile.st.heads++; profile.gunKills[e.item]++; profile.st.best = std::max(profile.st.best, m.pl[me].row); }
       break;
     }
     case Ev::SPAWN:
-      if (e.who == me) { yaw = e.a; pitch = 0; prone = crouchOn = aimOn = false; wantSlot = -1; wantIn = false; classScreen = false; stick = 0; hurts.clear(); if (show != ENDED && show != FINAL) { state(LIVE); stage.cut(); } }
+      if (e.who == me) cameT = t;
+      if (e.who == me) { yaw = e.a; pitch = 0; prone = crouchOn = aimOn = false; wantSlot = -1; wantIn = false; classScreen = false; stick = 0; hurts.clear(); if (!over()) { state(LIVE); stage.cut(); } }
       break;
     case Ev::PAY:
+      if ((int)e.a == PAY_REVIVE) did(e.who, 1.4f, t);
+      if ((int)e.a == PAY_ARM || (int)e.a == PAY_CUT) did(e.who, 1.2f, t);
       if (e.who == me) {
         int why = (int)e.a;
         static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down"};
@@ -252,7 +258,7 @@ void Play::happened(double t, const Ev& e) {
       break;
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
     case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); if (chat.size() > 40) chat.pop_front(); break;
-    case Ev::GO: banner = {MODES[mode].name, MODES[mode].goal, -1, 0, 3.6f}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Arm the bomb at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
+    case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Arm the bomb at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
     case Ev::ROUND:
       if (e.n > 0) banner = {"Round " + std::to_string(e.n), m.pl[me].team == m.attackers ? "You attack" : "You defend", m.pl[me].team, 0, 4};
       else { int t_ = -1 - e.n; static const char* HOW[] = {"All of them are down", "Time ran out", "The bomb was defused", "The target is gone"}; banner = {t_ == m.pl[me].team ? "Round won" : "Round lost", HOW[clampv(e.item, 0, 3)], t_, 0, 5}; sound.here(t_ == m.pl[me].team ? "go" : "ui_no", {.vol = 0.7f, .bus = BUS_SCREEN}); }
@@ -269,8 +275,7 @@ void Play::award() {
   profile.st.matches++;
   bool won = mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team;
   if (won) profile.st.wins++; else if (m.winner >= 0) profile.st.losses++;
-  bestId = NOONE;
-  for (auto& p : m.pl) if (p.used && (bestId == NOONE || p.score > m.pl[bestId].score)) bestId = p.id;
+  bestId = m.best;
   sound.here(won ? "win" : "lose", {.vol = 0.8f, .delay = 0.4f, .bus = BUS_MUSIC});
   profile.save();
 }
@@ -289,8 +294,8 @@ void Play::deploy(int k) {
   sound.here("ui_click", {.vol = 0.7f, .bus = BUS_SCREEN});
 }
 void Play::change() { if (show == LIVE || show == WATCH) classScreen = !classScreen; }
-void Play::skip() { if (show == REPLAY || show == FALLING) { state(WATCH); stage.cut(); watching = killer; if (!m.rounds_()) classScreen = true; } else if (show == FINAL) { state(ENDED); stage.cut(); } }
-void Play::again() { if (show == WATCH && killer != NOONE) toReplay(rt0, rt1, killer); }
+void Play::skip() { if (show == FALLING) { state(WATCH); stage.cut(); watching = killer; classScreen = !m.rounds_(); } else if (then()) afterReplay(); }
+void Play::again() { if (show == WATCH && killer != NOONE && toReplay(killer)) state(REPLAY); else if (show == ENDED && bestReel()) { reel = bests[bestId].reel; if (toReplay(bestId)) state(MVP); } }
 void Play::send(const std::string& t, bool team) { if (!t.empty() && sim) { sim->wait(); m.say(m.pl[me], t, team); m.chat.hear(m.pl[me], t); } }
 void Play::input(float dt, bool keys) {
   const Window& w = window;
@@ -334,11 +339,38 @@ void Play::input(float dt, bool keys) {
 }
 
 // ---------------------------------------------------------------- the kill over again
-void Play::toReplay(double t0, double t1, int who) {
-  if (tape.size() < 4) { state(WATCH); return; }
-  rt0 = std::max(t0, tape.front().t); rt1 = std::min(t1, tape.back().t);
-  rt = rt0; rwho = who;
+void Play::cut(Reel& r, double t0, double t1) const {
+  r.at.clear(); r.said.clear();
+  for (auto& q : tape) if (q->t >= t0 && q->t <= t1) r.at.push_back(q);
+  for (auto& q : said) if (q.first >= t0 && q.first <= t1) r.said.push_back(q);
+}
+// somebody has done something: with what else they did just now, is it the best they have done?
+void Play::did(int who, float worth, double t) {
+  if (who < 0) return;
+  if ((int)runs.size() <= who) runs.resize(who + 1), bests.resize(who + 1);
+  auto& r = runs[who];
+  while (!r.empty() && t - r.front().t > RUN) r.pop_front();
+  r.push_back({t, worth});
+  float sum = 0;
+  for (auto& q : r) sum += q.worth;
+  Best& k = bests[who];
+  if (sum <= k.worth) return;
+  k.worth = sum; k.from = r.front().t - 2.6; k.to = t + 1.1; k.due = true;
+}
+bool Play::toReplay(int who) {
+  if (reel.at.size() < 4) return false;
+  rt = rt0 = reel.at.front()->t; rt1 = reel.at.back()->t; rwho = who;
   replayLen = (float)std::max(0.1, rt1 - rt0);
+  stage.cut();
+  for (auto& q : stage.men) { int l = q.look; q = Man(); q.look = l; }
+  return true;
+}
+// it has run out, or somebody has seen enough of it
+void Play::afterReplay() {
+  if (show == FINAL && bestReel()) { reel = bests[bestId].reel; if (toReplay(bestId)) { state(MVP); watching = bestId; return; } }
+  bool end = show != REPLAY;
+  state(end ? ENDED : WATCH);
+  if (!end) { watching = killer; classScreen = !m.rounds_(); }
   stage.cut();
   for (auto& q : stage.men) { int l = q.look; q = Man(); q.look = l; }
 }
@@ -346,15 +378,16 @@ void Play::replay(float dt) {
   double was = rt;
   rt += dt;
   replayAt = (float)((rt - rt0) / replayLen);
+  auto& T = reel.at;
   size_t k = 0;
-  while (k + 1 < tape.size() && tape[k + 1].t <= rt) k++;
-  size_t n = std::min(tape.size() - 1, k + 1);
-  float u = tape[n].t > tape[k].t ? sat((float)((rt - tape[k].t) / (tape[n].t - tape[k].t))) : 1;
-  for (auto& [t, e] : said) if (t > was && t <= rt) { stage.event(e, &m.world); stage.sounds(e, &m.world); }
+  while (k + 1 < T.size() && T[k + 1]->t <= rt) k++;
+  size_t n = std::min(T.size() - 1, k + 1);
+  float u = T[n]->t > T[k]->t ? sat((float)((rt - T[k]->t) / (T[n]->t - T[k]->t))) : 1;
+  for (auto& [t, e] : reel.said) if (t > was && t <= rt) { stage.event(e, &m.world); stage.sounds(e, &m.world); }
   Eyes e;
   e.who = rwho;
-  if (rwho == NOONE || !(tape[n].all[rwho].f & O_ALIVE)) { e.who = NOONE; e.cam = stage.cam; }
-  stage.show(tape[k], tape[n], u, dt, e);
+  if (rwho == NOONE || rwho >= (int)T[n]->all.size() || !(T[n]->all[rwho].f & O_ALIVE)) { e.who = NOONE; e.cam = stage.cam; }
+  stage.show(*T[k], *T[n], u, dt, e);
 }
 Camera Play::overview() const {
   Camera c;
@@ -427,15 +460,13 @@ bool Play::frame(float dt, bool keys) {
         double first = diedT;
         for (auto& [t, q] : said) if (q.k == Ev::MARK && q.who == killer && q.by == me && t > diedT - LEAD) { first = std::min(first, t); }
         double t0 = std::min(diedT - LEAST, std::max(diedT - LEAD, first - BEFORE));
-        toReplay(t0, diedT + TAIL - 0.35, killer);
-        if (show == FALLING) state(REPLAY);
+        cut(reel, t0, diedT + TAIL - 0.35);
+        if (toReplay(killer)) state(REPLAY); else { state(WATCH); watching = killer; classScreen = !m.rounds_(); }
       } else { state(WATCH); classScreen = !m.rounds_(); }
     }
   }
-  if (show == REPLAY || show == FINAL) {
-    ofThen = true;
-    if (rt >= rt1) { bool f = show == FINAL; state(f ? ENDED : WATCH); stage.cut(); ofThen = false; if (!f) { watching = killer; classScreen = !m.rounds_(); } for (auto& q : stage.men) { int l = q.look; q = Man(); q.look = l; } }
-  }
+  if (then() && rt >= rt1) afterReplay();
+  ofThen = then();
   if (show == WATCH) {
     if (watching == NOONE || watching >= (int)pl.size() || !pl[watching].alive) {
       // (whoever it was is down too: one of ours, or anybody)
@@ -448,8 +479,12 @@ bool Play::frame(float dt, bool keys) {
     e.who = watching;
     if (watching == NOONE) e.cam = overview();
   }
-  if (board.phase == Match::OVER && show != FINAL && show != ENDED && b.t - diedT > 1.5) {
-    if (lastKillBy != NOONE && b.t - lastKillT < KEPT - 5) { toReplay(lastKillT - 3.6, lastKillT + 0.8, lastKillBy); state(FINAL); watching = lastKillBy; ofThen = true; } else { state(ENDED); stage.cut(); }
+  if (board.phase == Match::OVER && !over() && b.t - diedT > 1.5) {
+    // it is over: the kill that ended it, then the best of whoever did most
+    cut(reel, lastKillT - 4, lastKillT + 1.1);
+    if (lastKillBy != NOONE && b.t - lastKillT < KEPT - 5 && toReplay(lastKillBy)) { state(FINAL); watching = lastKillBy; }
+    else { state(FINAL); afterReplay(); }
+    ofThen = then();
   }
   if (show == ENDED) e.cam = overview();
   if (!ofThen) { input(dt, keys); e.yaw = yaw; e.pitch = pitch; }
@@ -492,7 +527,7 @@ void Play::draw(View& v) {
   float hp = show == LIVE ? mine.hp : 100;
   v.look.hurt = std::max(sat((38 - hp) / 38) * 0.75f, stage.hurt * 0.6f);
   if (show == FALLING) v.look.hurt = 0.5f, v.look.color = 1 - 0.55f * sat(showT / FALL);
-  if (show == REPLAY || show == FINAL) v.look.color = 0.86f, v.look.contrast = 1.05f, v.look.vignette = 0.5f, v.look.grain = 0.03f;
+  if (then()) v.look.color = 0.86f, v.look.contrast = 1.05f, v.look.vignette = 0.5f, v.look.grain = 0.03f;
   if (stage.lastCut) v.cut = true, stage.lastCut = false;
 }
 
@@ -502,6 +537,7 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   Player& p = m.pl[me];
   if (w == "tp") { p.p = {x, m.world.ground(x, z, y + 0.4f, 0.2f) + 0.02f, z}; p.v = {}; }
   if (w == "die") { int k = (int)x; m.pl[me].guardT = 0; m.phase = Match::PLAY; m.hurt(m.pl[me], 200, k, m.pl[k].held().item, y > 0, normalize(m.pl[me].p - m.pl[k].p + vec3(0, 0.01f, 0)), m.pl[me].eyeAt()); }
+  if (w == "look") yaw = x * PI / 180, pitch = y * PI / 180, p.yaw = yaw, p.pitch = pitch;
   if (w == "goal") m.goal = (int)x;
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }
   if (w == "hit") { int k = (int)x; if (k < (int)m.pl.size()) m.hurt(m.pl[k], y, me, p.held().item, z > 0, lookDir(yaw, 0), m.pl[k].p + vec3(0, 1.5f, 0)); }

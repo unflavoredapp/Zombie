@@ -102,7 +102,18 @@ void Renderer::makeNoise() {
   noise = gpu.texture(N, N, DXGI_FORMAT_R8G8B8A8_UNORM, TU_SHOW, 1, (int)m.size(), d.data());
 }
 void Renderer::makeTargets() {
-  for (Tex* t : {&color, &depth, &moved, &half, &ao, &aoSoft, &hist[0], &hist[1], &soft[0], &soft[1], &shadow}) t->free();
+  makePictures();
+  gpu.aniso(q.aniso);
+  for (Tex* t : {&soft[0], &soft[1], &shadow}) t->free();
+  for (auto& s : soft) s = gpu.texture(std::max(1, gpu.width / 8), std::max(1, gpu.height / 8), DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET);
+  int ss = q.shadows == 0 ? 0 : q.shadows == 1 ? 1024 : 1536;
+  if (ss) shadow = gpu.texture(ss, ss, DXGI_FORMAT_D16_UNORM, TU_DEPTH, 4);  // (the fourth: the weapon in our own hands)
+  shadowsOld = true;
+}
+void Renderer::rescale(int k) { if (k == q.scale) return; q.scale = k; makePictures(); }
+// what the world is drawn into: its size is told by q.scale
+void Renderer::makePictures() {
+  for (Tex* t : {&color, &depth, &moved, &half, &ao, &aoSoft, &hist[0], &hist[1]}) t->free();
   for (auto& b : bloom) b.free();
   rw = std::max(64, gpu.width * clampv(q.scale, 40, 100) / 100); rh = std::max(36, gpu.height * clampv(q.scale, 40, 100) / 100);
   const DXGI_FORMAT F = DXGI_FORMAT_R11G11B10_FLOAT;
@@ -115,10 +126,9 @@ void Renderer::makeTargets() {
   aoSoft = gpu.texture(hw, hh, DXGI_FORMAT_R8_UNORM, TU_TARGET);
   for (auto& t : hist) t = gpu.texture(rw, rh, F, TU_TARGET);
   int w = rw, h = rh;
+  // (on low the glow begins at a quarter of the size)
+  if (!q.rich) w /= 2, h /= 2;
   for (auto& b : bloom) { w = std::max(1, w / 2); h = std::max(1, h / 2); b = gpu.texture(w, h, F, TU_TARGET); }
-  for (auto& s : soft) s = gpu.texture(std::max(1, gpu.width / 8), std::max(1, gpu.height / 8), DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET);
-  int ss = q.shadows == 0 ? 0 : q.shadows == 1 ? 1024 : 1536;
-  if (ss) shadow = gpu.texture(ss, ss, DXGI_FORMAT_D16_UNORM, TU_DEPTH, 4);  // (the fourth: the weapon in our own hands)
   histOk = false;
 }
 void Renderer::resize(int w, int h) { gpu.resize(w, h); makeTargets(); }
@@ -159,7 +169,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
     lightWays = gpu.texture(m.lightSize, m.lightSize, DXGI_FORMAT_R8G8B8A8_UNORM, TU_CHANGE, layers, 1, b.data());
   }
   makeSky(sky);
-  histOk = false;
+  histOk = false; shadowsOld = true;
   logf("render: %s, %zu corners, %zu triangles, %d squares, %.2f s", m.id.c_str(), verts, idx / 3, nx * nz, now() - t0);
 }
 void Renderer::setCell(int k, const MeshOut lists[3]) {
@@ -271,17 +281,22 @@ void Renderer::shadows(const View& v) {
   if (!shadow || luma(env.sun) < 0.02f) return;
   float reach[3] = {10, 34, 110}, from = 0.05f;
   int size = shadow.w;
+  bool all_ = shadowsOld || v.cut || q.rich;
+  shadowsOld = false;
   F.sunSplit = {reach[0], reach[1], reach[2], 3};
   F.sunTexel.w = 1.0f / size;
   vec3 L = env.sunDir, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
   vec3 fwd = rotate(v.cam.rot, {0, 0, -1});
   float ty = std::tan(v.cam.fov / 2), tx = ty * gpu.width / std::max(1, gpu.height), k2 = tx * tx + ty * ty;
   for (int c = 0; c < 3; c++) {
+    // (on low the two further ones take turns: a sixtieth of a second later there is not seen)
+    if (!all_ && c && (c == 1) != (frameNo % 2 == 0)) { from = reach[c] * 0.92f; continue; }
     // the ball round what the eye sees between here and there
     float n = from, f = reach[c], r;
     vec3 mid;
     if (k2 >= (f - n) / (f + n)) { mid = v.cam.eye + fwd * f; r = f * std::sqrt(k2); }
     else { mid = v.cam.eye + fwd * (0.5f * (f + n) * (1 + k2)); r = 0.5f * std::sqrt((f - n) * (f - n) + 2 * (f * f + n * n) * k2 + (f + n) * (f + n) * k2 * k2); }
+    if (!all_ && c) r *= 1.10f;   // (and holds a little more, for the turn of a head until its next)
     r = std::ceil(r * 8) / 8;
     float texel = 2 * r / size, depthR = 160;
     mat4 look = lookAt(mid + L * depthR, mid, up);
@@ -458,9 +473,16 @@ void Renderer::finish(const View& v) {
     gpu.targets(now_.rtv[0], nullptr, rw, rh);
     post.v.px = {1.0f / rw, 1.0f / rh, (float)rw, (float)rh};
     post.v.a = {histOk && !v.cut ? 0.0f : 1.0f, exposure / std::max(1e-4f, histExpose), 0, 0};
+    {
+      // (how much each of the five counts: the nearer to where the dot was this time)
+      vec2 n = frame.v.nudge;
+      auto k = [&](float x, float y) { float a = x - n.x, b = y - n.y; return std::exp(-2.2f * (a * a + b * b)); };
+      float c = k(0, 0), u = k(0, -1), d = k(0, 1), l = k(-1, 0), r = k(1, 0), all = c + u + d + l + r;
+      post.v.b = {c / all, u / all, d / all, l / all}; post.v.c = {r / all, 0, 0, 0};
+    }
     post.put(1);
     gpu.psTex(0, color.srv); gpu.psTex(1, was.srv); gpu.psTex(2, depth.srv); gpu.psTex(3, moved.srv);
-    gpu.use(gpu.vs("screen_vs"), gpu.ps("smooth_ps"), nullptr);
+    gpu.use(gpu.vs("screen_vs"), gpu.ps(q.rich ? "smooth_ps" : "smooth_ps:LOW=1"), nullptr);
     gpu.triangle();
     gpu.clearTex(0, 4);
     pic = &now_;
@@ -469,20 +491,21 @@ void Renderer::finish(const View& v) {
     gpu.timeMark("smoothing");
   }
   histExpose = exposure;
-  pass("down_ps:FIRST=1", bloom[0], 0, pic->srv, rw, rh);
-  for (int i = 1; i < 6; i++) pass("down_ps", bloom[i], 0, bloom[i - 1].srv, bloom[i - 1].w, bloom[i - 1].h);
-  pass("bright_ps", tiny, 0, bloom[3].srv, bloom[3].w, bloom[3].h);
+  int levels = q.rich ? 6 : 5;
+  pass(q.rich ? "down_ps:FIRST=1" : "quarter_ps", bloom[0], 0, pic->srv, rw, rh);
+  for (int i = 1; i < levels; i++) pass("down_ps", bloom[i], 0, bloom[i - 1].srv, bloom[i - 1].w, bloom[i - 1].h);
+  { Tex& b = bloom[q.rich ? 3 : 2]; pass("bright_ps", tiny, 0, b.srv, b.w, b.h); }
   gpu.targets(nullptr, nullptr, 1, 1);
   if (tinyRead[tinyAt]) gpu.ctx->CopyResource(tinyRead[tinyAt], tiny.res);
   tinyExpose[tinyAt] = exposure;
   tinyAt = (tinyAt + 1) % 3;
   gpu.state(Gpu::ADD, Gpu::D_OFF, Gpu::R_BOTH);
   post.v.a = {0.85f, 0, 0, 0};
-  for (int i = 4; i >= 0; i--) pass("up_ps", bloom[i], 0, bloom[i + 1].srv, bloom[i + 1].w, bloom[i + 1].h);
+  for (int i = levels - 2; i >= 0; i--) pass("up_ps", bloom[i], 0, bloom[i + 1].srv, bloom[i + 1].w, bloom[i + 1].h);
   gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
   const Look& k = v.look;
   post.v.a = {k.glow * 0.5f, k.vignette, k.sharp, k.grain}; post.v.b = {k.hurt, k.flash, k.color, k.black}; post.v.c = {k.tint, k.contrast};
-  pass("finish_ps", gpu.back, 0, pic->srv, rw, rh, bloom[0].srv);
+  pass(rw < gpu.width ? "finish_ps:WIDER=1" : "finish_ps", gpu.back, 0, pic->srv, rw, rh, bloom[0].srv);
   gpu.timeMark("finish");
   gpu.clearTex(0, 4);
   frameNo++;

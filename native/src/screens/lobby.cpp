@@ -121,8 +121,7 @@ void Lobby::top(bool& sets) {
   // the badge on its ribbon
   ui.panel({x, 0, 47, 58}, {Ink(0x1b2733), Ink(0x0b1118)});
   for (int i = 0; i < 6; i++) ui.rect({x + i * 3.9f, 58 + i * 1.3f, 47 - i * 7.8f, 1.5f}, Ink(0x0b1118));
-  hud.rank(x + 7, 10, 33, l.level);
-  for (int i = 0; i < 6; i++) ui.rect({x + 6 + i * 6.1f, 48, 4.8f, 2.4f}, i < (int)(l.frac() * 6) ? Ink(0xffcb2e) : Ink(0x4a545f));
+  hud.rank(x + 7, 9, 33, l.level, 1, dashesOf(profile.xp));
   ui.text(x + 262, 18, profile.name, F_SAIRA_BOLD, 15, Ink(0xffffff), RIGHT_, 0, 1);
   char b[16];
   std::snprintf(b, sizeof b, "Lv.%02d", l.level);
@@ -210,7 +209,7 @@ void Lobby::list(Box b) {
     if (doubled(r)) { if (full) note = "That room is full", noteT = 0; else { in = i; page = ROOM; look_ = -1; return; } }
     if (clicked(r)) look_ = on ? -1 : i;
   }
-  if (!card) return;
+  if (!card || look_ < 0) return;            // (a second click on its row has just shut it)
   // ---- a look inside
   const RoomOf& o = rooms[look_];
   Box p = in_;
@@ -267,7 +266,7 @@ void Lobby::room(Box b) {
       if (i < (int)row[s].size()) {
         const Seat& p = *row[s][i];
         int lv = people.level(p.name);
-        hud.rank(r.x + 12, y + 8, 18, lv);
+        hud.rank(r.x + 12, y + 6, 18, lv, 1, dashesOf(people.xpOf(p.name)));
         ui.text(r.x + 40, y + 22, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); ui.text(r.x + 90, y + 22, ui.cut(p.name, F_SAIRA_BOLD, 14, q.w - 200), F_SAIRA_BOLD, 14, Ink(0xffffff));
         ui.text(q.x + q.w - 62, y + 22, std::to_string(p.kills), F_SAIRA_BOLD, 14, Ink(0xffffff), RIGHT_); ui.text(q.x + q.w - 18, y + 22, std::to_string(p.deaths), F_SAIRA, 14, Ink(0xa9c0cd), RIGHT_);
       } else if (s == mine && i == (int)row[s].size()) { ui.panel(r, {Ink(0x12384c, 0.6f), Ink(0x12384c, 0.6f), 0, 1, Ink(CYAN)}); ui.textIn(r, "Your place", F_SAIRA_BOLD, 14, Ink(BRIGHT)); }
@@ -376,7 +375,7 @@ void Lobby::self(Box b) {
   Box q{c.x + 10, c.y + 10, 92, 92};
   ui.pic(q, "pic-" + std::to_string(clampv(profile.pic, 0, 11))); ui.pic(q, "border-" + std::to_string(clampv(profile.border, 0, 9)));
   ui.text(c.x + 118, c.y + 44, profile.name, F_SAIRA_BOLD, 26, Ink(0xffffff), LEFT_, 0, 1.4f);
-  hud.rank(c.x + 118, c.y + 58, 36, l.level);
+  hud.rank(c.x + 118, c.y + 56, 34, l.level, 1, dashesOf(profile.xp));
   ui.text(c.x + 164, c.y + 74, rankName(l.level), F_SAIRA_BOLD, 15, Ink(0xffffff), LEFT_, 0, 1.2f); ui.text(c.x + 164, c.y + 92, "Level " + std::to_string(l.level) + "   " + thousands(l.into) + " / " + thousands(l.need) + " XP", F_SAIRA, 13, Ink(0xdbe7ee), LEFT_, 0, 1.2f);
   if (button({c.x, c.y + c.h + 8, 230, 32}, "Picture, border, card", S_PLAIN, 13)) { page = STORE; shopTab = 4; shopPick = -1; return; }
   // what they have done
@@ -468,7 +467,7 @@ void Lobby::best(Box b) {
     char kd[16];
     std::snprintf(kd, sizeof kd, "%.2f", s.kills / (float)std::max(1, s.deaths));
     ui.text(x + C[0], ty, std::to_string(i + 1), F_SAIRA_BOLD, 14, Ink(i < 3 ? GOLD : 0xffffff), MID_);
-    hud.rank(x + C[1], r.y + 8, 18, lv); ui.text(x + C[1] + 26, ty, std::to_string(lv), F_SAIRA, 13.5f, Ink(BRIGHT));
+    hud.rank(x + C[1], r.y + 6, 18, lv, 1, dashesOf(s.xp)); ui.text(x + C[1] + 26, ty, std::to_string(lv), F_SAIRA, 13.5f, Ink(BRIGHT));
     ui.text(x + C[2], ty, me ? profile.name : l[i].first, F_SAIRA_BOLD, 14, Ink(0xffffff));
     const std::string V[4] = {thousands(s.kills), kd, std::to_string(s.wins), thousands(s.xp)};
     for (int k = 0; k < 4; k++) ui.text(col(k), ty, V[k], F_SAIRA, 13.5f, Ink(k == 3 ? 0xffffff : 0xc7d6de), MID_);

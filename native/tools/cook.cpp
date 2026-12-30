@@ -134,7 +134,7 @@ static bool readRaw(const std::string& path, MapData& m) {
 
 // ---------------------------------------------------------------- the light
 struct Rect { int w, h; u32 face; };
-static constexpr u32 MODEL = 0x80000000u, CURVE = 0x40000000u, GROUND = 0x20000000u;
+static constexpr u32 MODEL = 0x80000000u, CURVE = 0x40000000u, GROUND = 0x20000000u, CAR = 0x10000000u;
 struct Curve { u32 face; vec2 st[3]; u16 mat; };        // a triangle of a part that is no box: where it is on its face's picture
 struct ModelTri { u32 a, b, c; u16 mat; vec3 col; };    // ...of a prop: its corners' places in propLight
 
@@ -383,6 +383,11 @@ struct Cook {
         }
       }
     }
+    // the cars left in the streets keep the light off what is under and beside them (they themselves are drawn by the game)
+    for (auto& s : m.solids) if (s.part < 0 && s.prop < 0 && s.type == 0) for (auto& c : m.meta["cars"].list()) if (std::hypot(s.x - c["x"].f(), s.z - c["z"].f()) < 2.8f) {
+      T.box({s.x, (s.y0 + s.y1) / 2, s.z}, axisAngle({0, 1, 0}, s.yaw), {s.hx * 0.97f, (s.y1 - s.y0) / 2, s.hz * 0.97f}, CAR);
+      break;
+    }
     int step = m.gridN > 400 ? 2 : 1;
     for (u32 j = 0; j + step < m.gridN; j += step) for (u32 i = 0; i + step < m.gridN; i += step) {
       auto P = [&](u32 a, u32 b) { return vec3(a * m.gridStep - m.gridHalf, m.heights[(size_t)b * m.gridN + a], b * m.gridStep - m.gridHalf); };
@@ -425,6 +430,7 @@ struct Cook {
     if (ref & MODEL) { const ModelTri& t = mtris[ref & ~MODEL]; return vB[t.a] * (1 - h.s - h.r) + vB[t.b] * h.s + vB[t.c] * h.r; }
     if (ref & CURVE) { const Curve& c = curves[ref & ~CURVE]; vec2 q = c.st[0] * (1 - h.s - h.r) + c.st[1] * h.s + c.st[2] * h.r; return pick(q.x, q.y, c.face); }
     if (ref & GROUND) return {-1, 0, 0};
+    if (ref & CAR) return {0.05f, 0.048f, 0.045f};
     const Part& p = m.parts[ref];
     const Face& f = m.faces[p.face + h.face];
     if (f.bits & FB_HID) return {0, 0, 0};

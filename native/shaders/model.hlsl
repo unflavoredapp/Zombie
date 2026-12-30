@@ -6,6 +6,8 @@
 //! ps_5_0 gun_ps LOW=1
 //! ps_5_0 body_ps
 //! ps_5_0 body_ps LOW=1
+//! ps_5_0 ride_ps
+//! ps_5_0 ride_ps LOW=1
 //! ps_5_0 lens_ps
 //! ps_5_0 lit_ps
 #include "common.hlsli"
@@ -26,6 +28,8 @@ Texture2DArray<float4> gunCol : register(t0);
 Texture2DArray<float2> gunWay : register(t1);
 Texture2DArray<float4> bodyCol : register(t2);
 Texture2DArray<float2> bodyWay : register(t3);
+Texture2DArray<float4> rideCol : register(t4);
+Texture2DArray<float2> rideWay : register(t5);
 cbuffer Looks : register(b4) { float4 lookA[16]; float4 lookB[16]; };  // its colour, its surface | f0, rough, relief, 0
 
 struct In { float3 pos : POSITION; float3 n : NORMAL; float2 uv : UV; uint4 bone : BONE; float4 w : WEIGHT; float4 col : COLOR; uint4 id : IDS; };
@@ -80,8 +84,23 @@ float cNoise(float3 p) {
   return lerp(lerp(lerp(cHash(i), cHash(i + float3(1, 0, 0)), f.x), lerp(cHash(i + float3(0, 1, 0)), cHash(i + float3(1, 1, 0)), f.x), f.y),
               lerp(lerp(cHash(i + float3(0, 0, 1)), cHash(i + float3(1, 0, 1)), f.x), lerp(cHash(i + float3(0, 1, 1)), cHash(i + float3(1, 1, 1)), f.x), f.y), f.z);
 }
+#ifdef LOW
+float cFbm(float3 p) { return 0.62 * cNoise(p) + 0.38 * cNoise(p * 2.3 + 7.0); }
+#else
 float cFbm(float3 p) { return 0.55 * cNoise(p) + 0.3 * cNoise(p * 2.1 + 7.0) + 0.15 * cNoise(p * 4.3 + 19.0); }
+#endif
 float2 cCell(float3 p) {
+#ifdef LOW
+  // (only the eight that are nearest: seldom is one of the others nearer still)
+  float3 i0 = floor(p - 0.5);
+  float a0 = 9, b0 = 9, id0 = 0;
+  [unroll] for (int j = 0; j < 8; j++) {
+    float3 g = i0 + float3(j & 1, (j >> 1) & 1, j >> 2), h = cHash3(g), r = g + h - p;
+    float d = dot(r, r);
+    if (d < a0) { b0 = a0; a0 = d; id0 = h.x; } else if (d < b0) b0 = d;
+  }
+  return float2(id0, sqrt(b0) - sqrt(a0));
+#endif
   float3 i = floor(p), f = frac(p);
   float a = 9, b = 9, id = 0;
   [loop] for (int k = 0; k < 27; k++) {
@@ -253,10 +272,12 @@ Out gun_ps(Mid i) {
     s.rough = lerp(lerp(0.88, 0.42, guard), lerp(0.50, 0.28, nail), bare);
     s.f0 = lerp(0.04, 0.032, bare); s.metal = 0;
     // (what is fine on it: the folds over the joints, the thread, the pores)
-    float h0 = cNoise(rest * 420) * lerp(0.6, 0.25, bare) + cr * 0.4 * bare + smoothstep(-0.03, 0.03, cut) * -1.6;
+#ifndef LOW
+    float h0 = cNoise(rest * 420) * lerp(0.22, 0.12, bare) + cr * 0.4 * bare + smoothstep(-0.03, 0.03, cut) * -1.2;
     float3 dp = ddx(i.rel), dq = ddy(i.rel), rx = cross(dq, ng), ry = cross(ng, dp);
     float3 gr = (ddx(h0) * rx + ddy(h0) * ry) / max(dot(dp, rx), 1e-12);
-    n = normalize(ng - clamp(gr * 0.00028, -0.8, 0.8));
+    n = normalize(ng - clamp(gr * 0.00022, -0.5, 0.5));
+#endif
   } else {
     // ---- a weapon, or a sleeve
     n = bumped(ng, i.rel, i.uv, w);
@@ -322,6 +343,36 @@ Out body_ps(Mid i) {
   s.ao = 0.88 + 0.12 * saturate(ng.y * 0.5 + 0.5);
   float3 c = shaded(s, ng, V, i.rel, i.at.xy);
   c = lerp(c, float3(1.6, 0.12, 0.06) * (0.3 + luma(thingLight.rgb)), more.z * 0.45);
+  o.c = float4(fogged(c, i.rel + eye) * expose, 1);
+  return o;
+}
+// a car, and whatever else has a sheet of pictures of its own: paint, glass, the rest of it, and what the street has left on it
+Out ride_ps(Mid i) {
+  Out o;
+  o.mv = went(i);
+  float3 V = -i.rel;
+  float dist = length(V);
+  V /= dist;
+  float3 ng = normalize(i.n);
+  if (dot(ng, V) < -0.2) ng = -ng;
+  uint kind = i.id.x;   // 1 on the sheet, 2 painted, 4 glass
+  float4 t = kind & 1 ? rideCol.Sample(smpAniso, float3(i.uv, layer)) : float4(1, 1, 1, 0.55);
+  Skin s;
+  s.albedo = t.rgb * i.col.rgb; s.rough = t.a; s.f0 = 0.04; s.metal = 0; s.n = ng;
+#ifndef LOW
+  if (kind & 1) s.n = bumped(ng, i.rel, i.uv, rideWay.Sample(smpAniso, float3(i.uv, layer)) * 2 - 1);
+#endif
+  if (kind & 2) { s.albedo *= tint.rgb; s.rough = 0.26; s.f0 = 0.05; }
+  if (kind & 4) { s.albedo = 0.010; s.rough = 0.05; s.f0 = 0.06; }
+  // dust: along its foot, and on all that lies flat
+  float n = cNoise(i.own * float3(2.3, 5, 2.3)) * 0.6 + cNoise(i.own * float3(9, 14, 9)) * 0.4;
+  float low = 1 - smoothstep(0.10, 0.80, i.own.y + (n - 0.5) * 0.35), up = saturate(ng.y * 1.3 - 0.3);
+  float d = saturate(low * 0.85 + up * (0.25 + 0.55 * n) + 0.10 * n) * paintAt.x;
+  if (kind & 4) d *= 0.55;
+  s.albedo = lerp(s.albedo, float3(0.40, 0.31, 0.20), d * 0.72);
+  s.rough = lerp(s.rough, 0.92, saturate(d * 1.15));
+  s.ao = i.col.a;
+  float3 c = shaded(s, ng, V, i.rel, i.at.xy);
   o.c = float4(fogged(c, i.rel + eye) * expose, 1);
   return o;
 }

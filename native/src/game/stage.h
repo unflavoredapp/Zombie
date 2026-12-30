@@ -35,8 +35,10 @@ struct Eyes {
   Camera cam;
 };
 
+struct Ride { std::string name; vec3 lo, hi; int mesh[2] = {-1, -1}; };
 class Stage {
  public:
+  std::vector<Ride> rides;                 // the cars there are (rides.bin): what is drawn of each, near by and further off
   bool open(const Pack& assets);
   void begin(const MapData* m, const PhysWorld* w);                  // another match
   void show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e);  // between two moments, k of the way
@@ -69,6 +71,8 @@ class Stage {
   int teamOf = 0;                // our side (whose steps are softer)
 
  private:
+  struct Parked { int ride; mat4 at; vec3 tint, mid; LitAt light; };
+  std::vector<Parked> parked;
   const PhysWorld* world = nullptr;
   const MapData* map = nullptr;
   float eyeH = 1.62f, stepOff = 0, lastY = 0, climb = 0, side = 0, punchT = 9, punchLen = 0.1f, punchUp = 0, dip = 0, dipV = 0, tilt = 0, fov = 75, aimT = 0, deaf = 0, fallV = 0, bobT = 0, hurtKick = 0, hurtRoll = 0, dead_ = 0;

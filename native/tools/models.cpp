@@ -1,6 +1,6 @@
 // The weapons, the arms and the soldiers (tools/arms.mjs, bodies.mjs write them down) as the game takes them: corners welded, laid out for their
 // painted surfaces, with the dark of their nooks worked out by rays.
-//   models <raw dir> <out dir>  ->  arms.bin, bodies.bin
+//   models <raw dir> <out dir>  ->  arms.bin, bodies.bin, rides.bin        (a third word: only that one)
 #include "../src/base/files.h"
 #include "../src/base/jobs.h"
 #include "../src/engine/meshes.h"
@@ -284,8 +284,68 @@ static void bodies(const std::string& in, const std::string& out) {
   writeFile((out + "/bodies.bin").c_str(), o.b.data(), o.b.size());
   std::printf("soldiers: %zu corners, %zu triangles in all, %u clips, %.1f MB\n", bank.v.size(), bank.i.size() / 3, nc, o.b.size() / 1e6);
 }
+// cars and the like (tools/rides.py): each with its own sheet of pictures. In a corner's `mat`: 1 it is on the sheet, 2 painted, 4 glass
+static void rides(const std::string& in, const std::string& out) {
+  Bytes f;
+  if (!readFile((in + "/rides.raw").c_str(), f)) { std::printf("no rides.raw\n"); return; }
+  Reader r(f.data(), f.size());
+  if (std::memcmp(r.take(4), "OGRD", 4)) return;
+  bank = {};
+  Writer w;
+  u32 n = r.get<u32>();
+  w.put(n);
+  size_t tris = 0;
+  for (u32 k = 0; k < n; k++) {
+    w.str(r.str());
+    vec3 lo = r.get<vec3>(), hi = r.get<vec3>();
+    w.put(lo); w.put(hi);
+    u32 lods = r.get<u32>();
+    w.put(lods);
+    for (u32 l = 0; l < lods; l++) {
+      struct V { vec3 p, n; vec2 uv; vec3 c; float kind; };
+      std::vector<V> q;
+      r.list(q);
+      Tracer t;
+      for (size_t i = 0; i + 2 < q.size(); i += 3) if (!((int)q[i].kind & 4)) t.tri(q[i].p, q[i + 1].p - q[i].p, q[i + 2].p - q[i].p, 0);
+      // (the ground it stands on takes light from it too)
+      if (hi.y < 4) { t.tri({-9, 0, -9}, {0, 0, 18}, {18, 0, 0}, 0); t.tri({9, 0, 9}, {0, 0, -18}, {-18, 0, 0}, 0); }
+      t.build();
+      std::vector<SVert> v;
+      std::vector<u32> idx;
+      std::unordered_map<u64, u32> seen;
+      for (size_t i = 0; i + 2 < q.size(); i += 3) {
+        if (length2(cross(q[i + 1].p - q[i].p, q[i + 2].p - q[i].p)) < 1e-14f) continue;
+        for (int c = 0; c < 3; c++) {
+          const V& e = q[i + c];
+          SVert s{};
+          s.pos = e.p;
+          for (int j = 0; j < 3; j++) { s.n[j] = (i8)std::lround(clampv(e.n[j], -1.0f, 1.0f) * 127); s.col[j] = (u8)std::lround(sat(std::sqrt(e.c[j] * 0.25f)) * 255); }
+          s.u = (u16)std::lround(sat(e.uv.x) * 65535); s.v = (u16)std::lround(sat(e.uv.y) * 65535);
+          s.weight[0] = 255; s.col[3] = 255; s.mat = (u8)e.kind;
+          u64 h = hash64(&s, sizeof s);
+          auto it = seen.find(h);
+          if (it == seen.end()) { it = seen.emplace(h, (u32)v.size()).first; v.push_back(s); }
+          idx.push_back(it->second);
+        }
+      }
+      Dark d{&t, {}, 0.7f};
+      jobs().each((int)v.size(), [&](int i) { SVert& s = v[i]; s.col[3] = darkAt(d, s.pos, normalize(vec3(s.n[0], s.n[1], s.n[2]))); }, 64);
+      tris += idx.size() / 3;
+      w.put<i32>(bank.add(v, idx));
+    }
+  }
+  if (r.bad) std::printf("rides.raw: cut short\n");
+  Writer o;
+  o.raw("OGRI", 4);
+  bank.save(o);
+  o.raw(w.b.data(), w.b.size());
+  writeFile((out + "/rides.bin").c_str(), o.b.data(), o.b.size());
+  std::printf("rides: %u, %zu corners, %zu triangles, %.1f MB\n", n, bank.v.size(), tris, o.b.size() / 1e6);
+}
 int main(int argc, char** argv) {
   if (argc < 3) return 1;
-  arms(argv[1], argv[2]);
-  bodies(argv[1], argv[2]);
+  std::string only = argc > 3 ? argv[3] : "";
+  if (only.empty() || only == "arms") arms(argv[1], argv[2]);
+  if (only.empty() || only == "bodies") bodies(argv[1], argv[2]);
+  if (only.empty() || only == "rides") rides(argv[1], argv[2]);
 }

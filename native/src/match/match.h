@@ -105,7 +105,7 @@ class Match {
   void take(std::vector<Ev>& out) { out.clear(); out.swap(ev); heard = 0; }
   double time = 0;
   float clock = 0;                      // left of the match (or the round)
-  int score[2] = {0, 0}, goal = 75, winner = -1, round = 1, rounds[2] = {0, 0};
+  int score[2] = {0, 0}, goal = 75, winner = -1, best = NOONE, round = 1, rounds[2] = {0, 0};
   enum Phase : u8 { WARMUP, PLAY, ROUND_OVER, OVER } phase = WARMUP;
   float phaseT = 0;
   Chat chat;                            // what the bots write

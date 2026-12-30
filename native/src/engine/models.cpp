@@ -31,8 +31,9 @@ bool Models::open(const Pack& assets) {
   std::vector<vec3> means;
   if (!loadSet(assets.get("guns.tex"), gunCol, gunWay, &means)) { logf("models: no surfaces for the weapons"); return false; }
   if (!loadSet(assets.get("soldiers.tex"), bodyCol, bodyWay, nullptr)) { logf("models: no pictures of the soldiers"); return false; }
+  if (!loadSet(assets.get("rides.tex"), rideCol, rideWay, nullptr)) logf("models: no pictures of the cars");
   in = gpu.layout("model_vs", MODEL_IN, countOf(MODEL_IN));
-  for (int k = 0; k < 2; k++) {
+  for (int k = 0; k < 3; k++) {
     if (banks[k].v.empty()) continue;
     vb[k] = gpu.buffer(banks[k].v.data(), (u32)(banks[k].v.size() * sizeof(SVert)), D3D11_BIND_VERTEX_BUFFER);
     ib[k] = gpu.buffer(banks[k].i.data(), (u32)(banks[k].i.size() * 4), D3D11_BIND_INDEX_BUFFER);
@@ -84,7 +85,7 @@ void Models::draw(const Thing& t, bool full) {
   d.now = t.bones; d.was = t.was; d.flags = t.flags; d.layer = (u32)t.layer;
   if (full) {
     d.light = {t.light, t.sun}; d.way = {t.way, t.open}; d.tint = {t.tint, t.shine}; d.paintAt = {t.paintAt, (float)t.paint};
-    d.more = {t.bank == 1 || (t.flags & 1) ? 1.0f : 0.0f, 0, t.hurt, time};
+    d.more = {t.bank || (t.flags & 1) ? 1.0f : 0.0f, 0, t.hurt, time};
   }
   data.put(3);
   const SMesh& m = banks[t.bank].list[t.mesh];
@@ -158,8 +159,10 @@ void Models::hook() {
     pass.v.vp = F.viewProj; pass.v.steady = F.steady; pass.v.last = F.last;
     pass.put(1);
     gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
-    for (int b = 1; b >= 0; b--) {
-      gpu.use(gpu.vs("model_vs"), gpu.ps(b ? low ? "body_ps:LOW=1" : "body_ps" : low ? "gun_ps:LOW=1" : "gun_ps"), in);
+    gpu.psTex(4, rideCol.srv); gpu.psTex(5, rideWay.srv);
+    static const char* const PS[3][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}};
+    for (int b = 2; b >= 0; b--) {
+      gpu.use(gpu.vs("model_vs"), gpu.ps(PS[b][low]), in);
       for (auto& t : things) if (t.bank == b && t.kind == 0 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) draw(t, true);
     }
     if (own.empty()) return;

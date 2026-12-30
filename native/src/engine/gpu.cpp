@@ -234,6 +234,12 @@ void Gpu::makeStates() {
   sampler(3, D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D11_TEXTURE_ADDRESS_BORDER, 1, D3D11_COMPARISON_LESS_EQUAL);
   sampler(4, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_WRAP, 1, D3D11_COMPARISON_NEVER);
 }
+void Gpu::aniso(int n) {
+  D3D11_SAMPLER_DESC d{};
+  d.Filter = D3D11_FILTER_ANISOTROPIC; d.AddressU = d.AddressV = d.AddressW = D3D11_TEXTURE_ADDRESS_WRAP; d.MaxAnisotropy = (UINT)clampv(n, 1, 16); d.ComparisonFunc = D3D11_COMPARISON_NEVER; d.MaxLOD = D3D11_FLOAT32_MAX;
+  ID3D11SamplerState* s = nullptr;
+  if (SUCCEEDED(dev->CreateSamplerState(&d, &s))) { drop(samplers[0]); samplers[0] = s; }
+}
 void Gpu::bindSamplers() { ctx->PSSetSamplers(0, 5, samplers); ctx->VSSetSamplers(0, 5, samplers); }
 void Gpu::state(Blend b, Depth d, Raster r) {
   static const float z[4] = {0, 0, 0, 0};
