@@ -25,7 +25,19 @@ cbuffer Frame : register(b0) {
   float4 lightAt[8];       // lamps that come and go: where, how far they reach
   float4 lightCol[8];      // their colour; w: 1 for a beam
   float4 lightWay[8];      // a beam's way; w: its edge (cosine)
-  uint lights; float wet; float snowy; float indoor;
+  uint lights; float house; float storm; float raining;   // how much of its own light the place has on; 1: a storm stands over it; how hard it rains
+  float4 skyNow;           // what the whole sky gives this moment (the town's glow on its clouds, and lightning); w: how bright the lightning is
+  float4 rainFrom;         // the map of what the rain falls on: from x, z; 1 / its size
+  float4 rainTop;          // the height it is seen from, how deep it goes; how far the wind carries the rain for each metre it falls
+  float4 bolt;             // which way the lightning is; how near
+  float4 fit;              // the light pictures' width by their height; 1: lamps can go out here
+  float4 openFrom;         // the grid of points in the open: where it begins; how many up
+  float4 openStep;         // 1 / its size; how many along z
+  float4 echo;             // 1: what is wet mirrors what is on the screen; what the last picture was multiplied by, undone
+  float4 tank;             // the great tank: its middle, half of it each way (x, z)
+  float4 tankMore;         // the height of its sand and of its water, how long ago it burst (less than nothing: it has not), how bright its lamps are
+  float4 floodFrom;        // the water that has run out of it: the corner of its squares, 1 / how far they reach
+  float4 floodMore;        // the height of the floor; 1: there is some; which way it fell; how much is still in the tank
 };
 
 SamplerState smpAniso : register(s0);     // round and round
@@ -38,18 +50,69 @@ Texture2DArray<float> shadowMap : register(t8);
 TextureCube<float4> skyCube : register(t9);
 Texture2D<float> aoTex : register(t10);
 Texture2D<float4> noiseTex : register(t11);
+Texture2D<float> rainMap : register(t13);          // the highest thing at each place, as deep as it lies under rainTop.x
+Texture2D<float4> wetMap : register(t14);          // how wet the floor is where the roof has gone, how deep that floor lies; where water has run
 
 // the rooms of a place with a roof, each as it looks from its middle: what is polished in one mirrors that. A grid says which room is where (0: none)
 cbuffer Rooms : register(b5) { float4 roomFrom; float4 roomStep; float4 roomLo[40]; float4 roomHi[40]; float4 roomEye[40]; };  // roomFrom.w: 1 if there are any
 TextureCubeArray<float4> roomCube : register(t6);
+TextureCubeArray<float> roomFlash : register(t15);   // ...and as it looks when the sky lights up (the root of it)
 Texture2DArray<uint> roomGrid : register(t7);
 
+Texture2DArray<float> leftTex : register(t17);     // how much of its light each dot of the light pictures still has: lamps go out
+Texture2D<float> leftOpen : register(t18);         // ...and each point in the open, one floor of them over the other
+
+Texture2D<float4> floodTex : register(t23);        // for each square of it: how deep, how fast each way, how white
+
 float sq(float x) { return x * x; }
+// ---- water
+float4 floodAt(float2 xz) { float2 u = (xz - floodFrom.xy) * floodFrom.zw; return floodMore.y < 0.5 || any(u < 0) || any(u > 1) ? 0 : floodTex.SampleLevel(smpLinear, u, 0); }
+float waterOver(float2 xz) { return tankMore.z < 0 ? tankMore.y : tankMore.x + (floodMore.y > 0.5 ? floodTex.SampleLevel(smpLinear, (xz - floodFrom.xy) * floodFrom.zw, 0).r : 0); }
+// the net of light under a surface that moves
+float caustic(float2 p) {
+  float a = noiseTex.SampleLevel(smpWrap, p * 0.13 + time * float2(0.021, 0.013), 0).r, b = noiseTex.SampleLevel(smpWrap, p * 0.15 - time * float2(0.017, 0.019) + 0.43, 0).r;
+  return pow(saturate(1 - abs(a - b) * 5.5), 5);
+}
+static const float3 TANK_A = float3(0.42, 0.085, 0.062);      // what a metre of it takes of the light
+float3 tankGlow(float3 p) { return tankMore.w * float3(0.012, 0.115, 0.150) * exp(-max(0, tankMore.y - p.y) * float3(0.4, 0.16, 0.12)); }   // ...and what it has of its own
+// how far it is from p on along d until one is out of the tank
+float tankWay(float3 p, float3 d) {
+  float3 lo = float3(tank.x - tank.z, tankMore.x - 0.2, tank.y - tank.w), hi = float3(tank.x + tank.z, waterOver(p.xz), tank.y + tank.w);
+  float3 w = 1 / (abs(d) < 1e-4 ? 1e-4 : d), m = max((lo - p) * w, (hi - p) * w);
+  return max(0, min(m.x, min(m.y, m.z)));
+}
+float openLeft(float3 p) {
+  if (fit.y < 0.5) return 1;
+  float3 q = saturate((p - openFrom.xyz) * openStep.xyz);
+  float ny = openFrom.w, nz = openStep.w, y = clamp(q.y * ny - 0.5, 0, ny - 1), y0 = min(floor(y), ny - 2), v = clamp(q.z * nz, 0.5, nz - 0.5);
+  return lerp(leftOpen.SampleLevel(smpLinear, float2(q.x, (y0 * nz + v) / (nz * ny)), 0), leftOpen.SampleLevel(smpLinear, float2(q.x, ((y0 + 1) * nz + v) / (nz * ny)), 0), saturate(y - y0));
+}
 float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 toLin(float3 c) { return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4); }
 float3 toScr(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(abs(c), 1 / 2.4) - 0.055; }
 // noise that goes round in time as the frames do (Jimenez)
 float fine(float2 p) { p += 5.588238 * fmod(frameNo, 64); return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
+float hash21(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+float2 hash22(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
+// 1 under the open sky, 0 under a roof (there is a storm: see rainMap)
+float rainOn(float3 wp) {
+  float2 u = (wp.xz - rainFrom.xy) * rainFrom.zw;
+  if (any(u < 0.002) || any(u > 0.998)) return 1;
+  return rainMap.SampleCmpLevelZero(smpShadow, u, (rainTop.x - wp.y) / rainTop.y);
+}
+// how standing water leans at p (m) where drops have just struck it
+float2 rings(float2 p) {
+  float2 o = 0;
+  [unroll] for (int k = 0; k < 2; k++) {
+    float2 q = p * (k ? 4.7 : 3.1) + k * 7.31, c = floor(q);
+    float h = hash21(c + k * 17), t = time * (1.0 + h * 0.6) + h * 9, n = floor(t);
+    t -= n;
+    float2 d = frac(q) - 0.5 - (hash22(c + n * 3.7) - 0.5) * 0.44;
+    float l = length(d), w = (l - t * 0.40) / 0.05;
+    o += d / max(l, 1e-3) * (exp(-w * w) * sq(1 - t) * sin(w * 2.6));
+  }
+  return o * raining;
+}
 
 float3 fogged(float3 c, float3 wp) {
   float3 v = wp - eye;
@@ -98,8 +161,50 @@ bool roomAt(float3 wp, float3 n, float3 r, float rough, out float3 c) {
   float t = max(0.05, min(m.x, min(m.y, m.z)));
   float3 d = wp + r * t - roomEye[k].xyz;
   float wide = 2.6 * rough * rough * t / max(0.3, length(d));
-  c = roomCube.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 81.5))).rgb;
+  c = roomCube.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 81.5))).rgb * (house * roomEye[k].w);
+  [branch] if (storm > 0.5) c += skyNow.rgb * sq(roomFlash.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 40.7))));
   return true;
+}
+// ---- what is seen in a wet floor, looked for in the picture itself: how far off things are now, and how they looked a frame ago. Along r from wp, over the
+// screen in steps; rgb: its light, a: how sure (nothing found, or it lies past the picture's edge: 0)
+Texture2D<float> halfZ : register(t21);
+Texture2D<float4> lastPic : register(t22);
+float4 echoAt(float3 wp, float3 r, float2 at) {
+  float3 o = wp - eye, P = float3(dot(o, eyeRight), dot(o, eyeUp), dot(o, eyeFwd)), D = float3(dot(r, eyeRight), dot(r, eyeUp), dot(r, eyeFwd));
+  float len = D.z < -1e-4 ? min(90, (P.z - 0.2) / -D.z) : 90;
+  float3 E = P + D * len;
+  float2 k = 0.5 / float2(tanX, -tanY), a = P.xy / P.z * k + 0.5, d = E.xy / E.z * k + 0.5 - a;
+  float ka = 1 / P.z, dk = 1 / E.z - ka;
+  float2 lim = (d > 0 ? 1 - a : a) / max(abs(d), 1e-6);
+  float part = min(1, min(lim.x, lim.y));
+  d *= part; dk *= part;
+  const int N = 26;
+  float off = fine(at + 11.3), was = 0, zw = P.z, hit = -1, begin = saturate(1.6 / max(1, length(d * screen) * 0.5));
+  [loop] for (int i = 0; i < N; i++) {
+    float t = begin + (1 - begin) * (i + off) / N, z = 1 / (ka + dk * t), s = halfZ.SampleLevel(smpPoint, a + d * t, 0);
+    if (max(z, zw) > s * 1.004 + 0.01 && min(z, zw) < s + 0.35 + s * 0.03) { hit = t; break; }
+    was = t; zw = z;
+  }
+  float2 u;
+  float z2, sure = 1;
+  if (hit >= 0) {
+    [unroll] for (int j = 0; j < 5; j++) { float m = (was + hit) * 0.5; if (1 / (ka + dk * m) > halfZ.SampleLevel(smpPoint, a + d * m, 0)) hit = m; else was = m; }
+    u = a + d * hit; z2 = halfZ.SampleLevel(smpPoint, u, 0);
+    sure = saturate(2 - abs(1 / (ka + dk * hit) - z2) / (0.12 + z2 * 0.015));
+  } else {
+    // (nothing in the way all along, and the open sky at the end of it)
+    u = a + d * 0.998; z2 = halfZ.SampleLevel(smpPoint, u, 0);
+    sure = z2 > 180 ? 1 : 0;
+  }
+  float2 e = min(u, 1 - u);
+  sure *= saturate(e.x * 14) * saturate(e.y * 14);
+  if (sure <= 0) return 0;
+  // (where that was in the last picture)
+  float2 q = u * float2(2, -2) + float2(-1, 1);
+  float4 l = mul(lastViewProj, float4(eye + (eyeRight * (q.x * tanX) + eyeUp * (q.y * tanY) + eyeFwd) * min(z2, 400), 1));
+  float2 v = l.xy / l.w * float2(0.5, -0.5) + 0.5;
+  if (any(v < 0) || any(v > 1)) return 0;
+  return float4(min(lastPic.SampleLevel(smpLinear, v, 0).rgb, 24) * echo.y, sure);
 }
 struct Skin { float3 albedo; float rough; float3 n; float metal; float3 f0; float ao; };
 

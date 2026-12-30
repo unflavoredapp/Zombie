@@ -39,6 +39,7 @@ int PhysWorld::makeBody(const std::vector<u32>& list, vec3 v, vec3 w, u32 by) {
     for (u32 b : bs) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; if (pieces[o].mark != m) { if (pieces[o].state == STANDS || pieces[o].state == LIES) { bare(o); shake(o); } cut(b); } }
     if (p.state == STANDS || p.state == LIES) { openUp(k); dirty(k); unplace(k); dropCols(k); if (p.state == LIES) lying--; }
     p.state = FALLS;
+    if (p.flags & P_LAMP) dark(k);
     p.flags &= ~(P_GROUND | P_HUNG);
     p.by = by;
     p.shape.pos -= B.x;
@@ -199,6 +200,8 @@ void PhysWorld::step(float dt) {
   settleWait -= dt;
   for (size_t i = 0; i < laid.size();) { if ((laid[i].t -= dt) <= 0) { laid[i] = laid.back(); laid.pop_back(); } else i++; }
   if (!shaken.empty() && settleWait <= 0) { support(false); settleWait = 0.07f; }
+  if (!belts.empty()) beltsStep(dt);
+  flood.step(*this, dt);
   bodiesStep(dt);
 }
 
@@ -248,6 +251,9 @@ void PhysWorld::bodiesStep(float dt) {
     H.push_back(h);
   };
   static thread_local std::vector<u32> list;
+  struct Smash { u32 k; vec3 dir, at; u32 by; };
+  static thread_local std::vector<Smash> smash;
+  smash.clear();
   for (int i : live) {
     Body& B = bodies[i];
     if (B.asleep) continue;
@@ -273,6 +279,8 @@ void PhysWorld::bodiesStep(float dt) {
         if (!(p.flags & P_SOLID) && !(p.state == LIES && p.mass > 15)) continue;
         Contact c;
         if (!touch(o, obbOf(p.shape), reach, c)) continue;
+        // (glass does not hold what comes at it: it breaks, and that goes on)
+        if (p.flags & P_PANE && !tankGlass(p.mat) && B.mass > 0.8f && length2(B.v) > 1.0f) { smash.push_back({j, normalize(B.v), c.count ? c.p[0].at : p.mid, B.by}); continue; }
         for (int q = 0; q < c.count; q++) put(i, -1, c.p[q].at, c.n, c.p[q].deep, 0.62f, 0.12f);
       }
       // the earth
@@ -284,6 +292,7 @@ void PhysWorld::bodiesStep(float dt) {
       if (H.size() - from > 160) break;
     }
   }
+  for (auto& s : smash) if (pieces[s.k].state == STANDS) { pane(s.k, s.dir, s.by, &s.at); for (int i : live) if (bodies[i].by == s.by && bodies[i].box.holds(s.at)) bodies[i].v *= 0.94f; }
   // each other
   std::sort(live.begin(), live.end(), [&](int a, int b) { return bodies[a].box.lo.x < bodies[b].box.lo.x; });
   for (size_t p = 0; p < live.size(); p++) {

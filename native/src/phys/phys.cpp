@@ -27,9 +27,10 @@ void PhysWorld::unplace(u32 k) {
   squares(pieces[k].box, [&](size_t s) { auto& v = grid[s].pieces; for (size_t i = 0; i < v.size(); i++) if (v[i] == k) { v[i] = v.back(); v.pop_back(); break; } });
 }
 static bool upright(const mat3& m) { return m.c[1].y > 0.9999f; }
+bool tankGlass(u16 mat) { static const int t = matOf("tank_glass"); return mat == t; }
 void PhysWorld::addCols(u32 k, const std::vector<Col>* own) {
   Piece& p = pieces[k];
-  changed.push_back(p.box);
+  changed.push_back(p.box); flood.stale(p.box);
   auto put = [&](Col c) {
     c.piece = k; c.gone = false;
     u32 i = (u32)cols.size();
@@ -39,7 +40,7 @@ void PhysWorld::addCols(u32 k, const std::vector<Col>* own) {
   };
   if (own) { for (auto& c : *own) put(c); return; }
   Col c{};
-  c.flags = COL_STATIC;
+  c.flags = COL_STATIC | (matDefs()[p.mat].flags & MF_CUT || (p.flags & P_PANE && !tankGlass(p.mat)) ? (u32)COL_NOBULLET : 0u);   // (bars, mesh and panes let a round by)
   const Prism& q = p.shape;
   Obb o = obbOf(q);
   c.x = o.c.x; c.z = o.c.z; c.y0 = p.box.lo.y; c.y1 = p.box.hi.y;
@@ -58,7 +59,7 @@ void PhysWorld::addCols(u32 k, const std::vector<Col>* own) {
   put(c);
 }
 void PhysWorld::dropCols(u32 k) {
-  if (!pieces[k].cols.empty()) changed.push_back(pieces[k].box);
+  if (!pieces[k].cols.empty()) changed.push_back(pieces[k].box), flood.stale(pieces[k].box);
   for (u32 i : pieces[k].cols) {
     Col& c = cols[i];
     c.gone = true;
@@ -100,6 +101,7 @@ void PhysWorld::take(u32 k) {
   if (p.state == GONE) return;
   if (p.state != FALLS) { dirty(k); unplace(k); dropCols(k); }
   if (p.state == LIES) lying--;
+  if (p.flags & P_LAMP) dark(k);
   std::vector<u32> mine = p.bonds;
   openUp(k);
   for (u32 i : mine) { Bond& b = bonds[i]; u32 o = b.a == k ? b.b : b.a; bare(o); shake(o); cut(i); }
@@ -114,6 +116,18 @@ void PhysWorld::take(u32 k) {
   }
 }
 
+void PhysWorld::dark(u32 k) {
+  Piece& p = pieces[k];
+  if (p.flags & P_OUT) return;
+  p.flags |= P_OUT;
+  // (one of many panels, or a shard: the lamp is out when the first of them goes)
+  if (p.part == NOBODY || p.part >= lampOf.size() || lampOf[p.part] < 0) return;
+  const LampPart& l = map->lampParts[lampOf[p.part]];
+  lampOf[p.part] = -1;
+  lampOn[l.lamp] = std::max(0.0f, lampOn[l.lamp] - l.much);
+  if (lampOn[l.lamp] < 0.02f) lampOn[l.lamp] = 0;
+  lampsNew.push_back(l.lamp);
+}
 void PhysWorld::bare(u32 k) {
   Piece& p = pieces[k];
   // (one in a piece shows all its sides already; a panel or a shard has another edge laid open)
@@ -199,6 +213,9 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   bool isle = m.gridHalf > 400;
   reset();
   era++;
+  lampOn.assign(m.lampCount + 1, 1.0f); lampOf.assign(m.parts.size(), -1); lampsNew.clear();
+  for (size_t k = 0; k < m.lampParts.size(); k++) lampOf[m.lampParts[k].part] = (i32)k;
+  for (u32 k = 1; k <= m.lampCount; k++) lampsNew.push_back((u16)k);   // (all of them as they were built)
   grid.assign((size_t)gn * gn, Square{});
   cellDirty.assign((size_t)cellsX * cellsX, 0);
 
@@ -334,6 +351,8 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   }
   hang();
   support(true);
+  makeBelts();
+  flood.begin(*this, m.meta["arena"]["tank"]);
   shaken.clear();
   std::fill(cellDirty.begin(), cellDirty.end(), 0);
   changed.clear();
@@ -387,6 +406,13 @@ void PhysWorld::hang() {
           }
         }
       }
+#ifndef _WIN32
+      if (std::getenv("FLOATS") && best > 0.02f) {   // (tools: what floats, and how far from what)
+        Box3 b;
+        for (u32 k : isle) { b.add(pieces[k].box.lo); b.add(pieces[k].box.hi); }
+        std::printf("floats %.2f m: %-12s x%-3zu at %6.1f %5.2f %6.1f, %.2f x %.2f x %.2f; nearest %s\n", best, matDefs()[pieces[a == NOBODY ? s : a].mat].name, isle.size(), b.mid().x, b.mid().y, b.mid().z, b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z, c == NOBODY ? "-" : matDefs()[pieces[c].mat].name);
+      }
+#endif
       if (a != NOBODY && best < reach) { bond(a, c, at, normalize(pieces[c].mid - pieces[a].mid), 0.01f); for (u32 k : isle) pieces[k].flags |= P_HUNG; tied++; }
       else if (round == 11) for (u32 k : isle) pieces[k].flags |= P_FIXED;  // (nothing near at all: it stays)
     }
@@ -454,7 +480,7 @@ float PhysWorld::ground(float x, float z, float y, float r, u32* who) const {
       if (heightOf(pieces[c.piece].shape, c, x, z, r, a, t) && t > h && t <= lim) { h = t; if (who) *who = c.piece; }
     }
   });
-  return h;
+  return belts.empty() ? h : beltGround(x, z, lim, h, who);
 }
 float PhysWorld::ceiling(float x, float z, float from, float r) const {
   float h = 1e9f;
@@ -599,6 +625,7 @@ bool PhysWorld::push(vec3& p, float r, float h, Way& way) const {
         if (loose && way.through) continue;
         vec3 was = p;
         if (!pushCol(c, p, r, lo, hi)) continue;
+        if (q.flags & P_PANE && !tankGlass(q.mat)) way.pane = c.piece;
         if (loose) {
           // (in it already: it does not keep him)
           vec3 f = way.from ? *way.from : want;
@@ -714,11 +741,15 @@ bool PhysWorld::ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip) const {
       if (rayObb(B.obb[q], lo, ld, best, t, n) && t < best) { best = t; h.piece = B.pieces[q]; h.body = b; h.n = R * n; h.out = t + 0.2f; any = true; }
     }
   }
+  bool belt = false;
+  if (!belts.empty()) { float t; vec3 n; u32 who; if (beltRay(o, d, best, t, n, who)) { best = t; h.piece = who; h.body = -1; h.n = n; h.out = t + 0.3f; any = belt = true; } }
   float g = rayGround(*map, o, d, best);
   if (g >= 0 && g < best) { best = g; h.piece = NOBODY; h.body = -1; h.ground = true; h.stuff = matDefs()[map->groundMat].stuff; h.mat = map->groundMat; vec3 p = o + d * g; h.n = map->groundNormal(p.x, p.z); any = true; }
   if (!any) return false;
   h.t = best;
+  if (h.ground) belt = false;
   if (h.piece != NOBODY) { h.stuff = pieces[h.piece].stuff; h.mat = pieces[h.piece].mat; }
+  if (belt) h.stuff = Stuff::METAL;
   if (length2(h.n) < 0.5f) h.n = -d;
   return true;
 }
@@ -729,17 +760,33 @@ bool PhysWorld::clear(vec3 a, vec3 b) const {
   RayHit h;
   return !ray(a, d / l, l, h);
 }
-bool PhysWorld::panes(vec3 o, vec3 d, float far, std::vector<std::pair<float, u32>>& out) const {
+bool PhysWorld::along(vec3 o, vec3 d, float far, u16 what, std::vector<std::pair<float, u32>>& out) const {
   out.clear();
-  Box3 b;
-  b.add(o); b.add(o + d * far);
-  std::vector<u32> list;
-  near(b, list);
-  for (u32 k : list) {
-    if (!(pieces[k].flags & P_PANE)) continue;
-    float t;
-    vec3 n;
-    if (rayPrism(pieces[k].shape, o, d, far, t, n)) out.push_back({t, k});
+  Seen& seen = SEEN;
+  auto& pieceSeen = seen.pieces;
+  u32 st = ++seen.st;
+  if (pieceSeen.size() < pieces.size()) pieceSeen.resize(pieces.size() + 256, 0);
+  float fx = (o.x - gfrom) / GRID, fz = (o.z - gfrom) / GRID;
+  int i = (int)std::floor(fx), j = (int)std::floor(fz), sx = d.x > 0 ? 1 : d.x < 0 ? -1 : 0, sz = d.z > 0 ? 1 : d.z < 0 ? -1 : 0;
+  float dx = sx ? GRID / std::fabs(d.x) : 1e30f, dz = sz ? GRID / std::fabs(d.z) : 1e30f, tx = sx > 0 ? (i + 1 - fx) * dx : sx < 0 ? (fx - i) * dx : 1e30f, tz = sz > 0 ? (j + 1 - fz) * dz : sz < 0 ? (fz - j) * dz : 1e30f;
+  for (int guard = 0; guard < gn * 3; guard++) {
+    if (i < 0 || j < 0 || i >= gn || j >= gn) { if ((sx > 0 && i >= gn) || (sx < 0 && i < 0) || (sz > 0 && j >= gn) || (sz < 0 && j < 0) || (!sx && !sz)) break; }
+    else for (u32 k : grid[(size_t)j * gn + i].pieces) {
+      const Piece& p = pieces[k];
+      if (!(p.flags & what) || pieceSeen[k] == st) continue;
+      pieceSeen[k] = st;
+      if (p.flags & P_OUT && !(p.flags & what & P_PANE)) continue;
+      float t;
+      vec3 n;
+      if (rayPrism(p.shape, o, d, far, t, n)) { out.push_back({t, k}); continue; }
+      // (a small lens is hit as well by what goes by it a hand's breadth off)
+      if (!(p.flags & P_LAMP) || maxOf(p.box.hi - p.box.lo) > 0.45f) continue;
+      vec3 m = p.mid - o;
+      t = dot(m, d);
+      if (t > 0 && t < far + 0.1f && length2(m - d * t) < 0.0225f) out.push_back({t, k});
+    }
+    if (std::min(tx, tz) > far) break;
+    if (tx < tz) { i += sx; tx += dx; } else { j += sz; tz += dz; }
   }
   std::sort(out.begin(), out.end());
   return !out.empty();

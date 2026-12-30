@@ -78,6 +78,7 @@ void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
     if (p.flags & (P_FIXED | P_GHOST)) continue;
     float d = distTo(obbOf(p.shape), at);
     if (p.flags & P_PANE) { if (d < radius * 2.8f) hit.push_back({d, k}); }
+    else if (p.flags & P_LAMP && d < radius * 1.9f && d >= radius) { lampHit(k, p.mid, normalize(p.mid - at), 1e3f, by); continue; }
     else if (p.flags & P_PROP) { if (d < radius * 1.6f) hit.push_back({d, k}); }
     else if (d < radius * (shock > 2 ? 2.0f : 1.6f)) hit.push_back({d, k});
   }
@@ -144,7 +145,8 @@ void PhysWorld::strike(u32 k, vec3 at, vec3 dir, float damage, u32 by) {
     if (p.body >= 0) { Body& B = bodies[p.body]; B.v += dir * std::min(2.0f, damage * 0.06f * B.im * 10); B.asleep = false; B.still = 0; }
     return;
   }
-  if (p.flags & P_PANE) { pane(k, dir, by); return; }
+  if (p.flags & P_PANE) { if (tankGlass(p.mat)) flood.shot(*this, k, at, dir, damage, by); else pane(k, dir, by, &at); return; }
+  if (p.flags & P_LAMP && !(p.flags & P_OUT)) { lampHit(k, at, dir, damage, by); return; }
   float tough = 0.35f + stuffDef(p.stuff).tough;
   Wear* w = nullptr;
   for (auto& q : wear) if (q.piece == k && (p.flags & P_PROP || dist(q.at, at) < 0.38f)) { w = &q; break; }
@@ -161,12 +163,35 @@ void PhysWorld::strike(u32 k, vec3 at, vec3 dir, float damage, u32 by) {
   w->n = 0;
   breakAt(k, at, clampv(stuffDef(p.stuff).chunk * 0.6f, 0.14f, 0.32f), at - dir, 2.6f, by);
 }
-void PhysWorld::pane(u32 k, vec3 dir, u32 by) {
+void PhysWorld::pane(u32 k, vec3 dir, u32 by, const vec3* hit) {
   Piece& p = pieces[k];
   if (p.state == GONE) return;
   (void)by;
-  events.push_back({PhysEvent::PANE, Stuff::GLASS, p.mid, dir, std::sqrt(p.shape.area()), p.shape.area()});
+  const Obb o = obbOf(p.shape);
+  const int a = (p.shape.ax + 1) % 3, b = (p.shape.ax + 2) % 3;
+  PhysEvent e{PhysEvent::PANE, Stuff::GLASS, p.mid, dir, std::sqrt(p.shape.area()), p.shape.area(), o.m.c[a] * o.h[a], o.m.c[b] * o.h[b], hit ? *hit : p.mid};
+  e.floor = ground(p.mid.x + dir.x * 0.4f, p.mid.z + dir.z * 0.4f, p.mid.y - std::fabs(e.u.y + e.v.y) * 0.5f, 0.1f);
+  const bool tank = tankGlass(p.mat);
   take(k);
+  events.push_back(e);
+  if (tank) flood.gone(*this, k, dir, by);
+}
+// a lamp is struck: one with a small glass is out at once, a panel or a screen takes more
+void PhysWorld::lampHit(u32 k, vec3 at, vec3 dir, float damage, u32 by) {
+  Piece& p = pieces[k];
+  if (p.state == GONE || p.flags & P_OUT) return;
+  const bool screen = matDefs()[p.mat].flags & MF_PRINT;
+  float need = screen ? 90 : p.shape.area() > 0.5f ? 24 : 0;
+  if (damage < need) {
+    Wear* w = nullptr;
+    for (auto& q : wear) if (q.piece == k) { w = &q; break; }
+    if (!w) { if (wear.size() > 400) wear.erase(wear.begin(), wear.begin() + 100); wear.push_back({k, at, 0}); w = &wear.back(); }
+    if ((w->n += damage) < need) { events.push_back({PhysEvent::LAMP, Stuff::GLASS, at, dir, 0.3f, 1}); return; }
+  }
+  p.by = by;
+  dark(k);
+  openUp(k); dirty(k);
+  events.push_back({PhysEvent::LAMP, Stuff::GLASS, screen ? at : p.mid, dir, std::sqrt(p.shape.area()), 0});
 }
 void PhysWorld::propHit(u32 k, vec3 at, float power, u32 by) {
   Piece& p = pieces[k];
@@ -466,7 +491,7 @@ void PhysWorld::support(bool first, bool all) {
   std::vector<u32> way;
   u32 t_ = 0;
   auto stands = [&](u32 k) {
-    if (pieces[k].mark == m || !can(k)) return false;
+    if (pieces[k].mark == m || !can(k) || pieces[k].flags & P_PANE) return false;
     way.clear();
     bool ok = true;
     for (u32 i = k; i != NOBODY; i = pieces[i].under) {
@@ -494,7 +519,7 @@ void PhysWorld::support(bool first, bool all) {
     while (!q.empty()) {
       auto [d, k] = q.top();
       q.pop();
-      if (d > pieces[k].high) continue;
+      if (d > pieces[k].high || pieces[k].flags & P_PANE) continue;   // (glass holds nothing up)
       for (u32 b : pieces[k].bonds) {
         u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a;
         Piece& t = pieces[o];
@@ -541,12 +566,13 @@ void PhysWorld::support(bool first, bool all) {
     Hold h[24];
     int n = 0;
     float sum = 0, low = FAR;
-    for (u32 b : p.bonds) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; float d = pieces[o].flags & P_FIXED ? 0 : pieces[o].mark == m || rest(o) ? pieces[o].high : FAR; if (d < p.high - 1e-4f) low = std::min(low, d); }
+    for (u32 b : p.bonds) { u32 o = bonds[b].a == k ? bonds[b].b : bonds[b].a; if (pieces[o].flags & P_PANE) continue; float d = pieces[o].flags & P_FIXED ? 0 : pieces[o].mark == m || rest(o) ? pieces[o].high : FAR; if (d < p.high - 1e-4f) low = std::min(low, d); }
     for (u32 b : p.bonds) {
       if (n >= 24) break;
       Bond& B = bonds[b];
       u32 o = B.a == k ? B.b : B.a;
       bool fixed = pieces[o].flags & P_FIXED;
+      if (pieces[o].flags & P_PANE) continue;
       float d = fixed ? 0 : pieces[o].mark == m || rest(o) ? pieces[o].high : FAR;
       if (d >= p.high - 1e-4f) continue;
       float flat = std::fabs(B.n.y), way = flat > 0.6f ? (B.at.y <= p.mid.y + 0.02f ? 1.0f : 0.22f) : 0.34f;
@@ -610,6 +636,8 @@ void PhysWorld::letGo(std::vector<u32>& list, u32 by) {
   u32 m = ++stamp;
   for (u32 k : list) pieces[k].mark = m;
   std::vector<u32> lot;
+  // (panes break where they are the moment their frame goes)
+  for (u32 s : list) if (pieces[s].flags & P_PANE && pieces[s].state == STANDS) pane(s, {0, -1, 0}, by);
   for (u32 s : list) {
     if (pieces[s].mark != m || pieces[s].state == GONE || pieces[s].state == FALLS) continue;
     lot.assign(1, s);

@@ -66,7 +66,7 @@ LitAt Models::litAt(vec3 p) const {
   if (!renderer.map || renderer.map->probes.v.empty()) return l;
   float o[7];
   renderer.map->openAt(p, o);
-  l.light = {o[0], o[1], o[2]}; l.way = {o[3], o[4], o[5]}; l.sun = sat(o[6]);
+  l.light = vec3(o[0], o[1], o[2]) * renderer.lampLeft(p); l.way = {o[3], o[4], o[5]}; l.sun = sat(o[6]);
   float k = sat(luma(l.light) / std::max(1e-3f, luma(renderer.env.skyUp) * 0.318f) * 1.1f);
   l.open = k * k;
   return l;
@@ -122,7 +122,7 @@ void Models::hook() {
     auto& F = renderer.frame.v;
     if (own.empty() || !renderer.shadowMap() || !renderer.q.rich) return;
     int size = renderer.shadowMap().w;
-    vec3 L = renderer.env.sunDir, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
+    vec3 L = renderer.sunWay, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
     mat4 look = lookAt(ownMid + L * 2.0f, ownMid, up), all = orthographic(-ownReach, ownReach, -ownReach, ownReach, 0, 4) * look, toTex;
     toTex.m[0] = 0.5f; toTex.m[5] = -0.5f; toTex.m[12] = 0.5f; toTex.m[13] = 0.5f;
     F.sun[3] = toTex * all;
@@ -226,6 +226,7 @@ void Models::portrait(Tex& to, int w, int h, const mat4& vp, vec3 eye, vec3 sunD
   if (!shotCol || shotCol.w < W || shotCol.h < H) { int a = std::max(W, shotCol.w), b = std::max(H, shotCol.h); shotCol.free(); shotDepth.free(); shotCol = gpu.texture(a, b, DXGI_FORMAT_R16G16B16A16_FLOAT, TU_TARGET); shotDepth = gpu.texture(a, b, DXGI_FORMAT_D32_FLOAT, TU_DEPTH); }
   auto& F = renderer.frame.v;
   auto keep = F;
+  F.storm = 0; F.house = 1;
   F.viewProj = F.steady = F.last = vp; F.eye = eye; F.sunDir = sunDir; F.sunCol = sun; F.expose = 1; F.fogK = 0; F.lights = 0; F.sunSplit = {0, 0, 0, 0}; F.frameNo = 0; F.time = time;
   gpu.bindSamplers();
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

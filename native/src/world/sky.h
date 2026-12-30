@@ -11,6 +11,7 @@ struct SkyDef {
   float power = 1;             // the sun's strength (0 at night)
   vec3 night{0, 0, 0};         // what the sky gives off itself
   u32 seed = 1;
+  bool storm = false;          // no sun at all: low clouds over a town by night, and its houses all along the rim of it
 };
 class Sky {
  public:
@@ -23,5 +24,6 @@ class Sky {
  private:
   vec3 sun_;
   float cloudAt(vec3 p, bool fine) const;
+  vec3 stormy(vec3 d) const;
   vec3 through(vec3 p, vec3 d) const;
 };

@@ -128,7 +128,8 @@ void Hud::bombs(Play& p) {
     if (p.mine.bomb) { say = at ? (p.mine.actT > 0 ? "Arming" : "Hold " + settings.label(A_USE) + " to arm the bomb") : "You have the bomb"; bg = Ink(0xffb02e, 0.95f); ink = Ink(0x17130a); }
     else if (B.s == Match::Bomb::ARMED && !attack && dist(p.mine.p, B.p) < 1.9f) { say = p.mine.actT > 0 ? "Defusing" : "Hold " + settings.label(A_USE) + " to defuse"; bg = Ink(0x2fa8ff, 0.95f); ink = Ink(0x06121c); }
     else if (B.s == Match::Bomb::ARMED) { say = attack ? "The bomb is armed: hold it" : "The bomb is armed: defuse it"; bg = Ink(0x8f1f17, 0.9f); }
-    else if (B.s == Match::Bomb::LIES && attack) say = "The bomb has been dropped";
+    else if (B.s == Match::Bomb::LIES && attack && p.board.phase == Match::PLAY && dist(p.mine.p, B.p) < 1.9f) { say = settings.label(A_USE) + "  Pick up the bomb"; bg = Ink(0xffb02e, 0.95f); ink = Ink(0x17130a); }
+    else if (B.s == Match::Bomb::LIES && attack) say = B.fresh ? "The bomb lies in front of you" : "The bomb has been dropped";
   }
   if (!say.empty()) {
     float w = ui.width(say, F_SAIRA_BOLD, 13) + 24;

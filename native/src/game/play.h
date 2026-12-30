@@ -2,6 +2,7 @@
 // and what is shown of it - now, or a few seconds ago out of the eyes of whoever got us.
 #pragma once
 #include "../engine/window.h"
+#include "reef.h"
 #include "stage.h"
 #include "people.h"
 #include <condition_variable>
@@ -131,9 +132,12 @@ class Play {
     struct B { u32 id; vec3 x; quat q; float r; bool asleep; };
     std::vector<B> bodies;
     std::vector<std::pair<u32, std::shared_ptr<std::array<MeshOut, 3>>>> fresh;
+    std::vector<std::pair<u16, float>> lamps;            // ...and how much those that have gone out still shine
     std::vector<u32> ended;
+    std::unique_ptr<FloodNow> flood;                     // the great tank, when anything about it is another way
     float ms = 0;
   } out;
+  float floodWas = -2; size_t leaksWere = 99;
   Moment a, b;
   float acc = 0, shownK = 0;
   std::deque<std::shared_ptr<const Moment>> tape;   // the last few seconds

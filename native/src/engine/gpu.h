@@ -36,7 +36,7 @@ struct Buf {
   u32 bytes = 0, stride = 0;
   void free() { drop(srv); drop(b); bytes = 0; }
 };
-enum TexUse { TU_SHOW = 0, TU_TARGET = 1, TU_DEPTH = 2, TU_CUBE = 4, TU_CHANGE = 8 };
+enum TexUse { TU_SHOW = 0, TU_TARGET = 1, TU_DEPTH = 2, TU_CUBE = 4, TU_CHANGE = 8, TU_LIST = 16 /* one of a list to the shader, though it is alone */ };
 
 class Gpu {
  public:

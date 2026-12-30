@@ -1,4 +1,5 @@
 #include "sky.h"
+#include "surfaces.h"
 
 // (kilometres, and light in the units of the game: the sun over the air gives 20)
 static const float R0 = 6360, RT = 6460;
@@ -32,6 +33,7 @@ Sky::Sky(const SkyDef& d) : def(d) {
   sun_ = through({0, R0 + 0.05f, 0}, def.sun) * (SUN * def.power);
 }
 vec3 Sky::air(vec3 dir) const {
+  if (def.storm) return vec3(0.060f, 0.052f, 0.050f);   // (the rain in the light of the town)
   vec3 o{0, R0 + 0.05f, 0}, d = normalize(vec3(dir.x, std::max(dir.y, 0.004f), dir.z));
   float far = reach(o, d, RT), mu = dot(d, def.sun), pr = 3 / (16 * PI) * (1 + mu * mu), g = 0.8f, gg = g * g;
   float pm = 3 / (8 * PI) * ((1 - gg) * (1 + mu * mu)) / ((2 + gg) * std::pow(1 + gg - 2 * g * mu, 1.5f));
@@ -79,7 +81,44 @@ float Sky::cloudAt(vec3 p, bool fine) const {
   float edge = 1 - def.clouds * (0.72f + 0.56f * big);
   return sat((n / w * 0.92f + 0.04f - edge * 0.86f) * 5.5f) * shape;
 }
+// a storm over a town: clouds in heaps, lit from under by what shines down there, and against them the roofs of it with their windows
+vec3 Sky::stormy(vec3 dir) const {
+  vec3 d = normalize(dir);
+  const float y = std::max(0.0f, d.y);
+  vec2 q = vec2(d.x, d.z) * (1.35f / (y + 0.16f));
+  float n = 0, a = 0.5f, w = 0, r = 0;
+  vec3 p{q.x, 0.7f, q.y};
+  for (int o = 0; o < 6; o++) { float v = noise3(p, def.seed + o * 5); n += v * a; r += (1 - std::fabs(v * 2 - 1)) * a; w += a; a *= 0.53f; p = p * 2.07f + vec3(3.1f, 1.3f, 7.7f); }
+  n /= w; r /= w;
+  float heap = smooth(0.30f, 0.72f, n * 0.62f + r * 0.38f);
+  vec3 glow = vec3(0.150f, 0.098f, 0.066f) * std::exp(-y * 4.2f) + vec3(0.020f, 0.023f, 0.031f) * std::exp(-y * 1.1f), slate{0.016f, 0.025f, 0.043f};
+  vec3 c = glow * (0.34f + 1.05f * heap) + slate * (0.45f + 0.9f * heap);
+  // the town: three rows of houses, the further the greyer
+  const float el = std::asin(clampv(d.y, -1.0f, 1.0f)), az = std::atan2(d.x, -d.z);
+  auto h1 = [&](int i, u32 s) { return h3(i, (int)s, 17, def.seed + 91); };
+  for (int row = 2; row >= 0; row--) {
+    const float wide = row == 0 ? 0.105f : row == 1 ? 0.064f : 0.04f, tall = row == 0 ? 0.050f : row == 1 ? 0.074f : 0.098f, far = row * 0.34f;
+    int k = (int)std::floor(az / wide), i = wrapIndex(k, (int)std::floor(TAU / wide));
+    float u = az / wide - k, h = tall * (0.30f + 0.70f * h1(i, row * 7) * (0.35f + 0.65f * h1(i / 5, row * 7 + 1)));
+    // (steps in its outline)
+    float cut = h1(i, row * 7 + 2);
+    if (cut > 0.45f && (u < 0.22f || u > 0.80f)) h *= 0.74f;
+    if (u < 0.03f || u > 0.97f) h *= 0.4f;
+    if (el > h) { if (row == 2 && h > 0.075f && el < h + 0.004f && std::fabs(u - 0.5f) < 0.03f) c += vec3(1.5f, 0.10f, 0.05f); continue; }
+    vec3 wall = mix(vec3(0.010f, 0.011f, 0.014f), c * 0.75f, far + 0.12f);
+    float wx = u * wide * 210 / (1 + row * 0.35f), wy = el * 240 / (1 + row * 0.35f);
+    int cx = (int)std::floor(wx), cy = (int)std::floor(wy);
+    float fx = wx - cx, fy = wy - cy, on = h3(cx + i * 31, cy, row, def.seed + 5), whole = h3(i * 3 + cx / 3, cy, row, def.seed + 6);
+    if (fx > 0.22f && fx < 0.80f && fy > 0.25f && fy < 0.78f && on > (whole > 0.8f ? 0.30f : 0.74f)) {
+      float tint = h3(cx + i * 17, cy * 3, row, def.seed + 8);
+      wall += (tint < 0.62f ? vec3(0.62f, 0.40f, 0.20f) : tint < 0.9f ? vec3(0.52f, 0.50f, 0.44f) : vec3(0.22f, 0.38f, 0.60f)) * (0.35f + 1.1f * on * on) * (1 - far * 0.55f);
+    }
+    c = wall;
+  }
+  return c;
+}
 vec3 Sky::look(vec3 dir) const {
+  if (def.storm) return stormy(dir);
   vec3 bg = air(dir);
   if (def.clouds <= 0.01f || dir.y < 0.012f) return bg;
   vec3 d = normalize(dir), o{0, R0, 0};

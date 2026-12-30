@@ -159,6 +159,7 @@ auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
       o.scraps.push_back(s);
     }
   }
+  for (auto& q : m.world.belts) o.belts.push_back(q);
   o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t; o.bombYaw = m.bomb.yaw;
 }
 void Play::run(int n) {
@@ -178,6 +179,9 @@ void Play::run(int n) {
   w.freshBodies.clear();
   for (u32 id : w.endedBodies) out.ended.push_back(id);
   w.endedBodies.clear();
+  for (u16 k : w.lampsNew) if (k < w.lampOn.size()) out.lamps.push_back({k, w.lampOn[k]});
+  w.lampsNew.clear();
+  if (w.flood.any && (w.flood.loose || w.flood.since != floodWas || w.flood.leaks.size() != leaksWere)) { floodWas = w.flood.since; leaksWere = w.flood.leaks.size(); out.flood = std::make_unique<FloodNow>(); out.flood->take(w.flood); }
   // the squares that look different now: the nearest first, as many as there is time for
   // (each of them no oftener than a few times a second, while things are still coming down in it; and what is to be done at once shared out)
   if (cellT.size() != w.cellDirty.size()) cellT.assign(w.cellDirty.size(), -9);
@@ -210,6 +214,8 @@ void Play::collect() {
   while (!said.empty() && said.front().first < b.t - KEPT) said.pop_front();
   for (auto& [id, mesh] : out.fresh) stage.rubble[id] = mesh;
   while (stage.rubble.size() > 420) { u32 oldest = ~0u; for (auto& [id, q] : stage.rubble) oldest = std::min(oldest, id); stage.rubble.erase(oldest); }
+  for (auto& [k, on] : out.lamps) renderer.lampNow(k, on);
+  if (out.flood) reef.show(std::move(*out.flood));
   bool now_ = show == LIVE || show == FALLING || show == WATCH || show == JOIN;
   for (auto& c : out.cells) {
     renderer.putCell(c.first, c.second);
@@ -226,6 +232,7 @@ void Play::collect() {
   }
   for (auto& q : bests) if (q.due && b.t >= q.to) { cut(q.reel, q.from, q.to); q.due = false; }
   for (auto& e : out.phys) {
+    if (e.kind == PhysEvent::CRACK) reef.crack(e.at, e.size, e.dir.z);
     if (!now_) continue;
     fx.phys(e);
     if (stage.mute) continue;
@@ -235,7 +242,10 @@ void Play::collect() {
     if (e.kind == PhysEvent::THUD) { s.vol = clampv(0.25f + std::sqrt(e.n) * 0.02f, 0.2f, 1.1f); s.near = 4 + std::sqrt(e.n) * 0.1f; s.rate = rng.f(0.85f, 1.1f); sound.at("thud", e.at, s); if (e.n > 900) { s.vol *= 0.8f; sound.at("crumble", e.at, s); } }
     else if (e.kind == PhysEvent::GIVES) { s.near = 8; s.vol = 0.9f; s.rate = rng.f(0.85f, 1.05f); sound.at("groan", e.at, s); }
     else if (e.kind == PhysEvent::CHIPS && e.n > 5) { s.vol = std::min(0.8f, 0.15f + e.size * 0.35f); s.rate = rng.f(0.9f, 1.15f); sound.at(e.stuff == Stuff::WOOD ? "imp_wood_break" : "rubble", e.at, s); }
-    else if (e.kind == PhysEvent::PANE) { s.vol = 0.8f; sound.at("imp_glass", e.at, s); }
+    else if (e.kind == PhysEvent::PANE) { s.vol = clampv(0.45f + 0.09f * e.n, 0.45f, 1.1f); s.rate = rng.f(0.92f, 1.08f) * (e.n > 3 ? 0.86f : 1.0f); s.near = 6; sound.at("imp_glass", e.at, s); if (e.n > 2.5f) { s.rate *= 1.2f; s.delay += 0.09f; s.vol *= 0.6f; sound.at("imp_glass", e.at, s); } }
+    else if (e.kind == PhysEvent::CRACK) { s.vol = 0.9f; s.rate = rng.f(0.9f, 1.1f) * (0.85f + 0.2f * e.n); s.near = 6; sound.at("tank_crack", e.at, s); }
+    else if (e.kind == PhysEvent::BURST) { s.vol = 1.25f; s.rate = rng.f(0.94f, 1.04f); s.near = 12; s.far = 130; sound.at("tank_burst", e.at, s); }
+    else if (e.kind == PhysEvent::LAMP) { s.vol = e.n > 0.5f ? 0.4f : 0.8f; s.rate = rng.f(0.94f, 1.08f); sound.at(e.n > 0.5f ? "tank_crack" : "lamp_out", e.at, s); }
   }
   simMs += (out.ms - simMs) * 0.05f;
   out = {};
@@ -304,9 +314,9 @@ void Play::happened(double t, const Ev& e) {
       break;
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
     case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); if (chat.size() > 40) chat.pop_front(); break;
-    case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Arm the bomb at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
+    case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Pick up the bomb and arm it at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
     case Ev::ROUND:
-      if (e.n > 0) banner = {"Round " + std::to_string(e.n), m.pl[me].team == m.attackers ? "You attack" : "You defend", m.pl[me].team, 0, 4};
+      if (e.n > 0) banner = {"Round " + std::to_string(e.n), m.pl[me].team == m.attackers ? "You attack. The bomb lies in front of you" : "You defend", m.pl[me].team, 0, 4};
       else { int t_ = -1 - e.n; static const char* HOW[] = {"All of them are down", "Time ran out", "The bomb was defused", "The target is gone"}; banner = {t_ == m.pl[me].team ? "Round won" : "Round lost", HOW[clampv(e.item, 0, 3)], t_, 0, 5}; sound.here(t_ == m.pl[me].team ? "go" : "ui_no", {.vol = 0.7f, .bus = BUS_SCREEN}); }
       break;
     case Ev::ARMED: if (e.n) { banner = {"Bomb armed", "at " + std::string(m.bomb.site == 1 ? "B" : "A"), m.attackers, 0, 3}; } break;
@@ -485,7 +495,7 @@ bool Play::frame(float dt, bool keys) {
     renderer.setMap(*data, models_, maps->get(mapId + ".sky"), maps->get(mapId + ".rooms"));
     stage.match = &m;
     stage.fovBase = settings.fov;
-    stage.begin(data.get(), &m.world);
+    stage.begin(data.get(), &m.world, def.seed);
     stage.cam = overview();
     moment(b);
     a = b;
@@ -641,6 +651,7 @@ void Play::dev(const std::string& w, float x, float y, float z) {
     if (x < 1) { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team; p.bomb = true; m.bomb = {}; m.bomb.by = me; }
     else { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team ^ (x < 2 ? 1 : 0); m.bomb.s = Match::Bomb::ARMED; m.bomb.site = 0; m.bomb.t = 40; m.bomb.yaw = p.yaw; m.bomb.p = p.p + lookDir(p.yaw, 0) * (x < 2 ? 0.6f : 1.8f); m.bomb.p.y = m.world.ground(m.bomb.p.x, m.bomb.p.z, p.p.y + 0.2f, 0.1f); m.bomb.by = me; }
   }
+  if (w == "strike") stage.storm.strikeAt(stage.clock + 0.02, x, y * PI / 180);   // lightning: so far off, that way
   if (w == "pal") devPal |= 1u << ((int)x & 31);   // somebody is to be a friend
   if (w == "tail") { tailOf = (int)x; tailD = y > 0 ? y : 3; tailA = z * PI / 180; }
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place

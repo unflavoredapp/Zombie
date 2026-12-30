@@ -11,6 +11,7 @@ struct BotMind {
   Rng rng{1};
   // ---- what he knows
   struct Seen { float t = -99, since = -99; vec3 p, v; bool now = false; } foes[128];
+  float goT = 0;                        // when this round's clock began to run
   std::vector<float> been;              // of the places worth a look (Match::places): when he, or one of his, last looked there
   int target = NOONE;
   float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;

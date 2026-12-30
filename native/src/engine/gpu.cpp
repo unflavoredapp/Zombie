@@ -140,7 +140,7 @@ Tex Gpu::texture(int w, int h, DXGI_FORMAT f, int use, int layers, int mips, con
   v.Format = view;
   if (use & TU_CUBE && layers > 6) { v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY; v.TextureCubeArray.MipLevels = mips; v.TextureCubeArray.NumCubes = layers / 6; }
   else if (use & TU_CUBE) { v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE; v.TextureCube.MipLevels = mips; }
-  else if (layers > 1) { v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY; v.Texture2DArray.MipLevels = mips; v.Texture2DArray.ArraySize = layers; }
+  else if (layers > 1 || use & TU_LIST) { v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY; v.Texture2DArray.MipLevels = mips; v.Texture2DArray.ArraySize = layers; }
   else { v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; v.Texture2D.MipLevels = mips; }
   TRY(dev->CreateShaderResourceView(q, &v, &t.srv), "a picture's view");
   if (use & TU_TARGET) for (int m = 0; m < mips; m++) for (int k = 0; k < layers; k++) {

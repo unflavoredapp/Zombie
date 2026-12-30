@@ -3,6 +3,7 @@
 #include "../phys/phys.h"
 #include "render.h"
 
+struct LitAt;
 struct Puff {
   vec3 p, v; float size, grow, t, life, turn, spin, drag, rise, a, hot, soft; vec3 col, light; float sun; u8 pic;
   u8 play = 0;                     // of the sheets that move (tools/smoke.cpp): 1 a blast, 2 dust that is thrown up along `up`, 3 a puff that hangs and rolls
@@ -16,6 +17,7 @@ struct Streak { vec3 a, d; float len, at, speed, width; vec3 col; };
 struct Bit { vec3 p, v, spin; quat q; vec3 half; float t, life; u16 mat; vec3 tint; bool brass, rests; };
 struct Light_ { vec3 p, col; float reach, t, life; };
 struct Beam { vec3 a, b, col; float width, bright; };
+struct Shatter { vec3 mid, u, v, way, hit, light; float t, floor, sun, life, seed; int n; };
 
 class Fx {
  public:
@@ -29,14 +31,18 @@ class Fx {
   void shot(vec3 muzzle, vec3 way, float power, bool hushed, bool own, vec3 vel);
   void tracer(vec3 from, vec3 to, float bright);
   void impact(vec3 at, vec3 n, vec3 way, Stuff s, float power, float hole, bool falling);
+  void hole(vec3 a, vec3 b, vec3 n, float r, Stuff s);   // in at a (whose face looks along n), out at b
   void flesh(vec3 at, vec3 way, float power, bool head, const PhysWorld* w);
   void blast(vec3 at, float reach, const PhysWorld* w);
   void casing(vec3 at, vec3 way, vec3 vel, bool shell);
   void phys(const PhysEvent& e);
-  void pane(vec3 at, vec3 way);
+  void pane(const PhysEvent& e);             // all of a pane, in splinters
+  void lamp(vec3 at, vec3 way, float size, bool out);   // one that is struck
   void step(vec3 at, Stuff s, float hard);   // a boot
   void dust(vec3 at, vec3 v, float size, float a, vec3 col, float life);
   void fire(vec3 at, float flames, float smoke, float dt, float& wait);   // something that burns there, for this frame (flames 0: it only smokes)
+  float rand() { return rng.f(); }
+  void spray(vec3 p, vec3 v, float much, const LitAt& l);        // water thrown up: a breath of mist and what drops out of it
   void beam(vec3 a, vec3 b, vec3 col, float width, float bright) { beams.push_back({a, b, col, width, bright}); }   // a line of light, for this frame
   void check(const PhysWorld& w, const Box3& b);  // marks there whose wall has gone
   float shake = 0;                 // how much the ground shakes under whoever looks (m near by)
@@ -53,6 +59,9 @@ class Fx {
   std::vector<Bit> bits;
   std::vector<Light_> lamps;
   std::vector<Beam> beams;
+  std::vector<Shatter> shatters;
+  struct ShardData { vec4 mid[48], u[48], v[48], way[48], hit[48], lit[48]; };
+  CBuf<ShardData> shards;
   Tex sheet, burst[2], roll[2];
   bool played = false;
   Buf buf;

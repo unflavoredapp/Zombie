@@ -40,6 +40,7 @@ struct Player {
   Stance st = STANDS_UP;
   float slideT = 0, stamina = 100, staminaWait = 0, stepT = 0;
   float duckT = 0, jamT = 0, freeT = 0, climbT = 0;   // head down under something that leans there; held up by what lies about, how long; ...so it does not, for a moment; on the way up over it
+  float sweptT = 0, dryT = 0;           // how long the water still has him; and how long he keeps his feet after that
   u32 was = 0;                          // the buttons of the last step
   // ---- the hands
   Kit kit;
@@ -75,7 +76,7 @@ struct Player {
 };
 
 struct Ev {
-  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */ } k;
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */ } k;
   int who = NOONE, by = NOONE, item = 0, n = 0;
   vec3 at, to, dir;
   float a = 0, b = 0;
@@ -125,7 +126,8 @@ class Match {
   Chat chat;                            // what the bots write
   int foeOf(int id) const;              // whom a bot is after (NOONE: nobody he sees)
   // search and destroy
-  struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; float yaw = 0; int site = -1, by = NOONE; float t = 0; } bomb;
+  struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; float yaw = 0; int site = -1, by = NOONE; float t = 0; bool fresh = false; /* it lies where the round began: nobody has had it yet */ int taker = NOONE; float waits = 0; /* which bot sees to it if nobody else does, and how long he leaves it to the others */ } bomb;
+  std::vector<std::pair<vec3, float>> ring;   // where those stand who begin round the bomb: each as far from it as any other
   int attackers = 0;
   Rng rng{1};
 
@@ -174,6 +176,7 @@ class Match {
   void die(Player& p, int by, int item, bool head, vec3 dir);
   void rules();
   void bombRules();
+  void layBomb();
   void nextRound();
   void finish(int team);
   vec3 spawnPlace(const Player& p, float& yaw);

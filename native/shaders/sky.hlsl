@@ -18,11 +18,28 @@ float3 skyLook(float3 d) {
   float el = asin(clamp(d.y, -1, 1)), v = sqrt(saturate(el / (PI * 0.5)));
   float2 uv = float2(atan2(d.x, -d.z) / (2 * PI) + 0.5, v);
   float3 c = skyPic.SampleLevel(smpWrap, float2(uv.x, clamp(uv.y, 0.004, 0.996)), 0);
-  return lerp(c, fogCol, saturate(1 - d.y * 14) * 0.85);
+  return lerp(c, fogCol, saturate(1 - d.y * 14) * (storm > 0.5 ? 0.22 : 0.85));
+}
+// a storm goes over: heaps of cloud that drift, and lightning in them
+float3 stormy(float3 d) {
+  float3 c = skyLook(d);
+  float up = smoothstep(0.03, 0.20, d.y);
+  float2 q = d.xz / (max(d.y, 0) + 0.24);
+  float a = noiseTex.SampleLevel(smpWrap, q * 0.055 + time * float2(0.0042, 0.0021), 0).r, b = noiseTex.SampleLevel(smpWrap, q * 0.17 - time * float2(0.0031, -0.0052) + a * 0.06, 0).g, heap = saturate(a * 0.75 + b * 0.55 - 0.16);
+  c *= lerp(1, 0.42 + 1.15 * heap, up);
+  if (skyNow.w > 0.002) {
+    // (brightest round where it strikes; the clouds' undersides stay dark against it)
+    float2 h = normalize(d.xz + 1e-5), w = normalize(bolt.xz + 1e-5);
+    float near = saturate(dot(h, w) * 0.5 + 0.5), k = pow(near, lerp(3, 14, bolt.w)) * (0.4 + 0.6 * exp(-d.y * 2.2)) + 0.16;
+    float lit = lerp(0.25, 1.0, up) * (0.22 + 1.25 * heap * heap);
+    c += skyNow.rgb * lit * k * 1.6;
+  }
+  return c;
 }
 float4 sky_ps(Mid i) : SV_Target {
   float2 q = i.uv * float2(2, -2) + float2(-1, 1);
   float3 d = normalize(eyeFwd + eyeRight * q.x * tanX + eyeUp * q.y * tanY);
+  if (storm > 0.5) return float4(min(stormy(d), 60) * expose, 1);
   float3 c = skyLook(d);
   float m = dot(d, sunDir);
   // the sun: its disc, and the glare round it

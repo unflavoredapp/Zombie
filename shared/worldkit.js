@@ -21,7 +21,7 @@ const LEDGE = 0.28; // m: how much higher each of the steps is that a slope is t
 // read as it is when something is put down. half: half the side of the map (m).
 // whole: a world one may come down on anywhere (Pelican Rock). What stands on a slant turns with its house, and it, the roofs and whatever runs to a
 // point are as solid as they look: rows of upright boxes (the only solids there are), none higher over the last than a step
-export function createKit({ rng, heightAt, half, whole = false }) {
+export function createKit({ rng, heightAt, half, whole = false, turned = whole }) { // (turned: a slant is told in its house's frame - the native game's own maps as well)
   const staticGrid = new ColliderGrid(half + 20, 8);
   const structGrid = new ColliderGrid(half + 20, 8);
   const planGrid = new ColliderGrid(half + 20, 8); // what the world is laid out by, of the props that have a `plan` (laid)
@@ -225,15 +225,25 @@ export function createKit({ rng, heightAt, half, whole = false }) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       const y = this.y0 + ly;
-      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = whole && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
+      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = turned && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
       parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: ex, ry: ey, rz: ez, mat, skin: o.collide === false }); // (skin: drawn, and stops nothing)
       if (o.print) parts.at(-1).print = o.print; // (a picture on it, in the native game: native/tools/prints.mjs)
+      if (o.pane) parts.at(-1).pane = true; // (glass that goes at a blow, there: native/maps)
+      if (o.fix) parts.at(-1).fix = o.fix; // (which lamp's own light it is the lens of, there)
+      if (o.tilt) parts.at(-1).tilt = true; // (solid though it lies at a slant, there)
       if (whole && slant && o.collide !== false) run(x, y + sy / 2, z, ry, o.rx || 0, o.rz || 0, [sx, sy, sz], mat, o.flags);
       else if (o.collide !== false && !slant) {
         const col = makeBox(x, z, y, y + sy, sx, sz, ry, o.flags || COL.STATIC);
         col.tag = mat;
         staticGrid.add(col);
       }
+    }
+    // a box about a middle, its three sides lying any way at all (axes: its own x, y and z in the world); solid as it lies, in the native game
+    piece(cx, cy, cz, sx, sy, sz, [u, v, w], mat, o = {}) {
+      const m13 = Math.max(-1, Math.min(1, w[0])), y = Math.asin(m13), level = Math.abs(m13) > 0.9999999;
+      parts.push({ shape: 'box', x: cx, y: this.y0 + cy, z: cz, sx, sy, sz, rx: level ? Math.atan2(v[2], v[1]) : Math.atan2(-w[1], w[2]), ry: y, rz: level ? 0 : Math.atan2(-v[0], u[0]), mat, skin: o.collide === false });
+      if (o.fix) parts.at(-1).fix = o.fix;
+      if (o.collide !== false) parts.at(-1).tilt = true;
     }
     // what stops a body and a shot, and is drawn elsewhere
     solid(lx, ly, lz, sx, sy, sz, tag) {
@@ -258,7 +268,7 @@ export function createKit({ rng, heightAt, half, whole = false }) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       const y = this.y0 + ly;
-      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = whole && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
+      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = turned && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
       parts.push({ shape: 'cyl', x, y: y + h / 2, z, sx: r * 2, sy: h, sz: r * 2, rx: ex, ry: ey, rz: ez, mat, sides: o.sides || 14 });
       if (whole && slant && o.collide !== false) run(x, y + h / 2, z, ry, o.rx || 0, o.rz || 0, [r * 1.8, h, r * 1.8], mat);
       else if (o.collide !== false && !slant) {

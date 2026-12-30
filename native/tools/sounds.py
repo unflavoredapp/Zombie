@@ -69,7 +69,7 @@ def put(name, l, rate=SR, gain=1.0, each=False):
 for n in 'gun_ak47 gun_dbshotgun gun_m4a1 gun_mp5 gun_pistol gun_rifle gun_shotgun fol_mag_out fol_mag_in fol_pump fol_shell fol_bolt fol_dry fol_draw fol_click fol_bag fol_rip fol_xbow swing cloth hit_flesh hit_bullet hit_head imp_glass imp_wood_break imp_metal exp_near fs_dirt fs_grass fs_gravel fs_wood fs_water fs_leaves'.split():
     put(n, takes(n), each=True)
 for n in 'gun_far exp_far imp_body pv_hurt pv_death thunder_far'.split(): put(n, takes(n, 32000), 32000, each=True)
-for n in 'amb_day_wind wind_mid wind_strong amb_night amb_day'.split(): put(n, takes(n, 32000), 32000, each=True)
+for n in 'amb_day_wind wind_mid amb_night amb_day'.split(): put(n, takes(n, 32000), 32000, each=True)
 
 # ---- a silenced shot: the real one with its crack taken off, the works of the gun over it
 l = []
@@ -167,6 +167,76 @@ put('beep', [soft(tone(0.09, 1960), 1.6) * np.interp(t_(0.09), [0, 0.003, 0.07, 
 put('keys', [mix((0, soft(tone(0.07, f), 1.5) * np.interp(t_(0.07), [0, 0.003, 0.05, 0.07], [0, 1, 1, 0]) * 0.6), (0, band(noise(0.02), 2000, 8000) * dec(0.02, 0.003))) for f in (1210, 1340, 1480, 1630)], gain=0.6)
 put('hiss', [band(noise(0.42), 1800, 9000) * np.interp(t_(0.42), [0, 0.012, 0.2, 0.42], [0, 1, 0.6, 0]) + pad(tone(0.05, 210, 120) * dec(0.05, 0.012), int(0.42 * SR)) for _ in range(2)], gain=0.8)
 put('heart', [mix((0, tone(0.18, 62, 44) * dec(0.18, 0.05, 0.006)), (0.24, tone(0.2, 55, 40) * dec(0.2, 0.055, 0.006) * 0.75))])
+
+# ---- the storm: rain in the open, rain on a roof, wind, thunder close by and further off. What goes round and round has its end laid over its beginning
+def loop(x, over=0.8):
+    n = int(over * SR); f = np.sqrt(np.linspace(0, 1, n)); y = x[:-n].copy(); y[:n] = y[:n] * f + x[-n:] * f[::-1]; return y
+def knots(sec, many, lo, hi):  # a curve that wanders
+    return np.interp(t_(sec), np.linspace(0, sec, many), rng.uniform(lo, hi, many))
+def drops(sec, many, lo, hi, tau):
+    y = np.zeros(int(sec * SR) + 9000)
+    for _ in range(many):
+        i = int(rng.uniform(0, sec) * SR); n = int(tau * 5 * SR); f = rng.uniform(lo, hi); t = np.arange(n) / SR
+        y[i:i + n] += np.sin(2 * np.pi * f * t * (1 + 0.6 * t / tau * 0.2) + rng.uniform(0, 6)) * np.exp(-t / tau) * rng.uniform(0.1, 1) ** 2.2
+    return y[:int(sec * SR)]
+S = 6.8
+put('rain_air', [loop(band(noise(S), 1100, 9500) * knots(S, 22, 0.75, 1.1) * 0.5 + band(noise(S), 350, 1400) * 0.22 + drops(S, 2600, 1500, 5200, 0.0035) * 0.55)], gain=0.55)
+put('rain_roof', [loop(band(noise(S), 120, 620) * knots(S, 30, 0.7, 1.15) * 0.75 + band(noise(S), 620, 2600) * 0.16 + drops(S, 3000, 170, 620, 0.012) * 0.5 + drops(S, 900, 900, 2400, 0.004) * 0.25)], gain=0.55)
+def windy(x, n):
+    x = x[:n] if len(x) >= n else np.tile(x, n // len(x) + 1)[:n]
+    return x
+w_ = decode('wind_strong')
+put('storm_wind', [loop(windy(norm(w_), int(8.4 * SR)) * knots(8.4, 14, 0.6, 1.0) + band(noise(8.4), 300, 900, 1) * knots(8.4, 16, 0.0, 0.16))], gain=0.5)
+def rolls(sec, many, lo, hi, tail):
+    y = np.zeros(int(sec * SR)); t = t_(sec); at = 0
+    for k in range(many):
+        a = rng.uniform(0.35, 1.0) * np.exp(-at / tail); d = rng.uniform(0.25, 0.9)
+        y += band(noise(sec), lo * rng.uniform(0.8, 1.2), hi * rng.uniform(0.6, 1.25)) * a * np.exp(-np.maximum(0, t - at) / d) * np.clip((t - at) / rng.uniform(0.015, 0.09), 0, 1)
+        at += rng.uniform(0.12, 0.75)
+    return y
+def fade(x, sec=0.9): n = int(sec * SR); y = x.copy(); y[-n:] *= np.linspace(1, 0, n) ** 1.5; return y
+def near_():
+    cracks = [(0, 1.0)] + [(rng.uniform(0.03, 0.42), rng.uniform(0.35, 0.85)) for _ in range(5)]
+    tear = mix(*[(a, (band(noise(0.5), 700, 9000) * dec(0.5, 0.032) * 1.0 + band(noise(0.5), 160, 900) * dec(0.5, 0.07) * 1.2) * k) for a, k in cracks])
+    return fade(soft(mix((0, tear * 0.9), (0.02, rolls(6.2, 9, 24, 150, 1.6) * 2.4), (0.05, rolls(4.2, 6, 90, 420, 0.9) * 0.7)), 1.5))
+put('thunder_near', [near_() for _ in range(3)], each=True)
+put('thunder', [fade(mix((0, rolls(7.4, 11, 22, 120, 2.6) * 2.0), (0.05, rolls(5.4, 7, 80, 330, 1.7) * 0.6))) for _ in range(3)], each=True)
+
+# ---- an escalator: the hum of what drives it with its steps going by over that; how it wakes, how it stands again
+def hump(sec, up, tau): t = t_(sec); return np.clip(t / up, 0, 1) * np.exp(-np.maximum(0, t - up) / tau)
+def motor(sec, f): t = t_(sec); return sum(np.sin(2 * np.pi * f * h * t + h) * a for h, a in ((1, 0.7), (2, 1.0), (3, 0.35), (4, 0.5), (6, 0.22), (9, 0.1)))
+def steps_(sec, every):
+    y = np.zeros(int(sec * SR))
+    for k in range(int(sec / every)):
+        c = band(noise(0.09), 260, 1900) * dec(0.09, 0.016) * rng.uniform(0.7, 1.0) + tone(0.09, 150, 90) * dec(0.09, 0.02) * 0.7
+        i = int((k * every + rng.uniform(0, 0.012)) * SR); y[i:i + len(c)] += c[:max(0, len(y) - i)]
+    return y
+E_ = 0.405 / 1.05
+put('belt_run', [loop(motor(E_ * 13 + 0.8, 49) * 0.10 + band(noise(E_ * 13 + 0.8), 300, 2600) * 0.05 + steps_(E_ * 13 + 0.8, E_) * 0.35 + steps_(E_ * 13 + 0.8, E_ / 2) * 0.12)], gain=0.55)
+put('belt_start', [mix((0, band(noise(0.05), 900, 6000) * dec(0.05, 0.004) * 0.8), (0.02, tone(0.12, 180, 70) * dec(0.12, 0.03) * 0.9), (0.05, tone(1.1, 34, 98) * hump(1.1, 0.5, 0.25) * 0.5), (0.05, band(noise(1.1), 200, 1800) * hump(1.1, 0.6, 0.22) * 0.25))], gain=0.7)
+put('belt_stop', [mix((0, tone(1.2, 96, 28) * dec(1.2, 0.4, 0.02) * 0.5), (0, band(noise(1.2), 160, 1200) * dec(1.2, 0.3, 0.02) * 0.2), (0.95, band(noise(0.12), 200, 2200) * dec(0.12, 0.02) * 0.6), (0.95, tone(0.16, 90, 50) * dec(0.16, 0.04) * 0.8))], gain=0.6)
+
+# ---- a lamp that is shot out: a pop, thin glass, what was in it crackles and is still
+put('lamp_out', [mix((0, band(noise(0.05), 900, 7000) * dec(0.05, 0.006) * 1.2), (0, tone(0.08, 260, 90) * dec(0.08, 0.014) * 0.8), *[(rng.uniform(0.01, 0.22), modes(0.12, np.array([3100, 4700, 6900]) * rng.uniform(0.8, 1.3), [0.03, 0.02, 0.012], [0.5, 0.35, 0.2]) * rng.uniform(0.15, 0.5)) for _ in range(9)], *[(rng.uniform(0.0, 0.38), band(noise(0.02), 1500, 9000) * dec(0.02, 0.003) * rng.uniform(0.2, 0.8)) for _ in range(12)], (0.01, tone(0.3, 118, 104) * dec(0.3, 0.07, 0.004) * 0.35)) for _ in range(4)], each=True)
+
+# ---- the aquarium: its glass as it cracks, all of it at once; water that runs, that squirts out of a hole; somebody in it, a fish on the floor
+glass_ = takes('imp_glass')
+def slow(x, r): return np.interp(np.arange(0, len(x) - 1, r), np.arange(len(x)), x)
+put('tank_crack', [mix(*[(rng.uniform(0, 0.16), band(noise(0.06), 1800, 11000) * dec(0.06, 0.006) * rng.uniform(0.3, 1)) for _ in range(7)], (0, modes(0.7, np.array([410, 640, 980, 1530]) * rng.uniform(0.85, 1.15), [0.16, 0.12, 0.07, 0.05], [0.5, 0.4, 0.3, 0.2])), (0.02, slow(norm(glass_[k % len(glass_)]), 0.62)[:int(0.5 * SR)] * 0.35)) for k in range(4)], each=True)
+def rush(sec, a=1.0): return band(noise(sec), 140, 900) * knots(sec, int(sec * 9), 0.5, 1.2) * a + band(noise(sec), 900, 5200) * knots(sec, int(sec * 12), 0.15, 0.6) * a + drops(sec, int(260 * sec), 350, 1500, 0.02) * 0.35
+def swell(sec, up, tau): t = t_(sec); return np.clip(t / up, 0, 1) * np.exp(-np.maximum(0, t - up) / tau)
+put('tank_burst', [fade(soft(mix(*[(rng.uniform(0, 0.35), slow(norm(glass_[i % len(glass_)]), rng.uniform(0.5, 1.0)) * rng.uniform(0.4, 0.9)) for i in range(10)], (0, tone(1.2, 62, 30) * dec(1.2, 0.30, 0.004) * 1.6), (0.04, rush(5.0) * swell(5.0, 0.35, 1.5) * 1.4)), 1.3))])
+put('water_rush', [loop(rush(5.4))], gain=0.7)
+put('water_jet', [loop(band(noise(3.0), 1500, 8000) * knots(3.0, 60, 0.6, 1.1) * 0.6 + band(noise(3.0), 300, 1500) * 0.35 + drops(3.0, 500, 500, 2200, 0.012) * 0.4, 0.4)], gain=0.4)
+put('wade', [fade(mix((0, band(noise(0.5), 250, 3600) * np.exp(-((t_(0.5) - 0.10) / 0.09) ** 2)), (0.05, drops(0.5, 60, 500, 2200, 0.014) * 0.7)), 0.2) for _ in range(5)], each=True)
+put('flop', [mix((0, band(noise(0.12), 250, 2600) * dec(0.12, 0.016)), (0, tone(0.1, 150, 80) * dec(0.1, 0.02) * 0.7), (0.012, band(noise(0.07), 2500, 8000) * dec(0.07, 0.01) * 0.35)) for _ in range(5)], each=True)
+def blips(sec, many):
+    y = np.zeros(int(sec * SR) + 9000)
+    for _ in range(many):
+        d = rng.uniform(0.03, 0.09); f = rng.uniform(260, 900); i = int(rng.uniform(0, sec) * SR); b = tone(d, f, f * rng.uniform(1.3, 1.9)) * np.sin(np.pi * t_(d) / d) ** 2 * rng.uniform(0.15, 1)
+        y[i:i + len(b)] += b
+    return y[:int(sec * SR)]
+put('bubbles', [loop(blips(5.6, 150) + band(noise(5.6), 90, 420) * 0.08, 0.5)], gain=0.4)
 
 # ---- what the screens say (short and dry; nothing sings)
 def bell(f, d, a=(1, 0.35, 0.18)): t = t_(d); return sum(k * np.sin(2 * np.pi * f * m * t) * np.exp(-t / (d * 0.22 / m)) for m, k in zip((1, 2.0, 3.01), a)) * np.minimum(1, t / 0.002)

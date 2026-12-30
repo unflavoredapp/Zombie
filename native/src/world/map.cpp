@@ -59,6 +59,9 @@ bool MapData::load(Reader r) {
   ground = r.get<Face>();
   probes.from = r.get<vec3>(); probes.step = r.get<float>(); probes.stepY = r.get<float>(); probes.nx = r.get<u32>(); probes.ny = r.get<u32>(); probes.nz = r.get<u32>();
   r.list(probes.v);
+  if (r.bad) return false;
+  lampCount = 0; lampParts.clear(); lightShare.clear(); probeShare.clear();
+  if (r.end - r.p > 8 && r.get<u32>() == 0x504d414c) { lampCount = r.get<u32>(); r.list(lampParts); r.list(lightShare); r.list(probeShare); }
   return !r.bad;
 }
 void MapData::save(Writer& w) const {
@@ -69,6 +72,7 @@ void MapData::save(Writer& w) const {
   w.list(trees); w.list(rocks); w.list(crags); w.list(bushes);
   w.put(env); w.put(lightSize); w.put(lightPages); w.list(light); w.list(lightDir); w.put(ground);
   w.put(probes.from); w.put(probes.step); w.put(probes.stepY); w.put(probes.nx); w.put(probes.ny); w.put(probes.nz); w.list(probes.v);
+  if (lampCount) { w.put<u32>(0x504d414c); w.put(lampCount); w.list(lampParts); w.list(lightShare); w.list(probeShare); }  // 'LAMP'
 }
 bool loadModels(Reader r, std::vector<Model>& out) {
   u32 n = r.get<u32>();

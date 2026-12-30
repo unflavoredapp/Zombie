@@ -22,7 +22,19 @@ struct Quality {
   int scale = 100;      // of the screen's own size, in hundredths
   int aniso = 6;        // how well what lies at a slant is read
 };
+// a storm over the place: what its sky does this moment (game/storm.h)
+struct StormNow {
+  bool on = false;
+  vec3 sky{0, 0, 0};                  // what all of it gives, as a face that lies open to it sees it
+  float flash = 0;                    // how much of that is lightning
+  vec3 way{0, 1, 0}, bolt{0, 0, 0};   // towards where that is; what comes from there alone, on a face square to it
+  float near = 0;                     // 0 beyond the hills .. 1 overhead
+  float rain = 0;                     // how hard it rains (1: as hard as it can)
+  vec2 wind{0, 0};                    // m the rain goes sideways for each it falls
+  float house = 1;                    // how much of its own light the place has on
+};
 struct View {
+  StormNow storm;
   Camera cam;
   float time = 0, dt = 0.016f;
   std::vector<Flash> lights;
@@ -78,7 +90,12 @@ class Renderer {
     vec3 up; float tanY;
     vec3 fwd; float viewSun;
     vec4 lightAt[8], lightCol[8], lightWay[8];
-    u32 lights; float wet, snowy, indoor;
+    u32 lights = 0; float house = 1, storm = 0, raining = 0;
+    vec4 skyNow, rainFrom, rainTop, bolt;
+    vec4 fit;                         // the light pictures' width by their height; 1: lamps can go out
+    vec4 openFrom, openStep;          // the grid of points in the open: where it begins, 1 / its size
+    vec4 echo;                        // 1: wet floors mirror the picture itself; 1 / what the last one was multiplied by
+    vec4 tank, tankMore, floodFrom, floodMore{0, 0, 1, 1};   // the great tank and what has run out of it (game/reef.cpp)
   };
   CBuf<FrameData> frame;
   Frustum eyeSees;
@@ -89,8 +106,22 @@ class Renderer {
   std::function<void(int cascade, const Frustum&, const mat4&)> moreShadows;
   std::function<void()> ownShadow;             // ...the weapon in our own hands, onto itself (the fourth picture)
   std::function<void()> moreDepth, moreSolid, moreClear;  // what else is drawn among the solid things, and among what is seen through
+  std::function<void()> reefSolid, reefWater, reefGlass;   // the great tank: what is in it, among the solid things; the water; the cracks in its glass
   std::function<void()> effects;               // smoke, sparks, streaks: after all of that
   Tex& shadowMap() { return shadow; }
+  Tex& noisePic() { return noise; }
+  vec3 sunWay{0, 1, 0}, sunNow{0, 0, 0};       // what comes from one side now: the sun, or a bolt of lightning
+  bool stormy = false;                         // this map has a storm over it
+  // ---- where rounds have gone right through: one sees through there. In at a, out at b, how wide at either end; which way the face looks it went in by
+  struct Hole { vec3 a; float ra; vec3 b; float rb; vec3 n; float z; vec3 col; float sun; vec3 light; float zero; };
+  std::vector<Hole> holes;
+  bool holesOld = false;
+  // ---- lamps that go out: how much of each still shines (from the match). What that leaves of the light everywhere is worked out here
+  void lampNow(int lamp, float on);
+  float lampLeft(vec3 p) const;                // how much of its light a place in the open still has
+  float roomLeft(int room) const { return room >= 0 && room < ROOMS ? rooms.v.eye[room].w : 1; }
+  Tex flood;                                   // how deep water stands on the floor (whoever moves it fills it: game/reef.cpp)
+  vec4 rainFrom, rainTop;                      // (as the shaders have them: common.hlsli)
 
  private:
   struct Mats { vec4 tint[256], look[256], more[256]; };
@@ -99,7 +130,7 @@ class Renderer {
   static constexpr int ROOMS = 40;
   struct RoomData { vec4 from, step, lo[ROOMS], hi[ROOMS], eye[ROOMS]; };
   CBuf<RoomData> rooms;
-  Tex roomCube, roomGrid;
+  Tex roomCube, roomGrid, roomFlash;
   CBuf<Mats> mats;
   CBuf<mat4> cast;
   CBuf<PostData> post;
@@ -116,6 +147,32 @@ class Renderer {
   float histExpose = 1, tinyExpose[3] = {1, 1, 1};
   mat4 lastSteady;
   int frameNo = 0, cutLeft = 6;
+  // ---- the rain: what it falls on, seen from above; how wet it has made what lies open; the lamps it is seen by
+  struct RainData { vec4 box, size, lampAt[12], lampTint; };
+  CBuf<RainData> rain;
+  Tex rainMap, rainFirst, wet[2], behind;
+  std::vector<vec4> outside;
+  bool rainOld = false, rainNew = true;
+  float rainWait = 0, wetWait = 0;
+  int wetAt = 0;
+  void makeRain(const MapData& m);
+  // (which lamps give the light at each dot, how much of it each; what is left of it, a dot each; the same for the open, a point each)
+  std::vector<float> lampOn, openLeft;
+  Tex shareWho, shareMuch, levels, left, leftOpen;
+  std::vector<std::vector<u16>> lampTiles;   // the squares of the light picture, 64 dots wide, a lamp has a hand in
+  std::vector<u8> tileOld;
+  std::vector<std::vector<u32>> roomPoints;
+  bool lampsOld = false;
+  int tilesX = 0;
+  void makeLamps(const MapData& m);
+  Buf holeList;
+  Tex holeHash;
+  std::vector<u8> holed;                     // squares there is one in
+  void holesWork();
+  void drawHoles();
+  void lampsWork();
+  void rainFalls(const View& v);
+  void drawRain(const View& v);
   ID3D11InputLayout *inWorld = nullptr, *inPos = nullptr, *inCut = nullptr;
   struct { Buf pos, rest, index; u32 count = 0, room = 0, roomI = 0; } looseBuf[3];
   void putLoose();

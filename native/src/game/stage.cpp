@@ -1,4 +1,5 @@
 #include "stage.h"
+#include "reef.h"
 #include "settings.h"
 
 Stage stage;
@@ -19,13 +20,16 @@ bool Stage::open(const Pack& assets) {
   fx.hook();
   return true;
 }
-void Stage::begin(const MapData* m, const PhysWorld* w) {
+void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
+  storm.begin(m, seed);
+  flights.begin(m); reef.begin(m); lifts.assign(128, 0.0f);
   map = m; world = w;
   men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
   fx.clear();
   // the cars left in its streets
-  static const struct { const char* name; vec3 c; } PAINTS[] = {{"white", {0.62f, 0.59f, 0.52f}}, {"sand", {0.52f, 0.43f, 0.28f}}, {"blue", {0.10f, 0.18f, 0.27f}}, {"red", {0.36f, 0.07f, 0.05f}}, {"green", {0.13f, 0.20f, 0.12f}}, {"grey", {0.20f, 0.20f, 0.19f}}, {"black", {0.05f, 0.05f, 0.05f}}};
+  static const struct { const char* name; vec3 c; } PAINTS[] = {{"white", {0.62f, 0.59f, 0.52f}}, {"sand", {0.52f, 0.43f, 0.28f}}, {"blue", {0.10f, 0.18f, 0.27f}}, {"red", {0.30f, 0.022f, 0.018f}}, {"green", {0.13f, 0.20f, 0.12f}}, {"grey", {0.20f, 0.20f, 0.19f}}, {"black", {0.05f, 0.05f, 0.05f}}};
   parked.clear();
+  shown = m->meta["arena"]["storm"].size() > 0;
   int which = -1;
   for (auto& c : m->meta["cars"].list()) if (which++; true) for (size_t k = 0; k < rides.size(); k++) if (rides[k].name == c["model"].str()) {
     Parked p;
@@ -34,6 +38,7 @@ void Stage::begin(const MapData* m, const PhysWorld* w) {
     p.mid = p.at.pos() + vec3(0, 0.9f, 0);
     p.tint = vec3(0.6f);
     for (auto& q : PAINTS) if (c["paint"].str() == q.name) p.tint = q.c * 1.1f;
+    if (shown && c["paint"].str() == "white") p.tint = {0.74f, 0.76f, 0.78f};
     p.light = models.litAt(p.mid + vec3(0, 0.9f, 0));
     parked.push_back(p);
   }
@@ -78,6 +83,7 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       else fx.impact(e.at, e.dir, e.n == 2 ? e.dir : way, e.stuff, e.a, e.b, e.n == 1);
       break;
     }
+    case Ev::HOLE: fx.hole(e.at, e.to, e.dir, e.a, e.stuff); break;
     case Ev::FLESH:
       if (!own) { fx.flesh(e.at, e.dir, e.a, e.n, w); if (m) m->struck(e.dir, e.a, e.n); }
       break;
@@ -89,7 +95,6 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       if (m) { if (m->in.dead) { dead.push_back({*m, 0}); if (dead.size() > 14) dead.erase(dead.begin()); } int look = m->look; *m = Man(); m->look = look; }
       if (own) cut();
       break;
-    case Ev::PANE: fx.pane(e.at, e.dir); break;
     case Ev::RELOAD:
       if (own) { bool empty = me.mag <= 0; arms.reload(e.a, e.b > 0, e.n, empty); }
       else if (m) m->reload(e.b > 0 ? e.a : e.a);
@@ -102,7 +107,12 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
     case Ev::SWINGHIT: if (own) arms.hit(); if (e.by != NOONE && e.by < (int)men.size()) { men[e.by].struck(e.dir, e.n ? 2.4f : 1.4f, false); fx.flesh(e.at, e.dir, 0.7f, false, w); } break;
     case Ev::VAULT: if (own) arms.vault(); break;
     case Ev::LAND: if (own) { dipV -= clampv(e.a * 0.16f, 0.2f, 1.6f); } if (e.a > 6) fx.dust(e.at + vec3(0, 0.1f, 0), {0, 0.4f, 0}, 0.2f, 0.2f, {0.35f, 0.31f, 0.26f}, 0.8f); break;
-    case Ev::STEP: fx.step(e.at, e.stuff, e.a); break;
+    case Ev::STEP: if (e.n) fx.spray(e.at + vec3(0, 0.08f, 0), {0, 0.9f, 0}, 0.25f + 0.3f * e.a, models.litAt(e.at + vec3(0, 0.4f, 0))); else fx.step(e.at, e.stuff, e.a); break;
+    case Ev::SWEPT:
+      for (int k = 0; k < 7; k++) fx.spray(e.at + vec3(0, 0.3f + 0.12f * k, 0), e.dir * (1.5f + k * 0.4f) + vec3(0, 1.6f, 0), 0.9f, models.litAt(e.at + vec3(0, 0.6f, 0)));
+      if (own) { hurtRoll += rng.chance(0.5f) ? 0.30f : -0.30f; dipV -= 1.6f; arms.jolt(2.4f); fx.shake = std::max(fx.shake, 0.5f); }
+      else if (m) m->struck(e.dir, 2.2f, false);
+      break;
     case Ev::BLAST: {
       fx.blast(e.at, e.n ? 11 : e.a, w);
       float l = dist(e.at, cam.eye);
@@ -209,7 +219,7 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
       break;
     }
     case Ev::STEP: {
-      const char* n = stepOn(e.stuff);
+      const char* n = e.n ? "wade" : stepOn(e.stuff);
       if (own) { Say_ s; s.vol = 0.13f + 0.16f * e.a; s.rate = rng.f(0.95f, 1.05f); s.echo = 0.5f; sound.here(n, s); }
       else { bool ours = e.who < (int)now.size() && eyes.who != NOONE && now[e.who].team == teamOf; Say_ s = from(e.at, 2.6f, 10 + 22 * e.a, (0.3f + 0.6f * e.a) * (ours ? 0.45f : 1)); s.rate = rng.f(0.94f, 1.06f); sound.at(n, e.at, s); }
       break;
@@ -235,6 +245,7 @@ static void beamOf(const Thing1& t, int i, vec3& at, vec3& d) {
 void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e) {
   eyes = e;
   time += dt;
+  clock = a.t + (b.t - a.t) * k;
   size_t n = b.all.size();
   now.resize(n);
   if (men.size() < n) men.resize(n);
@@ -246,6 +257,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); if (x.what == y.what) o.work = mixf(x.work, y.work, k); }
   }
   thrown = b.thrown; lying = b.lying;
+  flights.show(a.belts, b.belts, k);
   for (auto& t : thrown) for (auto& s : a.thrown) if (s.id == t.id) { t.p = mix(s.p, t.p, k); t.q = slerp(s.q, t.q, k); }
   // (asked here and not when it is drawn: by then the match is at its next step already, and the world may be changing)
   for (auto& t : thrown) if (t.how == 2 && t.item == guns.claymore && dist(t.p, cam.eye) < 45) for (int i = 0; i < 2; i++) {
@@ -283,7 +295,8 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     m.look = o.look;
     BodyIn in = m.in;
     if (o.f & O_ALIVE) {
-      in.pos = o.p; in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false; in.work = o.what != 0;
+      if (!flights.belts.empty() && i < lifts.size()) { float up = o.f & O_GROUND ? flights.under(o.p) : 0; lifts[i] += (up - lifts[i]) * ease(14, dt); }
+      in.pos = o.p + vec3(0, i < lifts.size() ? lifts[i] : 0.0f, 0); in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false; in.work = o.what != 0;
       in.item = o.item; in.parts = o.parts; in.paint = o.paint;
     } else {
       in.dead = true; in.vel = {};
@@ -298,8 +311,12 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   sound.duck = deaf = std::max(0.0f, deaf - dt * 0.45f);
   sound.ear(cam.eye, rotate(cam.rot, {1, 0, 0}), rotate(cam.rot, {0, 0, -1}));
   LitAt l = models.litAt(cam.eye);
+  // (under a storm how much of the sky there is about is told by itself: bodies.cpp's LitAt has it in `sun`)
+  if (storm.on) l.open = sq(l.sun) * 1.2f;
   indoors += ((1 - sat(l.open * 1.6f)) - indoors) * ease(2.5f, dt);
   sound.place(indoors, 12);
+  flights.sounds(cam.eye, mute); reef.sounds(cam.eye, mute);
+  storm.sounds(clock, cam.eye, 1 - indoors, cam.eye.y - (map ? map->groundAt(0, 0) : 0) > 3.9f ? 1.0f : 0.45f, mute);
 }
 
 // what is heard of a bomb: each figure typed, its clock, the one that sets it off or stops it
@@ -430,6 +447,8 @@ void Stage::weapon(const Held& h, const mat4& m, int parts, int paint, const Lit
 }
 void Stage::draw(View& v) {
   v.cam = cam;
+  v.storm = storm.at(clock);
+  storm.draw(clock);
   models.begin();
   models.time = time;
   float zoom = std::tan(fovBase * PI / 360) / std::max(0.05f, std::tan(cam.fov / 2)) * (renderer.q.rich ? 1.0f : 0.72f);
@@ -449,7 +468,7 @@ void Stage::draw(View& v) {
     if (d > 260) continue;
     Thing t;
     t.bank = 2; t.layer = c.ride; t.mesh = rides[c.ride].mesh[d > 26]; t.bones = t.was = models.bone(&c.at, 1);
-    t.light = c.light.light; t.way = c.light.way; t.sun = c.light.sun; t.open = c.light.open; t.tint = c.tint; t.paintAt = {1, 0, 0}; t.at = c.mid; t.radius = 3.4f;
+    t.light = c.light.light; t.way = c.light.way; t.sun = c.light.sun; t.open = c.light.open; t.tint = c.tint; t.paintAt = {shown ? 0.0f : 1.0f, shown ? 1.0f : 0.0f, 0}; t.at = c.mid; t.radius = 3.4f;
     models.add(t);
   }
   for (auto& s : scraps) {
@@ -461,7 +480,7 @@ void Stage::draw(View& v) {
     LitAt l = models.litAt(s.p + vec3(0, 0.35f, 0));
     Thing t;
     t.bank = 2; t.layer = c->ride; t.mesh = q.mesh; t.bones = t.was = models.bone(&at, 1);
-    t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.tint = c->tint; t.paintAt = {1, 0, 0}; t.at = s.p; t.radius = length(q.box.half()) + 0.2f;
+    t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.tint = c->tint; t.paintAt = {shown ? 0.0f : 1.0f, shown ? 1.0f : 0.0f, 0}; t.at = s.p; t.radius = length(q.box.half()) + 0.2f;
     t.hurt = sat(1 - (s.car < cars.size() ? cars[s.car].since : 0) / 11);
     models.add(t);
   }
@@ -535,6 +554,8 @@ void Stage::draw(View& v) {
       for (u32 x : s.i) to.i.push_back(base + x);
     }
   }
+  flights.draw(cam, zoom);
+  reef.frame(v.dt);
   fx.draw(v);
   models.put();
 }

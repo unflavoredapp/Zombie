@@ -6,7 +6,7 @@
 const ModeInfo MODES[6] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
     {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"}};
 const TeamInfo TEAMS[2] = {{"Cutters", 0x3fd49a}, {"Salvors", 0xffc42e}};
-static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f;
+static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f, TAKE_R = 1.9f;
 
 Match::Match() = default;
 Match::~Match() = default;
@@ -41,6 +41,7 @@ void Match::start(const MatchDef& d) {
   for (auto& q : a["bomb"]["sites"].list()) spot(q["x"].f(), lv, q["z"].f());
   for (auto& q : a["labels"].list()) spot(q[0].f(), lv, q[1].f());
   for (auto& q : a["up"]["spots"].list()) spot(q[0].f(), uy, q[1].f());
+  for (auto& q : a["top"]["spots"].list()) spot(q[0].f(), a["top"]["y"].f(lv), q[1].f());
   for (auto& s : a["bomb"]["plan"].list()) for (const char* k : {"hold", "keep"}) for (auto& q : s[k].list()) spot(q[0].f(), q[4].f() > 0 ? uy : lv, q[1].f());
   for (auto& q : a["hot"].list()) spot(q[0].f(), lv, q[1].f());
   for (auto& q : a["posts"].list()) spot(q["x"].f(), q["y"].f(lv), q["z"].f());
@@ -123,9 +124,38 @@ vec3 Match::spawnPlace(const Player& p, float& yaw) {
     // one's own place among one's own
     int k = 0;
     for (auto& e : pl) { if (e.id == p.id) break; if (e.used && e.team == p.team) k++; }
+    if (p.team == attackers && k < (int)ring.size()) { yaw = ring[k].second; return ring[k].first; }
     auto& c = can[k % can.size()];
     yaw = c.second;
     return c.first;
+  }
+  // (a place with squares before its two fronts: everybody comes in out there, looking at what he is about to run into)
+  if (const Json& sq = arena()["squares"]; sq.size()) {
+    for (int k = 0; k < 40; k++) {
+      int e = def.mode == M_FFA ? (int)rng.i(0, 1) : end;
+      const Json& r = sq[e][(size_t)rng.i(0, std::max(0, (int)sq[e].size() - 1))];
+      int n = nav.nodeAt({rng.f(r[0].f(), r[2].f()), level() + 0.2f, rng.f(r[1].f(), r[3].f())});
+      if (n < 0 || nav.reachable(n) != 1) continue;
+      vec3 q = nav.place(n), f{0, 0, sp[e][0]["z"].f() * 0.55f};
+      if (std::fabs(q.y - level()) < 0.6f) can.push_back({q, std::atan2(q.x - f.x, q.z - f.z)});
+    }
+    float best = -1e9f;
+    size_t pick = 0;
+    for (size_t k = 0; k < can.size(); k++) {
+      vec3 q = can[k].first;
+      float s = rng.f() * 14, nf = 1e9f, nm = 1e9f;
+      bool seen = false;
+      for (auto& e : pl) {
+        if (!e.used || !e.alive || e.id == p.id) continue;
+        float d = dist(e.p, q);
+        if (foes(p, e)) { nf = std::min(nf, d); if (d < 60 && !seen && world.clear(e.eyeAt(), q + vec3(0, 1.4f, 0))) seen = true; }
+        else nm = std::min(nm, d);
+      }
+      s += std::min(nf, 45.0f) * 0.9f - (nf < 12 ? 120 : 0) - (seen ? 60 : 0) - (nm < 1.3f ? 200 : 0);
+      if (s > best) best = s, pick = k;
+    }
+    yaw = can[pick].second;
+    return can[pick].first;
   }
   vec3 own;
   for (auto& c : can) own += c.first / (float)std::max<size_t>(1, can.size());
@@ -161,7 +191,7 @@ void Match::spawn(Player& p, bool) {
   p.p = spawnPlace(p, yaw);
   p.p.y = world.ground(p.p.x, p.p.z, p.p.y + 0.4f, 0.2f) + 0.01f;
   p.v = {}; p.yaw = yaw; p.pitch = 0; p.cmd.yaw = yaw; p.cmd.pitch = 0; p.cmd.b = 0;
-  p.st = STANDS_UP; p.ground = true; p.slideT = 0; p.stamina = 100; p.tired = false; p.sprinting = false; p.was = 0;
+  p.st = STANDS_UP; p.ground = true; p.slideT = 0; p.sweptT = p.dryT = 0; p.stamina = 100; p.tired = false; p.sprinting = false; p.was = 0;
   p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = -1; p.coolT = 0; p.actT = 0; p.row = 0;
   for (auto& h : p.hurts) h = {};
   give(p);
@@ -196,7 +226,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
   p.aiming = false;
   if (rounds_()) p.out = true;
   drop(p, p.cur < 2 ? p.cur : 0);
-  if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.yaw = p.yaw + 0.7f; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); chat.dropped(bomb.p); }
+  if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.fresh = false; bomb.yaw = p.yaw + 0.7f; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); chat.dropped(bomb.p); }
   nav.markDanger(p.p, 60);
   Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
   const GunDef* d = guns.of(item);
@@ -255,6 +285,7 @@ void Match::step() {
       continue;
     }
     p.aliveT += TICK; p.hurtT += TICK; p.shotT += TICK;
+    if (!world.belts.empty()) world.rides(p.p);
     if (p.guardT > 0 && phase != WARMUP) p.guardT -= TICK;
     if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
     Cmd c = p.cmd;
@@ -329,13 +360,51 @@ void Match::nextRound() {
   thrown.clear(); dropped.clear(); bangs.clear();
   if (round > 1) { world.reset(); world.build(*def.map, *def.models); float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120); nav.build(world, {-hx, level() - 3, -hz}, {hx, level() + 16, hz}); std::fill(world.cellDirty.begin(), world.cellDirty.end(), 1); }
   for (auto& p : pl) if (p.used) { p.alive = false; p.bomb = false; }
+  layBomb();
   for (auto& p : pl) if (p.used) spawn(p);
-  std::vector<int> can;
-  for (auto& p : pl) if (p.used && p.team == attackers) can.push_back(p.id);
-  if (!can.empty()) { int k = can[rng.i(0, (int)can.size() - 1)]; pl[k].bomb = true; bomb.by = k; bomb.s = Bomb::CARRIED; }
   phase = WARMUP; phaseT = PREP; clock = ROUND_TIME;
   for (auto& m : minds) m->newRound(*this);
   emit({Ev::ROUND, NOONE, NOONE, 0, round});
+}
+// the bomb lies on the ground where they come in, and they stand round it, every one as far from it as the next. Who wants it takes it
+void Match::layBomb() {
+  const Json& sp = arena()["spawns"][0];
+  int n = 0, us = 0;
+  for (auto& p : pl) if (p.used && p.team == attackers) n++, us += !p.bot;
+  ring.clear();
+  bomb = {};
+  bomb.s = Bomb::LIES; bomb.fresh = true; bomb.yaw = rng.f() * TAU;
+  if (!sp.size()) return;
+  vec3 mid;
+  for (auto& q : sp.list()) mid += vec3(q["x"].f(), 0, q["z"].f()) / (float)sp.size();
+  mid.y = level();
+  const float yaw = sp[0]["yaw"].f();
+  const vec3 f = lookDir(yaw, 0), s = cross(f, vec3(0, 1, 0));
+  // (behind it and to its sides, so that all of them look at it and at the way ahead; as wide as there is room for)
+  float bs = -1;
+  for (float R : {5.4f, 4.6f, 3.8f, 3.0f}) for (float on = 5; on > -4; on -= 1) for (float a = 1.45f; a > 0.9f; a -= 0.2f) {
+    vec3 c = mid + f * on;
+    c.y = world.ground(c.x, c.z, level() + 0.6f, 0.2f);
+    if (std::fabs(c.y - level()) > 0.4f || nav.reachable(nav.nodeAt(c)) != 1) continue;
+    std::vector<std::pair<vec3, float>> l;
+    for (int k = 0; k < n; k++) {
+      float w = n > 1 ? mixf(-a, a, k / (n - 1.0f)) : 0;
+      vec3 q = c - (f * std::cos(w) + s * std::sin(w)) * R;
+      q.y = world.ground(q.x, q.z, level() + 0.6f, 0.3f);
+      if (std::fabs(q.y - level()) > 0.4f || nav.reachable(nav.nodeAt(q)) != 1 || !world.fits(q + vec3(0, 0.02f, 0), 0.36f, 1.8f) || !nav.line(q, c)) break;
+      l.push_back({q, yaw});
+    }
+    float w = (l.size() == (size_t)n ? 100.0f : 0) + R * 2 + a - std::fabs(on - 2) * 0.3f;
+    if (l.size() < (size_t)n || w <= bs) continue;
+    bs = w; ring = l; bomb.p = c;
+  }
+  // (a narrow place: they stand in their row, and it lies before the middle of that)
+  if (ring.empty()) { bomb.p = mid; for (float on : {3.0f, 2.0f, 1.0f, 0.0f}) { int k = nav.nodeAt(mid + f * on); if (nav.reachable(k) == 1) { bomb.p = nav.place(k); break; } } }
+  // (if none of us wants it one of the others sees to it, after a while: any of them)
+  std::vector<int> can;
+  for (auto& p : pl) if (p.used && p.bot && p.team == attackers) can.push_back(p.id);
+  if (!can.empty()) bomb.taker = can[rng.i(0, (int)can.size() - 1)];
+  bomb.waits = us ? rng.f(5, 7) : rng.f(0.2f, 1.2f);
 }
 void Match::bombRules() {
   if (!begun) return;
@@ -358,8 +427,9 @@ void Match::bombRules() {
   // picked up, armed, cut
   for (auto& p : pl) {
     if (!p.used || !p.alive) continue;
-    if (bomb.s == Bomb::LIES && p.team == attackers && dist(p.p, bomb.p) < 1.3f) { bomb.s = Bomb::CARRIED; bomb.by = p.id; p.bomb = true; emit({Ev::TAKEN, p.id, NOONE, 0, 1}); }
     bool use = (p.cmd.b & BT_USE) && p.ground;
+    // (nobody gets it into his hands without wanting it)
+    if (bomb.s == Bomb::LIES && use && p.team == attackers && dist(p.p, bomb.p) < TAKE_R) { bomb.s = Bomb::CARRIED; bomb.by = p.id; bomb.fresh = false; p.bomb = true; p.was |= BT_USE; emit({Ev::TAKEN, p.id, NOONE, 0, 1}); continue; }
     if (p.bomb && use && siteAt(p.p) >= 0) {
       if (p.actT <= 0) { p.doing = 1; p.code = (u32)rng.i(0, 9999999); emit({Ev::ARMED, p.id, NOONE, 0, 0, p.p}); chat.hands(p, true); }
       p.actT += TICK;

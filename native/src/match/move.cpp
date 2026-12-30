@@ -45,6 +45,10 @@ void Match::simulate(Player& p, const Cmd& c) {
   const float dt = TICK;
   u32 b = c.b, pressed = b & ~p.was;
   p.yaw = c.yaw; p.pitch = clampv(c.pitch, -1.5f, 1.5f);
+  // (the water has him: he goes where it goes, and nothing he wants comes of it till it lets him)
+  const bool swept = p.sweptT > 0;
+  if (swept) p.sweptT -= dt, b = pressed = 0;
+  if (p.dryT > 0) p.dryT -= dt;
   // ---- what is asked for in the hands
   if (c.slot >= 0 && c.slot < SLOTS && c.slot != p.cur && p.slot[c.slot].item && (kindOf(p.slot[c.slot].item) != IK_THROW || p.slot[c.slot].spare > 0) && (kindOf(p.slot[c.slot].item) != IK_SHOT || p.slot[c.slot].spare > 0)) {
     p.back = p.cur; p.cur = c.slot;
@@ -57,13 +61,14 @@ void Match::simulate(Player& p, const Cmd& c) {
   vec3 want{-sy * f + cy * r, 0, -cy * f - sy * r};
   float wl = length(want);
   if (wl > 0) want = want / wl;
-  if (c.free && !busy) { want = {-std::sin(c.way), 0, -std::cos(c.way)}; wl = 1; f = std::cos(c.way - p.yaw) > 0.45f ? 1.0f : 0.0f; }
+  if (c.free && !busy && !swept) { want = {-std::sin(c.way), 0, -std::cos(c.way)}; wl = 1; f = std::cos(c.way - p.yaw) > 0.45f ? 1.0f : 0.0f; }
   // ---- how high they stand: not up where there is no room to
   Stance was = p.st;
   bool under = was != STANDS_UP && (!world.fits(p.p, R - 0.01f, 1.8f) || tucks(p));
   p.st = b & BT_CROUCH || under || p.duckT > 0 ? CROUCHES : STANDS_UP;
   if (under && was == LIES_DOWN && !world.fits(p.p, R - 0.01f, 1.2f)) p.st = LIES_DOWN;
   if (b & BT_PRONE && p.ground && p.slideT <= 0 && !busy) p.st = LIES_DOWN;
+  if (swept) p.st = LIES_DOWN;
   p.aiming = (b & BT_AIM) && aimable(p);
   const GunDef* d = guns.of(p.held().item);
   // ---- breath, pace
@@ -136,13 +141,44 @@ bool Match::tucks(const Player& p) const {
 }
 void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   const float dt = TICK;
+  // ---- in water that has got loose: slow in it, pulled along with it, and off his feet where it is deep and in a hurry
+  float wade = 0;
+  if (world.flood.loose && (wade = world.flood.deep(p.p)) > 0.03f) {
+    const vec3 w = world.flood.flow(p.p);
+    const float s = std::hypot(w.x, w.z), k = sat(wade / 0.55f);
+    if (p.sweptT > 0) { float e = ease(8, dt); p.v.x += (w.x - p.v.x) * e; p.v.z += (w.z - p.v.z) * e; }
+    else {
+      float e = k * sat(s * 0.6f) * ease(3.6f, dt), drag = 1 - 1.6f * k * dt;
+      p.v.x += (w.x - p.v.x) * e; p.v.z += (w.z - p.v.z) * e;
+      p.v.x *= drag; p.v.z *= drag;
+      if (wade > 0.20f && s > 1.9f && wade * s > 0.55f && p.dryT <= 0) {
+        p.sweptT = rng.f(1.0f, 1.6f); p.dryT = p.sweptT + 2.5f; p.slideT = 0; p.actT = 0; p.reloadT = 0; p.useT = 0;
+        p.v.x = w.x * 0.8f; p.v.z = w.z * 0.8f; if (p.ground) p.v.y = 1.4f;
+        emit({Ev::SWEPT, p.id, NOONE, 0, 0, p.p, {}, w / std::max(0.1f, s), wade, s});
+      }
+    }
+  }
   p.v.y -= GRAVITY * dt;
   if (p.st == STANDS_UP && tucks(p)) p.st = CROUCHES;
   float h = p.tall(), v0 = std::hypot(p.v.x, p.v.z);
-  vec3 q{p.p.x + p.v.x * dt, p.p.y, p.p.z + p.v.z * dt}, to = q;
+  // (an escalator takes him along; whoever jumps off it goes on as it went)
+  const vec3 belt = p.ground && !world.belts.empty() ? world.carried(p.p) : vec3(0.0f);
+  vec3 q{p.p.x + (p.v.x + belt.x) * dt, p.p.y, p.p.z + (p.v.z + belt.z) * dt}, to = q;
   PhysWorld::Way way;
   way.from = &p.p; way.through = p.freeT > 0;
   bool hit = world.push(q, R, h, way);
+  // (glass in his way: at a run, on a slide, off a jump he goes through it, and it costs him a little of his speed)
+  for (int k = 0; k < 3 && way.pane != NOBODY; k++) {
+    vec3 d{to.x - p.p.x, 0, to.z - p.p.z};
+    float v = length(d) / dt, held = v > 0.1f ? dot(to - q, d / (v * dt)) / dt : 0;
+    if (held < 2.2f || !(p.sprinting || p.slideT > 0 || !p.ground) || v < 4.0f) break;
+    vec3 at = q + d * (R / std::max(1e-3f, length(d))) + vec3(0, h * 0.62f, 0), w_ = normalize(d);
+    emit({Ev::PANE, NOONE, p.id, 0, 1, at, {}, w_});
+    world.pane(way.pane, w_, p.id, &at);
+    p.v.x *= 0.86f; p.v.z *= 0.86f;
+    q = to; way.pane = NOBODY; way.loose = way.inside = false; way.top = -1e9f;
+    hit = world.push(q, R, h, way);
+  }
   if (p.duckT > 0) p.duckT -= dt;
   if (p.freeT > 0) p.freeT -= dt;
   if (p.climbT > 0) p.climbT -= dt;
@@ -165,7 +201,7 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120);
   q.x = clampv(q.x, -hx + 0.5f, hx - 0.5f); q.z = clampv(q.z, -hz + 0.5f, hz - 0.5f);
   if (hit && p.ground) {
-    p.v.x = (q.x - p.p.x) / dt; p.v.z = (q.z - p.p.z) / dt;
+    p.v.x = (q.x - p.p.x) / dt - belt.x; p.v.z = (q.z - p.p.z) / dt - belt.z;
     float v1 = std::hypot(p.v.x, p.v.z);
     if (v1 > v0 && v1 > 0) { p.v.x *= v0 / v1; p.v.z *= v0 / v1; }
   }
@@ -177,6 +213,8 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   if (p.v.y > 0) { float top = world.ceiling(q.x, q.z, p.p.y + h - 0.05f, R * 0.7f) - 0.02f; if (ny + h > top) { ny = std::max(p.p.y, top - h); p.v.y = 0; } }
   if (ny <= g) {
     if (!on && p.v.y < -3) emit({Ev::LAND, p.id, NOONE, 0, 0, q, {}, {}, -p.v.y, 0, stuffUnder()});
+    // (down onto glass: through it)
+    if (!on && p.v.y < -3.2f && under < world.pieces.size() && world.pieces[under].flags & P_PANE && !tankGlass(world.pieces[under].mat)) { vec3 at{q.x, g, q.z}; emit({Ev::PANE, NOONE, p.id, 0, 1, at, {}, {0, -1, 0}}); world.pane(under, {0, -1, 0}, p.id, &at); p.v.y *= 0.8f; p.p = {q.x, ny, q.z}; p.ground = false; return; }
     if (!on && p.v.y < -13.5f) hurt(p, (-p.v.y - 13.5f) * 9, NOONE, 0, false, {0, -1, 0}, q);
     ny = g; p.v.y = 0; p.ground = true;
   } else if (on && p.v.y <= 0 && ny - g < 0.4f) { ny = g; p.v.y = 0; p.ground = true; }
@@ -184,10 +222,11 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   if (!climbs && p.climbT > 0 && p.v.y > 0 && ny >= g) p.v.y = std::min(p.v.y, 1.2f);   // (up: he does not fly off the top of it)
   // footsteps
   if (p.ground && p.slideT <= 0) {
-    float sp = std::hypot(q.x - p.p.x, q.z - p.p.z);
+    float sp = std::hypot(q.x - p.p.x - belt.x * dt, q.z - p.p.z - belt.z * dt);
     p.stepT += sp;
-    if (p.stepT > (p.sprinting ? 1.35f : p.st == STANDS_UP ? 0.95f : 1.2f)) { p.stepT = 0; if (sp / dt > 0.8f) emit({Ev::STEP, p.id, NOONE, 0, 0, q, {}, {}, p.sprinting ? 1.0f : p.st == STANDS_UP ? 0.55f : 0.16f, 0, stuffUnder()}); }
+    if (p.stepT > (p.sprinting ? 1.35f : p.st == STANDS_UP ? 0.95f : 1.2f)) { p.stepT = 0; if (sp / dt > 0.8f) emit({Ev::STEP, p.id, NOONE, 0, wade > 0.03f, q, {}, {}, p.sprinting ? 1.0f : p.st == STANDS_UP ? 0.55f : 0.16f, 0, stuffUnder()}); }
   }
+  if (on && !p.ground) p.v.x += belt.x, p.v.z += belt.z;
   p.p = {q.x, ny, q.z};
 }
 

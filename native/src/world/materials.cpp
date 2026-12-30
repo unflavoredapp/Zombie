@@ -212,6 +212,36 @@ static const MatDef DEFS[] = {
     {"print5", "print5", 0, 1, 0, 0, 0, 1, Stuff::CLOTH, MF_PRINT},
     {"print6", "print6", 0, 1, 0, 0, 0, 1, Stuff::PAPER, MF_PRINT},
     {"print7", "print7", 0, 1, 0, 0, 0, 1, Stuff::PAPER, MF_PRINT},
+    // (the night of the storm: white steel, light that runs along its strips and rings, the street, the houses across it, and what stands in the tank)
+    {"print8", "print8", 0, 1, 0, 0, 2.3f, 1, Stuff::GLASS, MF_GLOW | MF_PRINT},
+    {"hall_steel", "metal", 0xd6dade, 0.85f, 0, 0.6f, 0, 1, Stuff::METAL, 0},
+    {"hall_run", "plain", 0x8fd6ff, 1, 0, 0, 5, 1, Stuff::GLASS, MF_GLOW},
+    {"hall_ring", "plain", 0xa8dcff, 1, 0, 0, 5, 1, Stuff::GLASS, MF_GLOW},
+    {"hall_violet", "plain", 0xc07bff, 1, 0, 0, 5, 1, Stuff::GLASS, MF_GLOW},
+    {"street_lamp", "plain", 0xffb870, 1, 0, 0, 14, 1, Stuff::GLASS, MF_GLOW},
+    {"terrace", "porcelain", 0x77797a, 1.5f, 0, 1.2f, 0, 1, Stuff::STONE, 0},
+    {"city", "concrete", 0x55524e, 1, 0, 0.6f, 0, 2, Stuff::CONCRETE, 0},
+    {"tank_glass", "plain", 0xa8d4de, 0.1f, 0, 0, 0, 1, Stuff::GLASS, MF_GLASS},
+    {"tank_lamp", "plain", 0xcfeaff, 1, 0, 0, 12, 1, Stuff::GLASS, MF_GLOW},
+    {"tank_sand", "sand", 0xdccca4, 1, 0, 1, 0, 0.5f, Stuff::SAND, 0},
+    {"coral_pink", "broken", 0xd9607c, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
+    {"coral_gold", "broken", 0xe09a30, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
+    {"coral_violet", "broken", 0x8650b8, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
+    {"coral_white", "broken", 0xe2ddcc, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
+    {"coral_teal", "broken", 0x2fa79a, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
+    // (the squares before it and its roof)
+    {"roofing", "asphalt", 0x55585b, 1, 0, 1, 0, 1.4f, Stuff::CONCRETE, 0},
+    {"sign_white", "plain", 0xfff4e2, 1, 0, 0, 7, 1, Stuff::GLASS, MF_GLOW},
+    {"sign_red", "plain", 0xff2a16, 1, 0, 0, 6, 1, Stuff::GLASS, MF_GLOW},
+    {"flood_lamp", "plain", 0xe8f1ff, 1, 0, 0, 16, 1, Stuff::GLASS, MF_GLOW},
+    {"globe_ring", "plain", 0xa6dcff, 1, 0, 0, 7, 1, Stuff::GLASS, MF_GLOW},
+    {"pool_water", "porcelain", 0x142630, 0.5f, 0, 0.3f, 0, 1, Stuff::STONE, 0},
+    {"line_white", "concrete", 0xd2d1cb, 0.9f, 0, 0.6f, 0, 1, Stuff::CONCRETE, MF_NOWEAR},
+    {"kerb_red", "concrete", 0xb02418, 0.9f, 0, 0.6f, 0, 1, Stuff::CONCRETE, MF_NOWEAR},
+    // (the escalators: their steps, and the yellow edge of those)
+    {"belt_step", "treads", 0, 1, 0.75f, 1, 0, 1, Stuff::METAL, MF_NOWEAR},
+    {"belt_yellow", "plain", 0xd9a514, 0.75f, 0, 0, 0, 1, Stuff::METAL, MF_NOWEAR},
+    {"sign_green", "plain", 0x2cff6a, 1, 0, 0, 5, 1, Stuff::GLASS, MF_GLOW},
 };
 #undef M
 const MatDef* matDefs() { return DEFS; }

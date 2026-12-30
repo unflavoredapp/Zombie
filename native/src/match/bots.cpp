@@ -172,7 +172,9 @@ void BotMind::choose(Match& m, Player& p) {
     // (one left of either side: that is what there is to do now)
     bool last = mates == 1 || theirs <= 1;
     if (side == 0) {
-      if (B.s == Match::Bomb::LIES && (last || mine % 3 == 0 || dist(p.p, B.p) < 18)) { if (go(m, p, B.p)) return; }
+      // (it lies where the round began: one of them stays by it and sees whether anybody wants it, the others are off)
+      if (B.s == Match::Bomb::LIES && B.fresh) { if (p.id == B.taker || last) { vec3 q = B.p + normalize(vec3(p.p.x - B.p.x, 0, p.p.z - B.p.z) + vec3(0.001f, 0, 0)) * 1.1f; if (go(m, p, q)) { hold(9, B.p); holdT = 1.2f; return; } } }
+      else if (B.s == Match::Bomb::LIES && (last || mine % 3 == 0 || dist(p.p, B.p) < 18)) { if (go(m, p, B.p)) return; }
       if (B.s == Match::Bomb::ARMED) {
         const Json& keep = b["plan"][B.site]["keep"];
         const Json& k = keep[(size_t)rng.i(0, std::max(0, (int)keep.size() - 1))];
@@ -215,6 +217,12 @@ void BotMind::choose(Match& m, Player& p) {
   if (up.size() && rng.chance(temper == 3 ? 0.4f : camps ? 0.45f : 0.06f)) {
     const Json& k = up[(size_t)rng.i(0, (int)up.size() - 1)];
     if (go(m, p, {k[0].f(), a["up"]["y"].f(lv), k[1].f()})) { hold(rng.f(8, 24), {k[2].f(), lv + 1.3f, k[3].f()}); return; }
+  }
+  // ...or right on top of the house, at a hole down into it
+  const Json& roof = a["top"]["spots"];
+  if (roof.size() && rng.chance(temper == 3 ? 0.14f : 0.03f)) {
+    const Json& k = roof[(size_t)rng.i(0, (int)roof.size() - 1)];
+    if (go(m, p, {k[0].f(), a["top"]["y"].f(lv), k[1].f()})) { hold(rng.f(8, 20), {k[2].f(), lv + 1.3f, k[3].f()}); return; }
   }
   if (camps && a["posts"].size() && rng.chance(0.7f)) {
     const Json& posts = a["posts"];
@@ -429,6 +437,9 @@ void BotMind::think(Match& m, Player& p) {
   if (m.rounds_()) {
     // (the moment it is armed everybody thinks again; and whoever is to undo it does not stand about)
     bool lit = m.bomb.s == Match::Bomb::ARMED;
+    if (m.phase == Match::WARMUP) goT = t;
+    // (whoever was to see to the bomb has fallen before he got to it: the nearest of the others does)
+    if (m.bomb.s == Match::Bomb::LIES && m.bomb.fresh && p.team == m.attackers && (m.bomb.taker == NOONE || !m.pl[m.bomb.taker].alive)) { m.bomb.taker = p.id; hasGoal = holding = false; nextGoal = 0; }
     if (lit && !litWas) { holding = hasGoal = false; nextGoal = t + rng.f(0.15f, 0.9f); }
     if (lit && holding && undoes(m, p)) { holding = false; nextGoal = 0; }
     litWas = lit;
@@ -447,6 +458,12 @@ void BotMind::think(Match& m, Player& p) {
       const auto& B = m.bomb;
       if (p.bomb) { const Json& s = m.arena()["bomb"]["sites"]; for (auto& q : s.list()) if (std::hypot(q["x"].f() - p.p.x, q["z"].f() - p.p.z) < 2.6f) work = true; }
       if (dist(p.p, B.p) < 1.6f && undoes(m, p)) work = true;
+      // (it lies there: he takes it. In the first moments he leaves it to whoever is about, longer if one of us stands by it)
+      if (B.s == Match::Bomb::LIES && p.team == m.attackers && dist(p.p, B.p) < 1.7f) {
+        bool leaves = false;
+        if (B.fresh) { float since = t - goT; leaves = since < B.waits; if (since < B.waits + 6) for (auto& q : m.pl) if (q.used && q.alive && !q.bot && q.team == p.team && dist(q.p, B.p) < 3.5f) leaves = true; }
+        if (!leaves) c.b |= BT_USE;
+      }
       if (work) { c.b |= BT_USE; hasGoal = false; wantPitch = -0.9f; wantYaw = yaw; if (B.s == Match::Bomb::ARMED) wantYaw = yawTo(p.p, B.p); }
     }
     if (!work) {

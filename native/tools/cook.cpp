@@ -22,7 +22,8 @@ static std::vector<Place> places() {
   std::vector<Place> P;
   auto sky = [](vec3 sun, float haze, float clouds, float dark, float power, vec3 night, u32 seed) { SkyDef d; d.sun = sun; d.haze = haze; d.clouds = clouds; d.cloudDark = dark; d.power = power; d.night = night; d.seed = seed; return d; };
   P.push_back({"harrow", sky(sunAt(132, 41), 1.5f, 0.34f, 0, 1, {0, 0, 0}, 11), 1, 520, 1, 5, {1, 0.96f, 0.88f}, 1, "sand_ground"});
-  P.push_back({"meridian", sky(sunAt(200, 24), 1.4f, 0.4f, 0.2f, 0.02f, {0.006f, 0.010f, 0.022f}, 23), 1, 400, 1, 5, {1, 1, 1}, 1, "grass_ground"});
+  P.push_back({"meridian", sky(sunAt(200, 58), 1, 0, 0, 0, {0, 0, 0}, 23), 1, 420, 1, 5, {1, 1, 1}, 1, "grass_ground"});
+  P.back().sky.storm = true;
   P.push_back({"kestrel", sky(sunAt(248, 17), 2.2f, 0.52f, 0.25f, 1, {0, 0, 0}, 37), 1, 380, 1, 5, {1, 0.93f, 0.84f}, 1.6f, "dirt"});
   P.push_back({"frostpeak", sky(sunAt(118, 23), 1.1f, 0.3f, 0, 1, {0, 0, 0}, 41), 1, 420, 1, 5, {0.94f, 0.98f, 1.04f}, 1, "snow"});
   P.push_back({"pelican", sky(sunAt(228, 34), 1.5f, 0.46f, 0.1f, 1, {0, 0, 0}, 53), 1, 1300, 1, 2, {1, 0.99f, 0.97f}, 1.2f, "grass_ground"});
@@ -91,10 +92,11 @@ static bool readModels(const std::string& path) {
 }
 
 // ---------------------------------------------------------------- a map as it was written down
-struct Beam { vec3 d; float full, ends; };
-static std::vector<Beam> beams;  // (of each of a map's lamps; d nothing: all round)
+struct Beam { vec3 d; float full, ends; u32 fix; };
+static std::vector<Beam> beams;  // (of each of a map's lamps; d nothing: all round; fix: which lamp it is the light of, as the map numbers them)
+static std::vector<u32> partFix; // (...and which one each part is the lens of)
 static bool readRaw(const std::string& path, MapData& m) {
-  beams.clear();
+  beams.clear(); partFix.clear();
   Bytes b;
   if (!readFile(path.c_str(), b)) return false;
   Reader r(b.data(), b.size());
@@ -110,7 +112,7 @@ static bool readRaw(const std::string& path, MapData& m) {
   m.parts.resize(r.get<u32>());
   for (auto& p : m.parts) {
     p = {};
-    p.shape = r.get<u8>(); p.flags = r.get<u8>(); p.mat = (u16)mat[r.get<u16>()]; p.owner = r.get<i32>(); p.sides = (u16)r.get<u32>();
+    p.shape = r.get<u8>(); p.flags = r.get<u8>(); p.mat = (u16)mat[r.get<u16>()]; p.owner = r.get<i32>(); partFix.push_back(r.get<u32>()); p.sides = (u16)r.get<u32>();
     p.pos = r.get<vec3>(); p.half = r.get<vec3>() * 0.5f; p.rot = r.get<quat>();
     if (p.shape == SLICE) {
       p.points = r.get<u32>(); p.line = (u32)m.lines.size();
@@ -136,7 +138,7 @@ static bool readRaw(const std::string& path, MapData& m) {
     vec3 c = r.get<vec3>(), d = r.get<vec3>();
     float full = r.get<float>(), ends = r.get<float>();
     if (c.x + c.y + c.z > 0) l.color = c;
-    beams.push_back({d, full, ends});
+    beams.push_back({d, full, ends, r.get<u32>()});
   }
   r.list(m.trees); r.list(m.rocks); r.list(m.crags); r.list(m.bushes);
   return !r.bad;
@@ -148,8 +150,31 @@ static constexpr u32 MODEL = 0x80000000u, CURVE = 0x40000000u, GROUND = 0x200000
 struct Curve { u32 face; vec2 st[3]; u16 mat; };        // a triangle of a part that is no box: where it is on its face's picture
 struct ModelTri { u32 a, b, c; u16 mat; vec3 col; };    // ...of a prop: its corners' places in propLight
 
-struct Area { vec3 o, u, v, n; vec3 L; float area; u32 part; };
-struct Bulb { vec3 at, I; Beam beam; };
+struct Area { vec3 o, u, v, n; vec3 L; float area; u32 part; u16 lamp; };
+struct Bulb { vec3 at, I; Beam beam; u16 lamp; };
+// whose light it is that is being gathered: how much of it from each lamp (0: from no lamp that can go out)
+struct Tally {
+  std::vector<float> v;
+  std::vector<u16> on;
+  void size(size_t n) { if (v.size() < n) v.assign(n, 0.0f), on.clear(); }
+  void clear() { for (u16 k : on) v[k] = 0; on.clear(); }
+  void add(u16 k, float l) { if (!(l > 0)) return; if (v[k] == 0) on.push_back(k); v[k] += l; }
+  void add(const Share& s, float l) { int left = 255; for (int i = 0; i < 4; i++) if (s.k[i]) add(s.id[i], l * s.k[i] / 255), left -= s.k[i]; if (left > 0) add((u16)0, l * left / 255); }
+  Share most() const {
+    Share s{};
+    float all = 0, got[4] = {};
+    for (u16 k : on) {
+      float q = v[k];
+      all += q;
+      if (!k) continue;
+      for (int i = 0; i < 4; i++) if (q > got[i]) { for (int j = 3; j > i; j--) got[j] = got[j - 1], s.id[j] = s.id[j - 1]; got[i] = q; s.id[i] = k; break; }
+    }
+    int left = 255;
+    if (all > 0) for (int i = 0; i < 4; i++) { s.k[i] = (u8)std::min(left, (int)std::lround(got[i] / all * 255)); left -= s.k[i]; if (!s.k[i]) s.id[i] = 0; }
+    return s;
+  }
+};
+static thread_local Tally TALLY;
 
 struct Cook {
   MapData& m;
@@ -168,13 +193,24 @@ struct Cook {
   std::vector<float> vV;
   std::vector<Area> areas;
   std::vector<Bulb> bulbs;
+  std::vector<u16> partLamp;            // which lamp each part is of
+  std::vector<Share> Sh, vSh, lampSh, vLampSh;
+  bool counted = false;                 // (is it worked out at all, whose light is whose)
+  // (which of them reach a place at all, by squares four metres wide)
+  struct { vec3 from; int nx = 0, ny = 0, nz = 0; std::vector<std::vector<u32>> areas, bulbs; } near_;
+  int cellOf(vec3 p) const { return (clampv((int)((p.z - near_.from.z) / 4), 0, near_.nz - 1) * near_.ny + clampv((int)((p.y - near_.from.y) / 4), 0, near_.ny - 1)) * near_.nx + clampv((int)((p.x - near_.from.x) / 4), 0, near_.nx - 1); }
   std::vector<vec3> skyTab;             // the sky seen coarsely: 64 x 24, upper half
   vec3 ground;
+  // under a storm the sun's place is the sky's: how much of a sky that shines all over (1 straight up) gets to each spot, for when lightning strikes.
+  // Worked out like the rest, with every lamp off; what each spot hands on then
+  bool flashing = false;
+  std::vector<vec3> Bf, vBf;
 
   Cook(MapData& a, const Place& p, bool q) : m(a), place(p), quick(q), sky(p.sky) {}
 
   static constexpr int SW = 96, SH = 32;
   vec3 skyIn(vec3 d) const {
+    if (flashing) return vec3(d.y <= 0 ? 0.14f : 0.55f + 0.45f * d.y);
     if (d.y <= 0) return ground * (0.5f + 0.5f * std::exp(d.y * 4));
     float u = (std::atan2(d.x, -d.z) / TAU + 0.5f) * SW, v = std::sqrt(d.y) * SH;
     int x = std::min(SW - 1, (int)u), y = std::min(SH - 1, (int)v);
@@ -255,9 +291,19 @@ struct Cook {
       }
     });
     std::vector<Rect> rects;
-    float dens = place.density * (quick ? 0.5f : 1);
+    float all = place.density * (quick ? 0.5f : 1);
+    // (what lies past where anybody gets to is lit more coarsely, and so is what is out in the open, and what shines itself)
+    std::vector<float> dense(n, all);
+    const Json& ar = m.meta["arena"];
+    if (ar["storm"].size()) for (auto& p : m.parts) {
+      const float level = ar["level"].f(0), x = std::fabs(p.pos.x), z = std::fabs(p.pos.z), low = p.pos.y - level;
+      bool far = x - (p.half.x < 20 ? 0 : p.half.x) > ar["hx"].f(1e9f) + 0.5f || z - (p.half.z < 20 ? 0 : p.half.z) > ar["hz"].f(1e9f) + 0.5f || std::max(p.half.x, p.half.z) > 60;
+      float k = far ? 0.22f : matDefs()[p.mat].glow > 0 ? 0.25f : low > 7.45f ? 0.36f : x > 40.3f || z > 32.3f ? 0.52f : x > 20.2f || z > 32 || (p.pos.z < -19 && low < 7.4f) ? 0.80f : 0.92f;
+      for (int f = 0; f < p.faces; f++) dense[p.face + f] = all * k;
+    }
     for (u32 i = 0; i < n; i++) {
       if (dims[i].x <= 0 || (m.faces[i].bits & FB_HID)) continue;
+      const float dens = dense[i];
       auto k = [&](float l) { return clampv((int)std::ceil(l * dens) + 1, 2, size - 2); };
       rects.push_back({k(dims[i].x), k(dims[i].y), i});
     }
@@ -406,7 +452,34 @@ struct Cook {
     }
     T.build();
   }
+  // every lamp has a number: a fixture and the light it throws the same one, a strip of light one for each stretch of it, whatever else shines its own
+  void number() {
+    counted = m.meta["arena"]["storm"].size() > 0;
+    partLamp.assign(m.parts.size(), 0);
+    if (!counted) return;
+    std::map<std::string, u16> at;
+    std::vector<float> all(1, 0.0f);
+    auto id = [&](const std::string& key) { auto f = at.find(key); if (f != at.end()) return f->second; u16 k = (u16)all.size(); all.push_back(0); at[key] = k; return k; };
+    for (auto& b : beams) if (b.fix) id("f" + std::to_string(b.fix));
+    std::vector<float> much(m.parts.size(), 0.0f);
+    for (u32 i = 0; i < m.parts.size(); i++) {
+      const Part& p = m.parts[i];
+      const MatDef& d = matDefs()[p.mat];
+      if (!(d.glow > 0)) continue;
+      const std::string n = d.name;
+      if (partFix[i]) partLamp[i] = id("f" + std::to_string(partFix[i]));
+      else if (n == "hall_edge" || n == "hall_run" || n == "hall_ring" || n == "hall_glow" || n == "hall_violet") partLamp[i] = id(n + std::to_string((int)std::floor(p.pos.x / 5)) + "," + std::to_string((int)std::floor(p.pos.y / 3.3f)) + "," + std::to_string((int)std::floor(p.pos.z / 5)));
+      else partLamp[i] = id("p" + std::to_string(i));
+      vec3 h = p.half * 2;
+      much[i] = std::max(1e-4f, std::max(h.x * h.y, std::max(h.y * h.z, h.x * h.z)) * d.glow);
+      all[partLamp[i]] += much[i];
+    }
+    m.lampCount = (u32)all.size() - 1;
+    for (u32 i = 0; i < m.parts.size(); i++) if (partLamp[i]) m.lampParts.push_back({i, partLamp[i], 0, much[i] / all[partLamp[i]]});
+    for (auto& b : beams) b.fix = b.fix ? at["f" + std::to_string(b.fix)] : 0;
+  }
   void lamps() {
+    number();
     for (u32 i = 0; i < m.parts.size(); i++) {
       const Part& p = m.parts[i];
       const MatDef& d = matDefs()[p.mat];
@@ -414,7 +487,7 @@ struct Cook {
       for (int f = 0; f < 6; f++) {
         if (m.faces[p.face + f].bits & FB_HID) continue;
         FaceFrame r = boxFace(p, f);
-        Area a{r.o, r.u, r.v, r.n, matAlbedo[p.mat] * d.glow * place.lampPower, length(r.u) * length(r.v), i};
+        Area a{r.o, r.u, r.v, r.n, matAlbedo[p.mat] * d.glow * place.lampPower, length(r.u) * length(r.v), i, partLamp[i]};
         if (a.area > (d.flags & MF_PRINT ? 0.05f : 0.002f)) areas.push_back(a);
       }
     }
@@ -424,47 +497,73 @@ struct Cook {
       bool has = false, beam = length2(beams[k].d) > 0.1f;
       if (!beam) for (auto& a : areas) if (dist(a.o + a.u * 0.5f + a.v * 0.5f, l.pos) < 1.6f) { has = true; l.part = a.part; break; }
       l.color *= place.lampPower;
-      if (!has) bulbs.push_back({l.pos, l.color, beams[k]});
+      if (beams[k].fix) has = false;
+      if (!has) bulbs.push_back({l.pos, l.color, beams[k], (u16)(counted ? beams[k].fix : 0)});
       if (!beam) keep.push_back(l);
     }
     m.lamps = keep;
-    std::printf("  lamps %zu, shining faces %zu, solids traced %zu\n", bulbs.size(), areas.size(), T.size());
+    // ---- which of them give anything at all where
+    Box3 b;
+    for (auto& p : m.parts) { float w = std::max(p.half.x, p.half.z); if (w < 45) b.add(p.pos - vec3(std::min(w, 8.0f))), b.add(p.pos + vec3(std::min(w, 8.0f))); }
+    near_.from = b.lo;
+    near_.nx = (int)((b.hi.x - b.lo.x) / 4) + 1; near_.ny = (int)((b.hi.y - b.lo.y) / 4) + 1; near_.nz = (int)((b.hi.z - b.lo.z) / 4) + 1;
+    near_.areas.assign((size_t)near_.nx * near_.ny * near_.nz, {}); near_.bulbs = near_.areas;
+    auto reach = [&](vec3 c, float R, const vec3* n, float slack, std::vector<std::vector<u32>>& to, u32 i) {
+      int x0 = std::max(0, (int)((c.x - R - near_.from.x) / 4)), x1 = std::min(near_.nx - 1, (int)((c.x + R - near_.from.x) / 4)), y0 = std::max(0, (int)((c.y - R - near_.from.y) / 4)), y1 = std::min(near_.ny - 1, (int)((c.y + R - near_.from.y) / 4)), z0 = std::max(0, (int)((c.z - R - near_.from.z) / 4)), z1 = std::min(near_.nz - 1, (int)((c.z + R - near_.from.z) / 4));
+      for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+        vec3 mid = near_.from + vec3(x + 0.5f, y + 0.5f, z + 0.5f) * 4.0f, d = mid - c;
+        if (length(d) > R + 3.5f || (n && dot(*n, d) < -3.5f - slack)) continue;
+        to[((size_t)z * near_.ny + y) * near_.nx + x].push_back(i);
+      }
+    };
+    for (u32 i = 0; i < areas.size(); i++) { auto& a = areas[i]; float s = (length(a.u) + length(a.v)) * 0.5f; reach(a.o + (a.u + a.v) * 0.5f, std::sqrt(maxOf(a.L) * a.area / 0.006f) + s, &a.n, s, near_.areas, i); }
+    for (u32 i = 0; i < bulbs.size(); i++) reach(bulbs[i].at, std::sqrt(maxOf(bulbs[i].I) / 0.006f), nullptr, 0, near_.bulbs, i);
+    size_t put = 0;
+    for (auto& c : near_.areas) put += c.size();
+    std::printf("  lamps %zu, shining faces %zu (%.0f a square), %u numbers, solids traced %zu\n", bulbs.size(), areas.size(), (double)put / near_.areas.size(), m.lampCount, T.size());
   }
 
   // what whatever a ray has struck hands on
-  vec3 handed(const Hit& h) const {
+  vec3 handed(const Hit& h, const Share** whose = nullptr) const {
     u32 ref = T.prim(h.prim).ref;
     auto pick = [&](float x, float y, u32 page) {
       int a = clampv((int)(x + 0.5f), 0, size - 1), b = clampv((int)(y + 0.5f), 0, size - 1);
-      return B[((size_t)page * size + b) * size + a];
+      size_t k = ((size_t)page * size + b) * size + a;
+      if (whose && !Sh.empty()) *whose = &Sh[k];
+      return (flashing ? Bf : B)[k];
     };
-    if (ref & MODEL) { const ModelTri& t = mtris[ref & ~MODEL]; return vB[t.a] * (1 - h.s - h.r) + vB[t.b] * h.s + vB[t.c] * h.r; }
+    if (ref & MODEL) { const ModelTri& t = mtris[ref & ~MODEL]; if (whose && !vSh.empty()) *whose = &vSh[t.a]; auto& v = flashing ? vBf : vB; return v[t.a] * (1 - h.s - h.r) + v[t.b] * h.s + v[t.c] * h.r; }
     if (ref & CURVE) { const Curve& c = curves[ref & ~CURVE]; vec2 q = c.st[0] * (1 - h.s - h.r) + c.st[1] * h.s + c.st[2] * h.r; return pick(q.x, q.y, c.face); }
     if (ref & GROUND) return {-1, 0, 0};
-    if (ref & CAR) return {0.05f, 0.048f, 0.045f};
+    if (ref & CAR) return vec3(0.05f, 0.048f, 0.045f) * (flashing ? 0.6f : 1.0f);
     const Part& p = m.parts[ref];
     const Face& f = m.faces[p.face + h.face];
     if (f.bits & FB_HID) return {0, 0, 0};
     return pick(f.x + h.s * (f.w - 1), f.y + h.r * (f.h - 1), f.page);
   }
-  vec3 seen(vec3 o, vec3 d, Rng& r, float* far = nullptr) const {
+  vec3 seen(vec3 o, vec3 d, Rng& r, float* far = nullptr, Tally* tally = nullptr) const {
     Hit h;
-    if (!T.hit(o, d, 1500, h, &r)) { if (far) *far = 1500; return skyIn(d); }
+    const Share* whose = nullptr;
+    if (!T.hit(o, d, 1500, h, &r)) { if (far) *far = 1500; vec3 s = skyIn(d); if (tally) tally->add((u16)0, luma(s)); return s; }
     if (far) *far = h.t;
     if (h.back) return {0, 0, 0};
-    vec3 b = handed(h);
+    vec3 b = handed(h, tally ? &whose : nullptr);
     if (b.x < 0) {
       vec3 p = o + d * h.t;
       const Face& g = m.ground;
       float all = (m.gridN - 1) * m.gridStep;
       int x = clampv((int)((p.x + m.gridHalf) / all * (g.w - 1) + 0.5f), 0, g.w - 1), y = clampv((int)((p.z + m.gridHalf) / all * (g.h - 1) + 0.5f), 0, g.h - 1);
-      b = B[texel(g, x, y)];
+      b = (flashing ? Bf : B)[texel(g, x, y)];
+      if (tally && !Sh.empty()) whose = &Sh[texel(g, x, y)];
     }
+    if (tally) { if (whose) tally->add(*whose, luma(b)); else tally->add((u16)0, luma(b)); }
     return b;
   }
   // the lamps' light on a face at p: straight from them. Round: 1 for a face (their slant counts), 0 for a point in the open
-  void lampsAt(vec3 p, vec3 n, bool open, int spp, Rng& r, vec3& sum, vec3& dir) const {
-    for (auto& a : areas) {
+  void lampsAt(vec3 p, vec3 n, bool open, int spp, Rng& r, vec3& sum, vec3& dir, Tally* tally = nullptr, float part = 1) const {
+    const int cell = cellOf(p);
+    for (u32 at : near_.areas[cell]) {
+      const Area& a = areas[at];
       vec3 c = a.o + (a.u + a.v) * 0.5f, to = c - p;
       float d2 = length2(to), peak = maxOf(a.L) * a.area / std::max(0.05f, d2);
       if (peak < 0.006f || dot(a.n, to) >= std::sqrt(a.area)) continue;
@@ -482,8 +581,10 @@ struct Cook {
         got += e; gd += d * luma(e);
       }
       sum += got / (float)k; dir += gd / (float)k;
+      if (tally) tally->add(a.lamp, luma(got) / k * part);
     }
-    for (auto& b : bulbs) {
+    for (u32 at : near_.bulbs[cell]) {
+      const Bulb& b = bulbs[at];
       vec3 to = b.at - p;
       float d2 = length2(to), peak = maxOf(b.I) / std::max(0.05f, d2);
       bool beam = length2(b.beam.d) > 0.1f;
@@ -502,6 +603,7 @@ struct Cook {
         got += e; gd += d * luma(e);
       }
       sum += got / (float)k; dir += gd / (float)k;
+      if (tally) tally->add(b.lamp, luma(got) / k * part);
     }
   }
   float sunAtSpot(vec3 p, vec3 n, int rays, Rng& r) const {
@@ -516,19 +618,16 @@ struct Cook {
     return (float)open / rays;
   }
   // everything but the sun itself on a face at p (as light / PI)
-  void gather(vec3 p, vec3 n, int rays, Rng& r, vec3& e, vec3& dir, int* back = nullptr) const {
+  void gather(vec3 p, vec3 n, int rays, Rng& r, vec3& e, vec3& dir, Tally* tally = nullptr) const {
     vec3 t, b, sum, ds;
     basisOf(n, t, b);
     float ox = r.f(), oy = r.f();
-    int bk = 0;
     for (int i = 0; i < rays; i++) {
       float x = std::fmod(ox + i * 0.7548776662f, 1.0f), y = std::fmod(oy + i * 0.5698402910f, 1.0f), a = TAU * x, q = std::sqrt(y);
       vec3 d = normalize(t * (std::cos(a) * q) + b * (std::sin(a) * q) + n * std::sqrt(std::max(0.0f, 1 - y)));
-      vec3 l = seen(p, d, r);
+      vec3 l = seen(p, d, r, nullptr, tally);
       sum += l; ds += d * luma(l);
-      if (back) { Hit h; (void)h; }
     }
-    if (back) *back = bk;
     e = sum / (float)rays; dir = ds / (float)rays;
   }
 
@@ -565,8 +664,11 @@ struct Cook {
     });
     std::printf("  sun %.1f s, texels inside things %d\n", now() - t0, (int)bad);
     std::vector<vec3> lampE(E.size()), lampD(E.size()), vLamp(vE.size()), vLampD(vE.size());
-    everyTexel([&](size_t k, Rng& r) { vec3 e, d; lampsAt(pos[k] + nrm[k] * 0.008f, nrm[k], false, spp, r, e, d); lampE[k] = e / PI; lampD[k] = d / PI; });
-    everyVert([&](size_t k, Rng& r) { vec3 e, d; lampsAt(vP[k] + vN[k] * 0.012f, vN[k], false, std::max(1, spp / 2), r, e, d); vLamp[k] = e / PI; vLampD[k] = d / PI; });
+    if (counted) { lampSh.assign(E.size(), Share{}); vLampSh.assign(vE.size(), Share{}); }
+    auto mine = [&]() -> Tally* { if (!counted) return nullptr; TALLY.size(m.lampCount + 1); TALLY.clear(); return &TALLY; };
+    everyTexel([&](size_t k, Rng& r) { vec3 e, d; Tally* t = mine(); lampsAt(pos[k] + nrm[k] * 0.008f, nrm[k], false, spp, r, e, d, t); lampE[k] = e / PI; lampD[k] = d / PI; if (t) lampSh[k] = t->most(); });
+    everyVert([&](size_t k, Rng& r) { vec3 e, d; Tally* t = mine(); lampsAt(vP[k] + vN[k] * 0.012f, vN[k], false, std::max(1, spp / 2), r, e, d, t); vLamp[k] = e / PI; vLampD[k] = d / PI; if (t) vLampSh[k] = t->most(); });
+    if (counted) { Sh = lampSh; vSh = vLampSh; fillShares(Sh); }
     std::printf("  lamps %.1f s\n", now() - t0);
     auto hand = [&] {
       jobs().each((int)B.size() / 4096 + 1, [&](int c) { for (size_t k = (size_t)c * 4096; k < std::min(B.size(), (size_t)(c + 1) * 4096); k++) B[k] = ok[k] == 1 ? alb[k] * (E[k] + S[k]) : vec3(); });
@@ -580,14 +682,19 @@ struct Cook {
     for (int pass = 0; pass < passes; pass++) {
       bool last = pass == passes - 1;
       int rays = last ? many : few;
-      everyTexel([&](size_t k, Rng& r) { vec3 e, d; gather(pos[k] + nrm[k] * 0.008f, nrm[k], rays, r, e, d); E[k] = e + lampE[k]; Dir[k] = d + lampD[k]; });
-      everyVert([&](size_t k, Rng& r) { vec3 e, d; gather(vP[k] + vN[k] * 0.012f, vN[k], last ? rays / 2 : rays / 2, r, e, d); vE[k] = e + vLamp[k]; vD[k] = d; });
+      std::vector<Share> to = Sh, vTo = vSh;
+      everyTexel([&](size_t k, Rng& r) { vec3 e, d; Tally* t = mine(); gather(pos[k] + nrm[k] * 0.008f, nrm[k], rays, r, e, d, t); E[k] = e + lampE[k]; Dir[k] = d + lampD[k]; if (t) { t->add(lampSh[k], luma(lampE[k]) * rays); to[k] = t->most(); } });
+      everyVert([&](size_t k, Rng& r) { vec3 e, d; Tally* t = mine(); gather(vP[k] + vN[k] * 0.012f, vN[k], rays / 2, r, e, d, t); vE[k] = e + vLamp[k]; vD[k] = d; if (t) { t->add(vLampSh[k], luma(vLamp[k]) * (rays / 2)); vTo[k] = t->most(); } });
+      if (counted) { Sh.swap(to); vSh.swap(vTo); fillShares(Sh); }
       hand();
       std::printf("  handed on %d: %.1f s\n", pass + 1, now() - t0);
     }
+    if (counted) runShares(), runShares();
     soften();
-    fillHoles(E); fillHoles(Dir); fillF(Vis);
+    fillHoles(E); fillHoles(Dir);
     probes();
+    if (sky.def.storm) flash(few, many / 2, t0);
+    run(Vis, 0.25f); fillF(Vis);
     write();
     std::printf("  light done in %.1f s\n", now() - t0);
   }
@@ -617,9 +724,85 @@ struct Cook {
     });
   }
   void fillHoles(std::vector<vec3>& a) { fillT(a); }
+  // (whose light it is, where nothing was worked out: as beside it)
+  void fillShares(std::vector<Share>& a) {
+    everyFace([&](const Face& f) {
+      std::vector<u8> good((size_t)f.w * f.h);
+      int left = 0;
+      for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) { good[y * f.w + x] = ok[texel(f, x, y)] == 1; left += !good[y * f.w + x]; }
+      if (!left || left == f.w * f.h) return;
+      for (int turn = 0; turn < 512 && left; turn++) {
+        std::vector<u8> next = good;
+        for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
+          if (good[y * f.w + x]) continue;
+          for (int k = 0; k < 4; k++) {
+            int a2 = x + (k == 0) - (k == 1), b2 = y + (k == 2) - (k == 3);
+            if (a2 < 0 || b2 < 0 || a2 >= f.w || b2 >= f.h || !good[b2 * f.w + a2]) continue;
+            a[texel(f, x, y)] = a[texel(f, a2, b2)]; next[y * f.w + x] = 1; left--;
+            break;
+          }
+        }
+        good.swap(next);
+      }
+    });
+  }
+  // ...and evened out over what lies round it, as the light itself is
+  void runShares() {
+    std::vector<Share> to = Sh;
+    everyFace([&](const Face& f) {
+      TALLY.size(m.lampCount + 1);
+      for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
+        size_t k = texel(f, x, y);
+        if (ok[k] != 1) continue;
+        TALLY.clear();
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+          int p = x + i, q = y + j;
+          if (p < 0 || q < 0 || p >= f.w || q >= f.h) continue;
+          size_t o = texel(f, p, q);
+          if (ok[o] == 1) TALLY.add(Sh[o], (luma(E[o]) + 1e-6f) * (i || j ? 0.6f : 1.0f));
+        }
+        to[k] = TALLY.most();
+      }
+    });
+    Sh.swap(to);
+  }
   void fillF(std::vector<float>& a) { fillT(a); }
-  void soften() {
-    auto run = [&](auto& a, float side) {
+  // the storm's own layer: the same walls under a sky that shines as one, no lamp on
+  void flash(int few, int many, double t0) {
+    flashing = true;
+    std::vector<vec3> e(E.size()), v(vE.size());
+    Bf.assign(E.size(), {}); vBf.assign(vE.size(), {});
+    for (int pass = 0; pass < (quick ? 2 : 4); pass++) {
+      const int rays = pass == (quick ? 1 : 3) ? many : few;
+      everyTexel([&](size_t k, Rng& r) { vec3 d; gather(pos[k] + nrm[k] * 0.008f, nrm[k], rays, r, e[k], d); });
+      everyVert([&](size_t k, Rng& r) { vec3 d; gather(vP[k] + vN[k] * 0.012f, vN[k], rays / 2, r, v[k], d); });
+      for (size_t k = 0; k < Bf.size(); k++) Bf[k] = ok[k] == 1 ? alb[k] * e[k] : vec3();
+      for (size_t k = 0; k < vBf.size(); k++) vBf[k] = vA[k] * v[k];
+      fillHoles(Bf);
+      std::printf("  the sky alight %d: %.1f s\n", pass + 1, now() - t0);
+    }
+    // (kept as its root: what is dim is what one would see steps in)
+    for (size_t k = 0; k < Vis.size(); k++) Vis[k] = std::sqrt(sat(luma(e[k])));
+    for (size_t k = 0; k < vV.size(); k++) vV[k] = std::sqrt(sat(luma(v[k])));
+    ProbeGrid& g = m.probes;
+    jobs().each((int)(g.v.size() / 7), [&](int i) {
+      Rng r(i * 37ull + 11);
+      vec3 p = g.from + vec3((i % g.nx) * g.step, ((i / g.nx) % g.ny) * g.stepY, (i / (g.nx * g.ny)) * g.step);
+      if (T.inside(p, -0.02f)) { g.v[(size_t)i * 7 + 6] = -1; return; }
+      float sum = 0;
+      const int n = quick ? 32 : 96;
+      for (int k = 0; k < n; k++) { float y = 1 - 2 * (k + r.f()) / n, a = k * 2.399963f, q = std::sqrt(std::max(0.0f, 1 - y * y)); sum += luma(seen(p, {std::cos(a) * q, y, std::sin(a) * q}, r)); }
+      g.v[(size_t)i * 7 + 6] = std::sqrt(sat(sum / n * 1.4f));
+    }, 32);
+    for (int turn = 0; turn < 4; turn++) for (size_t i = 0; i < g.v.size() / 7; i++) if (g.v[i * 7 + 6] < 0) {
+      int x = (int)(i % g.nx), y = (int)((i / g.nx) % g.ny), z = (int)(i / (g.nx * g.ny));
+      float s = 0, w = 0;
+      for (int k = 0; k < 6; k++) { int a = x + (k == 0) - (k == 1), b = y + (k == 2) - (k == 3), c = z + (k == 4) - (k == 5); if (a < 0 || b < 0 || c < 0 || a >= (int)g.nx || b >= (int)g.ny || c >= (int)g.nz) continue; float q = g.v[(((size_t)c * g.ny + b) * g.nx + a) * 7 + 6]; if (q >= 0) s += q, w++; }
+      if (w > 0) g.v[i * 7 + 6] = s / w; else if (turn == 3) g.v[i * 7 + 6] = 0;
+    }
+    flashing = false;
+  }
+  template <class V> void run(V& a, float side) {
       auto b = a;
       everyFace([&](const Face& f) {
         for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
@@ -639,9 +822,8 @@ struct Cook {
         }
       });
       a.swap(b);
-    };
-    run(E, 0.5f); run(E, 0.4f); run(Dir, 0.6f); run(Vis, 0.25f);
   }
+  void soften() { run(E, 0.5f); run(E, 0.4f); run(Dir, 0.6f); }
   void probes() {
     ProbeGrid& g = m.probes;
     Box3 b;
@@ -655,6 +837,7 @@ struct Cook {
     size_t n = (size_t)g.nx * g.ny * g.nz;
     g.v.assign(n * 7, 0);
     std::vector<u8> good(n);
+    if (counted) m.probeShare.assign(n, Share{});
     int rays = quick ? 32 : 128;
     jobs().each((int)n, [&](int i) {
       Rng r(i * 31ull + 5);
@@ -662,16 +845,19 @@ struct Cook {
       if (T.inside(p, -0.02f) || p.y < m.groundAt(p.x, p.z) + 0.05f) return;
       vec3 sum, ds;
       int far = 0;
+      Tally* tally = nullptr;
+      if (counted) { TALLY.size(m.lampCount + 1); TALLY.clear(); tally = &TALLY; }
       for (int k = 0; k < rays; k++) {
         float y = 1 - 2 * (k + r.f()) / rays, a = k * 2.399963f, q = std::sqrt(std::max(0.0f, 1 - y * y));
         vec3 d{std::cos(a) * q, y, std::sin(a) * q};
         float t;
-        vec3 l = seen(p, d, r, &t);
+        vec3 l = seen(p, d, r, &t, tally);
         sum += l; ds += d * luma(l);
         far += t > 0.3f;
       }
       vec3 le, ld;
-      lampsAt(p, {}, true, 2, r, le, ld);  // (mean radiance: light over the whole ball)
+      lampsAt(p, {}, true, 2, r, le, ld, tally, rays / (4 * PI));  // (mean radiance: light over the whole ball)
+      if (tally) m.probeShare[i] = tally->most();
       vec3 mean = sum / (float)rays + le / (4 * PI), way = ds / (float)rays + ld / (4 * PI);
       float lum = std::max(1e-5f, luma(mean));
       vec3 d = way * (2 / lum);
@@ -696,6 +882,7 @@ struct Cook {
           if (!good[o]) continue;
           float q = k == 2 || k == 3 ? 0.4f : 1;
           for (int j = 0; j < 7; j++) s[j] += g.v[o * 7 + j] * q;
+          if (counted && w == 0) m.probeShare[i] = m.probeShare[o];
           w += q;
         }
         if (w > 0) { for (int j = 0; j < 7; j++) g.v[i * 7 + j] = s[j] / w; next[i] = 1; }
@@ -705,8 +892,11 @@ struct Cook {
     std::printf("  open points %u x %u x %u\n", g.nx, g.ny, g.nz);
   }
   void write() {
+    // (as many rows of it as there is anything on)
     size_t n = E.size();
+    if (m.lightPages == 1) { int rows = 0; for (auto& f : m.faces) if (f.w && !(f.bits & FB_HID)) rows = std::max(rows, f.y + f.h); rows = std::min(size, (std::max(rows, m.ground.y + m.ground.h) + 7) & ~3); n = (size_t)size * rows; }
     m.light.resize(n); m.lightDir.resize(n);
+    if (counted) m.lightShare.assign(Sh.begin(), Sh.begin() + (long)n);
     for (size_t k = 0; k < n; k++) {
       m.light[k] = packLight(E[k]);
       float l = std::max(1e-5f, luma(E[k]));
@@ -738,11 +928,13 @@ struct Cook {
   void rooms(const std::string& out, const std::string& sfc) {
     const Json& R = m.meta["arena"]["rooms"];
     std::string file = out + "/" + m.id + ".rooms";
+    static const char* SHOWN[4] = {"print0", "print1", "print2", "print8"};
     if (!R.size()) { std::remove(file.c_str()); return; }
-    for (int k = 0; k < 3; k++) {
+    sheets.resize(9);
+    for (const char* name : SHOWN) {
       Bytes b;
-      sheets.emplace_back();
-      if (!readFile((sfc + "/print" + std::to_string(k) + ".sfc").c_str(), b)) continue;
+      int k = name[5] - '0';
+      if (!readFile((sfc + "/" + name + ".sfc").c_str(), b)) continue;
       sheets[k].resize(1024 * 1024 * 3);
       for (size_t i = 0; i < 1024 * 1024; i++) for (int c = 0; c < 3; c++) sheets[k][i * 3 + c] = b[12 + i * 6 + c];
     }
@@ -834,6 +1026,28 @@ struct Cook {
         }, 4);
       }
       for (int f = 0; f < 6; f++) for (int k = 0; k < M; k++) { int s = N >> k; for (int i = 0; i < s * s; i++) w.put<u32>(packLight(lv[k][(size_t)f * s * s + i])); }
+    }
+    // ...and as each looks when the sky lights up: half as fine, one byte a dot (its root)
+    if (sky.def.storm) {
+      const int n = 64, mm = 5;
+      flashing = true;
+      w.raw("OGRF", 4); w.put<u32>(n); w.put<u32>(mm);
+      for (auto& o : L) {
+        std::vector<std::vector<float>> lv(mm);
+        for (int k = 0; k < mm; k++) lv[k].resize((size_t)(n >> k) * (n >> k) * 6);
+        jobs().each(6 * n, [&](int row) {
+          Rng r(row * 191 + 3);
+          for (int x = 0; x < n; x++) {
+            float c = 0;
+            const int k = quick ? 2 : 6;
+            for (int i = 0; i < k; i++) { vec3 d = dirOf(row / n, (x + r.f()) / n, (row % n + r.f()) / n); Hit h; c += !T.hit(o.eye, d, 400, h, &r) ? skyIn(d).x : h.back ? 0 : std::max(0.0f, luma(handed(h))); }
+            lv[0][(size_t)row * n + x] = c / k;
+          }
+        }, 4);
+        for (int k = 1; k < mm; k++) for (int f = 0; f < 6; f++) { int s = n >> k; for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) { auto g = [&](int a, int b) { return lv[k - 1][((size_t)f * s * 2 + clampv(y * 2 + b, 0, s * 2 - 1)) * s * 2 + clampv(x * 2 + a, 0, s * 2 - 1)]; }; lv[k][((size_t)f * s + y) * s + x] = ((g(0, 0) + g(1, 0) + g(0, 1) + g(1, 1)) * 2 + g(-1, 0) + g(2, 1) + g(0, 2) + g(1, -1)) / 12; } }
+        for (int f = 0; f < 6; f++) for (int k = 0; k < mm; k++) { int s = n >> k; for (int i = 0; i < s * s; i++) w.put<u8>((u8)std::lround(std::sqrt(sat(lv[k][(size_t)f * s * s + i])) * 255)); }
+      }
+      flashing = false;
     }
     writeFile(file.c_str(), w.b.data(), w.b.size());
     std::printf("  %zu rooms, %.1f MB, %.1f s\n", L.size(), w.b.size() / 1e6, now() - t0);

@@ -7,7 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Bin, Names } from './bin.mjs';
 
-globalThis.FINE_MAPS = true; // (the maps then lay out what only the native game can show: prints, spotlights, rooms that mirror)
+// (the maps the native game has of its own, by their numbers)
+const { meridian, MERIDIAN } = await import('../maps/meridian.mjs');
+globalThis.OWN_MAPS = { 1: { size: MERIDIAN, make: meridian } };
 
 const { worldFor } = await import('../../shared/worlds.js');
 const { mapOf, actOf, MODE, MAPS } = await import('../../shared/deathmatch.js');
@@ -95,6 +97,8 @@ for (const [mode, map, id] of want) {
     parts.push({ shape: 'box', x: V.x, y: V.y, z: V.z, sx, sy, sz, rx: 0, ry, rz: 0, mat, owner: host, flags: FLAG.TRIM });
   };
   for (const p of W.parts.map((q, i) => parts[i])) {
+    if (p.pane) { p.flags |= FLAG.GLASS; continue; }
+    if (p.tilt) p.flags |= FLAG.SOLID | FLAG.SLANT;
     const glass = p.shape === 'box' && p.mat === 'glass' && !p.rx && !p.rz && p.sy > 0.3;
     if (!glass) continue;
     M.compose(V.set(p.x, p.y, p.z).clone(), Q.setFromEuler(new THREE.Euler(0, p.ry || 0, 0)), one);
@@ -117,6 +121,7 @@ for (const [mode, map, id] of want) {
     trimOf(l.i, mat, M, [o.w / 2 + 0.05, o.h / 2 + 0.03, 0, 0.1, o.h + 0.06, t + 0.05], o.ry);
     trimOf(l.i, mat, M, [0, o.h + 0.07, 0, o.w + 0.32, 0.14, t + 0.06], o.ry);
   }
+  if (process.env.PARTS) writeFileSync(`${process.env.PARTS}-${id}.json`, JSON.stringify(parts));   // (for looking into)
   const names = new Names();
   const partBin = new Bin();
   partBin.u32(parts.length);
@@ -125,7 +130,7 @@ for (const [mode, map, id] of want) {
     // (a picture on it: which stands where a cylinder has its sides, and its sheet is what it is made of)
     const pr = p.print ? printAt.get(p.print) : undefined;
     if (p.print && pr === undefined) throw new Error(`no print ${p.print}`);
-    partBin.u8(SHAPE[p.shape]).u8(p.flags | (p.bare ? FLAG.BARE : 0)).u16(names.of(p.print ? `print${PRINTS[pr].sheet}` : p.mat)).i32(p.owner).u32(p.print ? 1000 + pr : p.sides || 12).f32(p.x, p.y, p.z, p.sx, p.sy, p.sz, Q.x, Q.y, Q.z, Q.w);
+    partBin.u8(SHAPE[p.shape]).u8(p.flags | (p.bare ? FLAG.BARE : 0)).u16(names.of(p.print ? `print${PRINTS[pr].sheet}` : p.mat)).i32(p.owner).u32(p.fix || 0).u32(p.print ? 1000 + pr : p.sides || 12).f32(p.x, p.y, p.z, p.sx, p.sy, p.sz, Q.x, Q.y, Q.z, Q.w);
     if (p.shape === 'slice') { partBin.u32(p.pts.length); for (const L of [p.pts, p.top || p.pts]) for (const [x, z] of L) partBin.f32(x, z); }
   }
   // ---- the solids: which part or prop each is of
@@ -144,7 +149,7 @@ for (const [mode, map, id] of want) {
   b.raw(partBin.done()).raw(solidBin.done()).raw(propBin.done());
   // ---- the lights
   b.u32(W.lights.length);
-  for (const l of W.lights) b.str(l.kind || '').f32(l.x, l.y, l.z, ...(l.color || [0, 0, 0]), ...(l.way || [0, 0, 0]), l.full ?? 1, l.ends ?? 0);
+  for (const l of W.lights) b.str(l.kind || '').f32(l.x, l.y, l.z, ...(l.color || [0, 0, 0]), ...(l.way || [0, 0, 0]), l.full ?? 1, l.ends ?? 0).u32(l.fix || 0);
   // ---- what grows, and the rocks
   for (const k of ['trees', 'rocks', 'crags', 'bushes']) b.list(Float32Array.from(W[k] || []));
   writeFileSync(join(out, `${id}.raw`), b.done());

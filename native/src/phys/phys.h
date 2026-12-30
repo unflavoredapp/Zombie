@@ -7,6 +7,8 @@
 #pragma once
 #include "../world/map.h"
 #include "../world/materials.h"
+#include "belts.h"
+#include "flood.h"
 #include "shape.h"
 #include <deque>
 
@@ -17,9 +19,11 @@ enum PieceState : u8 { STANDS, FALLS, LIES, GONE };
 enum PieceFlag : u16 {
   P_SOLID = 1, P_FIXED = 2 /* never breaks, never moves */, P_PANE = 4, P_TRIM = 8, P_GHOST = 16 /* solid, and drawn as something else */, P_PROP = 32, P_SHARD = 64, P_BARE = 128 /* what covered its hidden faces is gone */,
   P_GROUND = 256 /* it stands on the earth itself */, P_LAMP = 512, P_HUNG = 1024 /* bonded to what was nearest: nothing of it touches */, P_SKIN = 2048,
-  P_PANEL = 4096 /* one of the panels a large wall, floor or roof is made of */, P_CAR = 8192 /* what is left of a car: drawn with its own picture */
+  P_PANEL = 4096 /* one of the panels a large wall, floor or roof is made of */, P_CAR = 8192 /* what is left of a car: drawn with its own picture */,
+  P_OUT = 16384 /* a lamp that shines no more */
 };
 constexpr u32 NOBODY = ~0u;
+bool tankGlass(u16 mat);           // (thick: it holds a body and a round, up to a point - flood.cpp)
 
 struct Piece {
   Prism shape;                // (of one that falls: in its body's own frame)
@@ -79,10 +83,12 @@ struct Car {
 struct Wreck { int car; vec3 at; u32 by; };
 
 struct PhysEvent {
-  enum Kind : u8 { CHIPS /* small bits thrown out: size how far round, n how many */, DUST, THUD, GIVES /* something heavy begins to go */, PANE, SPARKS } kind;
+  enum Kind : u8 { CHIPS /* small bits thrown out: size how far round, n how many */, DUST, THUD, GIVES /* something heavy begins to go */, PANE /* all of one, in splinters */, SPARKS, LAMP /* one goes out: n 1 it is only cracked */, CRACK /* in the tank's glass: size how far, n how much of it still holds */, BURST /* a pane of the tank has gone, and out comes what was behind it: n how full it was */ } kind;
   Stuff stuff;
   vec3 at, dir;
   float size, n;
+  vec3 u, v, hit;              // (a pane: its two half sides, where it was struck; under it: v's end)
+  float floor = 0;             // ...and the height its splinters fall to
 };
 struct RayHit { float t = 0; vec3 n; u32 piece = NOBODY; int body = -1; bool ground = false; Stuff stuff = Stuff::EARTH; u16 mat = 0; float out = 0; };
 
@@ -101,6 +107,12 @@ class PhysWorld {
   std::vector<Car> cars;           // that stand about
   std::vector<Wreck> wrecks;       // those that have blown up since they were last looked at
   std::vector<Box3> changed;       // where something solid went, or came to lie, since it was last asked (the ways bots know)
+  Flood flood;                     // what stands in a tank, and runs where it will once that is broken
+  // ---- escalators
+  std::vector<Belt> belts;
+  void rides(vec3 p);              // somebody is there: the one he steps onto begins to go
+  vec3 carried(vec3 p) const;      // how fast what he stands on takes him along
+  int beltAt(vec3 p) const;
   const MapData* map = nullptr;
   const std::vector<Model>* models = nullptr;
   int cellsX = 0;
@@ -114,19 +126,23 @@ class PhysWorld {
   bool push(vec3& p, float r, float h, u32* who = nullptr) const;                  // out of whatever a body of radius r, h tall at p stands in
   // ...the same for somebody on his feet. What has fallen, and what is left of what was broken, is something else to him than a wall: he climbs it (top:
   // how high it is where he means to go), and it never holds him: what came to lie on top of him, or he got into, does not stop him getting out
-  struct Way { const vec3* from = nullptr; bool through = false; /* out: */ bool loose = false, inside = false; float top = -1e9f; };
+  struct Way { const vec3* from = nullptr; bool through = false; /* out: */ bool loose = false, inside = false; float top = -1e9f; u32 pane = NOBODY; };   // pane: glass that stops him
   bool push(vec3& p, float r, float h, Way& way) const;
   float ceiling(float x, float z, float from, float r) const;
   bool fits(vec3 p, float r, float h) const { vec3 q = p; push(q, r, h); return std::fabs(q.x - p.x) + std::fabs(q.z - p.z) < 1e-5f; }
   // ---- shooting at it, seeing through it
   bool ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip = COL_NOBULLET | COL_NOBLOCK) const;
   bool clear(vec3 a, vec3 b) const;
-  bool panes(vec3 o, vec3 d, float far, std::vector<std::pair<float, u32>>& out) const;  // the glass a line goes through on its way
+  bool along(vec3 o, vec3 d, float far, u16 what, std::vector<std::pair<float, u32>>& out) const;  // the pieces of a kind (P_PANE, P_LAMP) a line goes through on its way, solid or not
 
   // ---- breaking it
   void blast(vec3 at, float radius, float power, u32 by);
   void strike(u32 piece, vec3 at, vec3 dir, float damage, u32 by);
-  void pane(u32 piece, vec3 dir, u32 by);
+  void pane(u32 piece, vec3 dir, u32 by, const vec3* hit = nullptr);
+  // ---- lamps: each part that shines is of one of the map's lamps (MapData::lampParts). Shot, or gone, or fallen, it shines no more
+  void lampHit(u32 piece, vec3 at, vec3 dir, float damage, u32 by);
+  std::vector<float> lampOn;       // how much of each still shines (1: as it was built)
+  std::vector<u16> lampsNew;       // those that have changed since they were last looked at
   void wreck(int car, vec3 from, float power, u32 by);   // it comes apart, and its parts fly
   void step(float dt);
   // the hardest thing falling on somebody at p (r wide, h tall): how hard (kg m/s over his own weight), whose doing
@@ -154,6 +170,8 @@ class PhysWorld {
   std::vector<std::pair<u32, float>> spots;  // where bullets have worn it
   struct Wear { u32 piece; vec3 at; float n; };
   std::vector<Wear> wear;
+  std::vector<i32> lampOf;         // of each part: which of the map's lampParts it is (-1: it does not shine)
+  void dark(u32 k);                // it gives no light from now on
   int batches = 0;
   u32 bodyIds = 0;
   float settleWait = 0;
@@ -161,6 +179,7 @@ class PhysWorld {
   float levelY = 0, hx = 0, hz = 0;
 
   friend class PieceMesher;
+  friend class Flood;
   u32 add(Piece&& p);
   void addCols(u32 k, const std::vector<Col>* own = nullptr);
   void dropCols(u32 k);
@@ -194,6 +213,10 @@ class PhysWorld {
   void splitBody(int k);
   void bodiesStep(float dt);
   void hang();
+  void makeBelts();
+  void beltsStep(float dt);
+  float beltGround(float x, float z, float lim, float h, u32* who) const;
+  bool beltRay(vec3 o, vec3 d, float far, float& t, vec3& n, u32& who) const;
   std::vector<u32> firstPieces;
 };
 

@@ -198,9 +198,11 @@ void paint(uint kind, float3 p, float t, inout float3 c, inout float metal, inou
 // ---------------------------------------------------------------- how it takes the light
 float3 shaded(Skin s, float3 ng, float3 V, float3 rel, float2 px) {
   float3 wp = rel + eye;
-  float3 L0 = thingLight.rgb;
-  float3 amb = L0 * max(0.18, 1 + dot(thingWay.xyz, s.n)) * s.ao;
-  float sun = thingLight.w > 0.004 ? sunAt(wp, ng, px, thingLight.w) : 0;
+  // (under a storm the fourth of its light is how much of the sky gets to it, by its root)
+  float3 L0 = thingLight.rgb * house, above = storm > 0.5 ? skyNow.rgb * sq(thingLight.w) : 0;
+  float3 amb = (L0 * max(0.18, 1 + dot(thingWay.xyz, s.n)) + above * (0.62 + 0.38 * s.n.y)) * s.ao;
+  float sun = thingLight.w > 0.004 && dot(sunCol, 1) > 1e-4 ? sunAt(wp, ng, px, thingLight.w) : 0;
+  L0 += above;
 #ifndef LOW
   if (sun > 0.01 && (flags & 2)) {
     // (it throws a shadow on itself: a picture of its own, a hand's breadth across)
@@ -216,8 +218,9 @@ float3 shaded(Skin s, float3 ng, float3 V, float3 rel, float2 px) {
   c += lampsOn(s, V, wp) * lerp(1, s.ao, 0.4);
   float nv = saturate(dot(s.n, V));
   float3 r = reflect(-V, s.n);
-  float open = saturate(thingWay.w);
+  float open = storm > 0.5 ? saturate(thingLight.w * 1.1 - 0.05) : saturate(thingWay.w);
   float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+  if (storm > 0.5) env += skyNow.rgb * saturate(r.y * 2 + 0.4);
   // (under a roof there is no sky to mirror: the light of the room, more of it from above)
   env = lerp(L0 * (0.75 + 0.55 * saturate(r.y * 0.6 + 0.4)) * (0.6 + 0.8 * saturate(dot(thingWay.xyz, r) + 0.4)), env, open);
   float3 room;
@@ -364,7 +367,7 @@ Out ride_ps(Mid i) {
 #ifndef LOW
   if (kind & 1) s.n = bumped(ng, i.rel, i.uv, rideWay.Sample(smpAniso, float3(i.uv, layer)) * 2 - 1);
 #endif
-  if (kind & 2) { s.albedo *= tint.rgb; s.rough = 0.26; s.f0 = 0.05; }
+  if (kind & 2) { s.albedo *= tint.rgb; s.rough = lerp(0.26, 0.10, paintAt.y); s.f0 = 0.05; }
   if (kind & 4) { s.albedo = 0.010; s.rough = 0.05; s.f0 = 0.06; }
   // dust: along its foot, and on all that lies flat
   float n = cNoise(i.own * float3(2.3, 5, 2.3)) * 0.6 + cNoise(i.own * float3(9, 14, 9)) * 0.4;
@@ -391,7 +394,7 @@ float4 lens_ps(Mid i) : SV_Target {
   float3 V = normalize(-i.rel), n = normalize(i.n);
   if (dot(n, V) < 0) n = -n;
   float nv = saturate(dot(n, V)), f = 0.03 + 0.5 * pow(1 - nv, 4);
-  float3 env = lerp(thingLight.rgb, skyCube.SampleLevel(smpLinear, reflect(-V, n), 1).rgb, saturate(thingWay.w));
+  float3 env = lerp(thingLight.rgb * house, skyCube.SampleLevel(smpLinear, reflect(-V, n), 1).rgb, storm > 0.5 ? saturate(thingLight.w) : saturate(thingWay.w));
   return float4(env * f * float3(0.8, 0.9, 1.15) * expose + float3(0.004, 0.006, 0.010), saturate(f * 0.8 + 0.03));
 }
 // what shines in it: over whatever is behind, or it would be lost against a white wall

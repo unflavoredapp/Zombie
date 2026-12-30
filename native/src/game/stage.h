@@ -6,6 +6,8 @@
 #include "../match/match.h"
 #include "arms.h"
 #include "bodies.h"
+#include "flights.h"
+#include "storm.h"
 
 enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512 };
 // one of them, as he is at a moment
@@ -29,6 +31,7 @@ struct Moment {
   std::vector<CarNow> cars;
   std::vector<One> all;
   std::vector<Thing1> thrown, lying;
+  std::vector<BeltNow> belts;
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
 };
 using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
@@ -45,7 +48,7 @@ class Stage {
  public:
   std::vector<Ride> rides;                 // the cars there are (rides.bin): what is drawn of each, near by and further off
   bool open(const Pack& assets);
-  void begin(const MapData* m, const PhysWorld* w);                  // another match
+  void begin(const MapData* m, const PhysWorld* w, u32 seed);        // another match
   void show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e);  // between two moments, k of the way
   void event(const Ev& e, const PhysWorld* w);
   void sounds(const Ev& e, const PhysWorld* w);
@@ -67,6 +70,10 @@ class Stage {
   Eyes eyes;
   One me;                        // whoever's eyes these are, now
   float time = 0;
+  double clock = 0;              // ...and by the match's own clock, of what is shown
+  Storm storm;
+  Flights flights;
+  std::vector<float> lifts;      // how much higher each of them is shown than he is: on a step of an escalator
   float indoors = 0;
   float gasRed = 0;
   std::vector<One> now;          // all of them, as shown
@@ -78,6 +85,7 @@ class Stage {
   int teamOf = 0;                // our side (whose steps are softer)
 
  private:
+  bool shown = false;            // (its cars are there to be looked at: washed and polished)
   struct Parked { int ride, car; mat4 at; vec3 tint, mid; LitAt light; float fire = 0; };
   std::vector<Parked> parked;
   const PhysWorld* world = nullptr;

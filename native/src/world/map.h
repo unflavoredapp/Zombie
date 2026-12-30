@@ -77,6 +77,11 @@ struct ProbeGrid {
   std::vector<float> v;  // 7 a point: r g b, dx dy dz, sun
 };
 
+// Which lamps the light at a place is from: the four that give most of it, and how much of it each gives (of 255). The rest is everything else. So a lamp can
+// be shot out, or fall with its ceiling, and its light is gone from wherever it fell, straight or by way of a wall
+struct Share { u16 id[4]; u8 k[4]; };
+struct LampPart { u32 part; u16 lamp; u16 zero; float much; };   // a part that shines: of which lamp, how much of that lamp's light
+
 struct MapData {
   std::string id, metaText;
   Json meta;
@@ -97,6 +102,10 @@ struct MapData {
   std::vector<u32> light, lightDir;  // R11G11B10 floats; r g b the way it comes from (0..255), a how much of the sun
   Face ground{};                     // (the terrain's own)
   ProbeGrid probes;
+  u32 lampCount = 0;                 // (their numbers go from 1; 0: this map's light is one and the same whatever happens)
+  std::vector<LampPart> lampParts;
+  std::vector<Share> lightShare, probeShare;   // of each dot of the light pictures; of each point of the open
+  u32 lightRows() const { return lightPages && lightSize ? (u32)(light.size() / ((size_t)lightSize * lightPages)) : lightSize; }
 
   bool load(Reader r);
   void save(Writer& w) const;

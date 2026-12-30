@@ -46,7 +46,7 @@ void Match::fire(Player& p, const GunDef& d) {
     float gone = 0, keep = 1;
     int through = 0, bodies = 0;
     vec3 end = o + dir * d.range;
-    for (int leg = 0; leg < 4; leg++) {
+    for (int leg = 0; leg < 5; leg++) {
       RayHit h;
       float left = d.range - gone;
       bool wall = world.ray(from, dir, left, h);
@@ -81,19 +81,26 @@ void Match::fire(Player& p, const GunDef& d) {
       }
       if (stopped) break;
       std::vector<std::pair<float, u32>> gl;
-      if (world.panes(from, dir, wt, gl)) for (auto& g : gl) { emit({Ev::PANE, NOONE, p.id, 0, 0, from + dir * g.first, {}, dir}); world.pane(g.second, dir, p.id); }
+      if (world.along(from, dir, wt + 0.02f, P_PANE | P_LAMP, gl)) for (auto& g : gl) {
+        vec3 q = from + dir * g.first;
+        if (world.pieces[g.second].flags & P_LAMP) world.lampHit(g.second, q, dir, d.damage * d.pvp * d.power * keep, p.id);
+        else if (!tankGlass(world.pieces[g.second].mat)) { emit({Ev::PANE, NOONE, p.id, 0, 0, q, {}, dir}); world.pane(g.second, dir, p.id, &q); }
+      }
       if (!wall) break;
       vec3 at = from + dir * h.t;
       end = at;
       emit({Ev::IMPACT, NOONE, p.id, c.item, h.body >= 0 ? 1 : 0, at, {}, h.n, d.power * keep, d.hole, h.stuff});
       if (h.piece != NOBODY) world.strike(h.piece, at, dir, d.damage * d.pvp * d.power * 0.5f * keep, p.id);
       // on through what is thin or soft, with what is left of it
-      if (h.ground || h.out <= 0 || ++through > 2) break;
+      if (h.ground || h.out <= 0 || ++through > 3) break;
       float thick = h.out - h.t, loss = stuffDef(h.stuff).loss * thick * 1.6f / std::max(0.4f, d.power);
       if (thick > 0.7f || loss > 0.85f) break;
       keep *= 1 - loss;
       vec3 o2 = from + dir * (h.out + 0.01f);
-      emit({Ev::IMPACT, NOONE, p.id, c.item, 2, from + dir * h.out, {}, dir, d.power * keep, d.hole, h.stuff});
+      emit({Ev::IMPACT, NOONE, p.id, c.item, 2, from + dir * h.out, {}, dir, d.power * keep, d.hole * 1.45f, h.stuff});
+      if (h.body < 0) emit({Ev::HOLE, NOONE, p.id, c.item, 0, at, from + dir * h.out, h.n, d.hole, 0, h.stuff});
+      // (it does not come out quite the way it went in)
+      dir = normalize(dir + r.inBall() * (0.05f * std::min(1.0f, loss)));
       gone += h.out + 0.01f;
       from = o2;
       end = from + dir * std::max(0.0f, d.range - gone);
@@ -248,13 +255,15 @@ void Match::things() {
       vec3 dir = l > 1e-6f ? t.v * (dt / l) : vec3(0, -1, 0);
       RayHit h;
       bool body = false;
+      // (through a pane, and slower)
+      static thread_local std::vector<std::pair<float, u32>> gl;
+      if (world.along(t.p, dir, l + 0.04f, P_PANE, gl)) for (auto& g : gl) if (!tankGlass(world.pieces[g.second].mat)) { vec3 q = t.p + dir * g.first; emit({Ev::PANE, NOONE, t.by, 0, 0, q, {}, dir}); world.pane(g.second, dir, t.by, &q); if (!rocket) t.v *= 0.72f; }
       if (rocket) for (auto& e : pl) { float q; bool hd; if (e.used && e.alive && e.id != t.by && rayBody(e, t.p, dir, l + 0.1f, q, hd)) body = true; }
       if (body) { t.t = t.fuse; }
       else if (world.ray(t.p, dir, l + 0.06f, h)) {
         if (rocket) { t.p += dir * std::max(0.0f, h.t - 0.05f); t.t = t.fuse; }
         else {
-          if (h.stuff == Stuff::GLASS && h.piece != NOBODY) { world.pane(h.piece, dir, t.by); emit({Ev::PANE, NOONE, t.by, 0, 0, t.p + dir * h.t, {}, dir}); t.v = t.v * 0.7f; }
-          else {
+          {
             // off it, or along it
             t.p += dir * h.t + h.n * 0.034f;
             float hard = -dot(t.v, h.n);
@@ -280,6 +289,7 @@ void Match::things() {
       float s = length(t.spin);
       if (s > 0.01f) t.q = normalize(axisAngle(t.spin / s, s * dt) * t.q);
     } else if (world.ground(t.p.x, t.p.z, t.p.y, 0.05f) < t.p.y - 0.25f) t.rest = false;  // (what it lay on is gone)
+    else if (!world.belts.empty()) { vec3 c = world.carried(t.p); if (c.x || c.z) { t.p.x += c.x * dt; t.p.z += c.z * dt; t.p.y = std::max(t.p.y - 0.4f * dt, world.ground(t.p.x, t.p.z, t.p.y, 0.05f)); } }
     if (t.t >= t.fuse) {
       t.live = false;
       int by = t.by, item = t.item;
@@ -289,7 +299,17 @@ void Match::things() {
     }
   }
   thrown.erase(std::remove_if(thrown.begin(), thrown.end(), [](const Thrown& t) { return !t.live; }), thrown.end());
-  for (auto& d : dropped) if (d.live) { d.t += dt; float g = world.ground(d.p.x, d.p.z, d.p.y, 0.08f); if (d.p.y > g + 0.02f) d.p.y = std::max(g, d.p.y - 5 * dt); if (d.t > 25) d.live = false; }
+  // (what lies about goes with the water)
+  auto float_ = [&](vec3& p) {
+    float d = world.flood.deep(p);
+    if (d < 0.07f) return;
+    vec3 w = world.flood.flow(p) * (0.75f * std::min(1.0f, d * 4)), s{w.x * dt, 0, w.z * dt};
+    float l = length(s);
+    RayHit h;
+    if (l > 1e-5f && !world.ray(p + vec3(0, 0.12f, 0), s / l, l + 0.15f, h)) p += s;
+  };
+  if (world.flood.loose) { for (auto& d : dropped) if (d.live) float_(d.p); for (auto& t : thrown) if (t.live && !t.set) float_(t.p); }
+  for (auto& d : dropped) if (d.live) { d.t += dt; if (!world.belts.empty()) { vec3 c = world.carried(d.p); d.p.x += c.x * dt; d.p.z += c.z * dt; if (c.x || c.z) d.p.y = std::max(d.p.y, world.ground(d.p.x, d.p.z, d.p.y, 0.08f)); } float g = world.ground(d.p.x, d.p.z, d.p.y, 0.08f); if (d.p.y > g + 0.02f) d.p.y = std::max(g, d.p.y - 5 * dt); if (d.t > 25) d.live = false; }
   dropped.erase(std::remove_if(dropped.begin(), dropped.end(), [](const Dropped& t) { return !t.live; }), dropped.end());
 }
 void Match::blast(vec3 at, float reach, float much, int by, int item, float hole, const std::function<float(const Player&)>& share) {

@@ -35,7 +35,7 @@ bool Fx::open(const Pack& assets) {
   in = gpu.layout("fx_vs", FX_IN, countOf(FX_IN));
   return in != nullptr;
 }
-void Fx::clear() { trails.clear(); puffs.clear(); sparks.clear(); marks.clear(); streaks.clear(); bits.clear(); lamps.clear(); shake = 0; }
+void Fx::clear() { shatters.clear(); renderer.holes.clear(); renderer.holesOld = true; trails.clear(); puffs.clear(); sparks.clear(); marks.clear(); streaks.clear(); bits.clear(); lamps.clear(); shake = 0; }
 Puff& Fx::puff(vec3 p, vec3 v, float size, float grow, float life, float a, vec3 col, int pic) {
   LitAt l = models.litAt(p);
   // (too many: the oldest that nobody will miss)
@@ -94,7 +94,7 @@ void Fx::impact(vec3 at, vec3 n, vec3 way, Stuff s, float power, float hole, boo
   vec3 dc = hexLin(d.dust);
   float far_ = dist(at, eye), k = clampv(power, 0.4f, 3.0f);
   bool metal = s == Stuff::METAL || s == Stuff::TIN, wood = s == Stuff::WOOD, soft = s == Stuff::EARTH || s == Stuff::SAND || s == Stuff::SNOW || s == Stuff::CLOTH || s == Stuff::LEAF, water = s == Stuff::ICE;
-  if (!falling && hole > 0 && !soft) mark(at, n, (metal ? 0.022f : wood ? 0.030f : s == Stuff::GLASS ? 0.10f : 0.044f) * hole * rng.f(0.85f, 1.2f), metal ? 17 : wood ? 18 : s == Stuff::GLASS ? 19 : 16, 1, metal || s == Stuff::GLASS ? vec3(1.0f) : mix(vec3(1.0f), dc * 1.6f, 0.55f));
+  if (!falling && hole > 0 && !soft) mark(at, n, (metal ? 0.027f : wood ? 0.036f : s == Stuff::GLASS ? 0.10f : 0.054f) * hole * rng.f(0.85f, 1.2f), metal ? 17 : wood ? 18 : s == Stuff::GLASS ? 19 : 16, 1, metal || s == Stuff::GLASS ? vec3(1.0f) : mix(vec3(1.0f), dc * 1.6f, 0.55f));
   if (far_ > 90) return;
   int many = far_ < 30 ? 3 : 1;
   if (metal) {
@@ -109,6 +109,24 @@ void Fx::impact(vec3 at, vec3 n, vec3 way, Stuff s, float power, float hole, boo
     float z = rng.f(0.004f, 0.012f) * (wood ? 1.4f : 1);
     bits.push_back({at + n * 0.02f, (normalize(reflectOff(way, n) * 0.5f + n + rng.inBall() * 0.8f)) * rng.f(1, 5), rng.onBall() * rng.f(4, 20), {}, wood ? vec3(z * 0.5f, z * 0.5f, z * 2.4f) : vec3(z, z * 0.7f, z * 1.2f), 0, rng.f(1.2f, 3.0f), (u16)brokenMat(s), vec3(1.0f), false, false});
   }
+}
+// a round has gone right through something: from now on one sees through there as well
+void Fx::hole(vec3 a, vec3 b, vec3 n, float r, Stuff s) {
+  if (dist(a, eye) > 70) return;
+  for (auto& h : renderer.holes) if (length2(h.a - a) < 4e-5f) return;   // (seen once already)
+  if (renderer.holes.size() >= 240) renderer.holes.erase(renderer.holes.begin(), renderer.holes.begin() + 40);
+  const bool metal = s == Stuff::METAL || s == Stuff::TIN, wood = s == Stuff::WOOD;
+  const float in = (metal ? 0.0105f : wood ? 0.0125f : 0.0175f) * clampv(r, 0.7f, 2.2f) * rng.f(0.9f, 1.15f), out = in * (metal ? 1.25f : wood ? 1.7f : 2.0f) * rng.f(0.9f, 1.2f);
+  LitAt l = models.litAt(b);
+  renderer.holes.push_back({a, in, b, out, n, rng.f(0, 9), hexLin(stuffDef(s).dust) * (metal ? 0.35f : 0.7f), l.sun, l.light, 0});
+  renderer.holesOld = true;
+}
+void Fx::spray(vec3 p, vec3 v, float much, const LitAt& l) {
+  // (white water whatever lights it: a cloud of the finest drops, and the larger ones seen each)
+  const float w = luma(l.light);
+  const vec3 lit = l.light * 0.30f + vec3(w * 0.70f);
+  if (puffs.size() < 460) { Puff& q = puff(p, v * 0.5f, 0.04f + 0.07f * much, 0.25f + 0.34f * much, 0.22f + 0.24f * much, 0.07f + 0.08f * std::min(1.0f, much), vec3(0.62f, 0.66f, 0.68f), rng.i(4, 7)); q.light = lit; q.drag = 2.2f; q.rise = -4.4f; q.soft = 0.2f; }
+  for (int i = 0, n = 2 + (int)(much * 7); i < n && sparks.size() < 760; i++) sparks.push_back({p + rng.inBall() * (0.05f + 0.12f * much), v * rng.f(0.5f, 1.6f) + rng.inBall() * (0.6f + much * 1.2f), 0, rng.f(0.22f, 0.6f), 0.0032f, lit * 0.62f, 1.25f, true});
 }
 void Fx::flesh(vec3 at, vec3 way, float power, bool head, const PhysWorld* w) {
   float k = clampv(power, 0.7f, 3.2f);
@@ -162,13 +180,34 @@ void Fx::casing(vec3 at, vec3 way, vec3 vel, bool shell) {
   vec3 h = shell ? vec3(0.0095f, 0.0095f, 0.031f) : vec3(0.0042f, 0.0042f, 0.0135f);
   bits.push_back({at, normalize(way + rng.inBall() * 0.18f) * rng.f(2.0f, 3.2f) + vel, rng.onBall() * rng.f(14, 34), quat(), h, 0, 6, 0, shell ? vec3(0.75f, 0.10f, 0.06f) : vec3(1.0f, 0.72f, 0.32f), true, false});
 }
-void Fx::pane(vec3 at, vec3 way) {
-  for (int i = 0; i < 16 && bits.size() < 260; i++) { float z = rng.f(0.01f, 0.05f); bits.push_back({at + rng.inBall() * 0.4f, way * rng.f(0.5f, 3) + rng.inBall() * 1.6f, rng.onBall() * rng.f(3, 14), quat(), {z, z * rng.f(0.4f, 1.0f), 0.002f}, 0, rng.f(1.5f, 3.5f), (u16)matOf("glass"), vec3(1.0f), false, false}); }
+void Fx::pane(const PhysEvent& e) {
+  float far_ = dist(e.at, eye);
+  if (far_ > 75) return;
+  LitAt l = models.litAt(e.at);
+  float w = length(e.u) * 2, h = length(e.v) * 2;
+  Shatter s{e.at, e.u, e.v, e.dir * rng.f(2.6f, 4.6f), e.hit, l.light, 0, e.floor, l.sun, rng.f(6.5f, 9.5f), rng.f(0, 90), clampv((int)(w * h * (far_ < 25 ? 72 : 34)) + 40, 30, 320)};
+  if (shatters.size() >= 48) { size_t old = 0; for (size_t i = 1; i < shatters.size(); i++) if (shatters[i].t > shatters[old].t) old = i; shatters.erase(shatters.begin() + (long)old); }
+  shatters.push_back(s);
+  // (the dust of it)
+  if (far_ < 40) for (int i = 0; i < 2 + (w * h > 3); i++) { Puff& p = puff(mix(e.hit, e.at, rng.f()) + e.u * rng.f(-0.6f, 0.6f) + e.v * rng.f(-0.6f, 0.6f), e.dir * rng.f(0.5f, 1.8f) + vec3(0, -0.4f, 0), 0.22f, 0.8f, rng.f(0.35f, 0.8f), 0.16f, vec3(0.8f, 0.86f, 0.86f), rng.i(4, 7)); p.drag = 2.4f; p.rise = -1.2f; p.soft = 0.3f; }
+}
+void Fx::lamp(vec3 at, vec3 way, float size, bool out) {
+  float far_ = dist(at, eye);
+  if (far_ > 80) return;
+  for (int i = 0, m = out ? 16 : 5; i < m; i++) sparks.push_back({at, normalize(vec3(0, -0.35f, 0) - way * 0.5f + rng.inBall()) * rng.f(1.2f, 6.5f), 0, rng.f(0.15f, 0.75f), 0.0042f, {1, 0.80f, 0.50f}, 8, true});
+  if (!out) return;
+  lamps.push_back({at + vec3(0, -0.1f, 0), vec3(0.9f, 0.92f, 1.0f) * 26.0f, 8, 0, 0.10f});
+  for (int i = 0, m = clampv((int)(size * 22) + 8, 8, 34); i < m && bits.size() < 280; i++) { float z = rng.f(0.004f, 0.016f); bits.push_back({at + rng.inBall() * (size * 0.4f), way * rng.f(0.1f, 1.2f) + rng.inBall() * 1.4f + vec3(0, -0.5f, 0), rng.onBall() * rng.f(4, 16), quat(), {z, z * rng.f(0.5f, 1.0f), 0.0014f}, 0, rng.f(1.8f, 4.0f), (u16)matOf("glass"), vec3(1.0f), false, false}); }
+  Puff& p = puff(at, vec3(0, 0.3f, 0), 0.08f, 0.35f, rng.f(0.8f, 1.6f), 0.24f, vec3(0.42f), rng.i(4, 7)); p.drag = 2; p.rise = 0.3f; p.soft = 0.15f;
 }
 void Fx::phys(const PhysEvent& e) {
   vec3 dc = hexLin(stuffDef(e.stuff).dust);
   float far_ = dist(e.at, eye);
-  if (e.kind == PhysEvent::CHIPS) {
+  if (e.kind == PhysEvent::BURST) {
+    LitAt l = models.litAt(e.at + e.dir * 1.5f);
+    shake = std::max(shake, sat(1.0f - far_ * 0.03f) * 0.9f);
+    for (int i = 0; i < 26; i++) spray(e.at + vec3(rng.f(-1.9f, 1.9f), rng.f(-1.9f, 1.3f), e.dir.z * rng.f(0.1f, 0.9f)), e.dir * rng.f(2.5f, 6.5f) + vec3(rng.f(-1, 1), rng.f(-0.5f, 2.2f), 0), rng.f(0.8f, 1.8f), l);
+  } else if (e.kind == PhysEvent::CHIPS) {
     int n = (int)std::min(e.n, far_ < 30 ? 26.0f : 8.0f);
     for (int i = 0; i < n && bits.size() < 300; i++) { float z = rng.f(0.012f, 0.05f) * (e.stuff == Stuff::WOOD ? 1.3f : 1); bits.push_back({e.at + rng.inBall() * (e.size * 0.6f), e.dir * rng.f(1, 5) + rng.inBall() * 2.6f + vec3(0, 1, 0), rng.onBall() * rng.f(3, 14), quat(), e.stuff == Stuff::WOOD ? vec3(z * 0.35f, z * 0.35f, z * 2) : vec3(z, z * 0.75f, z * 1.15f), 0, rng.f(1.5f, 4), (u16)brokenMat(e.stuff), vec3(1.0f), false, false}); }
   } else if (e.kind == PhysEvent::DUST || e.kind == PhysEvent::THUD) {
@@ -178,7 +217,8 @@ void Fx::phys(const PhysEvent& e) {
     for (int i = 0; i < n; i++) { Puff& p = puff(e.at + rng.inBall() * (e.size * 0.6f), rng.inBall() * (0.7f + e.size * 0.6f) + e.dir * 0.6f, 0.25f + e.size * 0.35f, 0.5f + e.size * 0.55f, rng.f(1.3f, 3.6f), e.kind == PhysEvent::THUD ? 0.36f : 0.45f, dc, rng.i(0, 7)); p.drag = 1.8f; p.rise = 0.12f; p.soft = 0.5f + e.size * 0.3f; }
     if (e.kind == PhysEvent::THUD) shake = std::max(shake, sat(0.02f * std::sqrt(e.n) - far_ * 0.012f) * 0.6f);
   } else if (e.kind == PhysEvent::GIVES) shake = std::max(shake, sat(0.5f - far_ * 0.012f) * 0.5f);
-  else if (e.kind == PhysEvent::PANE) pane(e.at, e.dir);
+  else if (e.kind == PhysEvent::PANE) pane(e);
+  else if (e.kind == PhysEvent::LAMP) lamp(e.at, e.dir, e.size, e.n < 0.5f);
   else if (e.kind == PhysEvent::SPARKS) for (int i = 0; i < 12; i++) sparks.push_back({e.at, normalize(e.dir + rng.inBall()) * rng.f(2, 9), 0, rng.f(0.1f, 0.5f), 0.004f, {1, 0.7f, 0.35f}, 7, true});
 }
 void Fx::step(vec3 at, Stuff s, float hard) {
@@ -189,6 +229,15 @@ void Fx::step(vec3 at, Stuff s, float hard) {
 void Fx::check(const PhysWorld& w, const Box3& b) {
   Box3 g = b;
   g.grow(0.1f);
+  auto& H = renderer.holes;
+  size_t had = H.size();
+  H.erase(std::remove_if(H.begin(), H.end(), [&](const Renderer::Hole& h) {
+    if (!g.holds(h.a)) return false;
+    vec3 d = normalize(h.b - h.a);
+    RayHit q;
+    return !w.ray(h.a - d * 0.05f, d, 0.09f, q);
+  }), H.end());
+  if (H.size() != had) renderer.holesOld = true;
   for (auto& m : marks) if (m.life > 0.4f && g.holds(m.p)) { RayHit h; if (!w.ray(m.p + m.n * 0.05f, -m.n, 0.09f, h)) m.life = m.t + 0.01f; }
 }
 
@@ -239,6 +288,8 @@ void Fx::step(float dt, const PhysWorld* w) {
     if (s > 0.01f) b.q = normalize(axisAngle(b.spin / s, s * dt) * b.q);
   }
   bits.erase(std::remove_if(bits.begin(), bits.end(), [](const Bit& p) { return p.t >= p.life; }), bits.end());
+  for (auto& q : shatters) q.t += dt;
+  shatters.erase(std::remove_if(shatters.begin(), shatters.end(), [](const Shatter& q) { return q.t >= q.life; }), shatters.end());
 }
 void Fx::draw(View& v) {
   eye = v.cam.eye;
@@ -293,7 +344,7 @@ void Fx::paint() {
 #if defined(DEV)
   if (getenv("FXLOG") && !puffs.empty()) { float a = 0, z = 0; for (auto& p : puffs) a = std::max(a, p.a), z = std::max(z, p.size); logf("fx: %d puffs (up to %.2f thick, %.2f m), %d sparks, %d marks, first at %.1f %.1f %.1f light %.2f %.2f %.2f", (int)puffs.size(), a, z, (int)sparks.size(), (int)marks.size(), puffs[0].p.x, puffs[0].p.y, puffs[0].p.z, puffs[0].light.x, puffs[0].light.y, puffs[0].light.z); }
 #endif
-  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty() && beams.empty()) return;
+  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty() && beams.empty() && shatters.empty()) return;
   gpu.targets(renderer.color.rtv[0], nullptr, renderer.rw, renderer.rh);
   gpu.psTex(0, sheet.srv); gpu.psTex(1, renderer.depth.srv);
   for (int k = 0; k < 2; k++) gpu.psTex(2 + k, burst[k].srv), gpu.psTex(4 + k, roll[k].srv);
@@ -303,6 +354,25 @@ void Fx::paint() {
   for (auto& m : marks) if (F.sees(m.p, m.size * 1.5f) && dist(m.p, eye) < 60) l.push_back({{m.p, m.size}, {m.n, m.turn}, {m.col, m.a * sat((m.life - m.t) * 0.5f)}, {m.light, m.sun}, {(float)m.pic, 0, 0, 2}});
   put(l, "mark_ps", Gpu::PREMUL);
   l.clear();
+  if (!shatters.empty()) {
+    if (!shards.b.b) shards.make();
+    auto& q = shards.v;
+    int n = 0;
+    for (auto& s : shatters) if (n < 48) { q.mid[n] = {s.mid, s.t}; q.u[n] = {s.u, s.floor}; q.v[n] = {s.v, s.seed}; q.way[n] = {s.way, (float)s.n}; q.hit[n] = {s.hit, s.sun}; q.lit[n] = {s.light, s.life}; n++; }
+    shards.put(1);
+    gpu.targets(renderer.color.rtv[0], renderer.depth.dsv[0], renderer.rw, renderer.rh);
+    gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
+    bool anew = false;
+    for (auto& s : shatters) anew |= s.t < 0.6f;
+    if (anew) { gpu.use(gpu.vs("craze_vs"), gpu.ps("craze_ps"), nullptr); gpu.ctx->DrawInstanced(6, (UINT)n, 0, 0); renderer.draws++; }
+    gpu.use(gpu.vs("shard_vs"), gpu.ps("shard_ps"), nullptr);
+    gpu.ctx->DrawInstanced(3, 320u * (UINT)n, 0, 0);
+    renderer.draws++;
+    gpu.targets(renderer.color.rtv[0], nullptr, renderer.rw, renderer.rh);
+    gpu.psTex(1, renderer.depth.srv);
+    gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+  }
   std::vector<std::pair<float, const Puff*>> o;
   for (auto& p : puffs) if (p.t >= 0 && F.sees(p.p, p.size * (p.play ? 2.4f : 1.5f))) o.push_back({-dot(p.p - eye, renderer.frame.v.fwd), &p});
   std::sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.first < b.first; });

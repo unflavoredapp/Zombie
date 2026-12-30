@@ -40,7 +40,7 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
     }
     return;
   }
-  const u16 mat = moved ? dead(p.mat) : p.mat;
+  const u16 mat = moved || p.flags & P_OUT ? dead(p.mat) : p.mat;
   int l = listOf(mat);
   if (l < 0) return;
   MeshOut& out = lists[l];
@@ -48,8 +48,9 @@ void PieceMesher::piece(const PhysWorld& w, u32 k, MeshOut lists[3]) {
   if (p.flags & P_PANEL && !w.opened[p.part]) { if (k == p.part) partMesh(m, p.part, out, false); return; }
   if (!(p.flags & (P_SHARD | P_PANEL))) {
     const Part& q = m.parts[p.part];
-    if (!moved) { partMesh(m, p.part, out, p.flags & P_BARE); return; }
+    if (!moved && !(p.flags & P_OUT)) { partMesh(m, p.part, out, p.flags & P_BARE); return; }
     Part z = q;
+    if (!moved) { z.mat = mat; partMesh(m, z, m.faces.empty() ? nullptr : &m.faces[q.face], out, p.flags & P_BARE); return; }
     z.pos = p.shape.pos; z.rot = toQuat(p.shape.m); z.mat = mat;
     partMesh(m, z, nullptr, out, true, !falls);
     return;
@@ -267,7 +268,7 @@ void PieceMesher::cell(const PhysWorld& w, int cell, MeshOut lists[3]) {
 // all that decides what a piece looks like
 u64 PieceMesher::sigOf(const PhysWorld& w, u32 k) {
   const Piece& p = w.pieces[k];
-  u64 h = (u64)p.state | (u64)(p.flags & P_BARE ? 1 : 0) << 4 | (u64)p.turns << 8 | (u64)p.shape.pts.size() << 24 | (u64)w.era << 40;
+  u64 h = (u64)p.state | (u64)(p.flags & P_BARE ? 1 : 0) << 4 | (u64)(p.flags & P_OUT ? 1 : 0) << 7 | (u64)p.turns << 8 | (u64)p.shape.pts.size() << 24 | (u64)w.era << 40;
   if (p.flags & P_PANEL && p.part != NOBODY && !(p.flags & P_SHARD)) h |= (u64)(w.opened[p.part] ? 1 : 2) << 5;
   if (p.flags & (P_SHARD | P_PANEL)) for (u32 o : p.over) {
     u64 q = 3;

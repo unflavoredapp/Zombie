@@ -20,7 +20,7 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   inWorld = gpu.layout("world_vs", WORLD_IN, countOf(WORLD_IN));
   inPos = gpu.layout("depth_vs", WORLD_IN, 1);
   inCut = gpu.layout("cutdepth_vs", CUT_IN, countOf(CUT_IN));
-  frame.make(); mats.make(); cast.make(); post.make(); rooms.make();
+  frame.make(); mats.make(); cast.make(); post.make(); rooms.make(); rain.make();
   Reader t = assets.get("tints.bin").reader();
   tints.resize(t.get<u32>());
   for (auto& c : tints) c = t.get<vec3>();
@@ -41,7 +41,10 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
     float w = m.glow > 0 ? m.glow : m.flags & MF_CUT ? -(float)(cutLayer[s] + 1) : 0;
     mats.v.tint[i] = {c, m.rough};
     mats.v.look[i] = {(float)s, m.metal, m.bump, w};
-    mats.v.more[i] = {std::string_view(m.surface) == "plaster_worn" ? (float)surfaceOf("plaster") : -1.0f, 0, 0, 0};
+    // (what moves on it: world.hlsl)
+    std::string_view name = m.name;
+    float kind = name == "hall_run" ? 1.0f : name == "hall_ring" ? 2.0f : name == "city" ? 3.0f : name == "print0" || name == "print1" ? 4.0f : m.flags & MF_PRINT && m.glow > 0 ? 5.0f : name == "globe_ring" ? 6.0f : name == "pool_water" ? 7.0f : name == "tank_glass" ? 8.0f : 0.0f;
+    mats.v.more[i] = {std::string_view(m.surface) == "plaster_worn" ? (float)surfaceOf("plaster") : -1.0f, kind, (float)surfaceOf("print0"), 0};
   }
   return true;
 }
@@ -124,11 +127,12 @@ void Renderer::makeTargets() {
 void Renderer::rescale(int k) { if (k == q.scale) return; q.scale = k; makePictures(); }
 // what the world is drawn into: its size is told by q.scale
 void Renderer::makePictures() {
-  for (Tex* t : {&color, &depth, &moved, &half, &ao, &aoSoft, &hist[0], &hist[1]}) t->free();
+  for (Tex* t : {&color, &depth, &moved, &half, &ao, &aoSoft, &hist[0], &hist[1], &behind}) t->free();
   for (auto& b : bloom) b.free();
   rw = std::max(64, gpu.width * clampv(q.scale, 40, 100) / 100); rh = std::max(36, gpu.height * clampv(q.scale, 40, 100) / 100);
   const DXGI_FORMAT F = DXGI_FORMAT_R11G11B10_FLOAT;
   color = gpu.texture(rw, rh, F, TU_TARGET);
+  behind = gpu.texture(rw, rh, F, TU_TARGET);
   depth = gpu.texture(rw, rh, DXGI_FORMAT_D32_FLOAT, TU_DEPTH);
   moved = gpu.texture(rw, rh, DXGI_FORMAT_R16G16_FLOAT, TU_TARGET);
   int hw = (rw + 1) / 2, hh = (rh + 1) / 2;
@@ -173,20 +177,24 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
   lights.free(); lightWays.free();
   if (m.lightPages) {
     std::vector<D3D11_SUBRESOURCE_DATA> a, b;
-    size_t n = (size_t)m.lightSize * m.lightSize;
-    int layers = std::max(2u, m.lightPages);
+    const u32 rows = m.lightRows();
+    size_t n = (size_t)m.lightSize * rows;
+    int layers = (int)m.lightPages;
     for (int i = 0; i < layers; i++) { size_t p = std::min((u32)i, m.lightPages - 1); a.push_back({&m.light[p * n], m.lightSize * 4, 0}); b.push_back({&m.lightDir[p * n], m.lightSize * 4, 0}); }
-    lights = gpu.texture(m.lightSize, m.lightSize, DXGI_FORMAT_R11G11B10_FLOAT, TU_CHANGE, layers, 1, a.data());
-    lightWays = gpu.texture(m.lightSize, m.lightSize, DXGI_FORMAT_R8G8B8A8_UNORM, TU_CHANGE, layers, 1, b.data());
+    lights = gpu.texture(m.lightSize, rows, DXGI_FORMAT_R11G11B10_FLOAT, TU_LIST, layers, 1, a.data());
+    lightWays = gpu.texture(m.lightSize, rows, DXGI_FORMAT_R8G8B8A8_UNORM, TU_LIST, layers, 1, b.data());
   }
   makeSky(sky);
   makeRooms(rooms_);
+  makeRain(m);
+  makeLamps(m);
   histOk = false; shadowsOld = true;
   logf("render: %s, %zu corners, %zu triangles, %d squares, %.2f s", m.id.c_str(), verts, idx / 3, nx * nz, now() - t0);
 }
 void Renderer::putCell(int k, Cell c) {
   for (auto& L : cells[k].list) { L.pos.free(); L.rest.free(); L.index.free(); }
   cells[k] = c;
+  rainOld = true; holesOld |= !holes.empty();
 }
 Cell Renderer::makeCell(const MeshOut lists[3]) {
   Cell c;
@@ -210,7 +218,7 @@ Cell Renderer::makeCell(const MeshOut lists[3]) {
 }
 // each room as it looks from its middle (tools/cook.cpp): what is polished in it mirrors that
 void Renderer::makeRooms(Blob b) {
-  roomCube.free(); roomGrid.free();
+  roomCube.free(); roomGrid.free(); roomFlash.free();
   rooms.v = RoomData();
   Reader r = b.reader();
   if (!b.n || r.get<u32>() != 0x4d52474f || gpu.dev->GetFeatureLevel() < D3D_FEATURE_LEVEL_10_1) return;
@@ -234,6 +242,14 @@ void Renderer::makeRooms(Blob b) {
   roomGrid = gpu.texture(gx, gz, DXGI_FORMAT_R8_UINT, TU_SHOW, gy, 1, q.data());
   if (!roomCube.srv || !roomGrid.srv) return;
   rooms.v.from = {from, 1}; rooms.v.step = {vec3(1 / step.x, 1 / step.y, 1 / step.z), 0};
+  // (and as they are when the sky lights up)
+  if (r.get<u32>() == 0x4652474f) {
+    int fs = (int)r.get<u32>(), fm = (int)r.get<u32>();
+    d.clear();
+    for (int i = 0; i < n * 6; i++) for (int m = 0; m < fm; m++) { int w = fs >> m; d.push_back({r.take((size_t)w * w), (UINT)w, 0}); }
+    if (n == 1) { auto e = d; d.insert(d.end(), e.begin(), e.end()); }
+    if (!r.bad) roomFlash = gpu.texture(fs, fs, DXGI_FORMAT_R8_UNORM, TU_CUBE, std::max(2, n) * 6, fm, d.data());
+  }
   logf("render: %d rooms that mirror", n);
 }
 void Renderer::makeSky(Blob b) {
@@ -247,7 +263,7 @@ void Renderer::makeSky(Blob b) {
   constexpr int N = 128, M = 7;
   Tex raw = gpu.texture(N, N, DXGI_FORMAT_R11G11B10_FLOAT, TU_TARGET | TU_CUBE, 6, 1);
   skyBox = gpu.texture(N, N, DXGI_FORMAT_R11G11B10_FLOAT, TU_TARGET | TU_CUBE, 6, M);
-  frame.v.sunDir = env.sunDir; frame.v.sunCol = env.sun; frame.v.skyUp = env.skyUp; frame.v.fogCol = env.fog; frame.v.expose = 1;
+  frame.v.sunDir = env.sunDir; frame.v.sunCol = env.sun; frame.v.skyUp = env.skyUp; frame.v.fogCol = env.fog; frame.v.expose = 1; frame.v.storm = 0; frame.v.house = 1; frame.v.skyNow = {0, 0, 0, 0};
   frame.put(0);
   gpu.bindSamplers();
   gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
@@ -267,6 +283,250 @@ void Renderer::makeSky(Blob b) {
   gpu.clearTex(0, 2);
   gpu.targets(nullptr, nullptr, 1, 1);
   raw.free();
+}
+
+// ---------------------------------------------------------------- lamps that go out
+void Renderer::makeLamps(const MapData& m) {
+  for (Tex* t : {&shareWho, &shareMuch, &levels, &left, &leftOpen}) t->free();
+  lampOn.assign(m.lampCount + 1, 1.0f); openLeft.clear(); lampTiles.clear(); tileOld.clear(); roomPoints.clear();
+  lampsOld = false;
+  for (int k = 0; k < ROOMS; k++) rooms.v.eye[k].w = 1;
+  if (!m.lampCount || m.lightShare.empty()) return;
+  const int w = (int)m.lightSize, h = (int)m.lightRows(), pages = (int)m.lightPages, layers = pages;
+  std::vector<u16> who((size_t)w * h * 4 * pages);
+  std::vector<u32> much((size_t)w * h * pages);
+  tilesX = (w + 63) / 64;
+  const int tilesY = (h + 63) / 64;
+  lampTiles.assign(m.lampCount + 1, {});
+  for (int p = 0; p < pages; p++) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    size_t k = ((size_t)p * h + y) * w + x;
+    const Share& s = m.lightShare[k];
+    for (int i = 0; i < 4; i++) who[k * 4 + i] = s.id[i];
+    std::memcpy(&much[k], s.k, 4);
+    const u16 tile = (u16)((p * tilesY + y / 64) * tilesX + x / 64);
+    for (int i = 0; i < 4; i++) if (s.k[i] > 1) { auto& l = lampTiles[s.id[i]]; if (l.empty() || l.back() != tile) l.push_back(tile); }
+  }
+  for (auto& l : lampTiles) { std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end()); }
+  tileOld.assign((size_t)tilesX * tilesY * pages, 1);
+  std::vector<D3D11_SUBRESOURCE_DATA> a, b, c;
+  std::vector<u8> full((size_t)w * h, 255);
+  for (int i = 0; i < layers; i++) { size_t p = (size_t)std::min(i, pages - 1) * w * h; a.push_back({&who[p * 4], (UINT)w * 8, 0}); b.push_back({&much[p], (UINT)w * 4, 0}); c.push_back({full.data(), (UINT)w, 0}); }
+  shareWho = gpu.texture(w, h, DXGI_FORMAT_R16G16B16A16_UINT, TU_LIST, layers, 1, a.data());
+  shareMuch = gpu.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, TU_LIST, layers, 1, b.data());
+  left = gpu.texture(w, h, DXGI_FORMAT_R8_UNORM, TU_TARGET | TU_LIST, layers, 1, c.data());
+  levels = gpu.texture(256, 256, DXGI_FORMAT_R8_UNORM, TU_CHANGE);
+  // the open: a point each; in which room it is
+  const ProbeGrid& g = m.probes;
+  openLeft.assign((size_t)g.nx * g.ny * g.nz, 1.0f);
+  leftOpen = gpu.texture((int)g.nx, (int)(g.nz * g.ny), DXGI_FORMAT_R8_UNORM, TU_CHANGE);
+  roomPoints.assign(ROOMS, {});
+  if (rooms.v.from.w > 0) for (u32 i = 0; i < openLeft.size(); i++) {
+    vec3 p = g.from + vec3((i % g.nx) * g.step, ((i / g.nx) % g.ny) * g.stepY, (i / (g.nx * g.ny)) * g.step);
+    int best = -1;
+    float small = 1e9f;
+    for (int k = 0; k < ROOMS; k++) { vec4 lo = rooms.v.lo[k], hi = rooms.v.hi[k]; vec3 s{hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}; float v = s.x * s.y * s.z; if (v > 0 && p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y && p.z > lo.z && p.z < hi.z && v < small) small = v, best = k; }
+    if (best >= 0) roomPoints[best].push_back(i);
+  }
+  lampsOld = true;
+}
+void Renderer::lampNow(int k, float on) {
+  if (k <= 0 || k >= (int)lampOn.size() || std::fabs(lampOn[k] - on) < 1e-3f) return;
+  lampOn[k] = on;
+  lampsOld = true;
+  for (u16 t : lampTiles[k]) tileOld[t] = 1;
+}
+float Renderer::lampLeft(vec3 p) const {
+  if (openLeft.empty()) return 1;
+  const ProbeGrid& g = map->probes;
+  float x = clampv((p.x - g.from.x) / g.step, 0.0f, g.nx - 1.001f), y = clampv((p.y - g.from.y) / g.stepY, 0.0f, g.ny - 1.001f), z = clampv((p.z - g.from.z) / g.step, 0.0f, g.nz - 1.001f), s = 0;
+  int i = (int)x, j = (int)y, k = (int)z;
+  float a = x - i, b = y - j, c = z - k;
+  for (int n = 0; n < 8; n++) s += (n & 1 ? a : 1 - a) * (n & 2 ? b : 1 - b) * (n & 4 ? c : 1 - c) * openLeft[((size_t)(k + (n >> 2 & 1)) * g.ny + j + (n >> 1 & 1)) * g.nx + i + (n & 1)];
+  return s;
+}
+// what the lamps that are left leave of the light: in the light pictures square by square where one of them has changed, in the open, in each room as a whole
+void Renderer::lampsWork() {
+  lampsOld = false;
+  if (!left) return;
+  std::vector<u8> lv(256 * 256, 255);
+  for (size_t k = 1; k < lampOn.size() && k < lv.size(); k++) lv[k] = (u8)std::lround(sat(lampOn[k]) * 255);
+  gpu.ctx->UpdateSubresource(levels.res, 0, nullptr, lv.data(), 256, 0);
+  const auto& m = *map;
+  jobs().each((int)openLeft.size(), [&](int i) { const Share& s = m.probeShare[i]; float o = 1; for (int j = 0; j < 4; j++) if (s.k[j]) o -= s.k[j] / 255.0f * (1 - lampOn[s.id[j]]); openLeft[i] = std::max(0.0f, o); }, 2048);
+  const ProbeGrid& g = m.probes;
+  std::vector<u8> ov(openLeft.size());
+  for (u32 y = 0; y < g.ny; y++) for (u32 z = 0; z < g.nz; z++) for (u32 x = 0; x < g.nx; x++) ov[((size_t)y * g.nz + z) * g.nx + x] = (u8)std::lround(openLeft[((size_t)z * g.ny + y) * g.nx + x] * 255);
+  gpu.ctx->UpdateSubresource(leftOpen.res, 0, nullptr, ov.data(), g.nx, 0);
+  for (int k = 0; k < ROOMS && k < (int)roomPoints.size(); k++) {
+    float all = 0, now_ = 0;
+    for (u32 i : roomPoints[k]) { float l = luma(vec3(g.v[(size_t)i * 7], g.v[(size_t)i * 7 + 1], g.v[(size_t)i * 7 + 2])); all += l; now_ += l * openLeft[i]; }
+    rooms.v.eye[k].w = all > 0 ? now_ / all : 1;
+  }
+  // ---- the squares that look different: each drawn over with what is left there
+  const int h = left.h, tilesY = (h + 63) / 64, pages = (int)m.lightPages;
+  gpu.clearTex(0, 12);
+  gpu.psTex(17, nullptr);
+  gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  for (int p = 0; p < pages; p++) {
+    int from = -1;
+    bool any = false;
+    for (int t = 0; t < tilesX * tilesY; t++) any |= tileOld[(size_t)p * tilesX * tilesY + t] != 0;
+    if (!any) continue;
+    gpu.targets(left.rtv[p], nullptr, left.w, left.h);
+    gpu.psTex(0, shareWho.srv); gpu.psTex(1, shareMuch.srv); gpu.psTex(2, levels.srv);
+    gpu.use(gpu.vs("tile_vs"), gpu.ps("left_ps"), nullptr);
+    // (those that lie side by side in one go)
+    for (int y = 0; y < tilesY; y++) for (int x = 0; x <= tilesX; x++) {
+      bool old = x < tilesX && tileOld[((size_t)p * tilesY + y) * tilesX + x];
+      if (old && from < 0) from = x;
+      if (!old && from >= 0) {
+        post.v.px = {(float)from * 64 / left.w * 2 - 1, 1 - (float)y * 64 / left.h * 2, (float)x * 64 / left.w * 2 - 1, 1 - (float)(y + 1) * 64 / left.h * 2};
+        post.v.a = {(float)p, 0, 0, 0};
+        post.put(1);
+        gpu.ctx->Draw(6, 0);
+        from = -1;
+      }
+    }
+  }
+  std::fill(tileOld.begin(), tileOld.end(), 0);
+  gpu.targets(nullptr, nullptr, 1, 1);
+  gpu.clearTex(0, 4);
+}
+
+// ---------------------------------------------------------------- where rounds have gone through
+static u32 holeCell(int x, int y, int z) { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u) & 4095u; }
+void Renderer::holesWork() {
+  holesOld = false;
+  holed.assign(cells.size(), 0);
+  if (holes.empty()) return;
+  if (!holeList.b) { holeList = gpu.buffer(nullptr, 256 * (u32)sizeof(Hole), D3D11_BIND_SHADER_RESOURCE, 16, true); holeHash = gpu.texture(64, 64, DXGI_FORMAT_R8G8B8A8_UINT, TU_CHANGE); }
+  gpu.fill(holeList, holes.data(), (u32)(std::min<size_t>(holes.size(), 256) * sizeof(Hole)));
+  // (found by where one looks: half a metre of the world to a number)
+  std::vector<u32> h(4096, 0);
+  for (size_t i = 0; i < holes.size() && i < 254; i++) {
+    const Hole& o = holes[i];
+    vec3 d = o.b - o.a;
+    float L = std::max(1e-3f, length(d));
+    d = d / L;
+    std::vector<u32> in;
+    for (float t = -0.05f; t < L + 0.1f; t += 0.08f) for (int c = 0; c < 8; c++) {
+      vec3 p = o.a + d * std::min(t, L + 0.05f) + vec3(c & 1 ? 0.04f : -0.04f, c & 2 ? 0.04f : -0.04f, c & 4 ? 0.04f : -0.04f);
+      u32 k = holeCell((int)std::floor(p.x * 2), (int)std::floor(p.y * 2), (int)std::floor(p.z * 2));
+      if (std::find(in.begin(), in.end(), k) == in.end()) in.push_back(k);
+    }
+    // (four to a place: the oldest makes room)
+    for (u32 k : in) h[k] = h[k] << 8 | (u32)(i + 1);
+    for (size_t c = 0; c < cells.size(); c++) if (cells[c].on && !holed[c]) { Box3 b = cells[c].box; b.grow(0.1f); if (b.holds(o.a) || b.holds(o.b)) holed[c] = 1; }
+  }
+  gpu.ctx->UpdateSubresource(holeHash.res, 0, nullptr, h.data(), 64 * 4, 0);
+}
+// the way through the wall itself, between its two faces
+void Renderer::drawHoles() {
+  gpu.vsTex(19, holeList.srv); gpu.psTex(19, holeList.srv);
+  gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
+  gpu.use(gpu.vs("tunnel_vs"), gpu.ps("tunnel_ps"), nullptr);
+  gpu.ctx->DrawInstanced(48, (UINT)std::min<size_t>(holes.size(), 254), 0, 0);
+  draws++;
+  gpu.vsTex(19, nullptr);
+}
+
+// ---------------------------------------------------------------- the rain
+void Renderer::makeRain(const MapData& m) {
+  for (Tex* t : {&rainMap, &rainFirst, &wet[0], &wet[1]}) t->free();
+  const Json& a = m.meta["arena"];
+  stormy = a["storm"].size() > 0;
+  outside.clear();
+  if (!stormy) return;
+  const float hx = a["hx"].f(48) + 3, hz = a["hz"].f(40) + 3, level = a["level"].f(0);
+  const int w = 640, h = std::max(64, (int)std::lround(w * hz / hx / 4) * 4);
+  rainFrom = {-hx, -hz, 0.5f / hx, 0.5f / hz}; rainTop = {level + 26, 28, 0, 0};
+  rainMap = gpu.texture(w, h, DXGI_FORMAT_D16_UNORM, TU_DEPTH); rainFirst = gpu.texture(w, h, DXGI_FORMAT_D16_UNORM, TU_DEPTH);
+  std::vector<u32> none((size_t)w * h, 0);
+  D3D11_SUBRESOURCE_DATA d{none.data(), (UINT)w * 4, 0};
+  for (auto& t : wet) t = gpu.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET, 1, 1, &d);
+  rainOld = rainNew = true; rainWait = wetWait = 0;
+  // whatever shines past the outer walls: drops are seen by it
+  Box3 house;
+  for (auto& r : a["rooms"].list()) if (std::fabs(r[0].f()) < 45 && std::fabs(r[2].f()) < 45 && std::fabs(r[1].f()) < 45 && std::fabs(r[3].f()) < 45) { house.add({r[0].f(), 0, r[1].f()}); house.add({r[2].f(), 0, r[3].f()}); }
+  for (auto& p : m.parts) {
+    if (!(p.flags & PF_LAMP) || matDefs()[p.mat].flags & MF_PRINT) continue;
+    if (p.pos.x > house.lo.x - 0.3f && p.pos.x < house.hi.x + 0.3f && p.pos.z > house.lo.z - 0.3f && p.pos.z < house.hi.z + 0.3f) continue;
+    float area = std::max(p.half.x * p.half.z, std::max(p.half.x * p.half.y, p.half.y * p.half.z)) * 4;
+    if (area > 0.03f && area < 1) outside.push_back({p.pos - vec3(0, 0.15f, 0), matDefs()[p.mat].glow * area});
+  }
+}
+// what it falls on now, and how wet that has got
+void Renderer::rainFalls(const View& v) {
+  rainWait -= v.dt; wetWait += v.dt;
+  auto away = [&] { gpu.psTex(13, nullptr); gpu.psTex(14, nullptr); gpu.vsTex(13, nullptr); };
+  if (rainOld && (rainWait <= 0 || rainNew)) {
+    away();
+    rainOld = false; rainWait = 0.18f;
+    // (straight down: x to the right, z down the picture, as far under the top as it lies)
+    mat4 c;
+    for (float& q : c.m) q = 0;
+    float hx = 0.5f / rainFrom.z, hz = 0.5f / rainFrom.w, cx = rainFrom.x + hx, cz = rainFrom.y + hz;
+    c.m[0] = 1 / hx; c.m[12] = -cx / hx; c.m[9] = -1 / hz; c.m[13] = cz / hz; c.m[6] = -1 / rainTop.y; c.m[14] = rainTop.x / rainTop.y; c.m[15] = 1;
+    cast.v = c;
+    cast.put(2);
+    gpu.targets(nullptr, rainMap.dsv[0], rainMap.w, rainMap.h);
+    gpu.ctx->ClearDepthStencilView(rainMap.dsv[0], D3D11_CLEAR_DEPTH, 1, 0);
+    gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOWBOTH);
+    gpu.use(gpu.vs("shadow_vs"), nullptr, inPos);
+    std::vector<int> all;
+    for (int k = 0; k < (int)cells.size(); k++) if (cells[k].on && cells[k].box.hi.x > rainFrom.x && cells[k].box.lo.x < rainFrom.x + 2 * hx && cells[k].box.hi.z > rainFrom.y && cells[k].box.lo.z < rainFrom.y + 2 * hz) all.push_back(k);
+    drawCells(0, eyeSees, 0, all);
+    drawCells(2, eyeSees, 0, all);
+    gpu.targets(nullptr, nullptr, 1, 1);
+    if (rainNew) { gpu.ctx->CopyResource(rainFirst.res, rainMap.res); wetWait = 1; }
+  }
+  if (wetWait > 0.055f) {
+    away();
+    Tex& to = wet[wetAt ^ 1];
+    rain.v.size = {(float)to.w, (float)to.h, std::min(wetWait, 0.2f), 0.3f / rainTop.y};
+    wetWait = 0;
+    rain.put(1);
+    gpu.targets(to.rtv[0], nullptr, to.w, to.h);
+    gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
+    gpu.psTex(0, rainFirst.srv); gpu.psTex(1, wet[wetAt].srv); gpu.psTex(23, flood ? flood.srv : blackTex.srv); gpu.psTex(13, rainMap.srv);
+    gpu.use(gpu.vs("screen_vs"), gpu.ps("wet_ps"), nullptr);
+    gpu.triangle();
+    gpu.targets(nullptr, nullptr, 1, 1);
+    gpu.clearTex(0, 16); gpu.clearTex(16, 8);
+    wetAt ^= 1;
+    if (rainNew) rainNew = false;
+    mats.put(1);
+  }
+}
+void Renderer::drawRain(const View& v) {
+  const bool rich = q.rich;
+  auto& R = rain.v;
+  R.box = {rich ? 26.0f : 18.0f, rich ? 13.0f : 10.0f, 0.30f, 1.7f};
+  R.size = {(float)rainMap.w, (float)rainMap.h, 0, 0};
+  // the lamps nearest to what is looked at
+  vec3 at = v.cam.eye + rotate(v.cam.rot, {0, 0, -1}) * 6.0f;
+  std::vector<std::pair<float, int>> l;
+  for (size_t i = 0; i < outside.size(); i++) l.push_back({length2(vec3(outside[i].x, outside[i].y, outside[i].z) - at) / std::max(0.1f, outside[i].w), (int)i});
+  size_t n = std::min<size_t>(l.size(), 12);
+  std::partial_sort(l.begin(), l.begin() + n, l.end());
+  for (size_t i = 0; i < n; i++) R.lampAt[i] = outside[l[i].second];
+  R.lampTint = {1.0f, 0.78f, 0.55f, (float)n};
+  rain.put(1);
+  gpu.targets(color.rtv[0], nullptr, rw, rh);
+  gpu.psTex(2, depth.srv);
+  gpu.vsTex(13, rainMap.srv);
+  gpu.state(Gpu::ADD, Gpu::D_OFF, Gpu::R_BOTH);
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+  gpu.use(gpu.vs("drop_vs"), gpu.ps("drop_ps"), nullptr);
+  gpu.ctx->DrawInstanced(4, (UINT)((rich ? 7000 : 2600) * v.storm.rain), 0, 0);
+  gpu.use(gpu.vs("splash_vs"), gpu.ps("splash_ps"), nullptr);
+  gpu.ctx->DrawInstanced(4, rich ? 1100 : 420, 0, 0);
+  draws += 2;
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  gpu.vsTex(13, nullptr);
+  gpu.clearTex(0, 3);
+  gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
 }
 
 // ---------------------------------------------------------------- a frame
@@ -320,14 +580,14 @@ void Renderer::drawLoose(int l, int pass) {
 void Renderer::shadows(const View& v) {
   auto& F = frame.v;
   F.sunSplit = {0, 0, 0, 0};
-  if (!shadow || luma(env.sun) < 0.02f) return;
+  if (!shadow || luma(sunNow) < 0.02f) return;
   float reach[3] = {10, 34, 110}, from = 0.05f;
   int size = shadow.w;
-  bool all_ = shadowsOld || v.cut || q.rich;
+  bool all_ = shadowsOld || v.cut || q.rich || v.storm.on;
   shadowsOld = false;
   F.sunSplit = {reach[0], reach[1], reach[2], 3};
   F.sunTexel.w = 1.0f / size;
-  vec3 L = env.sunDir, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
+  vec3 L = sunWay, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
   vec3 fwd = rotate(v.cam.rot, {0, 0, -1});
   float ty = std::tan(v.cam.fov / 2), tx = ty * gpu.width / std::max(1, gpu.height), k2 = tx * tx + ty * ty;
   for (int c = 0; c < 3; c++) {
@@ -387,6 +647,8 @@ void Renderer::pass(const char* ps, Tex& to, int level, ID3D11ShaderResourceView
 }
 void Renderer::expose(const View& v) {
   if (v.fixedExposure > 0) { exposure = v.fixedExposure; return; }
+  // (an eye does not get used to lightning)
+  if (v.storm.flash > 0.05f && !v.cut) return;
   D3D11_MAPPED_SUBRESOURCE m{};
   int back = tinyAt;  // (the oldest: the card is done with it)
   if (frameNo > 3 && tinyRead[back] && SUCCEEDED(gpu.ctx->Map(tinyRead[back], 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m))) {
@@ -421,7 +683,16 @@ void Renderer::world(const View& v) {
   pj.m[8] -= 2 * nudge.x / rw; pj.m[9] += 2 * nudge.y / rh;  // (-z is what it is divided by)
   F.viewProj = pj * view; F.steady = steady; F.last = histOk && !v.cut ? lastSteady : steady; F.inv = inverse(F.viewProj); F.view = view;
   F.eye = v.cam.eye; F.time = v.time; F.dt = v.dt;
-  F.sunDir = env.sunDir; F.sunCol = env.sun; F.expose = exposure;
+  F.fit = {map && map->lightPages ? (float)map->lightSize / map->lightRows() : 1.0f, left ? 1.0f : 0.0f, 0, 0};
+  if (map && map->probes.nx) { auto& g = map->probes; F.openFrom = {g.from - vec3(g.step, g.stepY, g.step) * 0.5f, (float)g.ny}; F.openStep = {1 / (g.step * g.nx), 1 / (g.stepY * g.ny), 1 / (g.step * g.nz), (float)g.nz}; }
+  const StormNow& st = v.storm;
+  const bool wild = stormy && st.on;
+  sunWay = wild ? st.way : env.sunDir; sunNow = wild ? st.bolt : env.sun;
+  F.sunDir = sunWay; F.sunCol = sunNow; F.expose = exposure;
+  F.storm = wild ? 1.0f : 0.0f; F.house = wild ? st.house : 1.0f; F.raining = wild ? st.rain : 0.0f; F.skyNow = {st.sky, st.flash}; F.bolt = {st.way, st.near};
+  F.rainFrom = rainFrom; F.rainTop = {rainTop.x, rainTop.y, st.wind.x, st.wind.y};
+  const bool echoes = q.ao && q.rich && q.smooth && histOk && !v.cut;
+  F.echo = {echoes ? 1.0f : 0.0f, 1 / std::max(1e-4f, histExpose), 0, 0};
   F.fogCol = env.fog; F.fogK = 1.1f / std::max(10.0f, env.fogFar); F.skyUp = env.skyUp; F.fogBase = map ? map->groundAt(0, 0) : 0;
   F.screen = {(float)rw, (float)rh}; F.invScreen = {1.0f / rw, 1.0f / rh}; F.nudge = nudge; F.nearZ = NEAR_Z; F.frameNo = (float)(smooth ? frameNo % 64 : 0);
   F.right = rotate(v.cam.rot, {1, 0, 0}); F.up = rotate(v.cam.rot, {0, 1, 0}); F.fwd = rotate(v.cam.rot, {0, 0, -1});
@@ -432,7 +703,10 @@ void Renderer::world(const View& v) {
   gpu.bindSamplers();
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   frame.put(0); mats.put(1);
-  gpu.clearTex(0, 12);
+  gpu.clearTex(0, 16); gpu.clearTex(16, 8);
+  if (wild) rainFalls(v);
+  if (lampsOld) { lampsWork(); mats.put(1); }
+  if (holesOld) holesWork();
   shadows(v);
   gpu.timeMark("shadows");
   frame.put(0); mats.put(1);
@@ -443,8 +717,15 @@ void Renderer::world(const View& v) {
   gpu.ctx->ClearDepthStencilView(depth.dsv[0], D3D11_CLEAR_DEPTH, 0, 0);
   gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BACK);
   gpu.use(gpu.vs("depth_vs"), nullptr, inPos);
-  drawCells(0, eyeSees, 0, order);
+  std::vector<int> plain, shot;
+  for (int k : order) (k < (int)holed.size() && holed[k] ? shot : plain).push_back(k);
+  drawCells(0, eyeSees, 0, plain);
   drawLoose(0, 0);
+  if (!shot.empty()) {
+    gpu.psTex(19, holeList.srv); gpu.psTex(20, holeHash.srv);
+    gpu.use(gpu.vs("holedepth_vs"), gpu.ps("holedepth_ps"), inPos);
+    drawCells(0, eyeSees, 0, shot);
+  }
   gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BOTH);
   gpu.use(gpu.vs("cutdepth_vs"), gpu.ps("cutdepth_ps"), inCut);
   gpu.psTex(2, surfCut.srv);
@@ -476,7 +757,11 @@ void Renderer::world(const View& v) {
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
   gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv); gpu.psTex(4, lightWays.srv);
   gpu.psTex(6, roomCube.srv); gpu.psTex(7, roomGrid.srv); rooms.put(5);
+  gpu.psTex(17, left.srv); gpu.psTex(18, leftOpen.srv);
+  if (echoes) { gpu.psTex(21, half.srv); gpu.psTex(22, hist[histAt ^ 1].srv); }
+  gpu.psTex(23, flood ? flood.srv : blackTex.srv);
   gpu.psTex(8, shadow.srv); gpu.psTex(9, skyBox.srv); gpu.psTex(10, dark ? aoSoft.srv : white.srv); gpu.psTex(11, noise.srv);
+  if (wild) { gpu.psTex(13, rainMap.srv); gpu.psTex(14, wet[wetAt].srv); gpu.psTex(15, roomFlash.srv); }
   bool low = !q.rich;
   gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BACK);
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1" : "world_ps"), inWorld);
@@ -486,7 +771,9 @@ void Renderer::world(const View& v) {
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1,CUT=1" : "world_ps:CUT=1"), inWorld);
   drawCells(1, eyeSees, 1, order);
   drawLoose(1, 1);
+  if (!shot.empty()) drawHoles();
   gpu.timeMark("world");
+  if (reefSolid) reefSolid();
   if (moreSolid) { moreSolid(); gpu.timeMark("models"); }
   // ---- the sky behind it
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
@@ -495,13 +782,17 @@ void Renderer::world(const View& v) {
   gpu.use(gpu.vs("full_vs"), gpu.ps("sky_ps"), nullptr);
   gpu.triangle();
   // ---- what is seen through, the furthest first
+  if (wild && !low) { gpu.targets(nullptr, nullptr, 1, 1); gpu.ctx->CopyResource(behind.res, color.res); gpu.targets(color.rtv[0], depth.dsv[0], rw, rh); gpu.psTex(16, behind.srv); }
+  if (reefWater) reefWater();
   mats.put(1);
   gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv);
-  gpu.state(Gpu::ALPHA, Gpu::D_TEST, Gpu::R_BOTH);
-  gpu.use(gpu.vs("world_vs"), gpu.ps("glass_ps"), inWorld);
+  gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
+  gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "glass_ps:LOW=1" : "glass_ps"), inWorld);
   std::reverse(order.begin(), order.end());
   drawCells(2, eyeSees, 1, order);
   drawLoose(2, 1);
+  if (reefGlass) reefGlass();
+  if (wild) { gpu.timeMark("sky, glass"); drawRain(v); gpu.timeMark("rain"); }
   if (moreClear) moreClear();
   gpu.timeMark("sky, glass");
   lastSteady = steady;

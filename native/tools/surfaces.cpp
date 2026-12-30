@@ -867,6 +867,19 @@ static void define() {
       s.rough.row(y)[x] = mixf(0.23f + 0.14f * smooth(-0.2f, 0.5f, fbm(u, v, 6, 5, 0.6f, 1745)) + t * 0.2f + fine.row(y)[x] * 0.15f, 0.85f, saw);
     });
   });
+  // an escalator's step: ribs of cast metal, close by one another, worn bright on top, the grease of years between them
+  surface("treads", [](Surface& s) {
+    s.size = 0.4f;
+    Img fine = scratches(60, 0.1f, 0.5f, 0.6f, 0.5f, 1.4f, 1791);
+    paint([&](int x, int y, float u, float v) {
+      const int K = 44;
+      float q = u * K, d = std::fabs(q - std::floor(q) - 0.5f) * 2, top = smooth(0.62f, 0.46f, d), a = fbm(u, v, 5, 4, 0.6f, 1792), g = fbm(u, v, 90, 2, 0.6f, 1793);
+      s.h.row(y)[x] = -(1 - top) * 3.6f + a * 0.05f - fine.row(y)[x] * 0.1f * top;
+      vec3 k = mix(rgb(0x1b1c1d), rgb(0x9b9fa3) * (0.94f + 0.10f * a + 0.05f * g), top);
+      s.set(x, y, k);
+      s.rough.row(y)[x] = mixf(0.85f, 0.34f + 0.12f * a + fine.row(y)[x] * 0.2f, top);
+    });
+  });
   // battens of oak on black felt, upright
   surface("battens", [=](Surface& s) {
     s.size = 1.2f;
