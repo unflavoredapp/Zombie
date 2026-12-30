@@ -5,7 +5,7 @@ import { wearRank, rankSeen } from '../rankpatch.js';
 import { wearMonitor } from '../anklemonitor.js';
 import { soldierRig, soldierOf, dress } from '../soldiers.js';
 import { TEAMS } from '../../../../shared/deathmatch.js';
-import { fitWorld, gearSeen, dressPack, tinted, foeOf } from '../fittings.js';
+import { fitWorld, gearSeen, dressPack, tinted } from '../fittings.js';
 import * as THREE from 'three';
 import { ZTYPE, ZOMBIE_DEFS, ZANIM, ITEM, WEAPONS } from '../../../../shared/defs.js';
 import { isLookKey } from '../../../../shared/appearance.js';
@@ -39,6 +39,7 @@ const SWIM_BONES = [HIPS, SPINE, CHEST, NECK, HEAD, UARM_L, UARM_L + 1, UARM_L +
 function holdFor(item) {
   if (!item) return HOLD_NONE;
   if (item === ITEM.WALKIE) return HOLD_RADIO;
+  if (item === ITEM.HP_SHOT || item === ITEM.SP_SHOT) return HOLD_PISTOL;
   const w = WEAPONS[item];
   if (w && !w.melee) return w.slot === 1 ? HOLD_PISTOL : HOLD_RIFLE;
   if (item === ITEM.MOLOTOV || item === ITEM.PIPEBOMB || item === ITEM.GRENADE || item === ITEM.DECOY) return HOLD_THROW;
@@ -302,12 +303,8 @@ class SurvivorInstance {
     }
   }
 
-  // the deathmatch: the whole of them in their team's color (0: their own). foe: of the other side from us (fittings.js foeOf)
-  setTeam(color, foe = false) {
-    this.dressTeam(color);
-    if (foe) this.mesh.material = foeOf(this.mesh.material);
-  }
-  dressTeam(color) {
+  // the whole of them in a team's color (0: their own). (Nobody is in a match: there everybody is dressed alike)
+  setTeam(color) {
     if (this.soldier) {
       // (a side is told by what it wears; its color only over that)
       const side = TEAMS.findIndex((t) => t.tint === color);
@@ -1372,7 +1369,7 @@ export function createSurvivor(seed = 0, character = -1, opts = undefined) {
     setDown: () => sv.setDown(),
     setZombie: (v) => sv.setZombie(v),
     setBackpack: (on) => sv.setBackpack(on),
-    setTeam: (color, foe) => sv.setTeam(color, foe),
+    setTeam: (color) => sv.setTeam(color),
     setRank: (level) => sv.setRank(level),
     setMonitor: (on) => sv.setMonitor(on),
     setStyle: (fit, skin, pack, dye, lamp) => sv.setStyle(fit, skin, pack, dye, lamp),

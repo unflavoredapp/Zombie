@@ -48,7 +48,8 @@ export const methods = {
     if (isMod(it.item)) return this.fitMod(p, idx);
     if (def.cat === 'cons') {
       const c = CONSUMABLES[it.item];
-      if (!c || useWasted(it.item, { hp: p.hp, maxHp: p.maxHp, battery: p.battery, downed: p.downed, stamina: s.stamina, exhausted: s.exhausted })) return;
+      const mate = it.item === ITEM.HP_SHOT && this.match?.downedBy?.(p); // (Lockdown: the HP gun at one of theirs who is down)
+      if (!c || (!mate && useWasted(it.item, { hp: p.hp, maxHp: p.maxHp, battery: p.battery, downed: p.downed, stamina: s.stamina, exhausted: s.exhausted }))) return;
       // The hands go onto it (s.using: no weapon goes off until it is used up or put away, simulatePlayer) from the
       // client's next command on, which is where its prediction has them go: it sends every command it has made
       // before it asks (Game.useConsumable), so that is the one after the newest that has come in. Those still
@@ -269,6 +270,7 @@ export const methods = {
       this.sound(SOUND.HEAL, p.state.x, p.state.y + 1, p.state.z, 12);
       return;
     }
+    if (u.item === ITEM.HP_SHOT && this.match?.shot?.(p)) return this.sound(SOUND.INJECT, p.state.x, p.state.y + 1.2, p.state.z, 14, p.id);
     if (u.item === ITEM.HP_SHOT && p.hp * 2 < p.maxHp) this.match?.record?.revived(p);
     if (c.heal) p.hp = Math.min(p.maxHp, p.hp + c.heal);
     if (c.stamina) {

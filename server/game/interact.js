@@ -13,6 +13,7 @@ import { removeItem, countItem, slotMag, setSlotMag } from '../inventory.js';
 import { GUN, GUN_LYING } from '../../shared/mountedgun.js';
 import { playerMods } from '../loadouts.js';
 import { CRATE_TABLE } from './supplydrops.js';
+import { LOCK } from '../../shared/lockdown.js';
 
 export const methods = {
   // (the plane is a bigger thing to stand beside than the car: PLANE_REACH further)
@@ -168,7 +169,7 @@ export const methods = {
   },
   holdBegin(p, id) {
     const s = p.state;
-    if (p.useItem) return;
+    if (p.useItem || (this.match && this.ents[id]?.kind !== ENT.PLAYER)) return; // (in a match: a mate who is down, and nothing else)
     if (id === CAR_ID) {
       if (!this.nearCar(p)) return;
       if (this.escape.active) {
@@ -200,6 +201,13 @@ export const methods = {
     }
     if (e.kind === ENT.PLAYER && e !== p && e.alive && e.downed && !e.zombie) {
       if (d > this.reachOf(e)) return;
+      if (this.match) {
+        // (in Lockdown their own only, and it takes what it takes)
+        if (this.match.enemies(p, e) || !this.match.raise) return;
+        p.hold = { kind: HOLD.REVIVE, target: id, t: 0, need: LOCK.REVIVE_S };
+        e.revivedBy = p.id;
+        return;
+      }
       if (this.roles.drag(p, e)) return; // (a crouched Runner takes them by the collar instead: server/roles.js)
       p.hold = { kind: HOLD.REVIVE, target: id, t: 0, need: REVIVE_TIME * this.diff.revive * playerMods(p).revive * this.roles.reviveMul(p) };
       e.revivedBy = p.id;

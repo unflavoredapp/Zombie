@@ -224,9 +224,16 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const sz0 = s.z;
   // afloat in the lake or a pond (swim.js): both hands are swimming, and nothing in them works
   const swim = !riding && !carted && !seated && !roped && swimming(world, s);
-  if (swim) {
+  const sea = swim && !!world.ocean; // (off Pelican Rock one treads water with the gun up: nothing is taken out of the hands, and nobody tires)
+  if (swim && !sea) {
     // (in the cave's still water one hand is free for a blade: what lives in it comes for a swimmer)
     const hands = world.cave && WEAPONS[currentWeapon(s)]?.melee ? BTN.RELOAD : SWIM_HANDS;
+    b &= ~hands;
+    pressed &= ~hands;
+  }
+  if (s.downed && world.arena) {
+    // (hit down in Lockdown: they crawl, and that is all)
+    const hands = BTN.ATTACK | BTN.ALT | BTN.RELOAD | BTN.JUMP;
     b &= ~hands;
     pressed &= ~hands;
   }
@@ -267,10 +274,10 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
   const aiming = aimingWith(s, b);
   const moving = wl > 0;
   const pm = perkMods(s.zombie ? 0 : s.perks);
-  const sprint = stepStamina(world, s, b, fwd, moving, swim, aiming, face, pm, events, dt);
+  const sprint = stepStamina(world, s, b, fwd, moving, swim && !sea, aiming, face, pm, events, dt);
   const ran = s.sprinting; // (as of the last command)
   s.sprinting = sprint && moving ? 1 : 0;
-  const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm, !!world.arena);
+  const wishSpeed = paceOf(s, sprint, swim, wade, aiming, face, moving, pm, !!world.arena) * (sea ? SEA_PACE : 1);
 
   if (s.stunT > 0) s.stunT -= dt;
   if (s.leapCd > 0) s.leapCd -= dt;
@@ -292,9 +299,11 @@ export function simulatePlayer(s, cmd, world, events, dt = CMD_DT) {
     if (!disabled && !face && !s.pulled && !s.downed && !swim && s.crouch !== PRONE) {
       // (in a match: at a sprint one goes over what is no higher than the hip without being asked)
       const over = world.arena && !s.zombie && !s.burning && fwd > 0;
-      if (over && s.sprinting && s.onGround && !(b & BTN.JUMP)) vault(s, world, wx, wz, events, 1.05);
+      if (over && s.sprinting && s.onGround && !(b & BTN.JUMP)) vault(s, world, wx, wz, events, world.ocean ? SILL : 1.05);
       if (!(over && b & BTN.JUMP && (pressed & BTN.JUMP || !s.onGround) && vault(s, world, wx, wz, events)) && s.onGround) jumpOrLeap(s, b, pressed, sy, cy, events);
     }
+    // (out of the sea on to whatever is low enough to be reached from it: a rock, a step, a jetty)
+    if (sea && !disabled && !s.downed && fwd > 0) vault(s, world, wx, wz, events, ASHORE);
     if (swim && world.cave && diving(world, s)) dive(s, world, b, fwd, moving, dt);
     else {
       if (world.ocean && !s.onGround && s.vy < -6) glide(s, world, moving ? wx : 0, moving ? wz : 0, dt);
@@ -552,12 +561,15 @@ function jumpOrLeap(s, b, pressed, sy, cy, events) {
 // do it: they go up just far enough to clear its top and on over it. Between VAULT.low (lower is a step) and VAULT.high over
 // their feet, with room to be on it. All of it is in the speed they are given: there is nothing more to keep or to send
 export const VAULT = { low: 0.5, high: 1.4, reach: 0.4, over: 0.14, speed: 3.6, cost: 5 };
+const SILL = 1.25; // (on Pelican Rock a window's sill is no more than that, and gone over at a run)
+const ASHORE = 2.4; // m over the feet of somebody afloat: about one over the water
+const SEA_PACE = 1.25;
 const _vault = { x: 0, y: 0, z: 0 };
 function vault(s, world, wx, wz, events, high = VAULT.high) {
   const at = PLAYER_RADIUS + VAULT.reach;
   const x = s.x + wx * at;
   const z = s.z + wz * at;
-  const top = groundAt(world, x, z, s.y + VAULT.high - STEP_HEIGHT, 0.05);
+  const top = groundAt(world, x, z, s.y + Math.max(high, VAULT.high) - STEP_HEIGHT, 0.05);
   const up = top - s.y;
   if (up < VAULT.low || up > high) return false;
   const vy = Math.sqrt(2 * GRAVITY * (up + VAULT.over));
@@ -626,10 +638,17 @@ function fits(world, x, y, z, h) {
   resolveBody(world, _fit, PLAYER_RADIUS - 0.01, h);
   return Math.abs(_fit.x - x) + Math.abs(_fit.z - z) < 1e-6;
 }
+// on a sill: whatever is under them is no wider than a step, with a drop the way they are going and one behind them
+function perched(s, world) {
+  const v = Math.hypot(s.vx, s.vz);
+  if (v < 0.4) return false;
+  const x = s.vx / v, z = s.vz / v;
+  return groundAt(world, s.x + x * 1.05, s.z + z * 1.05, s.y, 0.05) < s.y - 0.35 && groundAt(world, s.x - x * 0.6, s.z - z * 0.6, s.y, 0.05) < s.y - 0.35;
+}
 // in the air, on the way through an opening that only a crouched body gets through: the knees come up by themselves
 const AHEAD = [0.017, 0.07, 0.14]; // s
 function tucks(s, world) {
-  if (s.onGround) return false;
+  if (s.onGround && !(world.ocean && perched(s, world))) return false;
   for (const t of AHEAD) {
     const x = s.x + s.vx * t, z = s.z + s.vz * t;
     if (!fits(world, x, s.y, z, PLAYER_HEIGHT) && fits(world, x, s.y, z, PLAYER_CROUCH_HEIGHT)) return true;

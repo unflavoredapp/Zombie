@@ -18,11 +18,12 @@
 .stn-ui .lk-say { position: absolute; left: 50%; top: 19%; transform: translate(-50%, -8px); font-size: calc(30 * var(--u)); font-weight: 600; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); opacity: 0; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
 .stn-ui .lk-say.up { opacity: 1; transform: translate(-50%, 0); }
 .stn-ui .lk-say.good { color: #8df08a; }
-.stn-ui .lk-say.bad { color: #e9f06a; }
+.stn-ui .lk-say.bad { color: #ff7a66; }
 .stn-ui .lk-fall, .stn-ui .lk-back { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%); padding: calc(7 * var(--u)) calc(16 * var(--u)); background: rgba(12, 15, 18, 0.72); font-size: calc(16 * var(--u)); white-space: nowrap; }
 .stn-ui .lk-back:empty { display: none; }
-.stn-ui .lk-gas { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 27%; font-size: calc(20 * var(--u)); color: #f0f59a; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.4s; background: radial-gradient(ellipse at center, rgba(150, 164, 30, 0.1) 30%, rgba(120, 134, 16, 0.62)); }
+.stn-ui .lk-gas { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: calc(330 * var(--u)); font-size: calc(20 * var(--u)); color: #ffb0a4; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.4s; background: radial-gradient(ellipse at center, rgba(150, 16, 12, 0.13) 25%, rgba(140, 6, 6, 0.6)); }
 .stn-ui .lk-gas.in { opacity: 1; }
+.stn-ui .lock.cam > :is(.lk-squad, .lk-plates, .lk-job, .lk-gas, .lk-say, .lk-fall) { visibility: hidden; } /* (the kill cam's own frame is all there is) */
 .stn-ui .lk-shop { position: absolute; right: calc(120 * var(--u)); top: 50%; width: calc(430 * var(--u)); transform: translate(20px, -50%); opacity: 0; transition: opacity 0.16s, transform 0.16s; background: #24292e; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
 .stn-ui .lk-shop.up { opacity: 1; transform: translate(0, -50%); }
 .stn-ui .lk-shop header { display: flex; justify-content: space-between; align-items: center; padding: calc(14 * var(--u)) calc(18 * var(--u)); background: #171b1f; font-size: calc(19 * var(--u)); }
@@ -41,4 +42,35 @@
 .stn-ui .wmk.lock.shop .wmk-ico { color: #7fe07a; }
 .stn-ui .wmk.lock.job .wmk-ico, .stn-ui .wmk.lock.hunt .wmk-ico { color: #ff6a48; }
 .stn-ui .wmk.lock.run .wmk-ico, .stn-ui .wmk.lock.ours .wmk-ico { color: #5cb4ff; }
+.stn-ui .lk-mate.hurt b { color: #ff8b70; }
+.stn-ui .lk-mate.hurt .hp { --f: #ff4d35; }
+.stn-ui .wmk.lock.aid .wmk-ico { color: #ff5a43; }
+.stn-ui .wmk.lock.aid .wmk-name { color: #ff8b70; }
+/* the gun in hand, by how good a find it was */
+body.in-lock .stn-ui .du-gun { color: var(--gun-tier, #fff); }
+/* what is on a body */
+.stn-ui .lk-loot header { justify-content: flex-start; gap: calc(8 * var(--u)); }
+.stn-ui .lk-loot header span { color: #a5b0b8; font-weight: 400; }
+.stn-ui .lk-loot .lk-buy { grid-template-columns: calc(26 * var(--u)) calc(74 * var(--u)) 1fr auto; padding-top: calc(8 * var(--u)); padding-bottom: calc(8 * var(--u)); }
+.stn-ui .lk-loot .lk-buy.gun { box-shadow: inset calc(3 * var(--u)) 0 0 var(--c); }
+.stn-ui .lk-loot .lk-buy.gun b { color: var(--c); }
+.stn-ui .lk-loot .lk-buy em { color: #eef1f3; }
+/* how good what has just been opened is */
+.stn-ui .lk-found { position: absolute; left: 50%; bottom: 34%; transform: translateX(-50%); font-size: calc(24 * var(--u)); font-weight: 600; color: var(--c); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); opacity: 0; }
+.stn-ui .lk-found.up { animation: lk-found 1.7s ease-out; }
+@keyframes lk-found { 0% { opacity: 0; transform: translate(-50%, 12px); } 14%, 70% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+/* hit down */
+.stn-ui .lk-down { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); width: calc(320 * var(--u)); text-align: center; opacity: 0; transition: opacity 0.2s; }
+.stn-ui .lk-down.up { opacity: 1; }
+.stn-ui .lk-down b { display: block; font-size: calc(26 * var(--u)); font-weight: 600; color: #ff6a50; text-shadow: 0 2px 8px #000; }
+.stn-ui .lk-down i { display: block; height: calc(7 * var(--u)); margin: calc(8 * var(--u)) 0; background: rgba(12, 15, 18, 0.72); }
+.stn-ui .lk-down u { display: block; height: 100%; background: #ff4d35; transition: width 0.25s linear; }
+.stn-ui .lk-down.late u { background: #ffd23d; }
+.stn-ui .lk-down span { font-size: calc(16 * var(--u)); text-shadow: 0 1px 6px #000; }
+/* dead: whose eyes these are */
+.stn-ui .lk-eyes { position: absolute; left: 50%; bottom: calc(13% + 44 * var(--u)); transform: translateX(-50%); display: flex; align-items: baseline; gap: calc(9 * var(--u)); padding: calc(7 * var(--u)) calc(16 * var(--u)); background: rgba(12, 15, 18, 0.72); font-size: calc(17 * var(--u)); white-space: nowrap; }
+.stn-ui .lk-eyes span, .stn-ui .lk-eyes em { color: #a5b0b8; font-style: normal; font-size: calc(14 * var(--u)); }
+.stn-ui .lk-eyes b { font-weight: 600; color: #7fe07a; }
+.stn-ui .lk-eyes b.foe { color: #ff6a50; }
+.stn-ui .lk-back { bottom: 13%; }
 body.in-match .stn-ui.hud-b .match-side.money .match-n { font-size: calc(23 * var(--u)); color: #9ff0a0; }

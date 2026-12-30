@@ -37,6 +37,7 @@ export const methods = {
     if (s.cart) return this.handcar.rideLook(s);
     if (s.rope) return this.ropes.rideLook(s);
     if (s.drive || s.pass) return this.vehicles.rideLook(s);
+    if (this.match?.isle) return void this.lock.look(cam, was); // (Lockdown: what there is to be used there, and nothing of the campaign's)
     if (this.gun.look(true)) return; // hands on the mounted gun (at its grips, or carrying it): [E] is the gun's
     // ...or the cat in our arms: [E] puts it down. Except at the car, which is still started and driven with it in our
     // arms (taking it off the island is what its achievement is for): there [G] puts it down
@@ -118,7 +119,6 @@ export const methods = {
         return;
       }
     }
-    if (this.lock.look()) return; // (Lockdown's stations, crates and contracts)
     if (this.gun.look(false)) return; // at the grips of the mounted gun
     // the bell rope, the radio set
     if (this.fixtures.look(ox, oy, oz, _v.x, _v.y, _v.z, this.renderPos.y + EYE_HEIGHT, counts)) return;

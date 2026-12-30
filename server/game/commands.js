@@ -229,7 +229,7 @@ export const methods = {
         if (this.match && !this.match.over) this.match.end(this.match.leader());
         break;
       case 'down':
-        if (p.alive && !p.zombie && !p.downed) this.goDown(p);
+        if (p.alive && !p.zombie && !p.downed && !this.match?.knocks?.(p, { kind: KILLER.WORLD, x: s.x, z: s.z }) && !this.match) this.goDown(p);
         break;
       case 'spectate': {
         // /spectate [name|next|off]: watch another survivor. The body follows them, hidden, so the dead and the

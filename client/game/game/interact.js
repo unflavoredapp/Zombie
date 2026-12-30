@@ -7,6 +7,7 @@ import { pryWeapon, pryTime } from '../../../shared/trunk.js';
 import { perkMods } from '../../../shared/progress.js';
 import { difficultyOf } from '../../../shared/difficulty.js';
 import { holdNeed } from '../holdring.js';
+import { LOCK } from '../../../shared/lockdown.js';
 
 export const methods = {
   interact() {
@@ -103,6 +104,7 @@ export const methods = {
                   : 'Starting the engine…';
     label = this.fixtures.holdLabel(kind) || this.vehicles.holdLabel(kind) || label;
     if (boot) label = lever ? 'Prying the trunk open…' : 'Forcing the trunk open…';
+    if (this.match && kind === HOLD.REVIVE) return { need: LOCK.REVIVE_S, label: `Getting ${t ? this.name(t.id) : 'them'} up` };
     const need = holdNeed(kind, { search: (boot ? pryTime(lever) : SEARCH_TIME) * pm.search, revive: REVIVE_TIME * difficultyOf(this.room?.difficulty).revive * pm.revive });
     return { need, label };
   },

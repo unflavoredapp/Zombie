@@ -3,7 +3,8 @@ import { zoomMap } from '../../ui/matchmap.js';
 import { BTN, SLOT_THROW, SLOT_BUILD, SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE } from '../../../shared/constants.js';
 import { ITEM, ITEM_DEFS, THROW_ITEMS, CONSUMABLES } from '../../../shared/defs.js';
 import { SLOTS, EXTRAS, extraIn } from '../../../shared/pvp.js';
-import { ACT, ENT } from '../../../shared/protocol.js';
+import { ACT, ENT, HOLD } from '../../../shared/protocol.js';
+import { LOCK, BUY } from '../../../shared/lockdown.js';
 import { SPAWN_KEY } from '../../ui/spawnmenu.js';
 import { actionsOf, bindTag, bindLabel } from '../binds.js';
 import { DROP_HOLD, TAP_HINT } from '../drophold.js';
@@ -162,6 +163,7 @@ export const methods = {
       return;
     }
     if (!this.input.enabled) return;
+    if (this.shotUp === ITEM.PLATE && has('fire')) return void this.plateOn(true);
     if (this.shotUp && has('fire')) return void this.shoot(this.shotUp);
     const digit = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6'].findIndex(has);
     // in a match the weapons' places are more than the hands' slots: whatever is at home there comes up (the server hands it over: arm)
@@ -281,6 +283,7 @@ export const methods = {
     if (s.hmg) return void this.gun.drop(); // the mounted gun in their arms goes down first, at a press (carrying it is all they do)
     if (s.pet) return void this.cat.put(); // ...and so does the cat
     if (s.zombie || s.slot === SLOT_THROW || !s.weapons[s.slot]) return;
+    if (this.match && (!this.match.isle || s.slot > 1 || this.shotUp || s.downed)) return; // (in a match: a gun that was found, and nobody's own)
     if (this.settings.holdToDrop === false) this.conn.action(ACT.DROP_WEAPON, s.slot);
     else {
       this.dropHold.start(s.slot);
@@ -311,16 +314,46 @@ export const methods = {
   holdShot(item) {
     if (item === (this.shotUp || 0)) return;
     this.shotUp = item;
-    this.vm.holdShot(CONSUMABLES[item]?.shot || 0);
+    if (item === ITEM.PLATE) this.vm.holdShot(0);
+    this.vm.holdPlate(item === ITEM.PLATE);
+    if (item !== ITEM.PLATE) this.vm.holdShot(CONSUMABLES[item]?.shot || 0);
     this.input.clearToggle('aim');
     if (item && !this.self.useItem && !(this.time < (this.shotEnd || 0))) this.audio.playLocal('switch');
   },
   tendShot(s) {
+    // (getting somebody up in Lockdown is done with the HP gun, whether one has a shot of one's own or not)
+    const aid = !!this.match?.isle && !!this.holding && this.holdRing.kind === HOLD.REVIVE;
+    if (aid && (!this.shotUp || this.shotUp === ITEM.PLATE)) (this.aidShot = true), this.holdShot(ITEM.HP_SHOT);
+    else if (!aid && this.aidShot) (this.aidShot = false), this.audio.playLocal('injector'), this.holdShot(0);
     if (this.vm.cue) this.audio.playLocal(this.vm.cue), (this.vm.cue = '');
-    if (this.shotUp && (!this.match || !this.self.alive || s.downed || s.zombie || (this.self.useItem && !CONSUMABLES[this.self.useItem]?.shot) || !this.invCounts()[this.shotUp])) this.holdShot(0);
+    if (this.shotUp === ITEM.PLATE) this.tendPlate(s);
+    else if (this.shotUp && (!this.match || !this.self.alive || s.downed || s.zombie || (this.self.useItem && !CONSUMABLES[this.self.useItem]?.shot) || (!this.aidShot && !this.invCounts()[this.shotUp]))) this.holdShot(0);
     if (this.shotUp || this.time < (this.shotEnd || 0)) this.shotLock = true;
     else if (this.shotLock && !(this.input.buttons & BTN.ATTACK)) this.shotLock = false;
     this.input.handsFull = !!this.shotLock && this.self.alive;
+  },
+  // An armour plate in the hands (Lockdown; this.shotUp is ITEM.PLATE): the fire button puts it on, and the next as long as it is held. The weapon
+  // comes back when there is none left, or nothing more to put on. plateBack: the key for one was pressed, and it comes back after that one
+  tendPlate(s) {
+    const L = this.match?.isle ? this.lock.s : null, busy = !!L?.plating || this.time < (this.plateWait || 0), full = (this.self.armor || 0) >= LOCK.ARMOR - 1;
+    const was = this.plateBusy;
+    this.plateBusy = busy;
+    if (!L || !this.self.alive || s.downed || s.drive || s.pass || this.self.useItem || (!busy && (!(L.plates > 0) || (was && (full || this.plateBack))))) return void this.holdShot(0);
+    if (!this.plateBack && !busy && !full && this.input.enabled && this.input.buttons & BTN.ATTACK) this.plateOn(false);
+  },
+  plateOn(told) {
+    const L = this.lock.s, full = (this.self.armor || 0) >= LOCK.ARMOR - 1;
+    if (!L || L.plating || this.time < (this.plateWait || 0)) return;
+    if (full || !(L.plates > 0)) return void (told && this.ui.notify(full ? 'Your armour is full' : 'No plates left', 'warning', 1.5));
+    this.plateWait = this.time + 0.35 + this.conn.rtt / 1000; // (a moment before the server says it is so)
+    this.conn.action(ACT.ISLE, BUY.PLATE);
+  },
+  // [5]: one on, whatever is in the hands, and back to that
+  quickPlate() {
+    const L = this.lock.s, s = this.prediction.state;
+    if (!L || !this.self.alive || s.downed || s.using || this.self.useItem || this.holding || L.plating) return;
+    if (this.shotUp !== ITEM.PLATE && L.plates > 0 && (this.self.armor || 0) < LOCK.ARMOR - 1) (this.plateBack = true), this.holdShot(ITEM.PLATE);
+    this.plateOn(true);
   },
   places(s) {
     const counts = this.invCounts(), rack = this.conn.rack || [], W = s.weapons;
@@ -330,6 +363,13 @@ export const methods = {
     const out = [arm(rack[0] ?? W[0]), arm(rack[1] ?? W[1]), { item: W[SLOT_MELEE] || 0, n: -1, on: !held && s.slot === SLOT_MELEE, up: true }];
     const thing = (item) => ({ item, n: counts[item] || 0, on: thrown === item, up: counts[item] > 0 });
     out.push(thing(ITEM.GRENADE));
+    if (this.match?.isle) {
+      // (Lockdown: what one has is what one has found)
+      const shot = (item) => ({ item, n: counts[item] || 0, on: false, up: counts[item] > 0, use: true });
+      out[0] = arm(W[0]), out[1] = arm(W[1]);
+      out.push({ item: ITEM.PLATE, n: this.lock.s?.plates || 0, on: false, up: this.lock.s?.plates > 0 }, shot(ITEM.HP_SHOT), shot(ITEM.SP_SHOT));
+      return out.map((o, i) => ({ ...o, on: this.shotUp ? o.item === this.shotUp : o.on, k: i + 1 }));
+    }
     out.push(this.medic ? { item: ITEM.HP_SHOT, n: counts[ITEM.HP_SHOT] || 0, on: false, up: counts[ITEM.HP_SHOT] > 0, use: true } : { item: 0, n: -1, on: false, up: false });
     SLOTS.forEach((_, i) => {
       if (rack[i + 2]) return out.push(arm(rack[i + 2]));
@@ -344,6 +384,14 @@ export const methods = {
   takePlace(place, s) {
     let all = this.places(s), o = all[place];
     if (!o?.item || !this.self.alive) return;
+    if (o.item === ITEM.PLATE) {
+      if (o.on || s.using || this.self.useItem) return;
+      if (!(o.n > 0)) return void this.ui.notify('No plates left', 'warning', 1.5);
+      const now = all.findIndex((q) => q.on);
+      if (now >= 0) this.lastPlace = now;
+      this.plateBack = this.plateBusy = false;
+      return void this.holdShot(ITEM.PLATE);
+    }
     if (o.use && CONSUMABLES[o.item]?.shot) {
       if (o.on || s.using || this.self.useItem) return;
       if (!(o.n > 0)) return void this.ui.notify(`No ${ITEM_DEFS[o.item].name} left`, 'warning', 1.5);

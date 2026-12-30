@@ -241,7 +241,7 @@ export function listens(g, m, p) {
   const wits = b.wits ?? 0.5;
   if (g.rng() > 0.03 + wits * 0.2) return;
   let best = null, bd = 34;
-  for (const q of g.players.values()) {
+  for (const q of m.about(s.x, s.z, bd)) {
     if (q === p || !q.alive || q.team === undefined) continue;
     const d = Math.hypot(q.state.x - s.x, q.state.z - s.z);
     if (d >= bd || Math.abs(q.state.y - s.y) > 6 || !!q.under !== !!p.under) continue;

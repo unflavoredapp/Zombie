@@ -125,7 +125,7 @@ export const methods = {
     const c = CONSUMABLES[item];
     if (!c) return false;
     const s = this.prediction.state;
-    if (useWasted(item, { hp: this.self.hp, maxHp: this.self.maxHp, battery: this.self.battery, downed: s.downed, stamina: s.stamina, exhausted: s.exhausted })) {
+    if (!(item === ITEM.HP_SHOT && this.match?.isle && this.lock.mateDown()) && useWasted(item, { hp: this.self.hp, maxHp: this.self.maxHp, battery: this.self.battery, downed: s.downed, stamina: s.stamina, exhausted: s.exhausted })) {
       this.ui.notify(c.flashlight ? 'Flashlight battery is full' : c.revive ? (s.downed ? 'You are already up' : 'A defibrillator is for when you are down') : s.downed ? 'Only a teammate can get you up' : c.heal ? 'Health is full' : 'Stamina is already full', 'toast', 1.5);
       return false;
     }

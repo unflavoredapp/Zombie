@@ -59,7 +59,7 @@ const GROUNDS = [
 ];
 // what the big button goes into (shared/deathmatch.js MODES)
 const TILES = [
-  { id: 'lock', name: 'Lockdown', sub: '10 squads of 4 · last one standing', pic: lockPic },
+  { id: 'lock', name: 'Lockdown', sub: '26 squads of 4 · last one standing', pic: lockPic },
   { id: 'kc', name: 'Kill Confirmed', sub: '8 v 8 · pick up the tags', pic: kcPic },
   { id: 'dem', name: 'Demolition', sub: '8 v 8 · two missiles, nobody is out', pic: demPic },
   { id: 'snd', name: 'Search and Destroy', sub: '8 v 8 · first to 5 rounds', pic: bombPic },

@@ -653,7 +653,7 @@ export class Deathmatch {
     const s = p.state;
     const eye = s.y + eyeHeight(s);
     let foe = null;
-    const style = STYLES[b.role] || STYLES.assault;
+    const style = STYLES[b.role] || STYLES.assault, sight = style.sight * (this.far || 1);
     let fd = 0, fv = Infinity;
     const dark = !!g.world.towers && p.under;
     if (g.world.towers) {
@@ -661,12 +661,12 @@ export class Deathmatch {
       p.torch = true;
       p.flashlight = p.under && p.battery > 5 && p.id % 3 !== 0;
     }
-    if (!this.over) for (const q of g.players.values()) {
+    if (!this.over) for (const q of this.about(s.x, s.z, sight)) {
       if (!q.alive || !this.enemies(p, q) || this.safe(q)) continue;
       const dx = q.state.x - s.x;
       const dz = q.state.z - s.z;
       const d = Math.hypot(dx, dz);
-      if (d >= style.sight) continue;
+      if (d >= sight || this.passes?.(p, q, d)) continue;
       // (the nearest, by and large: rather whoever it is at already, has just hurt it, or is nearly done for)
       const v = d * (b.foe === q.id ? 0.7 : 1) * (p.lastSrc?.kind === KILLER.PLAYER && p.lastSrc.id === q.id && g.time - p.lastDamageT < 1.5 ? 0.6 : 1) * (q.hp < 40 ? 0.85 : 1);
       if (v * (this.crowded(p, q, d) ? 2.4 : 1) >= fv) continue;
@@ -678,7 +678,7 @@ export class Deathmatch {
       const loud = g.time - (q.tdm.shotT ?? -9) < 0.6;
       if (d > 5 && ahead < 0.35 && !(loud && d < 40) && !known) continue;
       // (far off, or low and still, they are not always noticed: a look at a time)
-      if (!known && !loud && d > 14 && g.rng() < (d / style.sight) * (q.state.crouch ? 1.15 : 0.8) * (Math.hypot(q.state.vx, q.state.vz) > 3 ? 0.7 : 1)) continue;
+      if (!known && !loud && d > 14 && g.rng() < (d / sight) * (q.state.crouch ? 1.15 : 0.8) * (Math.hypot(q.state.vx, q.state.vz) > 3 ? 0.7 : 1)) continue;
       if (!bots.clear(s.x, eye, s.z, q.state.x, q.state.y + (q.state.crouch === 2 ? 0.35 : q.state.crouch ? 0.8 : 1.3), q.state.z)) continue;
       if (this.barrage?.hides(s.x, eye, s.z, q.state.x, q.state.y + 1.2, q.state.z)) continue;
       foe = q;
@@ -704,6 +704,10 @@ export class Deathmatch {
       b.last = { x: p.lastSrc.x ?? s.x, y: s.y, z: p.lastSrc.z ?? s.z, t: g.time };
     } else if (!this.over) listens(g, this, p);
     return foe;
+  }
+  // who there is to be seen from there: everybody (Lockdown knows who is anywhere near)
+  about() {
+    return this.g.players.values();
   }
   // A person is shot at in earnest by a few at a time, from any distance: the others there find somebody else, or fire past them
   crowded(p, q, d) {

@@ -86,6 +86,40 @@ export function tagSnd(sr, rng, good) {
   for (const [k, f] of (good ? [659, 988] : [587, 440]).entries()) addNorm(x, modal(sr, rng, [{ f, d: 0.14, a: 1 }, { f: f * 2, d: 0.07, a: 0.3 }]), sr, 0.06 + k * 0.09, 0.45);
   return finish(x, sr);
 }
+// a chest: its two latches, the lid coming up on a dry hinge, and the thud as it stops
+export function chestSnd(sr, rng) {
+  const x = alloc(sr, 0.95);
+  for (const [t, f] of [[0, 1500], [0.075, 1250]]) addNorm(x, metalClick(sr, rng, f, 0.03), sr, t, 0.8), addNorm(x, thump(sr, 210, 90, 0.03, 0.03), sr, t, 0.5);
+  addNorm(x, creak(sr, rng, 0.42, 190, 330), sr, 0.16, 0.42);
+  addNorm(x, noise(sr, rng, 0.3, { hp: 700, env: (u) => Math.sin(Math.PI * u) ** 2 }), sr, 0.15, 0.16);
+  addNorm(x, thump(sr, 130, 58, 0.07, 0.05), sr, 0.56, 0.9);
+  addNorm(x, metalClick(sr, rng, 820, 0.05), sr, 0.57, 0.4);
+  return finish(x, sr);
+}
+// ...and what was in it: two notes for something common, three going up for a better one, a whole chord with a shimmer over it for the best
+export function findSnd(sr, rng, k) {
+  const notes = [[392, 523.25], [392, 523.25, 698.46], [349.23, 523.25, 698.46, 1046.5, 1396.9]][k], x = alloc(sr, [0.7, 1.1, 2.1][k]);
+  notes.forEach((f, n) => addNorm(x, modal(sr, rng, [{ f, d: [0.16, 0.26, 0.62][k], a: 1 }, { f: f * 2, d: [0.08, 0.13, 0.3][k], a: 0.32 }, { f: f * 3.01, d: 0.05, a: 0.14 }]), sr, n * [0.09, 0.085, 0.075][k], 0.5 - n * 0.04));
+  if (k > 1) addNorm(x, noise(sr, rng, 1.3, { hp: 5200, env: (u) => Math.sin(Math.PI * Math.min(1, u * 1.4)) ** 2 * (1 - u) }), sr, 0.24, 0.1), addNorm(x, thump(sr, 92, 46, 0.2, 0.1), sr, 0.02, 0.6);
+  return finish(x, sr);
+}
+// in the gas: two or three hacks out of a tight throat
+export function coughSnd(sr, rng) {
+  const x = alloc(sr, 0.95), n = rng() < 0.5 ? 2 : 3;
+  for (let k = 0, t = 0; k < n; k++, t += 0.21 + rng() * 0.08) {
+    const a = 1 - k * 0.22;
+    addNorm(x, noise(sr, rng, 0.19, { hp: 240, lp: 2300, env: (u) => Math.min(1, u * 16) * (1 - u) ** 2 }), sr, t, 0.75 * a);
+    addNorm(x, noise(sr, rng, 0.12, { bp: [760, 3], env: (u) => Math.min(1, u * 10) * (1 - u) }), sr, t + 0.01, 0.4 * a);
+    addNorm(x, thump(sr, 175 + rng() * 25, 92, 0.06, 0.05), sr, t, 0.6 * a);
+  }
+  return finish(x, sr);
+}
+// one of ours is down: two low notes falling
+export function mateDownSnd(sr, rng) {
+  const x = alloc(sr, 0.8);
+  for (const [t, f] of [[0, 330], [0.16, 233.08]]) addNorm(x, modal(sr, rng, [{ f, d: 0.2, a: 1 }, { f: f * 2, d: 0.1, a: 0.4 }, { f: f * 0.5, d: 0.22, a: 0.5 }]), sr, t, 0.6);
+  return finish(x, sr);
+}
 export function healChime(sr, rng) {
   const out = alloc(sr, 1.3);
   const freqs = [293.66, 440, 587.33, 739.99];

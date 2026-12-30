@@ -56,6 +56,10 @@ export const methods = {
       if (!free) {
         if (cam.live) cam.watch(0);
         this.eyesOf = 0;
+      } else if (this.match.isle) {
+        // (Lockdown: whoever got us, wherever they are: server/locklife.js eyes)
+        const id = this.lock.s?.eyes || 0;
+        cam.watch((this.eyesOf = id && this.entities.ents.get(id)?.samples ? id : 0));
       } else {
         const l = this.watchable();
         if (!l.includes(this.eyesOf)) this.eyesOf = l[0] || 0;
@@ -63,7 +67,7 @@ export const methods = {
       }
     }
     // (whose they are; Search and Destroy says it itself)
-    const id = this.bombs.live && !asked ? 0 : cam.live || 0;
+    const id = (this.bombs.live || this.match.isle) && !asked ? 0 : cam.live || 0; // (nor Lockdown's: client/game/lockdown.js)
     this.eyesTag ||= el('div', 'snd-eyes low', this.ui.hud.root);
     if (id !== this.eyesTagOf) {
       this.eyesTagOf = id;
@@ -96,6 +100,7 @@ export const methods = {
   nextEyes(d = 1) {
     if (this.inventory.spectate) return void this.conn.chat('spectate next');
     if (this.bombs.live) return void this.killcam.watch(this.bombs.nextEyes(d));
+    if (this.match.isle) return void this.conn.action(ACT.LOOK, d > 0 ? 1 : 0);
     const l = this.watchable().sort((a, b) => a - b), i = l.indexOf(this.eyesOf);
     if (l.length) this.killcam.watch((this.eyesOf = l[(i + d + l.length) % l.length]));
   },
@@ -323,7 +328,7 @@ export const methods = {
     const boss = g.bossId ? this.entities.ents.get(g.bossId) : null;
     h.boss = boss ? { name: ZOMBIE_DEFS[boss.ztype].name, hp: boss.q[5] / 255 } : null;
     this.updateMatch(dt);
-    h.prompt = h.shove >= 0 || (this.match && !this.lookTarget?.vehicle) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
+    h.prompt = h.shove >= 0 || (this.match && !this.match.isle && !this.lookTarget?.vehicle) ? null : this.prompt; // (pinned: nothing in reach can be used, and the meter is there)
     // dynamic crosshair
     // the ticks stand on the edge of the cone the next round is drawn from (shotSpread, as the server draws it), at
     // this field of view: what is inside them can be struck, what is outside cannot
@@ -373,7 +378,7 @@ export const methods = {
     for (const p of this.looseParts()) loose[p.item] = (loose[p.item] || 0) + 1;
     h.objective = { supplies: g.supplies, hints: g.hints, found: g.found, carried, loose, anyCarried, phase: g.phase, timeLeft: Math.ceil(g.timeLeft), finale: g.finale, escapeT: Math.ceil(g.escapeT), escapeReady: g.escapeReady, escapeStalled: g.escapeStalled, escapeLeaving: g.escapeLeaving, standWarm: g.standWarm, runwayBlocked: g.runwayBlocked, suppliesDone: g.suppliesDone, wave: g.wave, waves: g.waves };
     // downed overlay
-    h.downed = self.alive && s.downed ? { bleed: self.bleed || 0, reviving: !!self.beingRevived, mate: this.closestMate(rp), medic: this.closestMate(rp, ROLE.MEDIC), guard: this.roleNear(rp, ROLE.GUARDIAN, GUARD.range), dragged: s.pulled ? this.roleNear(rp, ROLE.RUNNER, DRAG.slip) : null } : null;
+    h.downed = self.alive && s.downed && !this.match ? { bleed: self.bleed || 0, reviving: !!self.beingRevived, mate: this.closestMate(rp), medic: this.closestMate(rp, ROLE.MEDIC), guard: this.roleNear(rp, ROLE.GUARDIAN, GUARD.range), dragged: s.pulled ? this.roleNear(rp, ROLE.RUNNER, DRAG.slip) : null } : null;
     // compass + world markers
     h.yaw = this.input.yaw;
     this.buildMarkers(h, rp);

@@ -86,11 +86,12 @@ export const methods = {
     if (!p.zombie && !this.match) amount *= playerMods(p).hurt;
     if (p.bot && !this.match) amount *= BOT_HURT;
     if (this.match && src?.kind === KILLER.PLAYER && this.players.get(src.id)?.bot && !(p.bot && this.match.rides)) amount *= TDM.BOT_HIT * (!p.bot && !src.fire && Math.hypot((src.x ?? p.state.x) - p.state.x, (src.z ?? p.state.z) - p.state.z) > 40 ? 0.7 : 1); // (nobody ducks for them; and from far off a person is let get away)
+    if (this.match?.botsHit && p.bot && src?.kind === KILLER.PLAYER && this.players.get(src.id)?.bot) amount *= this.match.botsHit;
     // in a vehicle (vehicles.js): a car takes what the dead meant for who is in it, while it still has its glass
     if (!p.zombie && src && src.kind === KILLER.ZOMBIE && (p.state.drive || p.state.pass) && !((amount = this.vehicles.shield(p, amount)) > 0)) return;
     if (p.downed) {
       // hits on a downed survivor drain what's left of their blood
-      p.bleed -= amount * 0.12;
+      p.bleed -= amount * (this.match?.bleeds ?? 0.12);
       p.lastSrc = src;
       p.lastDamageT = this.time;
       if (p.bleed <= 0) this.killPlayer(p, src);
@@ -139,8 +140,8 @@ export const methods = {
     );
     if (this.rng() < 0.5) this.sound(p.zombie ? SOUND.ZOMBIE_PAIN : SOUND.PLAYER_HURT, s.x, s.y + 1.5, s.z, 30, p.id);
     if (p.hp <= 0) {
-      if (!p.zombie && !this.match && this.standing() > 1) this.goDown(p);
-      else this.killPlayer(p, src);
+      if (this.match ? this.match.knocks?.(p, src) : !p.zombie && this.standing() > 1 && (this.goDown(p), true)) return;
+      this.killPlayer(p, src);
     }
   },
 
@@ -170,6 +171,7 @@ export const methods = {
 
   revive(p, by, hp = REVIVE_HP) {
     if (!p.downed) return;
+    if (this.match) return this.match.raise?.(p, by);
     this.track.revive(p, by);
     this.ach.revive(p, by);
     p.downed = false;
@@ -213,6 +215,7 @@ export const methods = {
     }
     this.killfeed(src.kind || KILLER.WORLD, src.kind === KILLER.PLAYER ? src.id : src.ztype ?? 0, p.id, src.weapon || 0, (src.headshot ? 1 : 0) | (p.zombie ? 2 : 0) | (src.drown ? 4 : 0) | (src.deer ? 8 : 0));
     if (this.match) {
+      this.match.leaves?.(p); // (Lockdown: what they had on them lies there with them)
       s.weapons = [0, 0, 0, 0, 0];
       p.flashlight = false;
       this.sound(SOUND.PLAYER_DEATH, s.x, s.y + 1, s.z, 60);

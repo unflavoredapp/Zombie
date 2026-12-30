@@ -74,7 +74,7 @@ export class Duty {
     const id = slot === 3 ? items[3] : W[slot] | 0, w = WEAPONS[id];
     const cls = classOf(h.places?.[0]?.item || items[0], h.medic).name;
     if (c.cls !== cls) this.cls.textContent = c.cls = cls;
-    const shots = all.filter((o) => o.item === ITEM.HP_SHOT || o.item === ITEM.SP_SHOT);
+    const shots = all.filter((o) => o.item === ITEM.HP_SHOT || o.item === ITEM.SP_SHOT || o.item === ITEM.PLATE);
     const pose = h.prone ? 2 : h.crouch ? 1 : 0;
     if (c.pose !== pose) this.man.innerHTML = MAN[(c.pose = pose)];
     const gun = w && !w.melee && slot < 3 && h.mag != null, three = (n) => String(Math.max(0, n)).padStart(3, '0');

@@ -6,6 +6,7 @@ import { fitView } from './fittings.js';
 import { MUZZLE_LONG } from './attachments.js';
 import { partIn } from '../../../shared/attach.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ITEM, CONSUMABLES, CANIM } from '../../../shared/defs.js';
 import { NunchakuFP, FP_SHOULDER_L, FP_SHOULDER_R } from './nunchaku.js';
 import { catBackY } from './cat.js';
@@ -63,6 +64,13 @@ export function createWorldWeapon(itemId) {
   const group = new THREE.Group();
   group.name = 'weapon';
   group.userData.itemId = itemId;
+  if (itemId === ITEM.HP_SHOT || itemId === ITEM.SP_SHOT) {
+    // (the injector, in the hand of whoever is getting one of theirs up)
+    const mesh = new THREE.Mesh(shotOut(itemId), getPropMaterial());
+    mesh.name = 'weaponMesh';
+    group.add(mesh);
+    return group;
+  }
   const d = itemId ? getWorldData(itemId) : null;
   if (!d) return group;
   const mesh = new THREE.Mesh(d.geometry, getPropMaterial());
@@ -423,6 +431,8 @@ function makeKit() {
 // and near the front a well with the glass bottle down in it, in a guard of bent wire
 const SHOT = { Y: 0.063, TIP: 0.158, PUSH: 0.0035, NECK: [0, 0.081, -0.088], TOP: [0, 0.175, -0.0995], BOTTLE: 0.0205, RED: 0xc80808, BLUE: 0x0c55ea };
 const SHOT_TINT = [SHOT.RED, SHOT.BLUE];
+// an armour plate in both hands (ViewModel.holdPlate): how big its model is there (render/dropkit.js: 0.28 x 0.35 m), where, how it leans, how far out the palms are
+const PLATE_FP = { size: 0.82, at: [0, -0.185, -0.42], tip: -0.42, lean: 0.05, grip: 0.14 };
 function makeShot(part) {
   const mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });
   const STEEL = 0xffffff, DARK = 0x23272b, WIRE = 0x34383c, Y = SHOT.Y;
@@ -459,6 +469,17 @@ function makeShot(part) {
   const wire = (pts) => pts.slice(1).forEach((p, i) => mb.seg(0, pts[i], p, 0.0017, 0.0017, { region: WR.PLAIN, color: WIRE, rs: 6, hs: 1, caps: 1, capScale: 0.6 }));
   for (const x of [-1, 1]) wire([[x * 0.021, Y + 0.008, -0.121], [x * 0.029, Y + 0.013, -0.113], [x * 0.0295, Y + 0.016, -0.099], [x * 0.033, Y + 0.055, -0.081], [x * 0.027, Y + 0.088, -0.067], [0, Y + 0.09, -0.066]]);
   return mb.build().geometry;
+}
+// ...as others see it: whole, and full
+const SHOTS_OUT = new Map();
+function shotOut(item) {
+  let g = SHOTS_OUT.get(item);
+  if (!g) {
+    const mb = new MeshBuilder({ skinned: false, atlas: 'weapon' });
+    mb.seg(0, SHOT.NECK, SHOT.TOP, SHOT.BOTTLE, SHOT.BOTTLE, { region: WR.PLAIN, color: item === ITEM.HP_SHOT ? SHOT.RED : SHOT.BLUE, rs: 12, hs: 1, caps: 1, capScale: 0.35 });
+    SHOTS_OUT.set(item, (g = mergeGeometries([makeShot(), makeShot(true), mb.build().geometry])));
+  }
+  return g;
 }
 // its bottle: the glass, what is in it (which sinks to the neck as it goes in) and the bubbles that rise through it
 function makeBottle() {
@@ -932,6 +953,57 @@ export class ViewModel {
       if (this.cur) this.cur.root.visible = true;
     }
   }
+  /** An armour plate held up before one in both hands, in place of the weapon (Lockdown), until it is put away. */
+  holdPlate(on) {
+    if (!!on === !!this.plateUp) return;
+    this.plateUp = !!on;
+    if (!on) {
+      this.plate.visible = false;
+      this.drawT = 0;
+      if (this.cur) this.cur.root.visible = true;
+      return;
+    }
+    if (!this.plate) {
+      this.plate = new THREE.Group();
+      const m = new THREE.Group();
+      import('../dropkit.js').then((k) => k.dropModel('plate', m)); // (as it is wanted: this file is read by scripts that have no models)
+      m.scale.setScalar(PLATE_FP.size);
+      m.rotation.x = PI / 2;
+      m.position.z = -0.02 * PLATE_FP.size;
+      this.plate.add(m);
+      this.sway.add(this.plate);
+    }
+    this.act = this.putting = null;
+    this.plateT = 0;
+    this.scoped = this.scopeOverlay.visible = this.group.userData.scoped = false;
+  }
+  /** ...it goes into the vest, in this many seconds, and the next comes up */
+  putPlate(s) {
+    this.putting = { t: 0, dur: s };
+  }
+  _animPlate(dt) {
+    if (this.cur) this.cur.root.visible = false;
+    if (this.nk && this.itemId === ITEM.NUNCHAKU) (this.nk.meshes.trail.visible = false), (this._nkUse = true);
+    this.kit.visible = false;
+    this.plateT = Math.min(1, this.plateT + dt / 0.3);
+    const P = this.putting, F = PLATE_FP, o = this.plate, t = this.time;
+    let u = 0;
+    if (P && (P.t += dt) >= P.dur) (this.putting = null), (this.plateT = 0);
+    else if (P) u = P.t / P.dur;
+    // up and square to one, then down behind the front of the vest, and pressed home
+    const lift = smoothstep(0, 0.24, u), down = smoothstep(0.26, 0.62, u), home = win(u, 0.62, 0.68, 0.7, 0.8), away = 1 - ease(this.plateT, 2), run = this.sprintT * (1 - lift);
+    o.visible = true;
+    o.position.set(F.at[0], F.at[1] - away * 0.36 - run * 0.05 + lift * 0.06 - down * 0.4 - home * 0.03 + Math.sin(t * 1.7) * 0.0025, F.at[2] + lift * 0.05 + down * 0.17);
+    o.quaternion.setFromEuler(_e1.set(F.tip * (1 - lift) - away * 0.5 - run * 0.3 - down * 0.42, 0.05 * (1 - lift), F.lean * (1 - lift) + Math.sin(t * 1.3) * 0.008, 'YXZ'));
+    _q1.copy(o.quaternion).multiply(_q2.setFromAxisAngle(X_AXIS, PI / 2));
+    for (let side = -1; side <= 1; side += 2) {
+      const arm = side < 0 ? this.armL : this.armR;
+      _v1.set(side * F.grip, -0.02, 0).applyQuaternion(o.quaternion).add(o.position);
+      arm.setVisible(true);
+      arm.setPose('kitHold');
+      this._solveArm(arm, _v1, _q1, side < 0 ? SHOULDER_L : SHOULDER_R, side < 0 ? POLE_L : POLE_R);
+    }
+  }
   _shotBasis(q, zd, up) {
     const z = _v6.set(...zd).normalize(), y = _v7.set(...up);
     y.addScaledVector(z, -y.dot(z)).normalize();
@@ -1188,8 +1260,10 @@ export class ViewModel {
       this.cat.object.visible = !using;
       if (!using) return this._animCat(dt, s, t);
     }
-    if (this.holding && this.cur?.cfg.fists) this.armL.shoulder.position.copy(SHOULDER_L);
+    if ((this.holding || this.plateUp) && this.cur?.cfg.fists) this.armL.shoulder.position.copy(SHOULDER_L);
     if (this.holding && !this.claws && this.act?.type !== 'use') return this._animHold(dt);
+    if (this.plateUp && !this.claws && this.act?.type !== 'use') return this._animPlate(dt);
+    if (this.plate) this.plate.visible = false;
     if (this.claws) {
       this._updateClaws(dt, t);
       return;

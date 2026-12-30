@@ -8,9 +8,20 @@ import { ColliderGrid, makeBox, makeCyl, footprintContains, COL } from './collis
 
 const PI = Math.PI;
 
+// what is turned about its own X and Z first and then with the house it is of (ry), as the renderer's Euler angles (X, then Y, then Z)
+function eulerOf(ry, rx, rz) {
+  const c = Math.cos(ry), s = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz);
+  const m13 = s * cx, y = Math.asin(Math.max(-1, Math.min(1, m13)));
+  if (Math.abs(m13) > 0.9999999) return [Math.atan2(s * sz + c * sx * cz, cx * cz), y, 0];
+  return [Math.atan2(sx, c * cx), y, Math.atan2(c * sz - s * sx * cz, c * cz + s * sx * sz)];
+}
+const LEDGE = 0.28; // m: how much higher each of the steps is that a slope is to whoever walks on it
+
 // rng: the world's seeded stream (a prop without a seed of its own draws one from it). heightAt(x, z): the terrain,
 // read as it is when something is put down. half: half the side of the map (m).
-export function createKit({ rng, heightAt, half }) {
+// whole: a world one may come down on anywhere (Pelican Rock). What stands on a slant turns with its house, and it, the roofs and whatever runs to a
+// point are as solid as they look: rows of upright boxes (the only solids there are), none higher over the last than a step
+export function createKit({ rng, heightAt, half, whole = false }) {
   const staticGrid = new ColliderGrid(half + 20, 8);
   const structGrid = new ColliderGrid(half + 20, 8);
   const planGrid = new ColliderGrid(half + 20, 8); // what the world is laid out by, of the props that have a `plan` (laid)
@@ -158,6 +169,32 @@ export function createKit({ rng, heightAt, half }) {
     return false;
   };
 
+  // the upright boxes that a slanted one of this size about (x, y, z) is made solid by
+  const run = (x, y, z, ry, rx, rz, size, tag, flags = COL.STATIC) => {
+    const c = Math.cos(ry), s = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz);
+    // (its own three axes in the world)
+    const turn = (vx, vy, vz) => {
+      const ax = cz * vx - sz * vy, ay = sz * vx + cz * vy, by = cx * ay - sx * vz, bz = sx * ay + cx * vz;
+      return [c * ax + s * bz, by, -s * ax + c * bz];
+    };
+    const ax = [turn(1, 0, 0), turn(0, 1, 0), turn(0, 0, 1)].map((d, i) => ({ d, l: size[i] }));
+    ax.sort((a, b) => Math.abs(b.d[1]) * b.l - Math.abs(a.d[1]) * a.l);
+    const L = ax[0], [H, N] = Math.abs(ax[1].d[1]) < Math.abs(ax[2].d[1]) ? [ax[1], ax[2]] : [ax[2], ax[1]];
+    const hl = Math.hypot(H.d[0], H.d[2]) || 1, hx = H.d[0] / hl, hz = H.d[2] / hl; // (level, and along its length another way: the boxes' own X)
+    const n = Math.max(1, Math.ceil((Math.abs(L.d[1]) * L.l) / LEDGE)), step = L.l / n, across = (d) => Math.abs(-hz * d[0] + hx * d[2]);
+    const wide = across(L.d) * step + across(N.d) * N.l, rise = Math.abs(L.d[1]) * step, half_ = (Math.abs(N.d[1]) * N.l) / 2;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) * step - L.l / 2, my = y + L.d[1] * t, col = makeBox(x + L.d[0] * t, z + L.d[2] * t, my - half_ - rise / 2, my + half_ + rise * 0.25, H.l, wide, Math.atan2(-hz, hx), flags);
+      col.tag = tag;
+      staticGrid.add(col);
+    }
+  };
+  // ...and a roof's triangle or a point, layer on layer
+  const layers = (h, each) => {
+    const n = Math.max(1, Math.ceil(h / LEDGE));
+    for (let i = 0; i < n; i++) each((i * h) / n, h / n, 1 - (i + 0.35) / n);
+  };
+
   class Builder {
     constructor(ox, oz, ry, y0) {
       this.ox = ox;
@@ -188,9 +225,10 @@ export function createKit({ rng, heightAt, half }) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       const y = this.y0 + ly;
-      const ry = this.ry + (o.ry || 0);
-      parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: o.rx || 0, ry, rz: o.rz || 0, mat, skin: o.collide === false }); // (skin: drawn, and stops nothing)
-      if (o.collide !== false && !o.rx && !o.rz) {
+      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = whole && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
+      parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: ex, ry: ey, rz: ez, mat, skin: o.collide === false }); // (skin: drawn, and stops nothing)
+      if (whole && slant && o.collide !== false) run(x, y + sy / 2, z, ry, o.rx || 0, o.rz || 0, [sx, sy, sz], mat, o.flags);
+      else if (o.collide !== false && !slant) {
         const col = makeBox(x, z, y, y + sy, sx, sz, ry, o.flags || COL.STATIC);
         col.tag = mat;
         staticGrid.add(col);
@@ -203,12 +241,26 @@ export function createKit({ rng, heightAt, half }) {
       staticGrid.add(col);
       return col;
     }
+    // ...an upright one turned by ry, of what is drawn as something finer (a rail): flags as it is to be taken by
+    wallOf(lx, ly, lz, sx, sy, sz, ry, flags, tag) {
+      const col = makeBox(this.wx(lx, lz), this.wz(lx, lz), this.y0 + ly, this.y0 + ly + sy, sx, sz, this.ry + ry, flags);
+      col.tag = tag;
+      staticGrid.add(col);
+      return col;
+    }
+    // a slice of something round or pointed seen from above: the outline [[x, z]...] from ly up by h, or up to another outline (top) as many points long.
+    // bare: its sides alone. Drawn only: what it stops is put down beside it
+    slice(lx, ly, lz, h, pts, mat, { top = pts, bare = false } = {}) {
+      parts.push({ shape: 'slice', x: this.wx(lx, lz), y: this.y0 + ly + h / 2, z: this.wz(lx, lz), sx: 1, sy: h, sz: 1, rx: 0, ry: this.ry, rz: 0, mat, pts, top, bare, skin: true });
+    }
     cyl(lx, ly, lz, r, h, mat, o = {}) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       const y = this.y0 + ly;
-      parts.push({ shape: 'cyl', x, y: y + h / 2, z, sx: r * 2, sy: h, sz: r * 2, rx: o.rx || 0, ry: this.ry + (o.ry || 0), rz: o.rz || 0, mat, sides: o.sides || 14 });
-      if (o.collide !== false && !o.rx && !o.rz) {
+      const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = whole && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
+      parts.push({ shape: 'cyl', x, y: y + h / 2, z, sx: r * 2, sy: h, sz: r * 2, rx: ex, ry: ey, rz: ez, mat, sides: o.sides || 14 });
+      if (whole && slant && o.collide !== false) run(x, y + h / 2, z, ry, o.rx || 0, o.rz || 0, [r * 1.8, h, r * 1.8], mat);
+      else if (o.collide !== false && !slant) {
         const col = makeCyl(x, z, y, y + h, r, COL.STATIC);
         col.tag = mat;
         staticGrid.add(col);
@@ -218,12 +270,27 @@ export function createKit({ rng, heightAt, half }) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       parts.push({ shape: 'cone', x, y: this.y0 + ly + h / 2, z, sx: r * 2, sy: h, sz: r * 2, rx: 0, ry: this.ry + (o.ry ?? PI / 4), rz: 0, mat, sides });
+      if (whole && o.collide !== false) layers(h, (at, t, k) => {
+        const col = makeCyl(x, z, this.y0 + ly + at, this.y0 + ly + at + t, r * k * (sides < 6 ? 0.8 : 0.96), COL.STATIC);
+        col.tag = mat;
+        staticGrid.add(col);
+      });
     }
     // triangular prism: triangle in local XY (width sx, height sy), extruded along Z (sz)
     prism(lx, ly, lz, sx, sy, sz, mat, o = {}) {
       const x = this.wx(lx, lz);
       const z = this.wz(lx, lz);
       parts.push({ shape: 'prism', x, y: this.y0 + ly + sy / 2, z, sx, sy, sz, rx: 0, ry: this.ry + (o.ry || 0), rz: 0, mat });
+      if (whole && o.collide !== false) layers(sy, (at, t, k) => {
+        const col = makeBox(x, z, this.y0 + ly + at, this.y0 + ly + at + t, sx * k, sz, this.ry + (o.ry || 0), COL.STATIC);
+        col.tag = mat;
+        staticGrid.add(col);
+      });
+    }
+    // a bar w wide and h high from one point to another
+    beam([ax, ay, az], [bx, by, bz], w, h, mat, o = {}) {
+      const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
+      this.box((ax + bx) / 2, (ay + by) / 2 - h / 2, (az + bz) / 2, w, h, l, mat, { ry: Math.atan2(dx, dz), rx: -Math.asin(dy / l), ...o });
     }
     // is (x,z) off this builder's levelled base? (a roadside site: everywhere; a place: outside its yard, where the
     // ground is whatever the hills are - a field or a traffic queue that runs on past the yard must not keep its height)
@@ -287,8 +354,8 @@ export function createKit({ rng, heightAt, half }) {
       this.contAt(CONT.TRUNK, tx, p.y + 0.8, tz, p.ry, o.zone ?? (this.zone === ZONE.FOREST ? ZONE.ROADSIDE : this.zone));
       return p;
     }
-    // wall from (x0,z0) to (x1,z1) local; openings: [{at, w, y0, y1, glass}]
-    wall(x0, z0, x1, z1, h, t, mat, openings_ = [], ly = 0) {
+    // wall from (x0,z0) to (x1,z1) local; openings: [{at, w, y0, y1, glass}]. more.skirt: [how high, of what] along its foot, both sides
+    wall(x0, z0, x1, z1, h, t, mat, openings_ = [], ly = 0, more = null) {
       const dx = x1 - x0;
       const dz = z1 - z0;
       const L = Math.hypot(dx, dz);
@@ -299,6 +366,7 @@ export function createKit({ rng, heightAt, half }) {
         if (s1 - s0 < 0.01 || y1 - y0 < 0.01) return;
         const sc = (s0 + s1) / 2;
         this.box(x0 + ux * sc, ly + y0, z0 + uz * sc, s1 - s0, y1 - y0, t, m, { ry: wry, collide });
+        if (more?.skirt && y0 === 0 && collide) this.box(x0 + ux * sc, ly + 0.005, z0 + uz * sc, s1 - s0 + 0.012, Math.min(y1, more.skirt[0]), t + 0.03, more.skirt[1], { ry: wry, collide: false });
       };
       const ops = openings_.slice().sort((a, b) => a.at - b.at);
       let cur = 0;
@@ -339,29 +407,32 @@ export function createKit({ rng, heightAt, half }) {
       roofs.push({ x: this.wx(cx, cz), z: this.wz(cx, cz), c: this.c, s: this.s, hx, hz, y: this.y0 + h, rise });
     }
     roof(cx, cz, w, d, h, mat, o) {
+      const t = o.t || 0.25;
       if (o.roof === 'gable') this.roofSpan(cx, cz, w / 2 + 0.35, d / 2 + 0.45, h, o.roofH || w * 0.35);
       else if (o.roof === 'gableZ') this.roofSpan(cx, cz, w / 2 + 0.45, d / 2 + 0.35, h, -(o.roofH || d * 0.35));
       else if (o.roof === 'flat') this.roofSpan(cx, cz, w / 2 + 0.3, d / 2 + 0.3, h, 0.3);
       if (o.roof === 'gable') {
         const rh = o.roofH || w * 0.35;
-        this.prism(cx, h, cz, w + 0.1, rh, d + 0.1, mat);
+        if (whole) for (const q of [-1, 1]) this.prism(cx, h, cz + q * (d / 2 - t / 2 + 0.03), w + 0.02, rh, t + 0.02, mat);
+        else this.prism(cx, h, cz, w + 0.1, rh, d + 0.1, mat);
         const ang = Math.atan2(rh, w / 2);
         const slab = Math.hypot(w / 2, rh) + 0.45;
         const off = (Math.hypot(w / 2, rh) + 0.45) / 2 - 0.2;
         const rmat = o.roofMat || 'shingles';
         // two slopes (rotate about local Z)
-        this.box(cx - Math.cos(ang) * off, h + rh - Math.sin(ang) * off - 0.05, cz, slab, 0.14, d + 0.9, rmat, { rz: ang, collide: false });
-        this.box(cx + Math.cos(ang) * off, h + rh - Math.sin(ang) * off - 0.05, cz, slab, 0.14, d + 0.9, rmat, { rz: -ang, collide: false });
+        this.box(cx - Math.cos(ang) * off, h + rh - Math.sin(ang) * off - 0.05, cz, slab, 0.14, d + 0.9, rmat, { rz: ang, collide: whole });
+        this.box(cx + Math.cos(ang) * off, h + rh - Math.sin(ang) * off - 0.05, cz, slab, 0.14, d + 0.9, rmat, { rz: -ang, collide: whole });
       } else if (o.roof === 'gableZ') {
         // ridge along X: build prism rotated 90deg
         const rh = o.roofH || d * 0.35;
-        this.prism(cx, h, cz, d + 0.1, rh, w + 0.1, mat, { ry: PI / 2 });
+        if (whole) for (const q of [-1, 1]) this.prism(cx + q * (w / 2 - t / 2 + 0.03), h, cz, d + 0.02, rh, t + 0.02, mat, { ry: PI / 2 });
+        else this.prism(cx, h, cz, d + 0.1, rh, w + 0.1, mat, { ry: PI / 2 });
         const ang = Math.atan2(rh, d / 2);
         const slab = Math.hypot(d / 2, rh) + 0.45;
         const off = slab / 2 - 0.2;
         const rmat = o.roofMat || 'shingles';
-        this.box(cx, h + rh - Math.sin(ang) * off - 0.05, cz - Math.cos(ang) * off, slab, 0.14, w + 0.9, rmat, { ry: PI / 2, rz: -ang, collide: false });
-        this.box(cx, h + rh - Math.sin(ang) * off - 0.05, cz + Math.cos(ang) * off, slab, 0.14, w + 0.9, rmat, { ry: PI / 2, rz: ang, collide: false });
+        this.box(cx, h + rh - Math.sin(ang) * off - 0.05, cz - Math.cos(ang) * off, slab, 0.14, w + 0.9, rmat, { ry: PI / 2, rz: -ang, collide: whole });
+        this.box(cx, h + rh - Math.sin(ang) * off - 0.05, cz + Math.cos(ang) * off, slab, 0.14, w + 0.9, rmat, { ry: PI / 2, rz: ang, collide: whole });
       } else if (o.roof === 'flat') {
         this.box(cx, h, cz, w + 0.6, 0.3, d + 0.6, o.roofMat || 'concrete', { collide: true });
       }

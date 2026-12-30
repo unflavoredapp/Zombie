@@ -1,7 +1,7 @@
 // The soldiers people play as against each other: bodies modelled, textured and rigged by hand (Microsoft Rocketbox avatar library, MIT:
 // client/models/soldiers/LICENSE.txt), brought to our skeleton's rest pose and bone order by scripts/soldiers/bake.mjs, so that everything
 // survivor.js does with a body - gaits, aiming, falls - is done with them as it is. All stand on the same bones (SOLDIER_P): which of them a
-// player is can change with their team, and only the mesh does.
+// player is makes no difference but in their face and their kit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { lighten } from '../lighter.js';
@@ -14,9 +14,7 @@ const URLS = [
   new URL('../../models/soldiers/ranger.glb', import.meta.url).href,
   new URL('../../models/soldiers/rifleman.glb', import.meta.url).href,
   new URL('../../models/soldiers/scout.glb', import.meta.url).href,
-  new URL('../../models/soldiers/operator.glb', import.meta.url).href,
 ];
-export const SOLDIER = { RANGER: 0, RIFLEMAN: 1, SCOUT: 2, OPERATOR: 3 };
 // How much of a body is drawn, by how far off it looks (m): [from here on, of its triangles]. All of them are lists one after the other in the one
 // geometry, so that a body can be drawn whole and throw the shadow of a light one in the same frame (dress)
 const STEPS = [0, 13, 24, 48];
@@ -99,8 +97,8 @@ function girthOf(g, P) {
 }
 /** The k-th soldier's rig (survivorrig.js's kind of rig), or null while they are not here. */
 export const soldierRig = (k) => ready?.[k] || null;
-/** Who somebody is: a look and a side (-1: none). The Salvors are the operators in black, the Cutters the ones in camouflage. */
-export const soldierOf = (look, side = -1) => (side === 1 ? SOLDIER.OPERATOR : side === 0 ? look % 3 : look % 4);
+/** Who somebody is: one of the three in camouflage, whichever side they are on. */
+export const soldierOf = (look) => look % 3;
 /** A soldier's mesh drawn as fine as it is near: seen(d) is told how far off it looks, a sight's nearness counted in. rigOf: whose body it is (null: none) */
 export function dress(mesh, rigOf, seen) {
   const whole = () => {

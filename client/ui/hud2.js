@@ -335,16 +335,16 @@ export class Markers {
       const e = el('div', 'wmk', this.root);
       const ico = el('i', 'wmk-ico', e);
       const txt = el('div', 'wmk-txt', e);
-      const name = el('b', 'wmk-name', txt);
+      const name = el('b', 'wmk-name', txt), rank = el('i', 'wmk-rank', txt);
       const sub = el('span', 'wmk-sub', txt);
       const bar = el('i', 'wmk-bar', e);
       const bite = el('i', 'bite', bar), fill = el('i', '', bar);
-      m = { e, ico, name, sub, bar, bite, fill, k: {} };
+      m = { e, ico, name, rank, sub, bar, bite, fill, k: {} };
       this.pool[i] = m;
     }
     return m;
   }
-  // list: [{kind, x, y (screen px), icon, name, color (of the name: a team's), sub, bar (0..1 or -1), cls, scale}]
+  // list: [{kind, x, y (screen px), icon, name, color (of the name: a team's), rank (a small picture after it), sub, bar (0..1 or -1), cls, scale}]
   update(list) {
     let n = 0;
     for (const it of list) {
@@ -356,6 +356,7 @@ export class Markers {
       if (k.icon !== it.icon) m.ico.innerHTML = k.icon = it.icon || '';
       if (k.name !== it.name) setName(m.name, (k.name = it.name || ''));
       if (k.color !== it.color) m.name.style.color = k.color = it.color || '';
+      if ((k.rank || '') !== (it.rank || '')) m.rank.innerHTML = k.rank = it.rank || '';
       if (k.sub !== it.sub) m.sub.textContent = k.sub = it.sub || '';
       if (k.bar !== bar) {
         // (what a hit has just taken stands white for a moment, and runs out)

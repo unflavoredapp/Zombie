@@ -61,7 +61,7 @@ export function noise(sr, rng, dur, o = {}) {
 }
 
 // struck modal object (wood, metal, glass...). modes: [{f,d,a}]; excitation = short noise burst
-export function modal(sr, rng, modes, len, exciteMs = 0.8, exciteLP = 0) {
+export function modal(sr, rng, modes, len = 7 * Math.max(...modes.map((o) => o.d)), exciteMs = 0.8, exciteLP = 0) {
   const n = Math.floor(len * sr);
   const out = new Float32Array(n);
   const bank = new ModeBank(sr, modes);

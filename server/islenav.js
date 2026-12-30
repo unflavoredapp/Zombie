@@ -3,7 +3,9 @@
 // under the ground by minenav.js.
 import { WATER_LEVEL } from '../shared/constants.js';
 
-const S = 3, FAR = 65535, KEEP = 60;
+const S = 3, FAR = 65535, KEEP = 220;
+const HUB = 4; // squares: ways are worked out to one spot in every so many, and from there on nav.js knows better anyway
+const A_TICK = 2; // ways worked out in one go of the bots', at the most: the others wait for theirs
 const NEXT = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
 
 export class IsleNav {
@@ -84,11 +86,39 @@ export class IsleNav {
     const v = this.field(b)[a];
     return v === FAR ? Infinity : (v * S) / 10;
   }
-  // a spot `steps` squares on along the way, seen in a straight line: out { x, z }, or null
+  // the one square a way is worked out to, for all of those round it that can be walked to from it
+  hub(q) {
+    const { w } = this, i = q % w, j = (q / w) | 0, k = ((j / HUB) | 0) * w + ((i / HUB) | 0), was = (this.hubs ||= new Map()).get(k) || [];
+    const own = was.find((h) => this.near(h, q));
+    if (own !== undefined) return own;
+    was.push(q);
+    this.hubs.set(k, was);
+    return q;
+  }
+  // (a few steps from one to the other, and no more)
+  near(a, b) {
+    let q = [a];
+    const seen = new Set(q);
+    for (let n = 0; n < HUB + 3 && q.length; n++) {
+      if (seen.has(b)) return true;
+      const more = [];
+      for (const c of q) for (let k = 0; k < 8; k++) if (this.ways[c] & (1 << k)) {
+        const p = c + NEXT[k][1] * this.w + NEXT[k][0];
+        if (!seen.has(p)) seen.add(p), more.push(p);
+      }
+      q = more;
+    }
+    return seen.has(b);
+  }
+  // a spot `steps` squares on along the way, seen in a straight line: out { x, z }; null: there is no way; false: not yet
   next(x, z, gx, gz, steps, out) {
-    const b = this.cell(gx, gz);
-    let q = this.cell(x, z, 2);
+    let b = this.cell(gx, gz), q = this.cell(x, z, 2);
     if (b < 0 || q < 0) return null;
+    b = this.hub(b);
+    if (!this.fields.has(b)) {
+      if (this.madeAt !== this.tick) (this.madeAt = this.tick), (this.made = 0);
+      if (this.made++ >= A_TICK) return false;
+    }
     const d = this.field(b);
     if (d[q] === FAR) return null;
     let last = q;

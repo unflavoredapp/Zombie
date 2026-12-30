@@ -115,30 +115,6 @@ export function tinted(base, color, bright = 1) {
   }
   return m;
 }
-// ...and as somebody of the other side is seen: never lost in a dark corner (their own colours, a little lit from within), with a warm edge of
-// light round them. It is on their body and nowhere else: a wall between hides it as it hides them
-const foes = new Map();
-export function foeOf(base) {
-  let m = foes.get(base.uuid);
-  if (m) return m;
-  m = base.clone();
-  const own = base.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${own}|foe`;
-  m.onBeforeCompile = (shader, r) => {
-    base.onBeforeCompile(shader, r);
-    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) throw new Error('foeOf: no opaque_fragment');
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `{
-        float fE = 1.0 - clamp( dot( normalize( normal ), normalize( vViewPosition ) ), 0.0, 1.0 );
-        outgoingLight = max( outgoingLight, diffuseColor.rgb * 0.34 + 0.018 ) + vec3( 1.0, 0.36, 0.10 ) * ( 0.05 + 0.75 * fE * fE * fE );
-      }
-      #include <opaque_fragment>`
-    );
-  };
-  foes.set(base.uuid, m);
-  return m;
-}
 const paintOf = (base, skin) => (SKINS[skin] ? camoMaterial(base, skin) : base);
 export const TORCH = 8; // a torch, beside them too (its holder's own choice: controls.js [J])
 export const CAN = 4; // a silencer, beside the FIT bits (told with them: tellStyles)

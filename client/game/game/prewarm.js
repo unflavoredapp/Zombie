@@ -93,6 +93,7 @@ export const methods = {
     // the viewmodel builds a weapon's mesh the first time it is held
     for (const it of [...HELD, ...THROWN]) steps.push(() => this.vm.setItem(+it));
     steps.push(() => (this.vm.holdShot(1), this.vm.holdShot(0))); // (the injector and its bottle)
+    if (this.world?.ocean) steps.push(() => (this.vm.holdPlate(true), this.vm.holdPlate(false)));
     steps.push(() => {
       this.vm.setItem(0);
       this.vmItem = -1;

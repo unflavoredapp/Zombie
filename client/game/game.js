@@ -220,6 +220,8 @@ export class Game {
       botVoice: (id, v, clip) => void this.botVoices.play(id, v, clip),
       bomb: (r) => this.bombs.tell(readBomb(r)),
       isle: (r) => this.lock.tell(r),
+      chests: (r) => this.lock.tellChests(r),
+      body: (r) => this.lock.tellBody(r),
       progress: (r) => this.onProgress(r),
       board: (b) => this.ui.setBoard(b),
       cards: (m) => this.cards.onMessage(m), // (Dead Hand: game/cards.js)
@@ -338,19 +340,19 @@ export class Game {
     this.vehicles.update(dt, rp); // (each vehicle where it is drawn this frame; in one, the eye is its seat's)
     const hspeed = Math.hypot(s.vx, s.vz);
     // afloat (shared/swim.js): the hands are swimming, the view rides the water, the stride is a stroke
-    const swim = !!self.alive && swimming(this.world, s);
+    const swim = !!self.alive && swimming(this.world, s), busy = swim && !this.world.ocean; // (off Pelican Rock one treads water with the gun up)
     if (swim !== this.swimming) this.onSwim(swim);
     this.updateCamera(dt, time, s, buttons, cine, hspeed, swim);
     const cam = this.camera;
     const wdef = WEAPONS[currentWeapon(s)];
-    const aiming = this.updateZoom(dt, s, buttons, cine, wdef, swim);
+    const aiming = this.updateZoom(dt, s, buttons, cine, wdef, busy);
     this.updateReloadSound(s, wdef);
 
     // viewmodel
     const [ldx, ldy] = inp.consumeLook();
     const lk = this.settings.weaponSway === false ? 0 : LOOK_PER_PX * inp.sensitivity; // (the look of this frame, in radians)
     this.lasers.begin();
-    this.updateViewModel(dt, time, s, buttons, cine, hspeed, swim, aiming, ldx * lk, ldy * lk);
+    this.updateViewModel(dt, time, s, buttons, cine, hspeed, busy, aiming, ldx * lk, ldy * lk);
     this.updateSelfBody(dt, s, rp, time, hspeed);
     this.updateFlames(dt);
     this.updateFootsteps(dt, s, rp, hspeed, swim);

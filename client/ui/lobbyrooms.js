@@ -1,5 +1,6 @@
 // The room list of the lobby (splash.js): every public game on the server, a row each, nine to a page, in the order of the column whose heading was
 // pressed. A click on a row opens the room (waitroom.js), a double click goes in; while the pointer or the focus is on it a card says what is played there and by whom.
+import { LOCK } from '../../shared/lockdown.js';
 import { PHASE } from '../../shared/constants.js';
 import { GM } from '../../shared/gm.js';
 import { MODES, MODE, TEAMS, MAPS, mapOf, mapsOf } from '../../shared/deathmatch.js';
@@ -15,7 +16,7 @@ const ROWS = 9;
 const many = (g) => g.stand && mapsOf(g.mode | 0).length > 1;
 const mapName = (g) => (many(g) ? 'Any map' : MAPS[mapOf(g.seed, g.mode | 0)]);
 // always there to walk into: a public match of each kind (the server finds one or starts it), listed till there is one on
-const STANDING = [[MODE.ISLE, 'lock', 'Ten squads, one island', 40], [MODE.TAGS, 'kc', 'Pick up their tags, no waiting', 16], [MODE.DEMO, 'dem', 'Two missiles, no waiting', 16], [MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
+const STANDING = [[MODE.ISLE, 'lock', '26 squads, one island', LOCK.SQUADS * LOCK.SQUAD], [MODE.TAGS, 'kc', 'Pick up their tags, no waiting', 16], [MODE.DEMO, 'dem', 'Two missiles, no waiting', 16], [MODE.BOMB, 'snd', 'One life a round', 16], [MODE.TDM, 'tdm', 'Eight on eight, no waiting', 16], [MODE.FFA, 'ffa', 'Every one for themselves', 12]];
 const PLAY = '<svg viewBox="0 0 14 14"><path d="M3 1.500l9 5.5-9 5.500z" fill="currentColor"/></svg>', WAIT = '<svg viewBox="0 0 14 14"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg>', FULL = '<svg viewBox="0 0 14 14"><path d="M2.5 2.500l9 9M11.5 2.500l-9 9" stroke="currentColor" stroke-width="3"/></svg>';
 const SHIELD = '<svg viewBox="0 0 16 14"><path d="M1 1h14v7l-7 5-7-5z" fill="currentColor"/><path d="M4 4h8M4 6.500h8" stroke="#3a2c0a" stroke-width="1.2"/></svg>';
 const kindOf = (g) => (g.stand ? 'wait' : g.full ? 'full' : g.phase === PHASE.DAY ? 'play' : 'wait');

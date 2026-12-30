@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ITEM, SOUND } from '../../shared/defs.js';
 import { ACT } from '../../shared/protocol.js';
+import { BTN } from '../../shared/constants.js';
 import { ROPE, ropeEnd, dropsOf } from '../../shared/ropes.js';
 import { createRopeView, createAnchor, createRopeLine } from '../render/models/rope.js';
 import { bindTag } from './binds.js';
@@ -87,6 +88,7 @@ export class RopesClient {
       g.audio.play(SOUND.PICKUP, { x: s.x, y: s.y + 1.5, z: s.z, rate: 0.7 });
     }
     this.was = on;
+    this.walkOn(s, on);
     const v = on ? (s.y - pred.prev.y) * 60 : 0;
     this.v += (v - this.v) * Math.min(1, dt * 12);
     const step = Math.abs(this.v) * dt;
@@ -112,6 +114,19 @@ export class RopesClient {
     }
   }
 
+  // A ladder is got on by walking at it from its foot, facing it: there is nothing to press (and by stepping back off its head, with [E])
+  walkOn(s, on) {
+    const g = this.g;
+    if (on || !g.match || !g.self.alive || s.downed || s.drive || s.pass || !(g.input.buttons & BTN.FWD) || g.time < (this.walkT || 0)) return;
+    for (let k = 0; k < this.items.length; k++) {
+      const d = this.items[k].d;
+      if (!d.ladder || Math.abs(s.x - d.hang.x) > 1 || Math.abs(s.z - d.hang.z) > 1 || s.y > d.top - 1 || s.y < ropeEnd(d, s) - 1.2) continue;
+      const fx = d.hang.x - d.foot.x, fz = d.hang.z - d.foot.z, l = Math.hypot(fx, fz) || 1;
+      if (Math.hypot(s.x - d.hang.x, s.z - d.hang.z) > 0.85 || (-Math.sin(g.input.yaw) * fx - Math.cos(g.input.yaw) * fz) / l < 0.55) continue;
+      this.walkT = g.time + 0.5;
+      return void g.conn.action(ACT.ROPE, k);
+    }
+  }
   // what we can do about a rope from where we stand: Game.lookTarget / prompt, true when there is one
   look(s) {
     const g = this.g;

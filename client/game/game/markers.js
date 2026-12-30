@@ -18,6 +18,8 @@ const _p = new THREE.Vector3();
 const _sc = { x: 0, y: 0 };
 
 const _badges = new Map();
+const SEEN = 120; // m: as far as somebody of the other side is marked, to the naked eye
+const TRIANGLE = '<svg viewBox="0 0 14 11"><path d="M1.2 1H12.800L7 9.800Z"/></svg>';
 export const methods = {
   // [Z] / middle mouse: mark where you look for the team (enemy -> danger, loot -> loot)
   ping() {
@@ -96,23 +98,33 @@ export const methods = {
     return false;
   },
 
-  // whoever of the other side we look at: the nearest to the crosshair of those in sight, no more than a finger's width from it
-  lookedAt(sc) {
-    let best = 0, bd = window.innerHeight * 0.16;
-    for (const e of this.entities.ents.values()) {
-      if (e.kind !== ENT.PLAYER || e.q[5] & PFLAG.DEAD || !this.isEnemy(e.id) || !this.project(e.rx, e.ry + 1.3, e.rz, sc)) continue;
-      const d = Math.hypot(sc.x - window.innerWidth / 2, sc.y - window.innerHeight / 2);
-      if (d < bd && this.inSight(e)) [bd, best] = [d, e.id];
+  // In a match: a triangle over somebody's head. Red over one of the other side, and only while we see them ourselves; green over one of ours, wherever
+  // they are. Beside it their name, their rank, small, and its number: of those in sight, and of ours whom we look at. Nothing else tells who is who:
+  // everybody wears the same (entities/survivors.js), and nobody is on our map but our own
+  sideMark(e, d, sc, wm) {
+    const foe = this.isEnemy(e.id), t = this.time;
+    if (d > (foe ? SEEN * Math.max(1, Math.min(3, 72 / this.camera.fov)) : 260)) return;
+    if (!this.project(e.rx, e.ry + (e.downed ? 0.95 : 2.08), e.rz, sc)) return void (e.sight = false);
+    // (a look at a time: it is a ray through the whole island)
+    if (d < 130 && !(e.sightT > t && e.sightT < t + 1)) {
+      const was = e.sight;
+      e.sight = this.inSight(e);
+      e.sightT = t + 0.1 + (e.id % 5) * 0.012;
+      if (e.sight && !was) e.sightAt = t;
     }
-    return best;
+    if (foe && (!e.sight || t - e.sightAt < 0.14)) return;
+    const off = Math.hypot(sc.x - window.innerWidth / 2, sc.y - window.innerHeight / 2) / window.innerHeight, aim = (this.aimT || 0) > 0.5;
+    if (aim && !foe && off < 0.2 && d > 5) return; // (down the sights nothing of ours is written over what one aims at)
+    const named = !aim && (foe ? d < 90 : (e.sight && d < 40) || off < 0.12), q = named ? this.match.teams.get(e.id) : null;
+    wm.push({
+      kind: 'side', x: sc.x, y: sc.y, icon: TRIANGLE, name: named ? this.name(e.id) : '', rank: q?.level ? this.badgeOf(q) : '', sub: q?.level ? String(q.level) : '',
+      cls: foe ? 'foe' : e.downed ? 'ours downed' : 'ours', scale: Math.max(0.72, 1.06 - d / 260),
+    });
   },
-  // their rank, its six dashes under it, to go over their name
-  badgeOf(id) {
-    const t = this.match?.teams.get(id);
-    if (!t?.level) return '';
-    const k = t.level * 10 + t.dashes;
-    if (!_badges.has(k)) _badges.set(k, rankIcon(t.level, t.dashes));
-    return _badges.get(k);
+  // the sign of their rank, plain
+  badgeOf({ level }) {
+    if (!_badges.has(level)) _badges.set(level, rankIcon(level, -1));
+    return _badges.get(level);
   },
 
   buildMarkers(h, rp) {
@@ -186,17 +198,14 @@ export const methods = {
     }
     // teammates
     const sc = { x: 0, y: 0 };
-    const looked = this.match ? this.lookedAt(sc) : 0;
     for (const e of this.entities.ents.values()) {
       if (e.kind === ENT.PLAYER && e.id !== this.killcam.live) {
         const zombie = !!(e.q[5] & PFLAG.ZOMBIE);
         const dead = !!(e.q[5] & PFLAG.DEAD);
         if (zombie || dead) continue;
         const d = dist(e.rx, e.rz);
-        if (this.isEnemy(e.id)) {
-          // the deathmatch: the other team's names are up too, in their color, but never through a wall
-          const marked = this.spots?.get(e.id) > this.time;
-          if ((marked || this.inSight(e)) && this.project(e.rx, e.ry + 2.15, e.rz, sc)) wm.push({ kind: 'mate', x: sc.x, y: sc.y, icon: e.id === looked ? this.badgeOf(e.id) : '', name: this.name(e.id), sub: marked ? `◆ ${Math.round(d)}m` : '', bar: e.q[7] / 255, cls: 'foe', color: this.teamColor(e.id), scale: Math.max(0.8, 1.1 - d / 300) });
+        if (this.match) {
+          if (e.id !== this.myId) this.sideMark(e, d, sc, wm);
           continue;
         }
         const name = this.name(e.id);
@@ -314,10 +323,7 @@ export const methods = {
       if (e.kind === ENT.PLAYER) {
         if (e.q[5] & PFLAG.DEAD) continue;
         if (e.q[5] & PFLAG.ZOMBIE) near(e) && enemies.push({ id: e.id, x: e.rx, z: e.rz, big: false });
-        else if (this.isEnemy(e.id)) {
-          if (this.spots?.get(e.id) > this.time) marked.push({ x: e.rx, z: e.rz }); // (the other side is not on our map, but for whom one of us has marked)
-          continue;
-        }
+        else if (this.isEnemy(e.id)) continue; // (the other side is not on our map)
         else mates.push({ x: e.rx, y: e.ry, z: e.rz, yaw: e.ryaw, name: this.name(e.id), status: e.downed ? 'downed' : 'alive' });
       } else if (e.kind === ENT.ZOMBIE) {
         if (!e.dead && near(e)) enemies.push({ id: e.id, x: e.rx, z: e.rz, big: e.ztype === ZTYPE.TANK || !!ZOMBIE_DEFS[e.ztype]?.boss });

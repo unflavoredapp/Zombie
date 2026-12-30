@@ -60,6 +60,8 @@ export function windowTrim(sx, sy, t) {
 
 // wall material -> door casing material
 export const DOOR_TRIM = { clapboard: 'sash', logwall: 'trim', planks: 'trim', brick: 'trim', concrete: 'trim' };
+// (Pelican Rock's houses are plastered and painted: a door in any of their walls has a casing too)
+export const DOOR_TRIM_ISLE = { ...DOOR_TRIM, ...Object.fromEntries(['plaster_a', 'plaster_b', 'concrete_pale', 'lime_cream', 'lime_sand', 'lime_ochre', 'lime_rose', 'lime_blue', 'shut_red', 'shut_blue', 'shut_green', 'shut_mint', 'shut_rose', 'hall_block', 'hall_white', 'tin', 'barn', 'metal'].map((m) => [m, 'trim'])) };
 
 export function boxGeo(sx, sy, sz) {
   const g = new THREE.BoxGeometry(sx, sy, sz);
@@ -95,6 +97,28 @@ export function coneGeo(r, h, sides) {
   const uv = g.attributes.uv;
   const slant = Math.hypot(r, h);
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * r, uv.getY(i) * slant);
+  return g;
+}
+
+// an outline seen from above ([[x, z]...], the way round it goes does not matter), h high, up to another as many points long: sides and both faces
+// (bare: the sides alone)
+export function sliceGeo(h, foot, top = foot, bare = false) {
+  const n = foot.length, round = foot.reduce((a, [x, z], i) => a + x * foot[(i + 1) % n][1] - foot[(i + 1) % n][0] * z, 0) > 0;
+  const P = round ? foot : [...foot].reverse(), Q = round ? top : [...top].reverse(), pos = [], uvs = [];
+  const put = (x, y, z, u, v) => (pos.push(x, y, z), uvs.push(u, v));
+  for (let i = 0, at = 0; i < n; i++) {
+    const [a, b, c, d] = [P[(i + 1) % n], P[i], Q[i], Q[(i + 1) % n]], l = Math.hypot(a[0] - b[0], a[1] - b[1]), y = -h / 2, t = h / 2;
+    put(a[0], y, a[1], at + l, 0), put(b[0], y, b[1], at, 0), put(c[0], t, c[1], at, h);
+    put(a[0], y, a[1], at + l, 0), put(c[0], t, c[1], at, h), put(d[0], t, d[1], at + l, h);
+    at += l;
+  }
+  if (!bare) for (const [L, y, up] of [[Q, h / 2, true], [P, -h / 2, false]]) {
+    for (const f of THREE.ShapeUtils.triangulateShape(L.map(([x, z]) => new THREE.Vector2(x, z)), [])) for (const k of up ? [f[0], f[2], f[1]] : f) put(L[k][0], y, L[k][1], L[k][0], L[k][1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.computeVertexNormals();
   return g;
 }
 

@@ -66,9 +66,13 @@ export const methods = {
       killfeed(kk, killerId, victimId, weapon, flags) {
         // a zombie the world killed is a boss that outlived the night: the dawn sun burnt it, and its loot with it
         const sunKill = kk === KILLER.WORLD && !!(victimId & 0x8000);
-        const killer = kk === KILLER.PLAYER ? g.name(killerId) : kk === KILLER.ZOMBIE ? ZOMBIE_DEFS[killerId]?.name || 'Zombie' : sunKill ? 'The sun' : flags & 4 ? 'The water' : flags & 8 ? 'Undead Deer' : 'The world'; // (flags 4: drowned; 8: an undead deer's charge)
+        const killer = kk === KILLER.PLAYER ? g.name(killerId) : kk === KILLER.ZOMBIE ? ZOMBIE_DEFS[killerId]?.name || 'Zombie' : sunKill ? 'The sun' : flags & 4 ? 'The water' : flags & 8 ? 'Undead Deer' : g.match?.isle ? 'The gas' : 'The world'; // (flags 4: drowned; 8: an undead deer's charge)
         const victim = victimId & 0x8000 ? ZOMBIE_DEFS[victimId & 0xff]?.name || 'Zombie' : g.name(victimId);
-        g.ui.killfeed({ killer, victim, weaponItem: weapon, headshot: !!(flags & 1), killerZombie: kk === KILLER.ZOMBIE || !!(flags & 8) || (kk === KILLER.PLAYER && g.players.get(killerId)?.status === PSTATUS.ZOMBIE), victimPlayer: !(victimId & 0x8000), tint: g.match && [g.teamColor(kk === KILLER.PLAYER ? killerId : 0), g.teamColor(victimId)], mine: killerId === g.myId || victimId === g.myId });
+        // (Lockdown: down, not dead; and of a hundred people only what is near, or has to do with our own, is told)
+        const knock = !!(flags & 16);
+        if (g.match?.isle) g.lock.fell(kk === KILLER.PLAYER ? killerId : 0, victimId, knock);
+        if (knock) return void (victimId === g.myId && g.killcam.knocked(kk === KILLER.PLAYER ? killerId : 0, weapon));
+        if (!g.match?.isle || g.lock.concerns(killerId, victimId)) g.ui.killfeed({ killer, victim, weaponItem: weapon, headshot: !!(flags & 1), killerZombie: kk === KILLER.ZOMBIE || !!(flags & 8) || (kk === KILLER.PLAYER && g.players.get(killerId)?.status === PSTATUS.ZOMBIE), victimPlayer: !(victimId & 0x8000), tint: g.match && [g.teamColor(kk === KILLER.PLAYER ? killerId : 0), g.teamColor(victimId)], mine: killerId === g.myId || victimId === g.myId });
         if (g.match) g.matchKill(kk === KILLER.PLAYER ? killerId : 0, victimId, weapon, !!(flags & 1));
         if (sunKill) g.ui.notify(`${victim.startsWith('The ') ? victim : 'The ' + victim} burned in the sun, and what it carried with it. Kill a boss before sunrise to loot it.`, 'toast', 7);
       },

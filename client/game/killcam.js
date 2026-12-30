@@ -18,7 +18,7 @@ import { TheirEyes } from './theireyes.js';
 const FALL = 0.85; // s we see ourselves go down first
 const LEAD = 3.4; // s of what led up to it, at the most...
 const TAIL = 1.1; // ...and on past it
-const KEPT = (HOLD_MAX + LEAD) * SERVER_TICK_RATE; // (as long as it may be asked for again)
+const KEPT = (HOLD_MAX * 1.8 + LEAD) * SERVER_TICK_RATE; // (as long as it may be asked for again, or one may lie there first)
 const LEAST = 2; // s of it at the least; between the two it begins BEFORE s ahead of the first round of theirs that struck us
 const BEFORE = 1.3;
 const CLOSE = 4; // ticks from a shot of theirs to the wound it makes
@@ -78,13 +78,20 @@ export class KillCam {
     if (t <= (this.lastT ?? -1)) return;
     this.lastT = t;
     const s = g.prediction.state;
+    if (this.knock && g.self.alive && !s.downed && g.latestTick - this.knock.tick > 40) this.knock = null; // (got up again)
     this.me.push(t, g.renderPos.x, g.renderPos.y, g.renderPos.z, g.input.yaw, g.input.pitch);
     this.how.push([t, { crouch: s.crouch, item: currentWeapon(s), air: !s.onGround, load: s.reloadT > 0, fired: this.shots | 0, hp: g.self.hp }]);
     if (this.how.length > KEEP) this.how.shift();
   }
+  // (Lockdown: hit down, not dead yet. If they are the end of us it is this that is shown)
+  knocked(killer, gun) {
+    this.knock = killer ? { killer, gun, tick: this.g.latestTick } : null;
+  }
   // we are dead, by this one (0: by nobody), with this
   died(killer, gun = 0) {
-    const g = this.g;
+    const g = this.g, K = this.knock, tick = K && K.killer === killer && g.latestTick - K.tick < KEEP - (LEAD + TAIL) * SERVER_TICK_RATE - 20 ? K.tick : g.latestTick;
+    if (tick === K?.tick) gun = K.gun;
+    this.knock = null;
     this.stop();
     this.last = null;
     this.wait = null;
@@ -93,8 +100,8 @@ export class KillCam {
     this.hits = null;
     // (by something they had left there: that is what it is seen from)
     const mine = LEFT[gun] ? this.mineAt(LEFT[gun], killer) : null;
-    this.wait = { killer, mine, tick: g.latestTick, t: g.time + FALL };
-    this.last = { killer, mine, tick: g.latestTick, t: 0, till: g.time + HOLD_MAX - LEAD - TAIL };
+    this.wait = { killer, mine, tick, t: g.time + FALL };
+    this.last = { killer, mine, tick, t: 0, till: g.time + HOLD_MAX - LEAD - TAIL };
   }
   // the one that had us: theirs before anybody else's, the nearest that was there till just now
   mineAt(type, killer) {
@@ -161,9 +168,18 @@ export class KillCam {
     this.stop(true);
     this.start(this.last);
   }
-  // for the crosshair they had (ui/match.js)
+  // how far through it is (ui/match.js _tape), the crosshair they had, and where we stood in the picture
   get tape() {
-    return this.replaying ? { aim: !!this.aims, away: this.away } : null;
+    if (!this.replaying) return null;
+    const from = this.from ?? this.at, span = Math.max(1, this.end - from);
+    let you = null;
+    if (this.body) {
+      _v.copy(this.body.object.position);
+      _v.y += this.at >= this.fell ? 0.9 : this.was?.crouch ? 1.6 : 2.05;
+      _v.project(this.g.camera);
+      if (_v.z < 1 && Math.abs(_v.x) < 0.97 && Math.abs(_v.y) < 0.95) you = [(_v.x + 1) / 2, (1 - _v.y) / 2];
+    }
+    return { aim: !!this.aims, away: this.away, left: (this.end - this.at) / SERVER_TICK_RATE, done: Math.min(1, (this.at - from) / span), fell: (this.fell - from) / span, you, hp: this.at >= this.fell ? 0 : (this.was?.hp ?? 100), hits: this.hits };
   }
   get tick() {
     return this.at;
@@ -289,7 +305,8 @@ export class KillCam {
   // what the killer has in hand, for the view (Game.updateViewModel)
   get item() {
     const e = this.g.entities.ents.get(this.killer);
-    return (this.pastOf(e) || e.q)[6];
+    const item = (this.pastOf(e) || e.q)[6];
+    return item === ITEM.HP_SHOT ? 0 : item; // (getting one of theirs up: nothing of it is seen from there)
   }
   // ...and what they are doing: down the sights, at a run, loading
   get seen() {

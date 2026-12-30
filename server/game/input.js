@@ -196,6 +196,10 @@ export const methods = {
         return this.match.spawnAt?.(p, k);
       }
       if (this.match.squads) {
+        if (act === ACT.CHEST) return void this.match.unlock(p, r.u16());
+        if (act === ACT.LOOT) return void this.match.strip(p, r.u8());
+        if (act === ACT.DROP_WEAPON) return void this.match.discard(p, r.u8());
+        if (act === ACT.LOOK) return void this.match.look(p, r.u8() ? 1 : -1);
         if (act === ACT.ISLE) return this.match.deal2(p, r.u8());
         if (act === ACT.INTERACT) return this.match.interact(p, r.u16());
       }

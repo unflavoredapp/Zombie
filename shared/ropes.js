@@ -25,7 +25,18 @@ export function ropeStep(s, b, world, events, dt) {
     return 0;
   }
   const down = b & (BTN.BACK | BTN.CROUCH);
-  const up = !down && b & (BTN.FWD | BTN.JUMP) && !s.exhausted;
+  const up = !down && b & (BTN.FWD | (d.ladder ? 0 : BTN.JUMP)) && !s.exhausted;
+  // (off a ladder: a push away from it)
+  if (d.ladder && b & BTN.JUMP && !(s.lastBtn & BTN.JUMP)) {
+    const x = d.foot.x - d.hang.x, z = d.foot.z - d.hang.z, l = Math.hypot(x, z) || 1;
+    s.rope = 0;
+    s.vx = (x / l) * 3.2;
+    s.vz = (z / l) * 3.2;
+    s.vy = 2.4;
+    s.onGround = 0;
+    if (events) events.push({ type: 'rope_off', v: 0 });
+    return 0;
+  }
   let v = 0;
   if (down) v = -(b & BTN.SPRINT ? ROPE.fast : ROPE.down);
   else if (up) {

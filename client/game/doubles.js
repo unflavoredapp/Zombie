@@ -1,14 +1,12 @@
-// Somebody's body drawn a second time, for a replay (killcam.js, matchreplay.js): dressed as they are in the match itself - their side's colour, their
+// Somebody's body drawn a second time, for a replay (killcam.js, matchreplay.js): dressed as they are in the match itself - our own with their
 // rank on the sleeve, the paint and what is fitted on the gun they hold (the same as entities/survivors.js puts on the real one).
 import { WEAPONS } from '../../shared/defs.js';
-import { TEAMS } from '../../shared/deathmatch.js';
 import { createSurvivor } from '../render/models/characters.js';
 import { CAN } from '../render/models/fittings.js';
 
 export function doubleOf(g, id) {
   const v = createSurvivor(id * 31 + 7, g.lookOf(id) ?? undefined);
-  if (!g.match?.ffa) v.setTeam?.(TEAMS[g.sideOf(id)]?.tint || 0, id !== g.myId && g.isEnemy(id));
-  v.setRank?.(g.match?.teams.get(id)?.level || 0);
+  v.setRank?.(id !== g.myId && g.isEnemy(id) ? 0 : g.match?.teams.get(id)?.level || 0);
   v.setMonitor?.(!!g.match?.teams.get(id)?.tag);
   g.scene.add(v.object);
   return v;

@@ -120,9 +120,9 @@ export class MatchMap {
   // Lockdown (game/lockdown.js map): the gas and where it will stop, the squad, the contract, the stations and the crates
   isle(g, s, on, ppm, u, half, clampEdge, whole) {
     const c = on(s.ring.x, s.ring.z), R = s.ring.r * ppm, n = half * 2;
-    g.fillStyle = 'rgba(168, 182, 32, 0.34)';
+    g.fillStyle = 'rgba(196, 24, 18, 0.36)';
     g.beginPath(), g.rect(0, 0, n, n), g.arc(c[0], c[1], Math.max(0, R), 0, Math.PI * 2, true), g.fill('evenodd');
-    g.strokeStyle = '#dbe858', g.lineWidth = 2 * u;
+    g.strokeStyle = '#ff5a46', g.lineWidth = 2 * u;
     g.beginPath(), g.arc(c[0], c[1], Math.max(0, R), 0, 7), g.stroke();
     const t = on(s.to.x, s.to.z);
     g.strokeStyle = '#ffffff', g.lineWidth = 1.8 * u;

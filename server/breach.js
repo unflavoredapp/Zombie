@@ -4,8 +4,7 @@ import { EVT, ITEM } from '../shared/defs.js';
 import { S2C, Writer } from '../shared/protocol.js';
 import { broken, breach, breachOf, mend, panesOn, paneGone, chipped, PROP } from '../shared/breach.js';
 
-const GLASS_S = 4; // s: how long whoever breaks a window is marked for the other side
-const HEARD = 42; // m: ...and how far off their bots hear it
+const HEARD = 42; // m: how far off a window that breaks is heard by the other side's bots
 const BARREL_HP = 70;
 const BARREL = { radius: 4.5, damage: 170, fuse: 0.18 };
 
@@ -61,13 +60,7 @@ export class Breaches {
     if (!p.alive || !m?.enemies) return;
     for (const o of g.players.values()) {
       if (o === p || !m.enemies(o, p)) continue;
-      if (!o.bot) {
-        g.emit((w) => {
-          w.u8(EVT.SPOT);
-          w.u16(p.id);
-          w.u8(GLASS_S * 10);
-        }, { to: o.id });
-      } else if (o.alive && !o.bot.foe && Math.hypot(o.state.x - at.x, o.state.z - at.z) < HEARD) o.bot.last = { x: p.state.x, y: p.state.y, z: p.state.z, t: g.time, heard: true };
+      if (o.bot && o.alive && !o.bot.foe && Math.hypot(o.state.x - at.x, o.state.z - at.z) < HEARD) o.bot.last = { x: p.state.x, y: p.state.y, z: p.state.z, t: g.time, heard: true };
     }
   }
   // who has gone through a window, and what has been thrown through one

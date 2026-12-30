@@ -487,8 +487,8 @@ export const methods = {
     // events
     const at = w.reserve8();
     let n = 0;
-    const px = p.state.x;
-    const pz = p.state.z;
+    const px = (p.eyesAt || p.state).x;
+    const pz = (p.eyesAt || p.state).z;
     for (const ev of this.events) {
       if (ev.to && ev.to !== p.id) continue;
       if (ev.except && ev.except === p.id) continue;

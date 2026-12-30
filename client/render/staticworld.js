@@ -12,7 +12,7 @@ import { LIGHT_PROPS } from '../../shared/surfaces.js';
 import { buildCity, buildSigns, TIER } from './citykit.js';
 import { airportSigns } from './airportsigns.js';
 import { MultiMesh, dropArray } from './multimesh.js';
-import { paintByBuilding, windowTrim, DOOR_TRIM, boxGeo, cylGeo, coneGeo, prismGeo } from './worldparts.js';
+import { paintByBuilding, windowTrim, DOOR_TRIM, DOOR_TRIM_ISLE, boxGeo, cylGeo, coneGeo, prismGeo, sliceGeo } from './worldparts.js';
 
 const CHUNK = 80;
 const CHUNK_CITY = 128; // (the mainland's: its city is a great many materials, and every chunk draws each of them once)
@@ -271,11 +271,13 @@ export class StaticWorld {
       if (part.hidden) continue; // (a solid the city's kit draws in its own way: citykit.js)
       let g;
       // glass: a thin pane set back in the opening, framed by casings (the wall below it came just before)
-      const glass = part.shape === 'box' && part.mat === 'glass';
+      // (a sheet of it in a roof, on a slope: drawn as it lies)
+      const glass = part.shape === 'box' && part.mat === 'glass' && !part.rx && !part.rz && part.sy > 0.3;
       if (glass) g = boxGeo(part.sx, part.sy, 0.04);
       else if (part.shape === 'box') g = boxGeo(part.sx, part.sy, part.sz);
       else if (part.shape === 'cyl') g = cylGeo(part.sx / 2, part.sy, part.sides || 12);
       else if (part.shape === 'cone') g = coneGeo(part.sx / 2, part.sy, part.sides || 4);
+      else if (part.shape === 'slice') g = sliceGeo(part.sy, part.pts, part.top, part.bare);
       else g = prismGeo(part.sx, part.sy, part.sz);
       e.set(part.rx || 0, part.ry || 0, part.rz || 0, 'XYZ');
       q.setFromEuler(e);
@@ -294,9 +296,9 @@ export class StaticWorld {
     }
     // door casings on house walls: jambs and a head around each doorway that has a lintel over it (the
     // lintel sits exactly above the doorway centre and tells the wall's material and thickness)
-    const lintels = new Map();
+    const lintels = new Map(), casing = world.ocean ? DOOR_TRIM_ISLE : DOOR_TRIM;
     for (const part of world.parts) {
-      if (part.shape !== 'box' || !DOOR_TRIM[part.mat]) continue;
+      if (part.shape !== 'box' || !casing[part.mat]) continue;
       const key = `${part.x.toFixed(2)},${part.z.toFixed(2)}`;
       if (!lintels.has(key)) lintels.set(key, []);
       lintels.get(key).push(part);
@@ -304,7 +306,7 @@ export class StaticWorld {
     for (const o of world.openings) {
       const lintel = (lintels.get(`${o.x.toFixed(2)},${o.z.toFixed(2)}`) || []).find((pt) => pt.y > o.y + o.h && Math.abs(Math.sin(pt.ry - o.ry)) < 0.01);
       if (!lintel) continue;
-      const mat = getMaterial(DOOR_TRIM[lintel.mat]);
+      const mat = getMaterial(casing[lintel.mat]);
       const t = lintel.sz;
       q.setFromAxisAngle(up, o.ry);
       p.set(o.x, o.y, o.z);

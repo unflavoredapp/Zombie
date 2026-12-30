@@ -157,6 +157,10 @@ export const methods = {
   // again on the way out
   onSwim(swim) {
     this.swimming = swim;
+    if (this.world.ocean) {
+      if (swim && !this.swimTold) (this.swimTold = true), this.ui.notify('You can shoot from the water. Swim at a ladder, a rock or a jetty to climb out.', 'toast', 6);
+      return;
+    }
     if (!swim) {
       this.vmItem = null;
       return;
@@ -194,7 +198,7 @@ export const methods = {
       this.audio.footstep('water', undefined, undefined, undefined, 0.2, { crouch: true });
     }
     if (this.world.cave && s.stamina > 60) this.swimTired = false;
-    if (swim && s.stamina < 30 && !this.swimTired) {
+    if (swim && !this.world.ocean && s.stamina < 30 && !this.swimTired) {
       this.swimTired = true;
       if (this.world.cave) return void this.ui.notify('Running out of air! Get to the surface.', 'danger', 4);
       this.ui.notify(s.stamina > 0 ? 'Tiring in the water: get your feet on the bottom before you run out of stamina.' : 'Drowning! Get to shallow water.', 'toast', 5);

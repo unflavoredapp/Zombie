@@ -62,7 +62,8 @@
 //   90: Demolition (map 9, mode 3): its two targets, at the end of S2C.BOMB
 //   92: Kill Confirmed (map 10, mode 4): S2C.TAGS
 //   93: Lockdown (map 11, mode 5): S2C.ISLE, ACT.ISLE, whose squad each is at the end of theirs in S2C.MATCH
-export const PROTOCOL_VERSION = 93;
+//   94: Lockdown's chests and bodies: S2C.CHESTS, S2C.BODY, ACT.LOOT; who has knocked whom down (a bit of the kill feed's), whose eyes the dead look out of (S2C.ISLE)
+export const PROTOCOL_VERSION = 94;
 
 // The message ids, actions, entity kinds and status bits below are numbers picked by hand, and parallel branches pick
 // the same next free one: each table is made through this, so two names on one number stop the game from loading.
@@ -129,6 +130,8 @@ export const S2C = uniqueIds('S2C', {
   BOMB: 22, // Search and Destroy's round and its bomb (server/bombmatch.js shout): u8 phase, u8 round, u8 the side that attacks, u8 BOMB, u8 site (255: none), u16 who has it (0: not known to you), i16 x, y, z, u8 its yaw (of a turn), u16 ticks left on the clock, u16 whose hands are on it, u8 DOING, u8 how far (255: done), u8 who won the last round (255: nobody), u8 by what (BY)
   REPLAY: 21, // a match is over: its last kill and the MVP's best play (shared/replaywire.js)
   ISLE: 28, // to this player alone: how Lockdown stands (server/lockdown.js shout)
+  CHESTS: 29, // Lockdown's chests (server/lockloot.js; world.chests): u8 0 (ALL), u16 how many, a bit each: open; or u8 1 (ONE), u16 which was opened, u8 how good its best is, u16 who
+  BODY: 30, // to this player alone, what is on the body they look through: u16 its entity (0: no longer any), u16 whose, u8 count, then of each u8 item, u16 count or what a gun is (gunWire)
   RACK: 26, // to this player alone, as they are kitted out: 5 x u8, the weapon that is at home in place 1, 2, 6, 7 and 8 (0: none; server/deathmatch.js equip)
   PLEDGE: 16, // str json, to this player alone: the pledge window as they see it, or { open: false } once it has shut (server/pledge.js)
 });
@@ -196,6 +199,9 @@ export const ACT = uniqueIds('ACT', {
   SPOT: 44, // u16 who or which vehicle: marked through the glasses (server/spotting.js)
   ARM: 48, // u8 place: the weapon that is at home there into the hands (server/deathmatch.js arm)
   ISLE: 49, // u8 what (shared/lockdown.js BUY): bought at the station one stands at, or a plate put on
+  CHEST: 51, // u16 which: a chest opened (server/lockloot.js; world.chests)
+  LOOK: 52, // u8 1 the next, 0 the one before: whose eyes the dead look out of (server/locklife.js)
+  LOOT: 50, // u8 which: that thing off the body one looks through (255: all there is a place for; 254: done with it)
   LIFT: 45, // u8 stop: where the lift one stands in is to go (server/lifts.js)
   ROPE: 40, // u8 shaft (shared/ropes.js): rig a rope down that shaft of the cave, or get on the one that hangs there
   SIPHON: 39, // i16 x, i16 z (1/64 m: the wreck's prop): start drawing the fuel out of that wreck's tank (a hold: HOLD.SIPHON)

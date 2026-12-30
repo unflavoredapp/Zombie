@@ -254,7 +254,7 @@ export const methods = {
       // afloat with no stamina left (shared/swim.js): drowning, in gulps, until the feet find the bottom
       // ...and in the mainland's river at once, and fast: the current has them (shared/swim.js)
       const rapids = inRiver(this.world, s);
-      if (rapids || (s.stamina <= 0 && swimming(this.world, s))) {
+      if (rapids || (s.stamina <= 0 && !this.world.ocean && swimming(this.world, s))) {
         if ((p.drownT = (p.drownT || 0) + dt) >= 0.5) {
           p.drownT -= 0.5;
           this.damagePlayer(p, (rapids ? RIVER_DPS : DROWN_DPS) * 0.5, { kind: KILLER.WORLD, drown: true });

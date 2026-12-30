@@ -3,7 +3,7 @@
 import { SERVER_TICK_RATE } from '../../../shared/constants.js';
 
 const RING = 10;
-export const KEEP = 420; // ...and of somebody in a match, for the kill cam (killcam.js)
+export const KEEP = 820; // ...and of somebody in a match, for the kill cam (killcam.js): in Lockdown one may lie there half a minute before one is dead of it
 const TAU = Math.PI * 2;
 
 function lerpAngle(a, b, t) {

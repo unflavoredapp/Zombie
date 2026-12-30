@@ -200,6 +200,12 @@ export class Connection {
           case S2C.ISLE:
             this.h.isle?.(r);
             break;
+          case S2C.CHESTS:
+            this.h.chests?.(r);
+            break;
+          case S2C.BODY:
+            this.h.body?.(r);
+            break;
           case S2C.BOMB:
             this.h.bomb?.(r);
             break;
@@ -333,11 +339,14 @@ export class Connection {
         w.i16(Math.round(args[3] * 32));
         break;
       case ACT.ARM:
+      case ACT.LOOT:
+      case ACT.LOOK:
       case ACT.LIFT:
       case ACT.BOMB:
         w.u8(args[0]);
         break;
       case ACT.SPOT:
+      case ACT.CHEST:
         w.u16(args[0]);
         break;
       case ACT.CLASS:

@@ -15,7 +15,7 @@ export const MODES = [
   { id: 'snd', name: 'Search and Destroy', short: '8v8', goal: 'One life a round. Arm the bomb at A or B, or stop them' }, // (shared/bomb.js)
   { id: 'dem', name: 'Demolition', short: '8v8', goal: 'Blow up both missiles, or stop them. Everybody comes back' }, // (shared/demolition.js)
   { id: 'kc', name: 'Kill Confirmed', short: '8v8', goal: `Pick up the tags of whoever you drop. First team to ${40} tags` }, // (shared/dogtags.js)
-  { id: 'lock', name: 'Lockdown', short: '10 squads', goal: 'Drop in, find a gun, stay out of the gas. The last squad up wins' }, // (shared/lockdown.js)
+  { id: 'lock', name: 'Lockdown', short: '26 squads', goal: 'Drop in, open chests, stay out of the gas. The last squad up wins' }, // (shared/lockdown.js)
 ];
 export const modeOf = (id) => Math.max(0, MODES.findIndex((m) => m.id === id));
 // the maps there are, and which of them a world's seed is of

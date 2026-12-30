@@ -8,7 +8,7 @@ import { HI, MID, LO } from './synth-blocks.js';
 import { GUNS, gunshot, rpgLaunch, rpgDraw, rpgLoad, reloadRemote, reloadStart, reloadEnd, shellInsert, boltCycle, pump, crossbowShot, xbowCock, xbowLoad, dryClick, weaponSwitch, swing } from './synth-weapons.js';
 import { zGrowl, zAttack, zDeath, zPain, zRunner, zTank, zSpit, zLeaper, zRoper, zBoomer, zBat, batFlap, zBoss, shadeWhisper, shadeFreeze, shadeShriek, screecherScream, babyCry, zpGrowl, catMeow, catPurr, dogBark, dogHowl, dogSnarl, zCrawler, dogYelp, deerSnort, deerBleat, deerScream, hoofbeat, humanHurt, humanDeath, breath } from './synth-creatures.js';
 import { fleshHit, headshotWet, woodHit, woodBreak, metalHit, glassBreak, hammerBuild, explosion, slam, acidSizzle, fireWhoosh, campfireAdd, crateLand, graveStir, graveBurst, carPart, carStart } from './synth-world.js';
-import { throwSnd, leapSnd, pickupSnd, craftSnd, bandageSnd, injectSnd, vialSnd, tagSnd, healChime, achieveChime, uiClick, bombKey, bombBeep, bombLive, bombAlarm, wireSnip, uiHover, holdPress, holdCancel, cardPlay, cardDraw, cardFlip, cardShuffle, cardBurn, cardRoundWin, cardRoundLose, heartbeat, jumpSnd, landSnd, flashlightClick, clawSnd, notifySnd, chatBlip, radioSquelch, installPart, eatSnd, canOpenSnd, drinkSnd, buildFail, mateDownAlarm, playerDeathLocal, footstep, heavyStep } from './synth-foley.js';
+import { throwSnd, leapSnd, pickupSnd, craftSnd, bandageSnd, injectSnd, vialSnd, tagSnd, chestSnd, findSnd, mateDownSnd, coughSnd, healChime, achieveChime, uiClick, bombKey, bombBeep, bombLive, bombAlarm, wireSnip, uiHover, holdPress, holdCancel, cardPlay, cardDraw, cardFlip, cardShuffle, cardBurn, cardRoundWin, cardRoundLose, heartbeat, jumpSnd, landSnd, flashlightClick, clawSnd, notifySnd, chatBlip, radioSquelch, installPart, eatSnd, canOpenSnd, drinkSnd, buildFail, mateDownAlarm, playerDeathLocal, footstep, heavyStep } from './synth-foley.js';
 import { loopFire, loopRadioStatic, loopAcid, loopZombieIdle, loopBossBreath, loopGenerator, loopPlane, loopCalliope, loopRocket } from './synth-loops.js';
 import { plane, hordeHorn, dawnSfx } from './synth-events.js';
 
@@ -134,6 +134,12 @@ export const SFX_DEFS = [
   { bank: 'inject', n: 1, sr: HI, gen: (sr, rng) => injectSnd(sr, rng) },
   { bank: 'tag_take', n: 1, sr: HI, gen: (sr, rng) => tagSnd(sr, rng, true) },
   { bank: 'tag_deny', n: 1, sr: HI, gen: (sr, rng) => tagSnd(sr, rng, false) },
+  { bank: 'chest_open', n: 2, sr: HI, gen: chestSnd },
+  { bank: 'chest_common', n: 1, sr: HI, gen: (sr, rng) => findSnd(sr, rng, 0) },
+  { bank: 'chest_rare', n: 1, sr: HI, gen: (sr, rng) => findSnd(sr, rng, 1) },
+  { bank: 'chest_legendary', n: 1, sr: HI, gen: (sr, rng) => findSnd(sr, rng, 2) },
+  { bank: 'mate_down', n: 1, sr: HI, gen: mateDownSnd },
+  { bank: 'cough', n: 3, sr: HI, gen: coughSnd },
   { bank: 'vial_out', n: 1, sr: HI, gen: (sr, rng) => vialSnd(sr, rng, true) },
   { bank: 'vial_in', n: 1, sr: HI, gen: (sr, rng) => vialSnd(sr, rng, false) },
   { bank: 'injector', n: 1, sr: HI, gen: (sr, rng) => injectSnd(sr, rng, 0.43) },

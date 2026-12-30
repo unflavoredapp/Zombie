@@ -4,8 +4,8 @@
 // previous update, positions as 1-3 byte deltas when small; layout in shared/protocol.js), far entities update at
 // half rate, and irrelevant/destroyed entities get a remove. Sections with nothing in them are not written at all.
 import { SERVER_TICK_RATE, BTN, PRONE, MAX_ENTITIES, LOD_NEAR, AOI_RADIUS, AOI_ITEM_RADIUS, AOI_STRUCTURE_RADIUS, AOI_CACHE_RADIUS } from '../shared/constants.js';
-import { ENT, SNAP, UPOS, UEXT, UEXT_ABS, qpos, qangle8, qangle16, qlookYaw, qlookPitch, packLook, PFLAG, PSTAT, PRIDE_SHIFT, ZSTATUS, HCAR_AT } from '../shared/protocol.js';
-import { ZOMBIE_DEFS, PROJ, STRUCT, WEAPONS } from '../shared/defs.js';
+import { ENT, SNAP, UPOS, UEXT, UEXT_ABS, qpos, qangle8, qangle16, qlookYaw, qlookPitch, packLook, PFLAG, PSTAT, PRIDE_SHIFT, ZSTATUS, HCAR_AT, HOLD } from '../shared/protocol.js';
+import { ZOMBIE_DEFS, PROJ, STRUCT, WEAPONS, ITEM } from '../shared/defs.js';
 import { GUN_CARRIED } from '../shared/mountedgun.js';
 import { currentWeapon } from '../shared/playersim.js';
 
@@ -90,7 +90,7 @@ function quant(e) {
       q[3] = qlookYaw(s.yaw);
       q[4] = qlookPitch(s.pitch);
       q[5] = playerFlags(e);
-      q[6] = e.zombie ? 0 : currentWeapon(s); // (the walkie-talkie slot: ITEM.WALKIE)
+      q[6] = e.zombie ? 0 : e.tdm && e.hold?.kind === HOLD.REVIVE ? ITEM.HP_SHOT : currentWeapon(s); // (the walkie-talkie slot: ITEM.WALKIE; getting one of theirs up in a match: the HP gun)
       q[7] = Math.max(0, Math.min(255, Math.ceil((e.hp / e.maxHp) * 255)));
       q[8] = s.fireCount & 255;
       q[9] = (e.torch ? PSTAT.GUNLIGHT : 0) | (s.ears > 0 && !e.zombie ? PSTAT.EARS : 0) | (e.burning || e.lit ? PSTAT.BURNING : 0) | (s.crouch === PRONE && !e.zombie ? PSTAT.PRONE : 0) | (s.lastBtn & BTN.ALT && !(s.reloadT > 0) && !WEAPONS[currentWeapon(s)]?.melee ? PSTAT.AIM : 0) | (s.slideT > 0 ? PSTAT.SLIDE : 0);
@@ -105,7 +105,7 @@ function quant(e) {
       q[8] = (e.onFire || e.burnT > 0 || ZOMBIE_DEFS[e.ztype]?.fireproof ? ZSTATUS.BURNING : 0) | (e.burst ? ZSTATUS.BURST : 0) | (e.markT > 0 ? ZSTATUS.MARKED : 0); // (the flammer is never not burning)
       break;
     case ENT.ITEM:
-      q[3] = e.count;
+      q[3] = e.wire ?? e.count; // (Lockdown: of a gun, what it is like; of a pack, whose it was)
       break;
     case ENT.STRUCTURE:
       q[3] = Math.max(0, Math.min(255, Math.ceil((e.hp / e.maxHp) * 255)));
@@ -303,6 +303,7 @@ AOI2[ENT.ITEM] = AOI_ITEM_RADIUS * AOI_ITEM_RADIUS;
 AOI2[ENT.STRUCTURE] = AOI_STRUCTURE_RADIUS * AOI_STRUCTURE_RADIUS;
 AOI2[ENT.CACHE] = AOI_CACHE_RADIUS * AOI_CACHE_RADIUS;
 
+const CROWD = 90, CROWD_FAR = 190; // entities there are, and m
 let seenStamp = 1;
 const _cre = [];
 const _rem = [];
@@ -318,16 +319,17 @@ const numeric = (a, b) => a - b;
 // run on them this tick.
 export function writeEntities(w, view, viewer, candidates, tick) {
   const stamp = ++seenStamp;
-  const vx = viewer.state.x;
-  const vz = viewer.state.z;
+  const own = viewer.state, at = viewer.eyesAt || own; // (whoever looks out of somebody else's eyes is told of what is round those: server/locklife.js)
+  const vx = at.x;
+  const vz = at.z;
   const base = view.base;
   const known = view.known;
   const seen = view.seen;
   // The one state that changes between two clients' snapshots of a tick is the viewer's own: Game.writeSelf, just
   // before this, rounds it to what went on the wire when it syncs the client. The clients before this one were
   // sent the unrounded position and the ones after it get the rounded one, so stage the viewer afresh.
-  SX[viewer.id] = vx;
-  SZ[viewer.id] = vz;
+  SX[viewer.id] = own.x;
+  SZ[viewer.id] = own.z;
   SQT[viewer.id] = 0;
   let sections = 0;
   let nc = 0;
@@ -352,6 +354,8 @@ export function writeEntities(w, view, viewer, candidates, tick) {
     seen[id] = stamp;
     // LOD: far entities update every other tick
     if (d2 > LOD_NEAR * LOD_NEAR && ((tick + id) & 1) === 1 && kind !== ENT.PLAYER) continue;
+    // (a hundred people on an island: those a long way off, every fourth)
+    if (kind === ENT.PLAYER && d2 > CROWD_FAR * CROWD_FAR && candidates.length > CROWD && ((tick + id) & 3) !== 0) continue;
     // an update if anything differs from what this client has
     const b = staged(e);
     const bits = BIT_SLOTS[kind];

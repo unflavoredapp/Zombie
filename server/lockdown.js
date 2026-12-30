@@ -1,22 +1,21 @@
-// Lockdown (act 11; the island: shared/pelican.js, the numbers: shared/lockdown.js): ten squads of four, a pistol each and whatever they find, gas
-// that closes in on them, and the last squad on its feet has it. The match rules it does not name are deathmatch.js's; its bots are lockbots.js.
-import { ITEM, WEAPONS, AMMO_ITEMS, SOUND, KILLER, PROJ, isFirearm } from '../shared/defs.js';
+// Lockdown (act 11; the island: shared/pelican.js, the numbers: shared/lockdown.js): squads of four, a pistol each and whatever its chests have for
+// them, gas that closes in on them, and the last squad on its feet has it. The match rules it does not name are deathmatch.js's; what is found and
+// what the dead leave: lockloot.js; who is hit down, got up, and what the dead see: locklife.js; its bots: lockbots.js.
+import { ITEM, WEAPONS, AMMO_ITEMS, SOUND, KILLER } from '../shared/defs.js';
 import { SLOT_PRIMARY, SLOT_PISTOL, SLOT_MELEE, PLAYER_MAX_HP, WATER_LEVEL } from '../shared/constants.js';
 import { S2C, ACT, ENT, Writer, qpos } from '../shared/protocol.js';
 import { MODE, TDM } from '../shared/deathmatch.js';
 import { LOCK, RINGS, RING0, LOCK_TIME, BUY, SHOP, JOB, JOBS, ISLEF } from '../shared/lockdown.js';
 import { GUNS, SIDEARMS, WHY } from '../shared/pvp.js';
-import { groundAt } from '../shared/collision.js';
 import { VSTATE, VEHICLES, VEH, vehicleGrid } from '../shared/vehicles.js';
 import { Deathmatch } from './deathmatch.js';
 import { TowerNav } from './towernav.js';
 import { IsleNav } from './islenav.js';
 import { lockBots } from './lockbots.js';
-import { createInventory, addItem, countItem } from './inventory.js';
-import { magOf } from '../shared/attach.js';
+import { lockLoot } from './lockloot.js';
+import { lockLife } from './locklife.js';
+import { createInventory, addItem } from './inventory.js';
 
-const LOOSE = [[ITEM.PLATE, 24], [ITEM.CASH, 22], [ITEM.AMMO_556, 13], [ITEM.AMMO_762, 10], [ITEM.AMMO_9MM, 7], [ITEM.AMMO_SHELLS, 6], [ITEM.AMMO_308, 4], [ITEM.GRENADE, 7], [ITEM.HP_SHOT, 5], [ITEM.SP_SHOT, 4]];
-const COUNT = { [ITEM.PLATE]: [1, 2], [ITEM.CASH]: [200, 900], [ITEM.AMMO_556]: [30, 60], [ITEM.AMMO_762]: [30, 60], [ITEM.AMMO_9MM]: [24, 48], [ITEM.AMMO_SHELLS]: [8, 16], [ITEM.AMMO_308]: [5, 15] };
 const TELL = 5; // ticks between two of what everybody is told (ringT)
 const FALLS = 26; // s a crate takes to come down
 
@@ -28,6 +27,9 @@ export class Lockdown extends Deathmatch {
     this.rides = [];
     this.drops = []; // { id, x, y, z, squad, till, t }: loadout crates
     this.cards = []; // { id, kind, x, y, z }: contracts lying about
+    this.guns = []; // what lies on the ground, for the bots to know of
+    this.packs = []; // what the dead had on them (lockloot.js)
+    this.unlocked = new Uint8Array(0); // the chests, a bit each
     this.ring = { ...RING0, n: 0, t: 0, closing: false, from: { ...RING0 }, to: { ...RING0 } };
   }
   nextSeed() {
@@ -37,7 +39,7 @@ export class Lockdown extends Deathmatch {
     return null;
   }
   may(act) {
-    return act === ACT.ROPE || act === ACT.LIFT || super.may(act);
+    return act === ACT.ROPE || act === ACT.LIFT || act === ACT.HOLD_BEGIN || act === ACT.HOLD_END || super.may(act);
   }
 
   begin() {
@@ -56,12 +58,17 @@ export class Lockdown extends Deathmatch {
     this.born = g.time;
     this.left = LOCK.SQUADS;
     this.plan();
-    this.lay();
+    this.stock();
     vehicleGrid(w);
     for (const e of [...g.vehicles.list]) this.take(e);
     this.rides = w.rides.map((at) => ({ at, e: null, t: 0 }));
     for (const r of this.rides) this.park(r);
     for (const p of g.players.values()) if (p.tdm) p.tdm.air = true;
+    this.tellChests();
+  }
+  tell(to = null) {
+    super.tell(to);
+    if (to) this.tellChests(to);
   }
   // where the gas will leave them: each circle inside the one before it, its middle on the land
   plan() {
@@ -78,35 +85,19 @@ export class Lockdown extends Deathmatch {
     }
     this.ring = { ...RING0, n: 0, t: RINGS[0][0], closing: false, from: { ...RING0 }, to: this.plans[0] };
   }
-  // what lies about: a gun, or something for one, at nearly every spot the island has for it
-  lay() {
-    const g = this.g, any = (l) => l[Math.floor(g.rng() * l.length)];
-    const total = LOOSE.reduce((s, [, n]) => s + n, 0);
-    const loose = () => {
-      let r = g.rng() * total;
-      for (const [item, n] of LOOSE) if ((r -= n) <= 0) return item;
-      return ITEM.CASH;
-    };
+  // the chests shut again, the contracts laid out
+  stock() {
+    const g = this.g, n = g.world.chests.length;
+    this.unlocked = new Uint8Array((n + 7) >> 3);
+    this.shut = n;
     this.guns = [];
-    const put = (item, x, y, z) => {
-      const [a, b] = COUNT[item] || [1, 1], n = a + Math.floor(g.rng() * (b - a + 1));
-      return g.spawnItem(item, item === ITEM.CASH ? Math.round(n / 50) * 50 : n, x, g.onFloor(x, y, z), z, { permanent: true, mag: isFirearm(item) ? WEAPONS[item].mag : 0 });
-    };
-    for (const at of g.world.lootSpawns) {
-      if (g.rng() < 0.06) continue;
-      const gun = g.rng() < 0.55;
-      if (gun) {
-        const item = any(GUNS).gun, e = put(item, at.x, at.y, at.z);
-        if (e) this.guns.push(e);
-        put(AMMO_ITEMS[WEAPONS[item].ammo], at.x + 0.45, at.y, at.z + 0.2);
-      } else put(loose(), at.x, at.y, at.z);
-      if (g.rng() < 0.55) put(loose(), at.x - 0.4, at.y, at.z + 0.35);
-    }
+    this.packs = [];
+    g.maxDrops = 900;
     this.cards = [];
     const spots = [...g.world.lootSpawns].filter((s) => !g.world.mine.under(s.x, s.y + 0.3, s.z)).sort(() => g.rng() - 0.5);
     for (const s of spots) {
-      if (this.cards.length >= 16) break;
-      if (this.cards.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 90)) continue;
+      if (this.cards.length >= 24) break;
+      if (this.cards.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 70)) continue;
       this.cards.push({ id: this.nextId++, kind: this.cards.length % 3 === 2 ? JOB.RUN : JOB.BOUNTY, x: s.x + 0.9, y: g.onFloor(s.x, s.y, s.z), z: s.z - 0.5 });
     }
   }
@@ -174,7 +165,7 @@ export class Lockdown extends Deathmatch {
   }
   // down and staying down, till one of theirs is up and it is still allowed
   holds(p) {
-    return this.over > 0 || !this.reborn || this.squads[p.team]?.out || !this.squad(p.team).some((q) => q !== p && q.alive && !q.spectateId);
+    return this.over > 0 || !this.reborn || this.squads[p.team]?.out || !this.up(p.team, p).length;
   }
   watches(p, at) {
     return at !== 255;
@@ -187,12 +178,19 @@ export class Lockdown extends Deathmatch {
     p.bot && Object.assign(p.bot, { goal: null, aimAt: null, tunnel: null, foe: 0, last: null });
   }
   place(p) {
-    const g = this.g, mates = this.squad(p.team).filter((q) => q !== p && q.alive && q.state.onGround && !q.spectateId);
+    const g = this.g, mates = this.up(p.team, p).filter((q) => q.state.onGround);
     const start = g.time - this.born < 14 || !mates.length;
     if (start) {
       // the way they come in: over the length of it, a squad beside a squad
-      const k = p.team, line = this.line ||= g.rng() * 0.5 - 0.25, x = -400 + (k + 0.5) * 80, n = this.squad(p.team).indexOf(p);
-      return { x: x + (n % 2) * 7, y: LOCK.HIGH + n * 4, z: -30 + Math.sin(k * 2.1) * 90 + x * line * 0.2 + (n >> 1) * 7, yaw: g.rng() * 6.28 };
+      // (a squad of bots: over the place it has picked, near enough to come down on it)
+      const q = this.squads[p.team], own = this.squad(p.team);
+      if (own.every((o) => o.bot)) {
+        if (q.lzOf !== this.born || !q.lz) (this.landing(q), (q.lzOf = this.born), (q.off = g.rng() * 6.283));
+        const zn = g.world.zoneById[q.lz], a = q.off, d = 45 + (p.team % 4) * 12, i = own.indexOf(p);
+        return { x: zn.x + Math.sin(a) * d + (i % 2) * 7, y: LOCK.HIGH + i * 4 + (p.team % 3) * 9, z: zn.z + Math.cos(a) * d + (i >> 1) * 7, yaw: g.rng() * 6.28 };
+      }
+      const k = p.team, line = this.line ||= g.rng() * 0.5 - 0.25, x = -420 + ((k * 5) % LOCK.SQUADS + 0.5) * (840 / LOCK.SQUADS), n = this.squad(p.team).indexOf(p);
+      return { x: x + (n % 2) * 7, y: LOCK.HIGH + n * 4 + (k % 3) * 9, z: -30 + Math.sin(k * 2.1) * 90 + x * line * 0.2 + (n >> 1) * 7, yaw: g.rng() * 6.28 };
     }
     const m = mates.find((q) => !q.bot) || mates[Math.floor(g.rng() * mates.length)], a = g.rng() * 6.283, r = 20 + g.rng() * 25;
     let x = m.state.x + Math.sin(a) * r, z = m.state.z + Math.cos(a) * r;
@@ -209,8 +207,11 @@ export class Lockdown extends Deathmatch {
       p.inv = was.inv;
       this.g.syncThrow(p);
       s.slot = SLOT_PRIMARY;
+      p.tier = [2, 2]; // (their own guns: as good as an epic find)
       return;
     }
+    p.tier = [0, 0];
+    p.body = 0;
     const side = SIDEARMS[0].gun;
     s.weapons = [0, side, s.weapons[SLOT_MELEE], 0, 0];
     s.parts = 0;
@@ -261,7 +262,7 @@ export class Lockdown extends Deathmatch {
   // the hands of somebody at something (ACT.ISLE): SHOP's things at a station, BUY.PLATE anywhere
   deal2(p, what) {
     const g = this.g, s = p.state, q = this.squads[p.team];
-    if (!p.alive || this.over || p.useItem) return;
+    if (!p.alive || p.downed || this.over || p.useItem) return;
     if (what === BUY.PLATE) {
       if (p.plates > 0 && p.armor < LOCK.ARMOR && !(p.plateT > g.time)) {
         p.plateT = g.time + LOCK.PLATE_S;
@@ -303,10 +304,10 @@ export class Lockdown extends Deathmatch {
   // [E]: a crate that is theirs or anybody's, a card, or a gun on the ground (id: the entity looked at)
   interact(p, id) {
     const g = this.g, s = p.state, near = (o, r = LOCK.REACH) => Math.hypot(o.x - s.x, o.z - s.z) < r && Math.abs((o.y ?? s.y) - s.y) < 2.4;
-    if (!p.alive || this.over) return;
+    if (!p.alive || p.downed || this.over) return;
     const e = id && g.ents[id];
     if (e && e.kind === ENT.ITEM) {
-      if (near(e, 3.6)) this.grab(p, e);
+      if (near(e, 3.6)) e.body ? this.lookThrough(p, e) : this.grab(p, e);
       return;
     }
     const d = this.drops.find((o) => g.time > o.t && near(o) && !o.used.has(p.id));
@@ -322,83 +323,6 @@ export class Lockdown extends Deathmatch {
     const c = this.cards.find((o) => near(o)), q = this.squads[p.team];
     if (c && !q.job) this.sign(p, c);
   }
-  // what is in that hand goes on the ground
-  toss(p, slot) {
-    const s = p.state, w = s.weapons[slot];
-    if (!w || (slot === SLOT_PISTOL && w === SIDEARMS[0].gun)) return;
-    this.lies(this.g.dropItem(w, 1, s.x, s.y + 0.3, s.z, { spread: 0.9, mag: s.mags[slot], life: 400 }));
-    s.weapons[slot] = 0;
-  }
-  // (a gun on the ground, for the bots to know of)
-  lies(e) {
-    if (!e) return;
-    if (this.guns.length > 400) this.guns = this.guns.filter((o) => !o.removed);
-    this.guns.push(e);
-  }
-  // -> whether it was taken
-  grab(p, e) {
-    const g = this.g, s = p.state, item = e.item;
-    if (e.removed) return false;
-    let took = e.count;
-    if (WEAPONS[item]) {
-      const w = WEAPONS[item], slot = w.slot;
-      if (w.melee || slot > SLOT_PISTOL) return false;
-      if (s.weapons[slot] === item) {
-        s.ammo[w.ammo] += w.mag;
-      } else {
-        this.toss(p, slot);
-        s.weapons[slot] = item;
-        s.mags[slot] = e.mag || w.mag;
-        const sh = slot * 8;
-        s.parts &= ~(255 << sh);
-        s.fit &= ~(3 << (slot * 2));
-        p.silenced &= ~(1 << slot);
-        p.paint[slot] = 0;
-        p.klass = Math.max(0, GUNS.findIndex((o) => o.gun === s.weapons[0]));
-        if (s.ammo[w.ammo] < w.mag) s.ammo[w.ammo] = w.mag;
-        s.slot = slot;
-        s.reloadT = 0;
-        s.switchT = 0.35;
-        p.styleDirty = p.selfSync = true;
-        if (!p.bot) this.rack(p);
-      }
-    } else if (item === ITEM.CASH) this.squads[p.team].cash += e.count;
-    else if (item === ITEM.PLATE) {
-      took = Math.min(e.count, LOCK.PLATES - p.plates);
-      p.plates += took;
-    } else if (AMMO_ITEMS.includes(item)) {
-      const a = AMMO_ITEMS.indexOf(item);
-      if (s.ammo[a] >= 240) return false;
-      s.ammo[a] += e.count;
-    } else {
-      const most = item === ITEM.GRENADE ? 4 : 3;
-      if (countItem(p.inv, item) >= most) return false;
-      took = e.count - addItem(p.inv, item, e.count, 8);
-      p.invDirty = true;
-      g.syncThrow(p);
-    }
-    if (took <= 0) return false;
-    if (!p.bot) g.pickupEvent(p, item, took);
-    p.selfSync = true;
-    if (took < e.count) e.count -= took;
-    else g.removeItemEnt(e);
-    return true;
-  }
-  // walked over: everything but guns
-  sweep() {
-    const g = this.g;
-    for (const p of g.players.values()) {
-      if (!p.alive || !p.state.onGround || p.spectateId || p.state.drive || p.state.pass) continue;
-      const s = p.state;
-      for (let i = g.items.length - 1; i >= 0; i--) {
-        const e = g.items[i], dx = e.x - s.x, dz = e.z - s.z;
-        if (dx * dx + dz * dz > 1.9 || Math.abs(e.y - s.y) > 1.4) continue;
-        const w = WEAPONS[e.item];
-        if (!w || (w.slot <= SLOT_PISTOL && (!s.weapons[w.slot] || s.weapons[w.slot] === e.item))) this.grab(p, e);
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- the contracts
   sign(p, c) {
     const g = this.g, q = this.squads[p.team];
@@ -443,18 +367,21 @@ export class Lockdown extends Deathmatch {
     super.died(p, by, head, weapon);
     if (!p.tdm || this.over) return;
     p.respawnT = LOCK.RESPAWN + LOCK.MORE * this.ring.n;
-    const q = this.squads[p.team], y = s.y + 0.3;
-    if (isFirearm(s.weapons[0])) this.lies(g.dropItem(s.weapons[0], 1, s.x, y, s.z, { spread: 0.7, mag: s.mags[0], life: 200 }));
-    if (p.plates > 0) g.dropItem(ITEM.PLATE, p.plates, s.x, y, s.z, { spread: 1, life: 120 });
-    const mine = Math.round((q.cash * 0.25) / 50) * 50;
+    p.killer = by && by !== p ? by.id : 0;
+    p.watch = 0;
+    p.body = 0;
+    // (what they had on them, and a share of the squad's money)
+    const q = this.squads[p.team], mine = Math.round((q.cash * 0.25) / 50) * 50;
     q.cash -= mine;
-    g.dropItem(ITEM.CASH, mine + 200, s.x, y, s.z, { spread: 1.2, life: 160 });
+    this.packDown(p, [...(p.left || []), { item: ITEM.CASH, count: mine + 200 }]);
+    p.left = null;
     if (by && by.team !== p.team) {
       const k = this.squads[by.team];
       k.cash += LOCK.CASH_KILL;
       for (const m of this.squad(by.team)) if (!m.alive && m.respawnT > 1) m.respawnT = Math.max(1, m.respawnT - LOCK.SKIP);
       if (k.job?.mark === p.id) this.paid(by.team);
     }
+    this.bleedOut(p.team);
     this.count();
   }
   tally() {}
@@ -475,7 +402,7 @@ export class Lockdown extends Deathmatch {
   }
   leader() {
     // (the gas has the last word: the squad with the most up, then the most kills)
-    const v = (t) => this.squad(t).reduce((s, p) => s + (p.alive ? 1000 : 0) + p.kills, 0);
+    const v = (t) => this.squad(t).reduce((s, p) => s + (p.alive ? (p.downed ? 400 : 1000) : 0) + p.kills, 0);
     return this.squads.map((q, t) => t).reduce((a, t) => (v(t) > v(a) ? t : a), 0);
   }
 
@@ -484,17 +411,19 @@ export class Lockdown extends Deathmatch {
     const g = this.g;
     if (this.of !== g.world) this.begin();
     for (const t of this.towers) t.work();
+    this.isle.tick = g.tick;
     super.update(dt);
     if (!this.over) {
       this.gas(dt);
       if (g.tick % 3 === 0) this.sweep();
+      if (g.tick % 4 === 1) this.looks();
       if (g.tick % 10 === 4) this.jobs(), this.count();
       this.score = [this.squads.filter((q) => !q.out).length, [...g.players.values()].filter((p) => p.alive && !p.spectateId).length];
     }
     for (const p of g.players.values()) {
       if (p.plateT && g.time >= p.plateT) {
         p.plateT = 0;
-        if (p.alive && p.plates > 0) p.plates--, this.vest(p, p.armor + LOCK.PLATE);
+        if (p.alive && !p.downed && p.plates > 0) p.plates--, this.vest(p, p.armor + LOCK.PLATE);
       }
       if (!p.alive) p.plateT = 0;
     }
@@ -533,16 +462,26 @@ export class Lockdown extends Deathmatch {
       } else R.t = 1e6;
     }
     if (g.tick % 10) return;
-    const hurt = RINGS[R.n][3] * 0.5;
+    // (every half a second; and the longer one is in there the more it takes)
     for (const p of g.players.values()) {
-      if (!p.alive || p.god || p.spectateId || Math.hypot(p.state.x - R.x, p.state.z - R.z) <= R.r) continue;
-      p.hp -= hurt;
+      if (!p.alive || p.god || p.spectateId || Math.hypot(p.state.x - R.x, p.state.z - R.z) <= R.r) {
+        p.gasS = p.alive ? Math.max(0, (p.gasS || 0) - 1) : 0;
+        continue;
+      }
+      p.gasS = Math.min(36, (p.gasS || 0) + 0.5);
+      const hurt = RINGS[R.n][3] * 0.5 * (1 + p.gasS / 12);
+      const src = { kind: KILLER.WORLD, gas: true, x: p.state.x, z: p.state.z };
       p.lastDamageT = g.time;
-      if (p.hp <= 0) g.killPlayer(p, { kind: KILLER.WORLD, gas: true, x: p.state.x, z: p.state.z });
+      if (p.downed) {
+        if ((p.bleed -= hurt * 0.6) <= 0) g.killPlayer(p, src);
+        continue;
+      }
+      p.hp -= hurt;
+      if (p.hp <= 0 && !this.knocks(p, src)) g.killPlayer(p, src);
     }
   }
   mend(dt) {
-    for (const p of this.g.players.values()) if (p.alive && p.hp < PLAYER_MAX_HP && this.g.time - p.lastDamageT > 7) p.hp = Math.min(PLAYER_MAX_HP, p.hp + 22 * dt);
+    for (const p of this.g.players.values()) if (p.alive && !p.downed && p.hp < PLAYER_MAX_HP && this.g.time - p.lastDamageT > 7) p.hp = Math.min(PLAYER_MAX_HP, p.hp + 22 * dt);
   }
 
   // ---------------------------------------------------------------- what they are told
@@ -552,7 +491,8 @@ export class Lockdown extends Deathmatch {
     const g = this.g, R = this.ring;
     for (const p of g.players.values()) {
       if (p.bot || !p.session?.conn || p.team === undefined) continue;
-      const w = new Writer(512), q = this.squads[p.team], look = g.players.get(p.spectateId) || p, s = look.state;
+      const w = new Writer(1200), q = this.squads[p.team], eyes = p.alive && !p.spectateId ? 0 : this.eyes(p), look = g.players.get(p.spectateId || eyes) || p, s = look.state;
+      p.eyesAt = eyes ? s : null;
       w.u8(S2C.ISLE);
       w.u8((this.reborn ? ISLEF.REBORN : 0) | (R.closing ? ISLEF.CLOSING : 0) | (q.out ? ISLEF.OUT : 0));
       w.u8(R.n);
@@ -566,6 +506,9 @@ export class Lockdown extends Deathmatch {
       w.u16(Math.min(65535, q.cash));
       w.u8(p.plates | 0);
       w.u8(p.plateT ? Math.max(1, Math.round((1 - (p.plateT - g.time) / LOCK.PLATE_S) * 100)) : 0);
+      w.u8((look.tier?.[0] || 0) | ((look.tier?.[1] || 0) << 2));
+      w.u16(eyes);
+      w.u8(p.alive || q.out ? 0 : Math.max(0, Math.min(255, Math.ceil(p.respawnT || 0))));
       const j = q.job;
       w.u8(j ? j.kind : 0);
       if (j) {
@@ -578,12 +521,12 @@ export class Lockdown extends Deathmatch {
       w.u8(mates.length);
       for (const o of mates) {
         w.u16(o.id);
-        w.u8(o.alive ? Math.max(1, Math.round((o.hp / o.maxHp) * 100)) : 0);
+        w.u8(o.alive ? (o.downed ? 101 + Math.max(0, Math.min(100, Math.ceil(o.bleed))) : Math.max(1, Math.round((o.hp / o.maxHp) * 100))) : 0); // (over 100: down, so many s of life left)
         w.u8(Math.round(((o.armor || 0) / LOCK.ARMOR) * 100));
         w.u8(o.alive || q.out ? 0 : Math.min(255, Math.ceil(o.respawnT || 0)));
         for (const v of [o.state.x, o.state.y, o.state.z]) w.i16(qpos(v));
       }
-      const seen = q.uav > g.time ? [...g.players.values()].filter((o) => o.alive && o.team !== p.team && !o.spectateId && Math.hypot(o.state.x - s.x, o.state.z - s.z) < 180).slice(0, 36) : [];
+      const seen = q.uav > g.time ? [...g.players.values()].filter((o) => o.alive && o.team !== p.team && !o.spectateId && Math.hypot(o.state.x - s.x, o.state.z - s.z) < 180).slice(0, 72) : [];
       w.u8(q.uav > g.time ? Math.ceil(q.uav - g.time) : 0);
       w.u8(seen.length);
       for (const o of seen) w.i16(qpos(o.state.x)), w.i16(qpos(o.state.z));
@@ -605,5 +548,4 @@ export class Lockdown extends Deathmatch {
     }
   }
 }
-void groundAt, PROJ;
-Object.assign(Lockdown.prototype, lockBots);
+Object.assign(Lockdown.prototype, lockLoot, lockLife, lockBots);

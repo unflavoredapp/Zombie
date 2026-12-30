@@ -10,7 +10,6 @@ import { onRopeAt } from '../../../shared/ropes.js';
 import { afloatAt } from '../../../shared/swim.js';
 import { defaultCharacter } from '../../../shared/characters.js';
 import { createSurvivor } from '../../render/models/characters.js';
-import { TEAMS } from '../../../shared/deathmatch.js';
 import { tinted, CAN, TORCH } from '../../render/models/fittings.js';
 import { soon } from '../../render/models/camo.js';
 import { nkSounds } from '../nunchaku.js';
@@ -143,16 +142,9 @@ export const methods = {
       e.packOn = pack;
       v.setBackpack?.(pack);
     }
-    // the deathmatch: everyone in their team's color, so that nobody is mistaken for the other side
-    const tint = TEAMS[g.sideOf(e.id)]?.tint || 0;
-    const foe = !!g.match && e.id !== g.myId && g.isEnemy(e.id);
-    if (tint !== (e.teamTint || 0) || foe !== !!e.foe || (tint && e.tinted !== v)) {
-      e.foe = foe;
-      e.teamTint = tint;
-      e.tinted = v;
-      v.setTeam?.(tint, foe);
-    }
-    v.setRank?.(g.match?.teams.get(e.id)?.level || 0); // (on their sleeves)
+    // (in a match everybody is dressed alike: who is who is told by the mark over them - game/markers.js sideMark. Our own have their rank on their sleeves)
+    const foe = (e.foe = !!g.match && e.id !== g.myId && g.isEnemy(e.id));
+    v.setRank?.(foe ? 0 : g.match?.teams.get(e.id)?.level || 0);
     v.setMonitor?.(!!g.match?.teams.get(e.id)?.tag);
     const grips = g.gun.gunner === e.id; // at the mounted gun: both hands on it, their own weapon put away
     // afloat in the lake or a pond (shared/swim.js): swimming, the weapon put away; in with a splash from a jump
@@ -166,7 +158,7 @@ export const methods = {
     const cat = g.cat.poseOf(e.id, _catPose); // ...or the stray cat (catcarry.js draws it there)
     const ears = !zombie && !dead && !!(e.q[9] & PSTAT.EARS); // (both hands over the ears: a screecher's scream)
     const roped = !dead && !zombie && !!onRopeAt(g.world, e.rx, e.ry, e.rz); // (down one of the cave's shafts: hand under hand)
-    const weapon = zombie || grips || afloat || roped || carry || cat.cradle || ears || (seat && seat.k === 0) ? 0 : e.q[6]; // (the cat in their arms; at the wheel: both hands on it)
+    const weapon = zombie || grips || (afloat && !g.world.ocean) || roped || carry || cat.cradle || ears || (seat && seat.k === 0) ? 0 : e.q[6]; // (the cat in their arms; at the wheel: both hands on it)
     if (weapon !== e.weapon) {
       e.weapon = weapon;
       v.setWeapon(weapon);
@@ -221,7 +213,7 @@ export const methods = {
       v.object.quaternion.copy(_vq).slerp(e.vQuat, vU);
     }
     const far = Math.hypot(e.rx - camPos.x, e.rz - camPos.z) * (g.camera.fov / 75);
-    v.update(dt, { every: soldierEvery(far), rope: roped ? e.ry : null, speed: roped ? 0 : downed ? e.speed * 0.4 : e.speed, sprint: !!(flags & PFLAG.SPRINT), crouch: !!(flags & PFLAG.CROUCH) || downed, prone: !!(e.q[9] & PSTAT.PRONE) && !downed && !dead, pitch: downed ? 0.9 : e.rpitch, onGround: Math.abs(e.vy) < 1.5, reloading: !!(flags & PFLAG.RELOADING), dead, time, grips, carry, cradle: cat.cradle, pet: cat.pet, sit: e.seatK > 0.5 || !!seat || e.vK > 0, reach: vride?.reach, sitT: vride?.sitT, sitK: vride?.sitK, sitSplay: vride?.sitSplay, sitLean: vride?.sitLean, sitTwist: vride?.sitTwist, feet: vride?.feet, sitNow: seat || e.vK > 0 ? vU : undefined, swim: afloat && !downed, ears, talk: !!g.players.get(e.id)?.onAir, voice: g.voice?.mouthLevel(e.id) || 0 }); // (talk: on the walkie-talkie; voice: how loud they are talking, for the mouth)
+    v.update(dt, { every: soldierEvery(far), rope: roped ? e.ry : null, speed: roped ? 0 : downed ? e.speed * 0.4 : e.speed, sprint: !!(flags & PFLAG.SPRINT), crouch: !!(flags & PFLAG.CROUCH) || downed, prone: !!(e.q[9] & PSTAT.PRONE) && !downed && !dead, pitch: downed ? 0.9 : e.rpitch, onGround: Math.abs(e.vy) < 1.5, reloading: !!(flags & PFLAG.RELOADING), dead, time, grips, carry, cradle: cat.cradle, pet: cat.pet, sit: e.seatK > 0.5 || !!seat || e.vK > 0, reach: vride?.reach, sitT: vride?.sitT, sitK: vride?.sitK, sitSplay: vride?.sitSplay, sitLean: vride?.sitLean, sitTwist: vride?.sitTwist, feet: vride?.feet, sitNow: seat || e.vK > 0 ? vU : undefined, swim: afloat && !downed && !g.world.ocean, ears, talk: !!g.players.get(e.id)?.onAir, voice: g.voice?.mouthLevel(e.id) || 0 }); // (talk: on the walkie-talkie; voice: how loud they are talking, for the mouth)
     v.object.visible = !(dead && zombie) && !(flags & PFLAG.SPECTATE);
     this.updateFireOn(e, !dead && !zombie && !!(e.q[9] & PSTAT.BURNING) && e.id !== g.myId, dt, camPos, 1.7, 0.3); // (set alight by a flammer: ours is the HUD's)
     // nunchucks: what their chain is doing is heard from where they stand (nothing of it is on the wire)
