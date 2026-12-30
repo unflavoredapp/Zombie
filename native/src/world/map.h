@@ -1,0 +1,141 @@
+// A finished map (tools/cook.cpp makes it, maps.dll carries it): its parts, what is solid, its props, the ground, its lamps, and how the light
+// falls on all of it. Everything here is plain data laid out as it is used: loading one is copying it.
+#pragma once
+#include "../base/files.h"
+#include "../base/json.h"
+#include "../base/vec.h"
+
+enum Shape : u8 { BOX, CYL, PRISM, CONE, SLICE };
+enum PartFlag : u8 { PF_SOLID = 1, PF_SLANT = 2, PF_GLASS = 4, PF_TRIM = 8, PF_BARE = 16, PF_FIXED = 32 /* never breaks: the ground slab, the fence */, PF_LAMP = 64 };
+
+struct Part {
+  vec3 pos;
+  quat rot;
+  vec3 half;      // a cylinder's or a cone's: radius, half its height, radius
+  u16 mat;
+  u8 shape, flags;
+  i32 owner;      // a pane's joinery: the pane; else -1
+  u32 face;       // the first of its faces (MapData::faces)
+  u16 faces, sides;
+  u32 line, points;  // a slice's outline: where it begins in MapData::lines, how many points (the foot's, then as many of the top's)
+};
+// where the light on a face is kept: a rectangle of the map's light pictures
+struct Face {
+  u16 x, y, w, h;
+  u8 page;
+  u8 bits;  // 1 2 4 8: this edge (left right foot top) is a corner that shows; 16: nothing of it can be seen while what covers it stands
+  u16 zero;
+};
+enum FaceBit : u8 { FB_L = 1, FB_R = 2, FB_B = 4, FB_T = 8, FB_HID = 16 };
+
+struct Solid {
+  float x, z, y0, y1, hx, hz, yaw;
+  u32 flags;     // shared/collision.js COL
+  i32 part, prop;
+  u16 mat;
+  u8 type;       // 0 a box turned about Y, 1 a cylinder
+  u8 slant;      // (its part lies at a slant: the part itself is what is solid)
+};
+struct Prop {
+  u32 model, seed;
+  vec3 pos;
+  float ry;
+  u32 light;     // the first of its vertices' light (MapData::propLight)
+};
+struct Lamp { vec3 pos; float reach; vec3 color; u32 part; };
+
+struct Sub { u16 mat; u16 zero; u32 vert, verts, index, indices; };
+struct ModelBox { float x, y, z, sx, sy, sz; u32 flags; };
+struct ModelCyl { float x, z, r, h, base; u32 flags; };
+struct Model {
+  std::string name;
+  std::vector<Sub> subs;
+  std::vector<vec3> pos, nrm, col;
+  std::vector<vec2> uv;
+  std::vector<u32> index;
+  std::vector<ModelBox> boxes;
+  std::vector<ModelCyl> cyls;
+  Box3 bounds;
+};
+
+struct Env {
+  vec3 sunDir{0.4f, 0.7f, 0.3f};  // towards it
+  vec3 sun{0, 0, 0};              // what falls on a face square to it
+  vec3 skyUp{0, 0, 0};            // what the open sky lays on level ground
+  vec3 fog{0, 0, 0};
+  float fogFar = 900;             // m: where a third is left
+  float exposure = 1;
+  float sunSize = 0.02f;
+  float glow = 0.05f;
+};
+
+// light over the open space: for whatever moves. Each point: r g b light from all round, and how much stronger along x y z (one weight for all three colours)
+struct ProbeGrid {
+  vec3 from;
+  float step = 2, stepY = 2;
+  u32 nx = 0, ny = 0, nz = 0;
+  std::vector<float> v;  // 7 a point: r g b, dx dy dz, sun
+};
+
+struct MapData {
+  std::string id, metaText;
+  Json meta;
+  u32 gridN = 0;
+  float gridStep = 2, gridHalf = 0;
+  std::vector<float> heights;
+  u16 groundMat = 0;
+  std::vector<Part> parts;
+  std::vector<vec2> lines;
+  std::vector<Face> faces;
+  std::vector<Solid> solids;
+  std::vector<Prop> props;
+  std::vector<u32> propLight, propSun;
+  std::vector<Lamp> lamps;
+  std::vector<float> trees, rocks, crags, bushes;
+  Env env;
+  u32 lightSize = 0, lightPages = 0;
+  std::vector<u32> light, lightDir;  // R11G11B10 floats; r g b the way it comes from (0..255), a how much of the sun
+  Face ground{};                     // (the terrain's own)
+  ProbeGrid probes;
+
+  bool load(Reader r);
+  void save(Writer& w) const;
+  float groundAt(float x, float z) const;
+  vec3 groundNormal(float x, float z) const;
+};
+bool loadModels(Reader r, std::vector<Model>& out);
+void saveModels(Writer& w, const std::vector<Model>& models);
+
+// ---------------------------------------------------------------- what is drawn
+// One corner of anything that stands still.
+struct WVert {
+  vec3 pos;
+  i8 n[4];
+  u16 u, v;      // 1/1024 of a tile, 64 tiles at most
+  u32 light;     // where in the light picture (two u16), or with page 255 the light itself (R11G11B10)
+  u8 mat, page, sun, vary;
+  u8 col[4];
+  u16 edge[4];   // half floats: how far to the left, right, foot and top edge that is a corner
+};
+static_assert(sizeof(WVert) == 40);
+
+struct Tri3 { vec3 a, b, c; };
+struct MeshOut { std::vector<WVert> v; std::vector<u32> i; };
+
+u32 packLight(vec3 c);           // to R11G11B10 floats and back
+vec3 unpackLight(u32 v);
+u16 toHalf(float f);
+float fromHalf(u16 h);
+
+// how a face lies: its corner (left foot), across and up it (whole length), its normal. False: it is not a flat one with four corners
+struct FaceFrame { vec3 o, u, v, n; };
+FaceFrame boxFace(const Part& p, int f);
+int faceCount(const Part& p);
+// one part as triangles, into the list its material belongs to (opaque, with holes, glass)
+void partMesh(const MapData& m, u32 part, MeshOut& out, bool withHidden = false);
+void modelMesh(const Model& m, const Prop& p, const u32* light, const u32* sun, MeshOut lists[3]);
+int listOf(int mat);  // 0 opaque, 1 with holes, 2 glass, -1 not drawn
+// where a point of a face lies on its surface's picture
+struct Lay { vec3 au, av; float ou, ov; };
+Lay layOf(const Part& p, const FaceFrame& f, bool upright);
+void groundMesh(const MapData& m, int cx, int cz, int cells, MeshOut& out);
