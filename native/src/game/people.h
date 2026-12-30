@@ -1,19 +1,28 @@
 // The others, by name: what the bots have earned so far among themselves and with us (data/players.json). All of them began at level 1.
 #pragma once
 #include "profile.h"
+#include <functional>
 #include <unordered_map>
 
-struct Soul { u32 xp = 0; int kills = 0, deaths = 0, wins = 0; };
-struct Seat { std::string name; int team = 0, kills = 0, deaths = 0; bool up = true; };   // a place in a room that is taken
+struct Soul { u32 xp = 0; int kills = 0, deaths = 0, wins = 0, heads = 0, matches = 0; };
+struct Seat { std::string name; int team = 0, kills = 0, deaths = 0; bool up = true; int row = 0; };   // a place in a room that is taken
 class People {
  public:
   void load(const std::string& path);
   void save();
   Soul& of(const std::string& name) { dirty = true; return all[name]; }
+  Soul soul(const std::string& name) const { auto it = all.find(name); return it == all.end() ? Soul{} : it->second; }
   int level(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 1 : levelAt(it->second.xp).level; }
   u32 xpOf(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 0 : it->second.xp; }
   std::vector<std::pair<std::string, Soul>> best(size_t n) const;
   std::vector<std::string> names;                     // everybody there is
+  std::function<bool(const std::string&)> taken;      // is somebody in a room already
+  std::vector<std::string> liked;                     // (our friends are about a little more than others)
+  // what is worth a word: somebody has come up a level, won, lost, or cannot be stopped
+  enum Kind { ROSE, WON, LOST, STREAK };
+  struct Heard { Kind kind; std::string who; int k = 0, room = -1; };
+  std::vector<Heard> heard;
+  void give(const std::string& name, Soul& s, u32 xp) { int was = levelAt(s.xp).level; s.xp += xp; int is = levelAt(s.xp).level; if (is > was) heard.push_back({ROSE, name, is}); }
   std::string someone(Rng& r, const std::vector<Seat>& but) const;
 
  private:
@@ -31,6 +40,7 @@ struct RoomOf {
   int score[2] = {0, 0};
   std::vector<Seat> who;
   bool mine = false;
+  int no = -1;                          // its place in the list
   int goal() const { return mode == M_FFA ? 25 : mode == M_BOMB ? 5 : 75; }
   int players() const { return (int)who.size(); }
   void fill(Rng& r, int n);

@@ -1,5 +1,6 @@
 #include "play.h"
 #include "settings.h"
+#include "social.h"
 #include "../match/bots.h"
 
 Play play;
@@ -63,12 +64,12 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     for (auto& s : room.who) n[s.team]++;
     Player* p = m.add(name, ffa ? 0 : n[0] <= n[1] ? 0 : 1, false);
     me = p->id;
+    p->picked = on;                      // (what is on already waits for nobody)
     p->xpAll = xp; p->level = levelAt(xp).level; p->pic = profile.pic; p->border = profile.border; p->card = profile.card; p->kit = kit; p->klass = kit.klass; p->ping = 0;
     for (auto& s : room.who) {
       Player* q = m.add(s.name, ffa ? 0 : s.team, true);
       if (!q) break;
-      u32 h = hashU32((u32)hashStr(s.name));
-      q->xpAll = xpOf[s.name]; q->level = levelAt(q->xpAll).level; q->pic = (int)(h % 12); q->border = (int)((h >> 5) % 4); q->card = (int)((h >> 9) % 10);
+      q->xpAll = xpOf[s.name]; q->level = levelAt(q->xpAll).level; { Looks f = looksOf(s.name); q->pic = f.pic; q->border = f.border; q->card = f.card; }
       q->kills = s.kills; q->deaths = s.deaths; q->score = s.kills * 60;
     }
     // (a match that has been going on: as it stood, and the last of it for real, so that they are about)
@@ -90,9 +91,15 @@ void Play::leave() {
   if (show != NONE && show != LOADING) {
     profile.st.secs += matchTime; matchTime = 0; profile.save();
     // (what the others earned here is theirs)
-    for (auto& p : m.pl) if (p.used && p.bot) { Soul& s = people.of(p.name); s.kills += p.kills; s.deaths += p.deaths; if (p.xpAll > s.xp) s.xp = p.xpAll; if (m.phase == Match::OVER && (m.def.mode == M_FFA ? p.id == m.winner : p.team == m.winner)) s.wins++; }
+    for (auto& p : m.pl) if (p.used && p.bot) { Soul& s = people.of(p.name); s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.matches += m.phase == Match::OVER; if (p.xpAll > s.xp) s.xp = p.xpAll; if (m.phase == Match::OVER && (m.def.mode == M_FFA ? p.id == m.winner : p.team == m.winner)) s.wins++; }
     for (auto& s : into_.who) { Soul& q = people.of(s.name); q.kills -= s.kills; q.deaths -= s.deaths; }
     people.save();
+    // (whoever was in it with us)
+    if (m.phase == Match::OVER && me < (int)m.pl.size()) {
+      std::vector<std::string> ours, theirs;
+      for (auto& p : m.pl) if (p.used && p.bot) (m.def.mode != M_FFA && p.team == m.pl[me].team ? ours : theirs).push_back(p.name);
+      social.played(m.def.mode == M_FFA ? theirs : ours, theirs, m.def.mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team);
+    }
   }
   sound.quiet();
   show = NONE;
@@ -195,7 +202,7 @@ void Play::collect() {
   out = {};
   pl = m.pl;
   if (me < (int)pl.size()) mine = pl[me];
-  board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.bomb = m.bomb;
+  board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb;
   if (seen.size() < pl.size()) seen.resize(pl.size()), seenT.resize(pl.size(), 99), shotAt.resize(pl.size(), 99);
 }
 
@@ -425,6 +432,8 @@ bool Play::frame(float dt, bool keys) {
   matchTime += dt;
   collect();
   stage.fovBase = settings.fov;
+  // ---- the last seconds before it begins are counted aloud
+  if (show == LIVE && board.phase == Match::WARMUP && !board.waits) { int n = (int)std::ceil(board.phaseT); if (n != counted && n > 0 && n <= 5) sound.here("ui_click", {.vol = 0.5f, .rate = 0.72f, .echo = 0, .bus = BUS_SCREEN}); counted = n; } else counted = 0;
   // ---- time goes by for what is on the screen
   for (auto& f : feed) f.t += dt;
   while (!feed.empty() && feed.front().t > 6) feed.pop_front();
@@ -507,6 +516,7 @@ bool Play::frame(float dt, bool keys) {
   }
   // ---- and on with it
   Player& p = m.pl[me];
+  if (wantIn) p.picked = true;
   if (!p.alive && !m.rounds_()) { if (wantIn && p.respawnT <= 0.05f && m.phase != Match::OVER) { p.kit = profile.kitOf(klass); p.ready = true; } }
   else if (wantIn) { p.kit = profile.kitOf(klass); wantIn = false; }
   shownK = acc / TICK;

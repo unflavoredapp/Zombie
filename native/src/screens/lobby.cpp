@@ -1,6 +1,7 @@
 #include "lobby.h"
 #include "../game/app.h"
 #include "../game/gallery.h"
+#include "../game/social.h"
 #include <ctime>
 using namespace look;
 
@@ -33,10 +34,14 @@ void Lobby::fresh() {
     r.begin(RNG);
     float on = RNG.f(20, 260);
     for (float t = 0; t < on; t += 0.5f) r.step(0.5f, RNG);
+    r.no = (int)rooms.size();
     rooms.push_back(r);
   }
+  people.heard.clear();                  // (that was before we came)
 }
 void Lobby::open() {
+  rng = Rng((u64)std::time(nullptr) * 7 + 3);
+  people.taken = [this](const std::string& n) { for (auto& r : rooms) for (auto& s : r.who) if (s.name == n) return true; return false; };
   fresh();
   maps.assign(MAPS.size(), true);
   if (profile.fresh) page = NAME;
@@ -46,6 +51,11 @@ void Lobby::open() {
 void Lobby::back() { if (in >= 0 && in < (int)rooms.size()) play.tell(rooms[in]); page = ROOMS; tab = 0; in = look_ = -1; t = 0; }
 void Lobby::dev(const std::string& c, const std::string& a, const std::string& b) {
   if (c == "page") page = (Page)atoi(a.c_str());
+  if (c == "meet") { meet(a == "0" && in >= 0 ? rooms[(size_t)in].who[0].name : a); if (b == "talk") whoTalks = true; }
+  if (c == "foot") up[atoi(a.c_str())] = atoi(b.c_str());
+  if (c == "write") social.write(who.empty() ? a : who, b.empty() ? "hey" : b);
+  if (c == "ask") social.ask(who.empty() ? a : who);
+  if (c == "asked") social.played({a}, {}, true);
   if (c == "tab") tab = atoi(a.c_str());
   if (c == "look") look_ = atoi(a.c_str());
   if (c == "room") in = atoi(a.c_str()), page = ROOM;
@@ -67,18 +77,19 @@ void Lobby::quick() {
 }
 
 // ---------------------------------------------------------------- all of it
-static void sweep(Box b, const char* pic, float grey = 0, Ink c = {}) {  // a picture that fills its box
+void Lobby::sweep(Box b, const char* pic, float grey, Ink c, float zoom) {  // a picture that fills its box
   const Pic* p = ui.picture(pic);
   if (!p) { ui.rect(b, Ink(0x0b141c)); return; }
-  float k = std::max(b.w / p->w, b.h / p->h), w = b.w / (p->w * k), h = b.h / (p->h * k);
+  float k = std::max(b.w / p->w, b.h / p->h) * zoom, w = b.w / (p->w * k), h = b.h / (p->h * k);
   ui.pic(b, pic, c, 0, grey, {(1 - w) / 2, (1 - h) / 2, w, h});
 }
 void Lobby::draw(float dt, bool& sets) {
   t += dt; noteT += dt;
-  for (auto& r : rooms) r.step(std::min(dt, 0.2f), RNG);
   if ((saveT += dt) > 60) saveT = 0, people.save();
   bool popup = page == SHOP || page == STORE;
-  ui.blocked = sets || page == NAME || popup;
+  const float fw = std::min(1180.0f, ui.W - 56), fx = (ui.W - fw) / 2;
+  bool footed = page != NAME && !popup && footTakes(fx, fw);
+  ui.blocked = sets || page == NAME || popup || footed || !who.empty();
   sweep({0, 0, ui.W, ui.H}, "front-back");
   // embers going up
   for (auto& e : EMBERS) {
@@ -102,12 +113,10 @@ void Lobby::draw(float dt, bool& sets) {
       plate(in_, 0.93f);
       if (tab == 0) list(in_); else if (tab == 1) choose(in_); else create(in_);
     }
-    // the foot of it
-    float y = ui.H - 34, n = 0;
-    for (auto& r : rooms) n += r.players();
-    ui.panel({0, y, ui.W, 34}, {Ink(0x24384a, 0.96f), Ink(0x0e1923, 0.96f)}); ui.rect({0, y, ui.W, 1}, Ink(0x5f8299, 0.8f));
-    ui.text(x + 4, y + 22, "Playing now", F_SAIRA, 13, Ink(0xa9c0cd)); ui.text(x + 80, y + 22, std::to_string((int)n), F_SAIRA_BOLD, 13, Ink(BRIGHT));
-    ui.text(x + w - 4, y + 22, "oneshotGG  2.0", F_SAIRA, 12, Ink(0x7f98a6), RIGHT_);
+    ui.blocked = sets || popup || !who.empty();
+    foot(x, w, dt);
+    ui.blocked = sets;
+    if (!popup) person(dt);
   }
   ui.blocked = false;
   if (popup) { ui.blocked = sets; shop({}, page == STORE, dt); }
@@ -140,25 +149,42 @@ void Lobby::top(bool& sets) {
   if (button({r - 230, 4, 136, 38}, "LOBBY", page == ROOMS ? S_TABON : S_PLAIN, 17)) page = ROOMS, look_ = -1;
 }
 void Lobby::left() {
-  float w = std::min(1180.0f, ui.W - 56), x = (ui.W - w) / 2, y = 84, h = ui.H - 140, tw = 158.5f, g = 3, small = 112;
-  auto tile = [&](Box b, const char* pic, const char* name, bool low) {
-    bool hot = ui.hot(b);
-    sweep(b, pic, 0, hot ? Ink(1.12f, 1.12f, 1.12f) : Ink(0.92f, 0.92f, 0.92f));
-    if (low) ui.panel({b.x, b.y + b.h * 0.6f, b.w, b.h * 0.4f}, {Ink(0x050a10, 0), Ink(0x050a10, 0.8f)});
-    ui.panel(b, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, hot ? 2.0f : 1.0f, hot ? Ink(BRIGHT) : Ink(0x3b5c72, 0.9f)});
-    if (!low) ui.text(b.x + b.w - 7, b.y + 20, name, F_OSWALD_LIGHT, 17, Ink(0xffffff), RIGHT_, 0.01f, 1.2f);
-    return clicked(b);
-  };
-  if (tile({x, y, tw, small}, "front-shop", "SHOP", false)) page = SHOP, shopPick = -1;
-  if (tile({x + tw + g, y, tw, small}, "front-inv", "INVENTORY", false)) page = STORE, shopPick = -1;
-  Box q{x, y + small + g, tw * 2 + g, h - 2 * (small + g)};
-  if (tile(q, "front-quick", "", true)) quick();
-  float cx = q.x + q.w / 2, cy = q.y + q.h * 0.42f, pulse = 1 + 0.02f * std::sin(t * 2.4f);
-  ui.pic({cx - 62 * pulse, cy - 62 * pulse, 124 * pulse, 124 * pulse}, "emblem", Ink(0xe6edf2, 0.92f));
-  ui.text(cx, q.y + q.h - 34, "QUICK PLAY", F_OSWALD, 25, Ink(0xffffff), MID_, 0.02f, 1.6f);
-  ui.text(cx, q.y + q.h - 15, "Any mode", F_SAIRA, 12.5f, Ink(0xcfdde5), MID_, 0, 1);
-  if (tile({x, y + h - small, tw, small}, "front-profile", "PROFILE", false)) page = SELF;
-  if (tile({x + tw + g, y + h - small, tw, small}, "front-rank", "RANKING", false)) page = RANKS, rankScroll = {};
+  // five ways to go, each with a picture of its own: taken in the game, of what is behind it
+  struct Way { const char *pic, *name, *under; u32 ink; float h; };
+  static const Way W[5] = {{"tile-quick", "QUICK PLAY", "Any mode, the first free place", 0xff8a2c, 0}, {"tile-shop", "SHOP", "", 0xffb84a, 1}, {"tile-inventory", "INVENTORY", "", 0x8fd06a, 1}, {"tile-profile", "PROFILE", "", 0x4fc0ff, 1}, {"tile-ranking", "RANKING", "", 0xffa24a, 1}};
+  static float A[5] = {};
+  const float w = std::min(1180.0f, ui.W - 56), x = (ui.W - w) / 2, tw = 316, g = 7, h = ui.H - 140, big = std::floor(h * 0.34f), small = (h - big - 4 * g) / 4;
+  float y = 84;
+  for (int i = 0; i < 5; i++) {
+    Box b{x, y, tw, W[i].h ? small : big};
+    y += b.h + g;
+    bool on = (i == 3 && page == SELF) || (i == 4 && page == RANKS), hot = ui.hot(b), first = i == 0;
+    A[i] += ((hot ? 1 : 0) - A[i]) * ease(13, ui.dt);
+    float k = A[i], lit = 0.90f + 0.22f * k;
+    Ink c(W[i].ink);
+    ui.clip(b);
+    sweep(b, W[i].pic, 0, Ink(lit, lit, lit), 1.015f + 0.055f * k);
+    // (dark where its name stands)
+    ui.shade({b.x, b.y, b.w * (first ? 0.9f : 0.74f), b.h}, Ink(0x04080d, first ? 0.72f : 0.93f), Ink(0x04080d, 0));
+    ui.panel({b.x, b.y + b.h * 0.42f, b.w, b.h * 0.58f}, {Ink(0x04080d, 0), Ink(0x04080d, first ? 0.82f : 0.45f)});
+    ui.shade({b.x, b.y, 96 * k, b.h}, c.fade(0.34f * k), c.fade(0));
+    float tx = b.x + 20 + 7 * k, ty = first ? b.y + b.h - 37 : b.y + b.h / 2 + 9;
+    ui.text(tx, ty, W[i].name, F_OSWALD, first ? 35 : 24, Ink(0xffffff), LEFT_, 0.025f, 1.6f);
+    if (first) ui.text(tx + 1, ty + 21, W[i].under, F_SAIRA, 13.5f, Ink(0xdbe6ec), LEFT_, 0, 1.2f);
+    // the way in
+    float ax = b.x + b.w - 24 + 5 * k, ay = first ? ty - 11 : b.y + b.h / 2;
+    ui.line(ax - 5, ay - 9, ax + 4, ay, 2.6f, Ink(0xffffff).fade(0.35f + 0.65f * k)); ui.line(ax + 4, ay, ax - 5, ay + 9, 2.6f, Ink(0xffffff).fade(0.35f + 0.65f * k));
+    ui.unclip();
+    ui.rect({b.x, b.y, 3 + 2.5f * k, b.h}, c);
+    ui.panel(b, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, 1 + 0.6f * k, Ink(0x3b5c72).mixed(c, on ? 1 : k)});
+    if (hot) { static int last = -1; if (last != i || k < 0.02f) { if (last != i) ui.sound = "ui_hover"; last = i; } }
+    if (!clicked(b)) continue;
+    if (i == 0) { quick(); return; }
+    if (i == 1) page = SHOP, shopPick = -1;
+    if (i == 2) page = STORE, shopPick = -1;
+    if (i == 3) page = SELF;
+    if (i == 4) page = RANKS, rankScroll = {};
+  }
 }
 static std::string scoreOf(const RoomOf& o) { return o.mode == M_FFA ? std::to_string(o.score[0]) : std::to_string(o.score[0]) + " : " + std::to_string(o.score[1]); }
 static int levelOf(const RoomOf& o) { int n = 0; for (auto& s : o.who) n += people.level(s.name); return (int)std::lround(n / std::max(1.0f, (float)o.who.size())); }
@@ -230,7 +256,11 @@ void Lobby::list(Box b) {
     if (c[q] >= 8) q ^= 1;
     if (c[q] >= 8) continue;
     float cx = x + 10 + q * 189, cy = py + 167 + c[q]++ * 15.2f;
-    ui.text(cx + 14, cy, std::to_string(people.level(s.name)), F_SAIRA, 12, Ink(BRIGHT), RIGHT_); ui.text(cx + 21, cy, ui.cut(s.name, F_SAIRA, 12.5f, 116), F_SAIRA, 12.5f, Ink(0xdde8ee));
+    Box nb{cx, cy - 12, 184, 15};
+    bool hn = ui.hot(nb);
+    if (hn) ui.rect(nb, Ink(0x1f5a80, 0.6f));
+    ui.text(cx + 14, cy, std::to_string(people.level(s.name)), F_SAIRA, 12, Ink(BRIGHT), RIGHT_); ui.text(cx + 21, cy, ui.cut(s.name, F_SAIRA, 12.5f, 116), F_SAIRA, 12.5f, Ink(hn ? 0xffffff : 0xdde8ee));
+    if (clicked(nb)) meet(s.name);
     ui.text(cx + 181, cy, std::to_string(s.kills) + "/" + std::to_string(s.deaths), F_SAIRA, 12, Ink(0xa9c0cd), RIGHT_);
   }
   bool full = o.players() >= o.most;
@@ -266,6 +296,9 @@ void Lobby::room(Box b) {
       if (i < (int)row[s].size()) {
         const Seat& p = *row[s][i];
         int lv = people.level(p.name);
+        if (ui.hot(r)) { ui.shade(r, Ink(0x2a6f9c, 0.75f), Ink(0x1f5a80, 0.45f)); ui.rect({r.x, r.y, 2.4f, r.h}, Ink(BRIGHT)); }
+        if (social.bond(p.name) == FRIENDS) ui.pic({q.x + q.w - 112, y + 11, 13, 13}, "ico-star", Ink(GOLD));
+        if (clicked(r)) meet(p.name);
         hud.rank(r.x + 12, y + 6, 18, lv, 1, dashesOf(people.xpOf(p.name)));
         ui.text(r.x + 40, y + 22, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); ui.text(r.x + 90, y + 22, ui.cut(p.name, F_SAIRA_BOLD, 14, q.w - 200), F_SAIRA_BOLD, 14, Ink(0xffffff));
         ui.text(q.x + q.w - 62, y + 22, std::to_string(p.kills), F_SAIRA_BOLD, 14, Ink(0xffffff), RIGHT_); ui.text(q.x + q.w - 18, y + 22, std::to_string(p.deaths), F_SAIRA, 14, Ink(0xa9c0cd), RIGHT_);
@@ -441,7 +474,7 @@ void Lobby::best(Box b) {
   if (ui.time - asked > 2 || ui.time < asked) {
     asked = ui.time;
     l = people.best(100);
-    Soul me{profile.xp, profile.st.kills, profile.st.deaths, profile.st.wins};
+    Soul me{profile.xp, profile.st.kills, profile.st.deaths, profile.st.wins, profile.st.heads, profile.st.matches};
     size_t at = 0;
     while (at < l.size() && l[at].second.xp >= me.xp) at++;
     l.insert(l.begin() + (long)at, {std::string(), me});
@@ -461,7 +494,8 @@ void Lobby::best(Box b) {
     if (r.y > v.y + v.h || r.y + rh < v.y) continue;
     bool me = l[i].first.empty();
     const Soul& s = l[i].second;
-    ui.rect(r, me ? Ink(0x1f5a80, 0.9f) : Ink(i & 1 ? 0x0a141c : 0x101d28, 0.85f));
+    ui.rect(r, me ? Ink(0x1f5a80, 0.9f) : ui.hot(r) ? Ink(0x1b3f58, 0.9f) : Ink(i & 1 ? 0x0a141c : 0x101d28, 0.85f));
+    if (!me && clicked(r)) meet(l[i].first);
     float ty = r.y + 22;
     int lv = levelAt(s.xp).level;
     char kd[16];

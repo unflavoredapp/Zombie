@@ -1,4 +1,7 @@
 #include "../screens/lobby.h"
+#include "../base/files.h"
+#include "../base/json.h"
+#include "social.h"
 #include "app.h"
 #include "../screens/screens.h"
 extern "C" __declspec(dllimport) unsigned __stdcall timeBeginPeriod(unsigned);
@@ -25,6 +28,7 @@ bool App::open(const Pack* a, const Pack* m) {
   profile.load(besideExe("data\\profile.json"));
   people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
+  { Blob w = assets->get("words.json"); social.load(besideExe("data\\friends.json"), Json::parse(std::string_view((const char*)w.p, w.n))); }
   screens_.open();
   logf("app: %s, %u MB, %d x %d at %d Hz, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, window.refresh(), settings.quality);
   timeBeginPeriod(1);
@@ -46,7 +50,7 @@ void App::apply() {
 }
 void App::close() {
   play.leave();
-  settings.save(); profile.save(); people.save();
+  settings.save(); profile.save(); people.save(); social.save();
   sound.close();
   timeEndPeriod(1);
   renderer.close();
@@ -110,6 +114,17 @@ bool App::frame() {
   bool busy = screens_.wantsMouse();
   bool on = play.show != Play::NONE && play.show != Play::LOADING;
   window.hold(on && !busy && window.front && !play.over());
+#if defined(DEV)
+  if (scene.on) {
+    std::vector<std::pair<float, Ev>> now_, later;
+    for (auto& q : scene.then) (devT - scene.t0 >= q.first ? now_ : later).push_back(q);
+    scene.then = later;
+    for (auto& q : now_) stage.event(q.second, stage.match ? &stage.match->world : nullptr);
+    scene.at.t += dt;
+    stage.show(scene.at, scene.at, 1, dt, scene.eyes);
+    fx.step(dt, stage.match ? &stage.match->world : nullptr);
+  } else
+#endif
   play.frame(dt, on && !busy && window.front);
   on = play.show != Play::NONE && play.show != Play::LOADING;
 
@@ -121,6 +136,9 @@ bool App::frame() {
 #endif
   if (on && drawn) {
     play.draw(view);
+#if defined(DEV)
+    if (scene.on) { view.time = 100 + (float)(devT - scene.t0); view.look = scene.look; view.fixedExposure = scene.exposure; for (auto& f : scene.lamps) view.lights.push_back(f); }
+#endif
     renderer.world(view);
     renderer.finish(view);
     for (auto& l : renderer.loose) { l.v.clear(); l.i.clear(); }
@@ -128,8 +146,10 @@ bool App::frame() {
   } else if (drawn) renderer.blank(vec3(0.03f, 0.035f, 0.04f));
   else for (auto& l : renderer.loose) { l.v.clear(); l.i.clear(); }
   ui.begin(dt);
-  if (on) hud.draw(play, fps);
-  screens_.draw(dt);
+#if defined(DEV)
+  if (!scene.on)
+#endif
+  { if (on) hud.draw(play, fps); screens_.draw(dt); }
   if (!ui.sound.empty()) sound.here(ui.sound, {.vol = 0.8f, .echo = 0, .bus = BUS_SCREEN});
   ui.end();
 #if defined(DEV)
@@ -145,8 +165,71 @@ bool App::frame() {
 
 #if defined(DEV)
 // (for whoever builds this: things done at given moments, pictures taken)
+void App::pose(const std::string& file) {
+  Bytes b;
+  if (!readFile(file.c_str(), b)) { logf("scene: no %s", file.c_str()); return; }
+  Json j = Json::parse(std::string_view((const char*)b.data(), b.size()));
+  scene = {};
+  scene.on = true; scene.t0 = devT;
+  const Json& c = j["cam"];
+  scene.eyes.cam.eye = {c[0].f(), c[1].f(), c[2].f()}; scene.eyes.cam.rot = lookQuat(c[3].f() * PI / 180, c[4].f() * PI / 180) * axisAngle({0, 0, 1}, c[6].f() * PI / 180); scene.eyes.cam.fov = c[5].f(50) * PI / 180;
+  scene.at.t = 1; scene.at.bomb = -1;
+  for (auto& q : j["men"].list()) {
+    One o;
+    const Json& p = q["p"];
+    o.p = {p[0].f(), p[1].f(), p[2].f()}; o.yaw = q["yaw"].f() * PI / 180; o.pitch = q["pitch"].f() * PI / 180; o.hp = 100;
+    const Json& v = q["v"];
+    if (v) o.v = {v[0].f(), v[1].f(), v[2].f()};
+    o.item = q["item"].i(); o.parts = q["parts"].i(); o.paint = q["paint"].i(); o.mag = 30; o.st = (u8)q["st"].i(); o.team = (u8)q["team"].i(); o.look = (u8)q["look"].i();
+    o.f = O_USED | O_ALIVE | O_GROUND | (q["aim"] ? O_AIM : 0) | (q["run"] ? O_SPRINT : 0) | (q["slide"] ? O_SLIDE : 0) | (q["loads"] ? O_LOADS : 0);
+    if (q["air"]) o.f &= ~O_GROUND;
+    scene.at.all.push_back(o);
+  }
+  // things against whatever is seen at that place of the picture: hung on a wall, laid on a floor. at: across, up (-1..1); turn: degrees; muzzle to the left (left: 1) or the right
+  float th = std::tan(scene.eyes.cam.fov / 2), tw = th * window.w / window.h;
+  for (auto& q : j["things"].list()) {
+    const Held* h = armory.held(q["item"].i());
+    if (!h) continue;
+    Thing1 t;
+    t.item = q["item"].i(); t.parts = q["parts"].i(); t.paint = q["paint"].i(); t.id = 80000 + (u32)scene.at.thrown.size();
+    vec3 d = normalize(rotate(scene.eyes.cam.rot, vec3(q["at"][0].f() * tw, q["at"][1].f() * th, -1))), n{0, 1, 0}, at = scene.eyes.cam.eye + d * 2;
+    RayHit r;
+    if (stage.match && stage.match->world.ray(scene.eyes.cam.eye, d, 30, r)) at = scene.eyes.cam.eye + d * r.t, n = r.n;
+    if (q["d"]) at = scene.eyes.cam.eye + d * q["d"].f(), n = -rotate(scene.eyes.cam.rot, vec3(0, 0, -1));
+    vec3 right = rotate(scene.eyes.cam.rot, vec3(1, 0, 0)), up = rotate(scene.eyes.cam.rot, vec3(0, 1, 0));
+    right = normalize(right - n * dot(right, n)); up = normalize(cross(n, right)); if (dot(up, rotate(scene.eyes.cam.rot, vec3(0, 1, 0))) < 0) up = -up;
+    float a = q["turn"].f() * PI / 180;
+    bool l = q["left"].i(1);
+    vec3 way = (l ? -right : right), top = up;
+    vec3 w2 = way * std::cos(a) + top * std::sin(a), y = normalize(cross(cross(w2, top), w2));
+    mat3 m; m.c[2] = -w2; m.c[1] = y; m.c[0] = cross(m.c[1], m.c[2]);
+    t.q = toQuat(m);
+    Box3 b = h->box;
+    if (b.lo.x > b.hi.x) b.lo = vec3(-0.02f), b.hi = vec3(0.02f);
+    vec3 mid = (b.lo + b.hi) * 0.5f, ext = b.hi - b.lo;
+    if (q["mid"]) mid = {q["mid"][0].f(), q["mid"][1].f(), q["mid"][2].f()};
+    logf("thing %d: %.2f %.2f %.2f .. %.2f %.2f %.2f", t.item, b.lo.x, b.lo.y, b.lo.z, b.hi.x, b.hi.y, b.hi.z);
+    t.p = at + n * (ext.x * 0.5f + q["off"].f(0.012f)) - rotate(t.q, mid);
+    scene.at.thrown.push_back(t);
+  }
+  for (auto& q : j["lamps"].list()) { Flash f{}; f.at = {q["p"][0].f(), q["p"][1].f(), q["p"][2].f()}; f.reach = q["reach"].f(6); f.color = {q["c"][0].f(), q["c"][1].f(), q["c"][2].f()}; if (q["way"]) f.way = normalize(vec3(q["way"][0].f(), q["way"][1].f(), q["way"][2].f())), f.edge = q["edge"].f(0.6f); scene.lamps.push_back(f); }
+  for (auto& q : j["then"].list()) {
+    Ev e{};
+    std::string k = q["k"].str();
+    e.k = k == "shot" ? Ev::SHOT : k == "blast" ? Ev::BLAST : k == "impact" ? Ev::IMPACT : Ev::TRACE;
+    e.who = q["who"].i(NOONE); e.item = q["item"].i(); e.a = q["a"].f(1);
+    if (e.who < (int)scene.at.all.size()) { const One& o = scene.at.all[e.who]; e.item = o.item; e.at = o.p + vec3(0, 1.5f, 0) + lookDir(o.yaw, o.pitch) * 0.8f; e.dir = lookDir(o.yaw, o.pitch); }
+    if (q["at"]) e.at = {q["at"][0].f(), q["at"][1].f(), q["at"][2].f()};
+    if (q["to"]) e.to = {q["to"][0].f(), q["to"][1].f(), q["to"][2].f()};
+    scene.then.push_back({q["t"].f(), e});
+  }
+  const Json& l = j["look"];
+  scene.look.vignette = l["vignette"].f(0.2f); scene.look.contrast = l["contrast"].f(1.05f); scene.look.color = l["color"].f(1); scene.look.glow = l["glow"].f(0.08f); scene.look.grain = 0; scene.exposure = l["exposure"].f(0);
+  stage.cut();
+}
 void App::script() {
-  static int held[K_COUNT] = {};
+  static int held[K_COUNT] = {}, heldX = -1, heldY = 0;
+  if (heldX >= 0) window.mx = heldX, window.my = heldY;
   for (size_t i = 0; i < todo.size(); i++) {
     if (todo[i].at > devT) continue;
     std::string s = todo[i].what;
@@ -168,12 +251,14 @@ void App::script() {
     else if (c == "let") { int k = keyOf(w[1]); held[k] = 0; window.down[k] = false; }
     else if (c == "key") window.pressed.push_back((u16)keyOf(w[1]));
     else if (c == "turn") { window.dx += (float)atof(w[1]); window.dy += (float)atof(w[2]); }
-    else if (c == "mouse") { window.mx = atoi(w[1]); window.my = atoi(w[2]); }
+    else if (c == "mouse") { heldX = atoi(w[1]); heldY = atoi(w[2]); }
     else if (c == "quality") { settings.quality = atoi(w[1]); settings.scale = n > 2 ? atoi(w[2]) : 100; settings.chosen = true; apply(); }
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
     else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
-    else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); }   // presses about at random for so long (seconds, which one)
+    else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
+    else if (c == "scene") pose(w[1]);
+    else if (c == "rest") Sleep((DWORD)(atof(w[1]) * 1000));
     else if (c == "quit") out = true;
     else screens_.dev(c, w[1], w[2]);
   }
@@ -190,6 +275,7 @@ void App::script() {
     if (ape.f() < 0.03f) window.wheel += ape.f() < 0.5f ? -1 : 1;
     if (ape.f() < 0.02f) { window.typed.push_back((char)ape.i(32, 122)); }
     out = false;
+    if (apeHome && play.show != Play::NONE && play.show != Play::LOADING && ape.f() < 0.02f) screens_.dev("leave", "", "");
     if (devT > said) { said = devT + 20; logf("ape %.0f: show %d page %d", devT, (int)play.show, lobby.where()); }
   }
   for (int k = 0; k < K_COUNT; k++) if (held[k]) window.down[k] = true;

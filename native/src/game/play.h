@@ -65,7 +65,7 @@ class Play {
   const MapData* map() const { return data.get(); }
   std::vector<Player> pl;                  // as of the last step
   Player mine;
-  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
   std::deque<FeedLine> feed;
   std::deque<ScoreLine> gains;             // the newest in front
   int gainSum = 0, gainShown = 0, gainKills = 0;
@@ -143,6 +143,7 @@ class Play {
   float yaw = 0, pitch = 0;
   u32 stick = 0;                           // pressed since the last step was asked for
   int wantSlot = -1;
+  int counted = 0;
   double cameT = 0;                        // when this life began
   bool prone = false, crouchOn = false, aimOn = false, sprintOn = false;
   void input(float dt, bool keys);

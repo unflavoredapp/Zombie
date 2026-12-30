@@ -3,12 +3,14 @@
 #include "parts.h"
 #include "../game/hud.h"
 #include "../game/people.h"
+#include "../base/rng.h"
 
 class Lobby {
  public:
   void open();
   void back();                       // out of a match
   void draw(float dt, bool& sets);
+  void live(float dt);               // the others go on, whatever is shown
   void dev(const std::string& c, const std::string& a, const std::string& b);
   int where() const { return page; }
 
@@ -44,6 +46,28 @@ class Lobby {
   int shopTab = 0, shopClass = 0, shopPick = -1, storeSlot = 0;
   Scroll shopScroll, rankScroll, partScroll;
   std::string note; float noteT = 9;
+  // ---- the others (people.cpp)
+  Rng rng{(u64)1};
+  std::string who;                   // whose profile lies over it all ("": nobody's)
+  float whoA = 0, talkA = 0;
+  bool whoTalks = false, sure = false;
+  int up[2] = {-1, -1}, upWas[2] = {0, 0};   // which tab of the two bars at the foot stands open
+  float upA[2] = {0, 0};
+  std::string with, threadOf;        // whose letters are open
+  size_t threadN = 0, channelN = 0;
+  std::string channelLast, sayText, addText, talkText;
+  bool sayFocus = false, addFocus = false, talkFocus = false;
+  Scroll channelScroll, playScroll, hereScroll, friendScroll, talkScroll, threadScroll;
+  std::string toast; float toastT = 9;
+  void meet(const std::string& n);   // their profile, please
+  void join(const std::string& n);
+  const RoomOf* roomOf(const std::string& n) const;
+  std::string whereIs(const std::string& n, Ink& c) const;
+  void thread(Box b, const std::string& n);
+  bool footTakes(float x, float w);
+  void foot(float x, float w, float dt);
+  void person(float dt);
+  static void sweep(Box b, const char* pic, float grey = 0, Ink c = {}, float zoom = 1);
 };
 extern Lobby lobby;
 struct MapOf { const char* id; std::vector<int> modes; };

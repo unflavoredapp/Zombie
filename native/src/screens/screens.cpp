@@ -12,11 +12,13 @@ bool Screens::wantsMouse() const { return menu || sets || play.classScreen || hu
 void Screens::dev(const std::string& c, const std::string& a, const std::string& b) {
   if (c == "menu") menu = a == "on";
   else if (c == "sets") sets = a == "on", setTab = atoi(b.c_str());
+  else if (c == "leave") leaveMatch();
   else if (c == "slot") deployKind = atoi(a.c_str());
   else lobby.dev(c, a, b);
 }
 void Screens::draw(float dt) {
   gallery.frame();
+  lobby.live(dt);
   if (play.show == Play::NONE) { menu = false; lobby.draw(dt, sets); if (sets) settings_(); return; }
   if (play.show == Play::LOADING) { loading(); return; }
   bool esc = false;
@@ -192,7 +194,7 @@ void Screens::deploy(float dt) {
   bool go = clicked(ok);
   for (int q : ui.keys) if (!ui.blocked && (q == VK_RETURN || (q == VK_SPACE && !live))) go = true;
   if (go && !play.wantIn) { deployKind = -1; play.deploy(k); profile.save(); }
-  if (!live) { std::string hint = play.board.phase == Match::WARMUP ? "The match starts in " + std::to_string((int)std::ceil(play.board.phaseT)) : play.killer != NOONE && play.watching != NOONE && play.watching < (int)play.pl.size() ? "Watching " + play.pl[play.watching].name + ".  [R] shows the kill again" : "Space or Enter goes in"; ui.text(R.x + 20, R.y + H - 29, hint, F_SAIRA, 12.5f, Ink(0xb9c2c8), LEFT_, 0, 1); }
+  if (!live) { std::string hint = play.board.waits ? std::string("The match begins once you are in") : play.board.phase == Match::WARMUP ? "The match starts in " + std::to_string((int)std::ceil(play.board.phaseT)) : play.killer != NOONE && play.watching != NOONE && play.watching < (int)play.pl.size() ? "Watching " + play.pl[play.watching].name + ".  [R] shows the kill again" : "Space or Enter goes in"; ui.text(R.x + 20, R.y + H - 29, hint, F_SAIRA, 12.5f, Ink(0xb9c2c8), LEFT_, 0, 1); }
 
   // ---- what there is to pick from, out from under the left plate
   if (deployKind >= 0) {

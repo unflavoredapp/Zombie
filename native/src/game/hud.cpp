@@ -96,7 +96,12 @@ void Hud::top(Play& p) {
   float left = p.board.phase == Match::WARMUP ? p.board.phaseT : p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? p.board.bomb.t : p.board.clock;
   Ink ci = p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? Ink(0xff6a4a) : left < 30 && p.board.phase == Match::PLAY ? Ink(0xffc44d) : WHITE;
   fat(X, Y + 47.6f, clockText(left), 15.6f, ci, MID_, -0.02f, 0);
-  if (p.board.phase == Match::WARMUP && p.mode != M_BOMB) ui.text(X, Y + 68, "Starts in " + std::to_string((int)std::ceil(p.board.phaseT)), F_SAIRA_BOLD, 14, WHITE, MID_, 0, 1);
+  // how long everybody still has to stand where they are
+  if (p.board.phase == Match::WARMUP && !p.board.waits && p.show == Play::LIVE) {
+    float n = std::ceil(p.board.phaseT), u = n - p.board.phaseT, in = 1 - smooth(0, 0.22f, u), a = sat(u * 9) * (1 - 0.45f * smooth(0.6f, 1, u)), y = ui.H * 0.36f;
+    ui.text(X, y - 62, "GET READY", F_OSWALD_LIGHT, 19, Ink(0xe6f3f8, 0.92f), MID_, 0.12f, 1.2f);
+    ui.text(X, y + 8 * in, std::to_string((int)std::max(1.0f, n)), F_OSWALD, 66 * (1 + 0.35f * in), WHITE.fade(a), MID_, 0, 1.6f);
+  }
 }
 void Hud::bombs(Play& p) {
   if (p.mode != M_BOMB) return;
@@ -370,7 +375,7 @@ void Hud::aim(Play& p) {
       if (c.mag == 0 && c.spare == 0) ui.text(X, Y + 58, "NO AMMO", F_SAIRA_BOLD, 13, Ink(0xff6a55), MID_, 0.04f, 1);
       else if (c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
     }
-    if (p.mine.guardT > 0 && p.mine.aliveT < 3) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
+    if (p.mine.guardT > 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
   }
 }
 // green over one's own, red over whoever is in sight; a name and a badge over the one looked at
@@ -602,10 +607,9 @@ void Hud::scoreboard(Play& p, float a) {
       if (me) { ui.shade({cx + 1, cy, cw - 2, rh}, Ink(0x1b4663, a), Ink(0x173a53, a)); ui.rect({cx + 1, cy, 3, rh}, Ink(0x4fc3f2, a)); }
       else if (!(n & 1)) ui.rect({cx + 1, cy, cw - 2, rh}, Ink(0x203446, 0.4f * a));
       n++;
-      float ty = cy + rh / 2 + 5.8f, na = q->alive || end ? a : a * 0.5f, is = std::min(22.4f, rh * 0.62f);
+      float ty = cy + rh / 2 + 5.8f, na = q->alive || end ? a : a * 0.5f, is = std::min(24.0f, rh * 0.64f);
       rank(cx + 12, cy + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
-      ui.text(cx + 65, ty, std::to_string(q->level), F_OSWALD_LIGHT, 14, Ink(0x8fb0c6, na), RIGHT_);
-      ui.text(cx + 71, ty, ui.cut(q->name, F_OSWALD_LIGHT, 16.5f, cw - 300), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na));
+      ui.text(cx + 50, ty, ui.cut(q->name, F_OSWALD_LIGHT, 16.5f, cw - 300), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na));
       const int V[4] = {q->ping, q->kills, q->assists, q->deaths};
       for (int i = 0; i < 4; i++) ui.text(col(i), ty, std::to_string(V[i]), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na), RIGHT_);
       cy += rh;

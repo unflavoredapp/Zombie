@@ -8,8 +8,8 @@ void BotMind::begin(Match& m, Player& p) {
   float r = rng.f();
   skill = sat(m.def.skill * 0.75f + r * 0.4f - 0.05f);
   temper = rng.i(0, 3);
-  int k = temper == 3 ? 3 : temper == 1 && rng.chance(0.35f) ? 3 : rng.chance(0.2f) ? 4 : rng.chance(0.2f) ? 2 : rng.chance(0.4f) ? 1 : 0;
-  p.kit = m.kitFor(k, rng);
+  p.kit = Match::kitOf(p.name);
+  if (p.kit.klass == 3) temper = 3; else if (temper == 3) temper = 0;   // (who carries a scope plays like it)
   p.card = rng.i(0, 9); p.pic = rng.i(0, 11); p.border = rng.i(0, 9);
 }
 void BotMind::newRound(Match& m) {

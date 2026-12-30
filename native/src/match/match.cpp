@@ -6,7 +6,7 @@
 const ModeInfo MODES[6] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
     {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"}};
 const TeamInfo TEAMS[2] = {{"Cutters", 0x3fd49a}, {"Salvors", 0xffc42e}};
-static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f;
+static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f;
 
 Match::Match() = default;
 Match::~Match() = default;
@@ -14,7 +14,7 @@ Match::~Match() = default;
 void Match::start(const MatchDef& d) {
   def = d;
   rng = Rng(d.seed);
-  time = 0; phase = WARMUP; phaseT = 5; winner = -1; round = 1;
+  time = 0; phase = WARMUP; phaseT = COUNT; waits = false; heldT = 0; winner = -1; round = 1;
   score[0] = score[1] = rounds[0] = rounds[1] = 0;
   thrown.clear(); dropped.clear(); ev.clear(); pl.clear(); minds.clear();
   pl.reserve(128);
@@ -43,7 +43,12 @@ Player* Match::add(const std::string& name, int team, bool bot) {
 
 // ---------------------------------------------------------------- what they carry
 static const char* CLASS_GUNS[5][3] = {{"AK47", "M4A1", "SAK21"}, {"MP5", "HONEY_BADGER", "MP5"}, {"MP5", "M4A1", "HONEY_BADGER"}, {"HUNTING_RIFLE", "H6", "HUNTING_RIFLE"}, {"SHOTGUN", "AA12", "DB_SHOTGUN"}};
-Kit Match::kitFor(int k, Rng& r) const {
+Kit Match::kitOf(const std::string& name) {
+  Rng r(hashStr(name) ^ 0x51f7);
+  float u = r.f();
+  return kitFor(u < 0.38f ? 0 : u < 0.62f ? 1 : u < 0.74f ? 2 : u < 0.87f ? 3 : 4, r);
+}
+Kit Match::kitFor(int k, Rng& r) {
   Kit o;
   o.klass = k;
   o.gun = guns.id(CLASS_GUNS[k][r.i(0, 2)]);
@@ -208,11 +213,16 @@ int Match::placeOf(const Player& p) const { int k = 0; for (auto& q : pl) if (q.
 void Match::step() {
   time += TICK;
   phaseT -= TICK;
+  if (phase == WARMUP && !begun) {
+    waits = false;
+    for (auto& p : pl) waits |= p.used && !p.bot && !p.picked;
+    if (waits && (heldT += TICK) < 60) phaseT = rounds_() ? 0.5f : COUNT; else waits = false;
+  }
   if (phase == WARMUP) {
     if (phaseT <= 0) { phase = PLAY; phaseT = 0; if (!rounds_()) clock = TDM_TIME; emit({Ev::GO}); if (rounds_()) { phase = WARMUP; nextRound(); } }
   } else if (phase == PLAY) clock -= TICK;
   bots();
-  bool hold = (rounds_() && phase == WARMUP) || phase == OVER;
+  bool hold = phase == WARMUP || phase == OVER;              // (nobody goes before the clock has run down)
   for (auto& p : pl) {
     if (!p.used) continue;
     if (!p.alive) {
@@ -221,10 +231,10 @@ void Match::step() {
       continue;
     }
     p.aliveT += TICK; p.hurtT += TICK; p.shotT += TICK;
-    if (p.guardT > 0) p.guardT -= TICK;
+    if (p.guardT > 0 && phase != WARMUP) p.guardT -= TICK;
     if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
     Cmd c = p.cmd;
-    if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT);
+    if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT | BT_MELEE), c.free = false;
     simulate(p, c);
     p.cmd.slot = -1;
     u32 by = NOBODY;

@@ -49,6 +49,7 @@ struct Player {
   // ---- the life
   float hp = 0, hurtT = 99, respawnT = 0, guardT = 0, aliveT = 0, shotT = 99;
   bool alive = false, ready = false;    // ready: has picked a class and wants in
+  bool picked = false;                  // has picked one at all: a match does not begin before
   int killer = NOONE, killedBy = 0, lastFoe = NOONE;
   bool killedHead = false;
   vec3 diedAt;
@@ -108,6 +109,7 @@ class Match {
   int score[2] = {0, 0}, goal = 75, winner = -1, best = NOONE, round = 1, rounds[2] = {0, 0};
   enum Phase : u8 { WARMUP, PLAY, ROUND_OVER, OVER } phase = WARMUP;
   float phaseT = 0;
+  bool waits = false; float heldT = 0;  // somebody is still choosing: the clock has not begun to run
   Chat chat;                            // what the bots write
   int foeOf(int id) const;              // whom a bot is after (NOONE: nobody he sees)
   // search and destroy
@@ -119,7 +121,8 @@ class Match {
   void step();                          // one sixtieth of a second
   Player* add(const std::string& name, int team, bool bot);
   void give(Player& p);                 // what their kit has
-  Kit kitFor(int klass, Rng& r) const;  // one a bot would pick
+  static Kit kitFor(int klass, Rng& r);            // one a bot would pick
+  static Kit kitOf(const std::string& name);       // what somebody goes in with as a rule: always the same for a name
   void spawn(Player& p, bool first = false);
   void hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at);
   void heal(Player& p, float much);

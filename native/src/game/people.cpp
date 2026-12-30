@@ -8,13 +8,17 @@ void People::load(const std::string& path) {
   Bytes b;
   if (!readFile(path.c_str(), b) || b.empty()) return;
   Json j = Json::parse(std::string_view((const char*)b.data(), b.size()));
-  for (auto& p : j["players"].list()) all[p[0].str()] = {(u32)p[1].n, p[2].i(), p[3].i(), p[4].i()};
+  for (auto& p : j["players"].list()) {
+    Soul& s = all[p[0].str()];
+    s = {(u32)p[1].n, p[2].i(), p[3].i(), p[4].i(), p[5].i(), p[6].i()};
+    if (p.size() < 7) s.heads = s.kills / 6, s.matches = std::max(s.wins, s.kills / 12);   // (of before these were counted)
+  }
 }
 void People::save() {
   if (file.empty() || !dirty) return;
   JsonOut o;
   o.open('{').key("players").open('[');
-  for (auto& [n, s] : all) if (s.xp) o.open('[').str(n).num(s.xp).num(s.kills).num(s.deaths).num(s.wins).close(']');
+  for (auto& [n, s] : all) if (s.xp) o.open('[').str(n).num(s.xp).num(s.kills).num(s.deaths).num(s.wins).num(s.heads).num(s.matches).close(']');
   o.close(']').close('}');
   if (writeFile((file + ".new").c_str(), o.s.data(), o.s.size())) moveFile((file + ".new").c_str(), file.c_str());
   dirty = false;
@@ -27,7 +31,8 @@ std::vector<std::pair<std::string, Soul>> People::best(size_t n) const {
 }
 std::string People::someone(Rng& r, const std::vector<Seat>& but) const {
   for (int t = 0; t < 40 && !names.empty(); t++) {
-    const std::string& n = names[(size_t)r.i(0, (int)names.size() - 1)];
+    const std::string& n = t < 6 && !liked.empty() && r.chance(0.22f) ? liked[(size_t)r.i(0, (int)liked.size() - 1)] : names[(size_t)r.i(0, (int)names.size() - 1)];
+    if (t < 34 && taken && taken(n)) continue;
     if (std::none_of(but.begin(), but.end(), [&](const Seat& s) { return s.name == n; })) return n;
   }
   return "player" + std::to_string(r.i(100, 999));
@@ -65,7 +70,10 @@ void RoomOf::step(float dt, Rng& r) {
   if (!b || b == a) return;
   a->kills++; b->deaths++;
   Soul &x = people.of(a->name), &y = people.of(b->name);
-  x.kills++; y.deaths++; x.xp += 100 * (u32)r.i(5, 9);
+  x.kills++; y.deaths++; x.heads += r.chance(0.10f + 0.16f * handOf(a->name));
+  people.give(a->name, x, 100 * (u32)r.i(5, 9));
+  b->row = 0;
+  if (++a->row == 7) people.heard.push_back({People::STREAK, a->name, a->row, no});
   int won = -1;
   if (ffa) { score[0] = std::max(score[0], a->kills); if (a->kills >= goal()) won = 0; }
   else if (!bomb) { if (++score[a->team] >= goal()) won = a->team; }
@@ -78,5 +86,8 @@ void RoomOf::step(float dt, Rng& r) {
   if (clock <= 0 && !bomb && won < 0) won = score[0] >= score[1] ? 0 : 1;
   if (won < 0) return;
   over = r.f(8, 16);
-  for (auto& s : who) { Soul& q = people.of(s.name); bool w = ffa ? &s == a : s.team == won; q.xp += w ? 6500 : 1500; q.wins += w; }
+  for (auto& s : who) { Soul& q = people.of(s.name); bool w = ffa ? &s == a : s.team == won; people.give(s.name, q, w ? 6500 : 1500); q.wins += w; q.matches++; s.row = 0; }
+  // (one of them talks of it)
+  const Seat& s = who[(size_t)r.i(0, (int)who.size() - 1)];
+  if (!ffa) people.heard.push_back({s.team == won ? People::WON : People::LOST, s.name, 0, no});
 }

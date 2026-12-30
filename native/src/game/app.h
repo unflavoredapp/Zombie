@@ -8,7 +8,11 @@ class App {
   bool open(const Pack* assets, const Pack* maps);
   bool frame();           // false: that was the last
   void close();
+#if defined(DEV)
+  void quit() { out = devT >= apeTill; }
+#else
   void quit() { out = true; }
+#endif
   float fps = 60;
   const Pack *assets = nullptr, *maps = nullptr;
   bool applied = false;   // (settings.cpp: something of the picture has been changed)
@@ -36,7 +40,10 @@ class App {
   bool look = true;
   std::string snap;
   int snapWait = 0;
-  double apeTill = 0; Rng ape{1};
+  double apeTill = 0; Rng ape{1}; bool apeHome = false;
+  // a picture put together by hand: who stands where, what goes off when, from where it is seen
+  struct Scene { bool on = false; Moment at; Eyes eyes; Look look; double t0 = 0; std::vector<std::pair<float, Ev>> then; std::vector<Flash> lamps; float exposure = 0; } scene;
+  void pose(const std::string& file);
 #endif
 };
 extern App app;
