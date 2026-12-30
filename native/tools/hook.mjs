@@ -10,3 +10,15 @@ export async function load(url, ctx, next) {
   return { ...r, source: s };
 }`;
 register('data:text/javascript,' + encodeURIComponent(code));
+// ...and lets tools/arms.mjs see how each hand is bent
+const hands = `
+export async function load(url, ctx, next) {
+  const r = await next(url, ctx);
+  if (!url.endsWith('/weapons/handmodel.js')) return r;
+  let s = String(r.source);
+  s = s.replace("  g.userData.fat = fat;\\n  return g;", "  g.userData.fat = fat;\\n  g.userData.digits = digits;\\n  return g;");
+  s = s.replace("  set(digits) {", "  set(digits) {\\n    this.geometry.userData.digits = digits;");
+  s += "\\nexport const handData = () => hand;\\n";
+  return { ...r, source: s };
+}`;
+register('data:text/javascript,' + encodeURIComponent(hands));
