@@ -4,7 +4,6 @@
 
 #include <unordered_map>
 static constexpr float FALL = 13.5f, SLOP = 0.008f;
-static float sq(float v) { return v * v; }
 
 struct Hold {
   int a, b;             // b -1: what stands
@@ -336,7 +335,7 @@ void PhysWorld::bodiesStep(float dt) {
     if (j > A.jolt) { A.jolt = j; A.joltAt = A.x + h.ra; }
     if (h.b >= 0) { Body& C = bodies[h.b]; float k = h.pn * C.im; if (k > C.jolt) { C.jolt = k; C.joltAt = C.x + h.rb; } }
   }
-  std::vector<int> split, rest;
+  std::vector<int> split, rest, crack;
   for (int i : live) {
     Body& B = bodies[i];
     if (B.asleep) continue;
@@ -345,11 +344,24 @@ void PhysWorld::bodiesStep(float dt) {
     B.q = normalize(quat{B.q.x + d.x, B.q.y + d.y, B.q.z + d.z, B.q.w + d.w});
     if (B.jolt > 1.8f && B.mass > 3) events.push_back({PhysEvent::THUD, pieces[B.pieces[0]].stuff, B.joltAt, {0, 1, 0}, std::cbrt(B.mass / 1000), B.jolt});
     if (B.pieces.size() > 1 && B.jolt > 2.4f) { split.push_back(i); continue; }
+    if (B.pieces.size() == 1 && B.jolt > 2.8f && B.mass > 420) { const Piece& p = pieces[B.pieces[0]]; if (p.stuff != Stuff::METAL && p.stuff != Stuff::TIN && p.stuff != Stuff::ROCK && !(p.flags & P_PROP) && p.shape.area() > 1.2f) { crack.push_back(i); continue; } }
     float slow = length2(B.v) + length2(B.w) * std::min(1.0f, B.radius * B.radius);
-    B.still = slow < 0.05f ? B.still + dt : slow < 0.2f ? B.still + dt * 0.3f : 0;
+    // (one that only trembles where it is wedged gets nowhere either: it lies as well)
+    if ((B.refT += dt) > 0.8f) { if (length2(B.x - B.ref) < 0.014f && std::fabs(dot(B.q, B.refQ)) > 0.9985f) B.still += 0.5f; B.ref = B.x; B.refQ = B.q; B.refT = 0; }
+    else B.still = slow < 0.05f ? B.still + dt : slow < 0.2f ? B.still + dt * 0.3f : B.refT > 0.1f ? 0 : B.still;
     if (B.still > 0.45f || (B.age > 14 && slow < 1) || B.age > 30) rest.push_back(i);
     if (B.x.y < -80) { for (u32 k : B.pieces) { pieces[k].state = GONE; for (u32 b : std::vector<u32>(pieces[k].bonds)) cut(b); } endBody(i); }
   }
   for (int i : split) splitBody(i);
+  // (a slab in one piece does not stay in one where it strikes)
+  for (int i : crack) {
+    Body B = bodies[i];
+    u32 k = B.pieces[0];
+    endBody(i);
+    toWorld(pieces[k], B, toMat3(B.q));
+    pieces[k].state = LIES; pieces[k].body = -1;
+    place(k);
+    breakAt(k, B.joltAt, 1e3f, B.joltAt + vec3(0, -0.6f, 0), std::min(2.6f, B.jolt * 0.35f), B.by);
+  }
   for (int i : rest) if (bodies[i].alive) restBody(i);
 }

@@ -11,6 +11,7 @@
 //! ps_5_0 finish_ps
 //! ps_5_0 copy_ps
 //! ps_5_0 blur_ps
+//! ps_5_0 portrait_ps
 #include "common.hlsli"
 Texture2D<float4> tex0 : register(t0);
 Texture2D<float4> tex1 : register(t1);
@@ -204,4 +205,12 @@ float4 finish_ps(Mid i) : SV_Target {
   c = toScr(c);
   c += (fine(i.at.xy) - 0.5) * (kA.w + 1.0 / 255);
   return float4(c, 1);
+}
+
+// a thing by itself, drawn twice as fine as it is shown: brought down to size, as a screen shows it, its edges left clear
+float4 portrait_ps(Mid i) : SV_Target {
+  int2 p = int2(i.at.xy) * 2;
+  float4 sum = 0;
+  [unroll] for (int y = 0; y < 2; y++) [unroll] for (int x = 0; x < 2; x++) { float4 t = tex0.Load(int3(p + int2(x, y), 0)); sum += float4(toScr(film(t.rgb)) * t.a, t.a); }
+  return float4(sum.rgb / max(sum.a, 1e-4), sum.a * 0.25);
 }

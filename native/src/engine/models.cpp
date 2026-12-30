@@ -183,7 +183,6 @@ void Models::hook() {
       gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
       gpu.use(gpu.vs("model_vs"), gpu.ps("lens_ps"), in);
       for (auto& t : own) if (t.kind == 1) { Thing q = t; q.flags |= 4; draw(q, true); }
-      gpu.state(Gpu::ADD, Gpu::D_TEST, Gpu::R_BOTH);
       gpu.use(gpu.vs("model_vs"), gpu.ps("lit_ps"), in);
       for (auto& t : own) if (t.kind == 2) { Thing q = t; q.flags |= 4; draw(q, true); }
       vp.MinDepth = 0;
@@ -192,4 +191,63 @@ void Models::hook() {
     if (renderer.effects) renderer.effects();
     ownLast = ownNow;
   };
+}
+
+// ---------------------------------------------------------------- by itself, for the screens
+void Models::portrait(Tex& to, int w, int h, const mat4& vp, vec3 eye, vec3 sunDir, vec3 sun) {
+  put();
+  if (!studio) {
+    // a room to be mirrored: dark, a long lamp over it, one each side
+    std::vector<std::vector<u32>> px;
+    std::vector<D3D11_SUBRESOURCE_DATA> d;
+    static const vec3 F[6][3] = {{{0, 0, -1}, {0, -1, 0}, {1, 0, 0}}, {{0, 0, 1}, {0, -1, 0}, {-1, 0, 0}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, -1, 0}}, {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, {{-1, 0, 0}, {0, -1, 0}, {0, 0, -1}}};
+    px.reserve(42);
+    for (int f = 0; f < 6; f++) for (int m = 0; m < 7; m++) {
+      int n = 64 >> m;
+      px.emplace_back((size_t)n * n);
+      float soft = 0.05f + m * 0.16f;
+      for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+        vec3 v = normalize(F[f][0] * ((x + 0.5f) / n * 2 - 1) + F[f][1] * ((y + 0.5f) / n * 2 - 1) + F[f][2]);
+        float up = 0.10f + 0.34f * sat(v.y * 0.5f + 0.5f), top = smooth(0.62f - soft, 0.80f + soft, v.y) * 2.6f / (1 + soft * 2), side = smooth(0.55f - soft, 0.75f + soft, std::fabs(v.x)) * smooth(-0.35f - soft, 0.1f + soft, v.y) * 1.1f / (1 + soft * 2);
+        px.back()[(size_t)y * n + x] = packLight(vec3(0.95f, 0.98f, 1.05f) * (up + top + side));
+      }
+      d.push_back({px.back().data(), (UINT)n * 4, 0});
+    }
+    studio = gpu.texture(64, 64, DXGI_FORMAT_R11G11B10_FLOAT, TU_CUBE | TU_CHANGE, 6, 7, d.data());
+    u32 one = ~0u;
+    D3D11_SUBRESOURCE_DATA o{&one, 4, 0};
+    white = gpu.texture(1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TU_SHOW, 1, 1, &o);
+  }
+  if (!to || to.w != w || to.h != h) { to.free(); to = gpu.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET); }
+  int W = w * 2, H = h * 2;
+  if (!shotCol || shotCol.w < W || shotCol.h < H) { int a = std::max(W, shotCol.w), b = std::max(H, shotCol.h); shotCol.free(); shotDepth.free(); shotCol = gpu.texture(a, b, DXGI_FORMAT_R16G16B16A16_FLOAT, TU_TARGET); shotDepth = gpu.texture(a, b, DXGI_FORMAT_D32_FLOAT, TU_DEPTH); }
+  auto& F = renderer.frame.v;
+  auto keep = F;
+  F.viewProj = F.steady = F.last = vp; F.eye = eye; F.sunDir = sunDir; F.sunCol = sun; F.expose = 1; F.fogK = 0; F.lights = 0; F.sunSplit = {0, 0, 0, 0}; F.frameNo = 0; F.time = time;
+  gpu.bindSamplers();
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  renderer.frame.put(0);
+  float none[4] = {0, 0, 0, 0};
+  gpu.clearTex(0, 12);
+  gpu.ctx->ClearRenderTargetView(shotCol.rtv[0], none);
+  gpu.ctx->ClearDepthStencilView(shotDepth.dsv[0], D3D11_CLEAR_DEPTH, 0, 0);
+  gpu.targets(shotCol.rtv[0], shotDepth.dsv[0], W, H);
+  gpu.vsTex(12, bones.srv);
+  gpu.psTex(0, gunCol.srv); gpu.psTex(1, gunWay.srv); gpu.psTex(2, bodyCol.srv); gpu.psTex(3, bodyWay.srv); gpu.psTex(9, studio.srv); gpu.psTex(10, white.srv); gpu.psTex(11, white.srv);
+  looks.put(4);
+  pass.v.vp = pass.v.steady = pass.v.last = vp;
+  pass.put(1);
+  bound = -1;
+  gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
+  for (int b = 1; b >= 0; b--) { gpu.use(gpu.vs("model_vs"), gpu.ps(b ? "body_ps" : "gun_ps"), in); for (auto& t : things) if (t.bank == b && t.kind == 0) draw(t, true); }
+  gpu.targets(to.rtv[0], nullptr, w, h);
+  gpu.clearTex(0, 12);
+  gpu.psTex(0, shotCol.srv);
+  gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
+  gpu.use(gpu.vs("screen_vs"), gpu.ps("portrait_ps"), nullptr);
+  gpu.triangle();
+  gpu.clearTex(0, 1);
+  gpu.targets(gpu.back.rtv[0], nullptr, gpu.width, gpu.height);  // (on with the screen it is for)
+  F = keep;
+  things.clear(); list.clear();
 }

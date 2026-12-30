@@ -1,0 +1,396 @@
+#include "stage.h"
+#include "settings.h"
+
+Stage stage;
+static constexpr float CLIMB_UP = 45, CLIMB_DOWN = 16;
+
+bool Stage::open(const Pack& assets) {
+  if (!armory.load(assets.get("arms.bin"), models.banks[0]) || !bodies.load(assets.get("bodies.bin"), models.banks[1])) { logf("stage: no weapons or no soldiers"); return false; }
+  if (!models.open(assets) || !fx.open(assets)) return false;
+  models.hook();
+  fx.hook();
+  return true;
+}
+void Stage::begin(const MapData* m, const PhysWorld* w) {
+  map = m; world = w;
+  men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
+  fx.clear();
+  cut();
+}
+void Stage::cut() {
+  lastCut = true;
+  lastWho = -2; was = false; climb = side = 0; punchT = 9; dip = dipV = 0; stepOff = 0; fx.shake = 0; deaf = 0; hurt = 0; hurtKick = hurtRoll = 0;
+}
+
+// ---------------------------------------------------------------- what happened
+void Stage::event(const Ev& e, const PhysWorld* w) {
+  bool own = e.who != NOONE && e.who == eyes.who;
+  Man* m = e.who != NOONE && e.who < (int)men.size() ? &men[e.who] : nullptr;
+  const GunDef* d = guns.of(e.item);
+  switch (e.k) {
+    case Ev::SHOT: {
+      vec3 vel = e.who < (int)now.size() ? now[e.who].v : vec3();
+      if (own) {
+        arms.fire(e.n);
+        if (d) { bool aim = me.f & O_AIM; punchT = 0; punchLen = std::min(d->rate * 0.78f, 0.3f); punchUp = d->recoil * (d->auto_ ? 0.5f : 1.4f) * (aim ? 0.5f : 1); }
+        if (!arms.scoped()) fx.shot(arms.muzzle(cam.eye, cam.rot), e.dir, d ? d->power : 1, e.n, true, vel);
+      } else if (m) {
+        m->fire();
+        vec3 at = m->muzzleAt();
+        if (length2(at - e.at) > 9) at = e.at + e.dir * 0.5f;
+        fx.shot(at, e.dir, d ? d->power : 1, e.n, false, vel);
+        if (d && d->auto_ && dist(e.at, cam.eye) < 24) fx.casing(at - e.dir * 0.35f, normalize(cross(e.dir, vec3(0, 1, 0)) + vec3(0, 0.7f, 0)), vel, d->pellets > 1);
+      }
+      break;
+    }
+    case Ev::TRACE: {
+      if (!d || rng.chance(own ? 0.55f : 0.35f)) break;
+      vec3 a = own ? arms.muzzle(cam.eye, cam.rot) : m ? m->muzzleAt() : e.at;
+      if (length2(a - e.at) > 9) a = e.at;
+      fx.tracer(a, e.to, own ? 0.5f : 1);
+      break;
+    }
+    case Ev::IMPACT: {
+      vec3 way = e.by != NOONE && e.by < (int)now.size() ? normalize(e.at - (now[e.by].p + vec3(0, 1.5f, 0))) : -e.dir;
+      if (e.n == 3) fx.impact(e.at, e.dir, way, e.stuff, 0.5f, 0, true);
+      else fx.impact(e.at, e.dir, e.n == 2 ? e.dir : way, e.stuff, e.a, e.b, e.n == 1);
+      break;
+    }
+    case Ev::FLESH:
+      if (!own) { fx.flesh(e.at, e.dir, e.a, e.n, w); if (m) m->struck(e.dir, e.a, e.n); }
+      break;
+    case Ev::HURT:
+      if (own) { hurt = std::min(1.0f, hurt + e.a * 0.02f); vec3 r = rotate(cam.rot, {1, 0, 0}), f = rotate(cam.rot, {0, 0, -1}); hurtKick += clampv(-dot(e.dir, f), -1.0f, 1.0f) * std::min(0.035f, e.a * 0.0012f); hurtRoll += clampv(dot(e.dir, r), -1.0f, 1.0f) * std::min(0.05f, e.a * 0.0016f); }
+      break;
+    case Ev::DEAD: if (m) m->die(e.dir, e.a, e.n); break;
+    case Ev::SPAWN:
+      if (m) { if (m->in.dead) { dead.push_back({*m, 0}); if (dead.size() > 14) dead.erase(dead.begin()); } int look = m->look; *m = Man(); m->look = look; }
+      if (own) cut();
+      break;
+    case Ev::PANE: fx.pane(e.at, e.dir); break;
+    case Ev::RELOAD:
+      if (own) { bool empty = me.mag <= 0; arms.reload(e.a, e.b > 0, e.n, empty); }
+      else if (m) m->reload(e.b > 0 ? e.a : e.a);
+      break;
+    case Ev::LOADED: if (own) { if (e.n) arms.stopReload(); } else if (m && e.n) m->stop(); break;
+    case Ev::HEAL: if (own && e.n) arms.useShot(e.item == guns.sp ? 1 : 0, e.a > 0 ? e.a : 1.95f); else if (m && e.n) m->reload(1.8f); break;
+    case Ev::THROW: if (e.n == 1) { if (own) arms.toss(); else if (m) m->toss(); } break;
+    case Ev::SWING: if (own) arms.melee(e.n == 2); else if (m) m->blow(); break;
+    case Ev::SWINGHIT: if (own) arms.hit(); if (e.by != NOONE && e.by < (int)men.size()) { men[e.by].struck(e.dir, e.n ? 2.4f : 1.4f, false); fx.flesh(e.at, e.dir, 0.7f, false, w); } break;
+    case Ev::VAULT: if (own) arms.vault(); break;
+    case Ev::LAND: if (own) { dipV -= clampv(e.a * 0.16f, 0.2f, 1.6f); } if (e.a > 6) fx.dust(e.at + vec3(0, 0.1f, 0), {0, 0.4f, 0}, 0.2f, 0.2f, {0.35f, 0.31f, 0.26f}, 0.8f); break;
+    case Ev::STEP: fx.step(e.at, e.stuff, e.a); break;
+    case Ev::BLAST: {
+      fx.blast(e.at, e.n ? 11 : e.a, w);
+      float l = dist(e.at, cam.eye);
+      if (l < 18) arms.jolt(2.2f * (1 - l / 18));
+      if (l < 9) deaf = std::max(deaf, 1.1f * (1 - l / 9));
+      break;
+    }
+    case Ev::BOUNCE: fx.impact(e.at, e.dir, -e.dir, e.stuff, 0.2f, 0, true); break;
+    default: break;
+  }
+}
+
+Say_ Stage::from(vec3 at, float near, float far, float vol) const {
+  Say_ s;
+  s.near = near; s.far = far; s.vol = vol;
+  float l = dist(at, cam.eye);
+  if (l > far) { s.vol = 0; return s; }
+  // (a wall between: duller; and the further, the later)
+  if (l > 1.5f && world && !world->clear(cam.eye, at + vec3(0, 0.05f, 0))) s.dull = 0.62f;
+  s.delay = l > 25 ? std::min(0.45f, (l - 12) / 343) : 0;
+  return s;
+}
+static const char* stepOn(Stuff s) {
+  switch (s) {
+    case Stuff::WOOD: return "fs_wood"; case Stuff::METAL: case Stuff::TIN: return "fs_metal"; case Stuff::SNOW: return "fs_snow"; case Stuff::SAND: return "fs_sand"; case Stuff::EARTH: return "fs_dirt"; case Stuff::LEAF: return "fs_grass"; case Stuff::TILE: case Stuff::GLASS: case Stuff::ICE: return "fs_tile"; case Stuff::ROCK: return "fs_gravel";
+    default: return "fs_stone";
+  }
+}
+void Stage::sounds(const Ev& e, const PhysWorld*) {
+  if (mute) return;
+  bool own = e.who != NOONE && e.who == eyes.who;
+  const GunDef* d = guns.of(e.item);
+  auto say = [&](const char* n, vec3 at, float near, float far, float vol, float lo = 0.96f, float hi = 1.05f, float delay = 0) {
+    if (own) { Say_ s; s.vol = vol; s.rate = rng.f(lo, hi); s.delay = delay; s.echo = 1; sound.here(n, s); return; }
+    Say_ s = from(at, near, far, vol);
+    s.rate = rng.f(lo, hi); s.delay += delay;
+    sound.at(n, at, s);
+  };
+  switch (e.k) {
+    case Ev::SHOT: {
+      if (!d) break;
+      static const struct { const char *key, *rec; float lo, hi, vol; } SHOTS[] = {{"ak47", "gun_ak47", 0.97f, 1.03f, 1}, {"m4a1", "gun_m4a1", 0.98f, 1.04f, 1}, {"mp5", "gun_mp5", 0.98f, 1.05f, 0.9f}, {"pistol", "gun_pistol", 0.97f, 1.04f, 0.85f}, {"rifle", "gun_rifle", 0.97f, 1.02f, 1.1f}, {"shotgun", "gun_shotgun", 0.96f, 1.03f, 1.05f}, {"dbshotgun", "gun_dbshotgun", 0.90f, 0.96f, 1.1f}, {"deagle", "gun_pistol", 0.76f, 0.82f, 1.1f}, {"atrifle", "gun_rifle", 0.74f, 0.79f, 1.2f}, {"rpg", "gun_dbshotgun", 0.72f, 0.78f, 1.2f}, {"crossbow", "fol_xbow", 0.94f, 1.04f, 0.7f}};
+      const char* rec = "gun_ak47";
+      float lo = 0.97f, hi = 1.03f, vol = 1;
+      for (auto& s : SHOTS) if (d->sound == s.key) { rec = s.rec; lo = s.lo; hi = s.hi; vol = s.vol; }
+      if (e.n && d->sound != "crossbow") { say("gun_hush", e.at, 3, 48, own ? 0.62f : 0.75f, 0.94f, 1.06f); break; }
+      say(rec, e.at, 7, 130, own ? 0.62f * vol : 0.9f * vol, lo, hi);
+      if (!own) {
+        float l = dist(e.at, cam.eye);
+        if (l > 28) { Say_ s = from(e.at, 26, 320, 0.85f * vol * smooth(22, 60, l)); s.rate = rng.f(0.92f, 1.04f); sound.at("gun_far", e.at, s); }
+      }
+      break;
+    }
+    case Ev::TRACE:
+      // a round going by one's head
+      if (!own && eyes.who != NOONE) {
+        vec3 a = e.at, ab = e.to - a, p = cam.eye - a;
+        float l = length(ab), t = l > 0.1f ? clampv(dot(p, ab) / (l * l), 0.0f, 1.0f) : 0;
+        vec3 n = a + ab * t;
+        float q = dist(n, cam.eye);
+        if (t > 0.02f && t < 0.995f && q < 3.4f && l * t > 5) { Say_ s; s.near = 1.4f; s.far = 12; s.vol = 0.9f; s.rate = rng.f(0.9f, 1.1f); s.delay = l * t / 900; s.echo = 0.5f; sound.at(rng.chance(0.6f) ? "crack" : "whiz", n, s); }
+      }
+      break;
+    case Ev::IMPACT: {
+      if (e.n == 2) break;
+      const char* n = "hit_stone";
+      switch (e.stuff) { case Stuff::METAL: case Stuff::TIN: n = "hit_metal"; break; case Stuff::WOOD: n = "hit_wood"; break; case Stuff::EARTH: case Stuff::SAND: case Stuff::SNOW: case Stuff::CLOTH: case Stuff::LEAF: n = "hit_dirt"; break; default: break; }
+      Say_ s = from(e.at, 2.2f, 42, e.n == 3 ? 0.55f : 0.5f);
+      s.rate = rng.f(0.9f, 1.12f);
+      sound.at(n, e.at, s);
+      if (e.n == 0 && rng.chance(e.stuff == Stuff::METAL ? 0.3f : 0.1f)) { s.vol = 0.45f; sound.at("ricochet", e.at, s); }
+      break;
+    }
+    case Ev::PANE: { Say_ s = from(e.at, 4, 60, 0.8f); s.rate = rng.f(0.95f, 1.08f); sound.at("imp_glass", e.at, s); break; }
+    case Ev::FLESH: { Say_ s = from(e.at, 2.5f, 34, own ? 0.9f : 0.7f); sound.at("hit_flesh", e.at, s); break; }
+    case Ev::HURT: if (own) { Say_ s; s.vol = 0.75f; sound.here("hit_bullet", s); if (rng.chance(0.5f)) { s.vol = 0.4f; s.rate = rng.f(0.95f, 1.03f); sound.here("pv_hurt", s); } } break;
+    case Ev::DEAD: { Say_ s = from(e.at, 4, 46, 0.65f); s.rate = rng.f(0.92f, 1.05f); if (!e.n) sound.at("pv_death", e.at, s); s.vol = 0.8f; s.delay += 0.42f; s.rate = 1; sound.at("imp_body", e.at - vec3(0, 0.8f, 0), s); break; }
+    case Ev::RELOAD: {
+      if (e.b > 0) { if (e.n) say("fol_click", e.at, 1.5f, 16, 0.5f); break; }
+      vec3 at = own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.3f, 0) : e.at;
+      float v = own ? 0.6f : 0.55f;
+      if (d && d->mag <= 2) { say("fol_shell", at, 1.8f, 20, v, 0.95f, 1.05f, e.a * 0.42f); say("fol_mag_in", at, 1.8f, 20, v, 0.95f, 1.05f, e.a * 0.8f); break; }
+      say("fol_mag_out", at, 1.8f, 20, v, 0.95f, 1.05f, e.a * 0.16f);
+      say("fol_mag_in", at, 1.8f, 20, v, 0.95f, 1.05f, e.a * 0.55f);
+      if (d && (d->sound == "rifle" || (own && me.mag <= 0))) say("fol_bolt", at, 1.8f, 20, v * 0.8f, 0.98f, 1.1f, e.a * 0.78f);
+      break;
+    }
+    case Ev::SHELL: say("fol_shell", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.3f, 0) : e.at, 1.8f, 20, 0.6f); break;
+    case Ev::LOADED: if (e.b > 0 && d && d->pellets > 1) say("fol_pump", own ? cam.eye : e.at, 2, 24, 0.6f); break;
+    case Ev::DRY: if (own) say("fol_dry", e.at, 1, 8, 0.6f); break;
+    case Ev::SWITCH: say("fol_draw", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.2f, 0) : e.at, 1.5f, 13, own ? 0.42f : 0.3f); break;
+    case Ev::THROW: if (e.n == 1) { if (e.item == guns.grenade) say("pin", own ? cam.eye : e.at, 1.5f, 18, 0.55f); } else say("swing", own ? cam.eye : e.at, 2, 18, 0.5f); break;
+    case Ev::BOUNCE: { Say_ s = from(e.at, 2.5f, 36, clampv(e.a * 0.09f, 0.15f, 0.7f)); s.rate = rng.f(0.92f, 1.08f); sound.at("clink", e.at, s); break; }
+    case Ev::SWING: say("swing", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.3f, 0) : e.at, 2, 18, 0.6f, 0.9f, 1.1f); break;
+    case Ev::SWINGHIT: say(e.by != NOONE ? "hit_flesh" : "hit_wood", e.at, 2, 22, 0.8f, 0.85f, 0.95f); break;
+    case Ev::BLAST: {
+      float l = dist(e.at, cam.eye);
+      Say_ s = from(e.at, 13, 260, 1.2f);
+      s.rate = rng.f(0.92f, 1.03f); s.dull *= 0.6f;
+      if (l < 75) sound.at("exp_near", e.at, s);
+      if (l > 40) { s.vol = 1; s.near = 40; sound.at("exp_far", e.at, s); }
+      if (l < 45) { Say_ r = from(e.at, 7, 60, 0.7f); r.delay += 0.25f; sound.at("rubble", e.at, r); }
+      break;
+    }
+    case Ev::STEP: {
+      const char* n = stepOn(e.stuff);
+      if (own) { Say_ s; s.vol = 0.13f + 0.16f * e.a; s.rate = rng.f(0.95f, 1.05f); s.echo = 0.5f; sound.here(n, s); }
+      else { bool ours = e.who < (int)now.size() && eyes.who != NOONE && now[e.who].team == teamOf; Say_ s = from(e.at, 2.6f, 10 + 22 * e.a, (0.3f + 0.6f * e.a) * (ours ? 0.45f : 1)); s.rate = rng.f(0.94f, 1.06f); sound.at(n, e.at, s); }
+      break;
+    }
+    case Ev::JUMP: say("cloth", e.at, 1.5f, 12, 0.4f, 1.0f, 1.2f); break;
+    case Ev::LAND: say("land", e.at, 2.5f, 24, clampv(e.a * 0.09f, 0.2f, 0.9f)); break;
+    case Ev::VAULT: say("cloth", e.at, 1.8f, 14, 0.55f, 0.85f, 1.0f); break;
+    case Ev::SLIDE: say("slide", e.at, 2.2f, 22, 0.5f); break;
+    case Ev::HEAL: if (e.n) { say("fol_click", e.at, 1.5f, 14, 0.6f); say("hiss", e.at, 2, 18, 0.5f, 0.96f, 1.04f, (e.a > 0 ? e.a : 1.95f) * 0.62f); } break;
+    case Ev::ARMED: case Ev::CUT: if (e.n == 0) say("keys", e.at, 2.5f, 26, 0.6f); break;
+    case Ev::SPLASH: say("fs_water", e.at, 3, 30, 0.8f); break;
+    default: break;
+  }
+}
+
+// ---------------------------------------------------------------- where everybody is now
+static float turnTo(float a, float b, float k) { return a + std::remainder(b - a, TAU) * k; }
+void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e) {
+  eyes = e;
+  time += dt;
+  size_t n = b.all.size();
+  now.resize(n);
+  if (men.size() < n) men.resize(n);
+  for (size_t i = 0; i < n; i++) {
+    const One &x = i < a.all.size() ? a.all[i] : b.all[i], &y = b.all[i];
+    One& o = now[i];
+    o = y;
+    // (between where he was and where he is; not across the map when he comes in anew)
+    if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); }
+  }
+  thrown = b.thrown; lying = b.lying;
+  for (auto& t : thrown) for (auto& s : a.thrown) if (s.id == t.id) { t.p = mix(s.p, t.p, k); t.q = slerp(s.q, t.q, k); }
+  bomb = b.bomb; bombAt = b.bombAt; bombT = b.bombT;
+  lumps = b.lumps;
+  for (size_t i = 0; i < lumps.size(); i++) {
+    auto& l = lumps[i];
+    // (mostly in the same place in the list as a moment ago)
+    const Lump* o = i < a.lumps.size() && a.lumps[i].id == l.id ? &a.lumps[i] : nullptr;
+    if (!o) for (auto& s : a.lumps) if (s.id == l.id) { o = &s; break; }
+    if (o) l.x = mix(o->x, l.x, k), l.q = slerp(o->q, l.q, k);
+  }
+  fx.eye = cam.eye;
+  for (size_t i = 0; i < n; i++) {
+    One& o = now[i];
+    if (!(o.f & O_USED)) continue;
+    Man& m = men[i];
+    m.look = o.look;
+    BodyIn in = m.in;
+    if (o.f & O_ALIVE) {
+      in.pos = o.p; in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false;
+      in.item = o.item; in.parts = o.parts; in.paint = o.paint;
+    } else {
+      in.dead = true; in.vel = {};
+      // (whoever has fallen goes on falling till something holds him)
+      if (world) { float g = world->ground(in.pos.x, in.pos.z, in.pos.y, 0.2f); if (in.pos.y > g + 0.01f) in.pos.y = std::max(g, in.pos.y - 6 * dt); }
+    }
+    m.step(dt, in);
+  }
+  for (auto& d : dead) { d.t += dt; if (world) { float g = world->ground(d.m.in.pos.x, d.m.in.pos.z, d.m.in.pos.y, 0.2f); if (d.m.in.pos.y > g + 0.01f) d.m.in.pos.y = std::max(g, d.m.in.pos.y - 6 * dt); } d.m.step(dt, d.m.in); }
+  dead.erase(std::remove_if(dead.begin(), dead.end(), [](const Body_& d) { return d.t > 26; }), dead.end());
+  eye(dt);
+  sound.duck = deaf = std::max(0.0f, deaf - dt * 0.45f);
+  sound.ear(cam.eye, rotate(cam.rot, {1, 0, 0}), rotate(cam.rot, {0, 0, -1}));
+  LitAt l = models.litAt(cam.eye);
+  indoors += ((1 - sat(l.open * 1.6f)) - indoors) * ease(2.5f, dt);
+  sound.place(indoors, 12);
+}
+
+void Stage::eye(float dt) {
+  bool held = eyes.who != NOONE && eyes.who < (int)now.size() && (now[eyes.who].f & O_ALIVE);
+  hurt *= std::exp(-dt * 1.4f);
+  hurtKick *= std::exp(-dt * 9); hurtRoll *= std::exp(-dt * 7);
+  float shake = settings.shake * fx.shake;
+  auto trembling = [&] { return eulerYXZ(std::sin(time * 47) * 0.012f * shake, std::sin(time * 39 + 1.7f) * 0.012f * shake, std::sin(time * 53 + 0.6f) * 0.016f * shake); };
+  if (!held) {
+    cam = eyes.cam;
+    if (cam.fov <= 0.01f) cam.fov = fovBase * PI / 180;
+    cam.rot = cam.rot * trembling();
+    arms.visible = false;
+    scoped = false; ads = 0; lastWho = -2; was = false;
+    return;
+  }
+  arms.visible = true;
+  me = now[eyes.who];
+  if (eyes.live) { me.yaw = eyes.yaw; me.pitch = eyes.pitch; }
+  bool fresh = lastWho != eyes.who;
+  lastWho = eyes.who;
+  // ---- the weapon in the hands
+  int item = me.item;
+  bool shot = item == guns.hp || item == guns.sp;
+  if (fresh) { eyeH = me.st == LIES_DOWN ? 0.4f : me.st == CROUCHES ? 1.05f : 1.62f; lastY = me.p.y; stepOff = 0; onGround = true; lastYaw = me.yaw; lastPitch = me.pitch; fov = fovBase; aimT = 0; arms = Arms(); }
+  if (shot) arms.holdShot(item == guns.sp ? 1 : 0); else { arms.holdShot(-1); if (arms.item() != item) arms.set(item, fresh); }
+  const GunDef* d = guns.of(item);
+  // ---- how high it is: down on a knee, up a step, down with a landing
+  float want = me.st == LIES_DOWN ? 0.4f : me.st == CROUCHES ? 1.05f : 1.62f;
+  if (me.f & O_SLIDE) want = 0.92f;
+  eyeH += (want - eyeH) * ease(me.st == LIES_DOWN ? 9 : 13, dt);
+  bool ground = me.f & O_GROUND;
+  float dy = me.p.y - lastY;
+  if (ground && onGround && std::fabs(dy) > 0.015f && std::fabs(dy) < 0.6f && std::fabs(dy) > std::fabs(me.v.y) * dt * 1.5f + 0.01f) stepOff -= dy;
+  stepOff = clampv(stepOff * std::exp(-dt * 13), -0.5f, 0.5f);
+  lastY = me.p.y; onGround = ground;
+  dipV += (-256 * dip - 26 * dipV) * dt; dip += dipV * dt;
+  dip = clampv(dip, -0.35f, 0.15f);
+  // ---- the gun lifts the view with every round, and lets it down again
+  float to = 0, toSide = 0;
+  bool aim = me.f & O_AIM;
+  if (d && match && !d->melee && !d->thrown) {
+    Player q;
+    q.v = me.v; q.heat = me.heat; q.st = (Stance)me.st; q.ground = ground; q.slot[0].item = item; q.slot[0].parts = me.parts; q.slot[0].mag = me.mag; q.cur = 0;
+    to = match->climbOf(q, *d, aim); toSide = match->sideOf(q, *d, aim); spread = match->spreadOf(q, *d, aim);
+  } else spread = 0.02f;
+  climb += (to - climb) * ease(to > climb ? CLIMB_UP : CLIMB_DOWN, dt);
+  side += (toSide - side) * ease(std::fabs(toSide) > std::fabs(side) ? CLIMB_UP : CLIMB_DOWN, dt);
+  punchT += dt;
+  float u = punchT / std::max(0.01f, punchLen), punch = u <= 0 || u >= 1 ? 0 : u < 0.15f ? u / 0.15f : sq((1 - u) / 0.85f);
+  // ---- the lens
+  float zoom = !aim ? 1 : ((me.parts & 3) == 3 ? 0.42f : d && (d->key == "HUNTING_RIFLE" || d->key == "H6") ? 0.45f : d && d->key == "AT_RIFLE" ? 0.6f : 0.7f);
+  bool run = (me.f & O_SPRINT) != 0;
+  float goal = fovBase * (aim ? zoom : me.f & O_SLIDE ? 1.1f : run ? 1.06f : 1);
+  fov += (goal - fov) * ease(aim ? 19 : 14, dt);
+  aimT += ((aim ? 1 : 0) - aimT) * ease(19, dt);
+  // ---- a stride
+  float sp = std::hypot(me.v.x, me.v.z), sy = std::sin(me.yaw), cy = std::cos(me.yaw), right = me.v.x * cy - me.v.z * sy;
+  if (ground && !(me.f & O_SLIDE)) bobT += dt * (run ? 13.5f : 9.0f + sp * 0.4f) * std::min(1.0f, sp / 3);
+  float bw = settings.bob ? std::min(1.0f, sp / 5) * (ground ? 1 : 0) * (1 - aimT * 0.85f) : 0;
+  tilt += (clampv(right / 6, -1.0f, 1.0f) * -0.013f * (1 - aimT * 0.6f) - tilt) * std::min(1.0f, dt * 8);
+  cam.eye = me.p + vec3(0, eyeH + stepOff + dip * 0.5f + arms.viewDip - std::fabs(std::sin(bobT * 0.5f)) * 0.028f * bw, 0);
+  if (me.f & O_SLIDE) tilt += (0.03f - tilt) * ease(6, dt);
+  cam.rot = lookQuat(me.yaw + side, clampv(me.pitch + climb + punch * punchUp + hurtKick + dip * 0.10f, -1.55f, 1.55f)) * eulerYXZ(std::sin(bobT) * 0.0016f * bw, std::sin(bobT * 0.5f) * 0.0022f * bw, tilt + arms.viewRoll + hurtRoll) * trembling();
+  cam.fov = fov * PI / 180;
+  // ---- the hands
+  ArmsIn in;
+  in.speed = ground ? sp : 0; in.moveF = -me.v.x * sy - me.v.z * cy; in.moveR = right; in.moveY = me.v.y;
+  in.lookX = -std::remainder(me.yaw - lastYaw, TAU); in.lookY = me.pitch - lastPitch;
+  lastYaw = me.yaw; lastPitch = me.pitch;
+  in.ground = ground; in.aim = aim; in.sprint = run && !aim; in.crouch = me.st == CROUCHES; in.prone = me.st == LIES_DOWN; in.loaded = me.mag > 0; in.parts = me.parts; in.paint = me.paint;
+  if (world) {
+    vec3 f = rotate(cam.rot, {0, 0, -1}), r = rotate(cam.rot, {1, 0, 0}), q = rotate(cam.rot, {0, 1, 0});
+    RayHit h;
+    for (auto [x, y] : {std::pair{0.0f, 0.0f}, {0.3f, -0.25f}}) { vec3 w = normalize(f + r * x + q * y); if (world->ray(cam.eye, w, 1.4f, h)) in.wall = std::min(in.wall, h.t * dot(w, f)); }
+  }
+  arms.update(dt, in);
+  ads = arms.ads;
+  scoped = arms.scoped();
+  if (arms.caseOut) { vec3 way, at = arms.ejectAt(cam.eye, cam.rot, way); fx.casing(at, way, me.v, d && d->pellets > 1); }
+}
+
+// ---------------------------------------------------------------- and drawn
+void Stage::weapon(const Held& h, const mat4& m, int parts, int paint, const LitAt& l, float radius) {
+  Thing t;
+  t.bank = 0; t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = m.pos(); t.radius = radius; t.paint = paint;
+  t.bones = t.was = models.bone(&m, 1);
+  for (int k : h.whole) { t.mesh = k; models.add(t); }
+  for (auto& f : h.fits) {
+    if (f.slot > 3 || ((parts >> (f.slot * 2)) & 3) != f.k) continue;
+    mat4 g = f.part < 0 ? m : m * translation(h.parts[f.part].base);
+    t.bones = t.was = models.bone(&g, 1);
+    for (auto& q : f.pieces) if (q.kind == 0) { t.mesh = q.mesh; models.add(t); }
+  }
+}
+void Stage::draw(View& v) {
+  v.cam = cam;
+  models.begin();
+  models.time = time;
+  float zoom = std::tan(fovBase * PI / 360) / std::max(0.05f, std::tan(cam.fov / 2));
+  for (size_t i = 0; i < now.size(); i++) {
+    if (!(now[i].f & O_USED)) continue;
+    bool own = (int)i == eyes.who && lastWho >= 0;
+    if (!(now[i].f & O_ALIVE) && !men[i].in.dead) continue;
+    men[i].hasGun = (now[i].f & O_ALIVE) != 0 && !(now[i].f & O_BUSY);
+    if (own && dist(men[i].in.pos, cam.eye) > 4) own = false;
+    if (dist(men[i].in.pos, cam.eye) > 180) continue;
+    men[i].draw(cam.eye, zoom, 0, own);
+  }
+  for (auto& d : dead) d.m.draw(cam.eye, zoom);
+  if (lastWho >= 0) arms.draw(cam.eye, cam.rot, models.litAt(cam.eye), 0, vec3(1.0f));
+  // ---- what has been thrown, what was dropped, the bomb
+  auto put = [&](const Thing1& t, const mat4& m, float r) { if (const Held* h = armory.held(t.item)) if (dist(t.p, cam.eye) < 70) weapon(*h, m, t.parts, t.paint, models.litAt(t.p + vec3(0, 0.2f, 0)), r); };
+  for (auto& t : thrown) put(t, trs(t.p, t.q), 0.3f);
+  for (auto& t : lying) put(t, trs(t.p + vec3(0, 0.035f, 0), axisAngle({0, 1, 0}, t.yaw) * axisAngle({0, 0, 1}, PI / 2)), 0.8f);
+  // ---- lumps on their way down
+  for (auto& r : lumps) {
+    auto it = rubble.find(r.id);
+    if (it == rubble.end() || !it->second || dist(r.x, cam.eye) > 220) continue;
+    mat3 R = toMat3(r.q);
+    float o[7] = {1, 1, 1, 0, 0, 0, 1};
+    if (map) map->openAt(r.x, o);
+    for (int i = 0; i < 3; i++) {
+      const MeshOut& s = (*it->second)[i];
+      if (s.i.empty()) continue;
+      MeshOut& to = renderer.loose[i];
+      u32 base = (u32)to.v.size();
+      to.v.insert(to.v.end(), s.v.begin(), s.v.end());
+      for (size_t q = base; q < to.v.size(); q++) {
+        WVert& w = to.v[q];
+        w.pos = r.x + R * w.pos;
+        vec3 n = R * vec3(w.n[0] / 127.0f, w.n[1] / 127.0f, w.n[2] / 127.0f);
+        setNormal(w, n);
+        w.light = packLight(vec3(o[0], o[1], o[2]) * std::max(0.05f, 1 + o[3] * n.x + o[4] * n.y + o[5] * n.z));
+        w.sun = (u8)(sat(o[6]) * 255);
+      }
+      for (u32 x : s.i) to.i.push_back(base + x);
+    }
+  }
+  fx.draw(v);
+  models.put();
+}

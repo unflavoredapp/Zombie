@@ -89,7 +89,7 @@ class Renderer {
   Tex& shadowMap() { return shadow; }
 
  private:
-  struct Mats { vec4 tint[192], look[192]; };
+  struct Mats { vec4 tint[192], look[192], more[192]; };
   struct PostData { vec4 px, a, b, c, d; };
   CBuf<Mats> mats;
   CBuf<mat4> cast;
@@ -106,7 +106,7 @@ class Renderer {
   bool histOk = false;
   float histExpose = 1, tinyExpose[3] = {1, 1, 1};
   mat4 lastSteady;
-  int frameNo = 0;
+  int frameNo = 0, cutLeft = 6;
   ID3D11InputLayout *inWorld = nullptr, *inPos = nullptr, *inCut = nullptr;
   struct { Buf pos, rest, index; u32 count = 0, room = 0, roomI = 0; } looseBuf[3];
   void putLoose();

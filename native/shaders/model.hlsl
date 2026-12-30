@@ -333,5 +333,5 @@ float4 lens_ps(Mid i) : SV_Target {
   float3 env = lerp(thingLight.rgb, skyCube.SampleLevel(smpLinear, reflect(-V, n), 1).rgb, saturate(thingWay.w));
   return float4(env * f * float3(0.8, 0.9, 1.15) * expose + float3(0.004, 0.006, 0.010), saturate(f * 0.8 + 0.03));
 }
-// what shines in it
-float4 lit_ps(Mid i) : SV_Target { return float4(i.col.rgb * tint.rgb * (i.id.y / 12.0) * 0.16, 1); }
+// what shines in it: over whatever is behind, or it would be lost against a white wall
+float4 lit_ps(Mid i) : SV_Target { float k = saturate(i.id.y / 150.0); return float4(i.col.rgb * tint.rgb * 0.95 * k, k); }

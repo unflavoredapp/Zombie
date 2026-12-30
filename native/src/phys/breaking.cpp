@@ -162,6 +162,8 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
   std::vector<Shard> sh;
   std::vector<u8> out;
   bool all = size < s0 * 1.25f || whole < 0.012f;
+  // (rounds knock a hole: the wall round it stays as it was, in a few large pieces that hold each other as before. A blast cracks all of it)
+  const bool gentle = speed < 3 && r < 0.6f;
   if (all) { Shard q; q.pts = s.pts; q.beside.assign(s.pts.size(), -1); sh.push_back(q); out.push_back(1); }
   else {
     std::vector<vec2> po;
@@ -176,7 +178,7 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
     for (int i = 0; i < tries && (int)sites.size() < most; i++) {
       vec2 q = i % 3 && r < 50 ? to(c) + vec2(rng.f(-1, 1), rng.f(-1, 1)) * (r * 1.7f + s0) : lo + (hi - lo) * vec2(halton(off + i, 2), halton(off + i, 3));
       if (!polyHolds(po, q)) continue;
-      float d = length(back(q) - c), want = d < r * 1.15f + 0.05f ? s0 : std::min(big, s0 + (d - r * 1.15f) * 0.6f);
+      float d = length(back(q) - c), want = d < r * 1.15f + 0.05f ? s0 : std::min(gentle ? 14.0f : big + std::max(0.0f, d - r * 1.6f - 1.2f) * 0.9f, s0 + (d - r * 1.15f) * (gentle ? 1.5f : 0.6f));
       bool ok = true;
       for (vec2 o : sites) { vec2 w = o - q; if (dot(w, w) < want * want * 0.72f) { ok = false; break; } }
       if (ok) sites.push_back(q);
@@ -225,7 +227,9 @@ void PhysWorld::breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by)
       pieces[id[i]].over[j] = id[o];
       if (o < (int)i) continue;
       vec2 a = q.pts[j], b = q.pts[(j + 1) % q.pts.size()], n = normalize(vec2(b.y - a.y, a.x - b.x));
-      bond(id[i], id[o], s.at((a + b) * 0.5f, (s.lo + s.hi) * 0.5f), s.m * s.local(n, 0), length(b - a) * thick);
+      u32 nb = bond(id[i], id[o], s.at((a + b) * 0.5f, (s.lo + s.hi) * 0.5f), s.m * s.local(n, 0), length(b - a) * thick);
+      float far = length((a + b) * 0.5f - c);
+      if (gentle ? far > r * 1.2f : far > r * 1.6f + 1.2f) bonds[nb].strong *= gentle ? 4.0f : 2.5f;
     }
   }
   // ---- what it was bonded to, now to whichever of them is there
@@ -380,8 +384,8 @@ void PhysWorld::support(bool first) {
       float u = h[j].f / std::max(1e-6f, h[j].cap) + lean;
       B.load = u;
       worst = std::max(worst, u);
-      if (first) { if (u > 0.55f) B.strong *= u / 0.55f; }
-      else if (u > 1) weak.push_back({u, h[j].b});
+      if (first) { if (u > 0.30f) B.strong *= u / 0.30f; }
+      else if (u > 1.8f) weak.push_back({u, h[j].b});
       u32 o = B.a == k ? B.b : B.a;
       if (!(pieces[o].flags & P_FIXED)) { centre[at[o]] += h[j].at * h[j].f; pieces[o].load += h[j].f; }
     }
@@ -394,7 +398,7 @@ void PhysWorld::support(bool first) {
     float top = weak[0].first;
     int n = 0;
     for (auto& [u, b] : weak) {
-      if (n++ > 40 || (u < top * 0.6f && u < 3)) break;
+      if (n++ > 40 || (u < top * 0.6f && u < 1.8f * 3)) break;
       if (bonds[b].gone) continue;
       u32 a = bonds[b].a, c = bonds[b].b;
       if (n < 6) events.push_back({PhysEvent::GIVES, pieces[a].stuff, bonds[b].at, {0, -1, 0}, std::sqrt(bonds[b].area), std::min(4.0f, u)});

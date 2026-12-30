@@ -24,6 +24,7 @@ class Ui {
   void end();
   float W = 1280, H = 720, U = 1;    // the screen in units, and how many dots one is
   float time = 0, dt = 0;
+  bool dry = false;                  // nothing is drawn (it is only being tried out)
 
   void rect(Box b, Ink c) { panel(b, {c, c}); }
   void panel(Box b, const PanelLook& l);

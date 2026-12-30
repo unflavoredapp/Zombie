@@ -1,0 +1,40 @@
+// The game's own drawn signs (ranks, teams, classes, small marks) as plain dots, for tools/pics.cpp to pack with the painted pictures.
+//   node tools/icons.mjs <dir of pics.py's ui>      (needs @resvg/resvg-js: npm i in any directory, RESVG=<its node_modules>)
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const req = createRequire(path.join(process.env.RESVG || process.cwd(), 'x.js'));
+const { Resvg } = req('@resvg/resvg-js');
+const out = process.argv[2], root = path.resolve(import.meta.dirname, '../..');
+const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^(rank|sign|ico|cls)-/.test(l) && !/^(emblem|vipcrown) /.test(l));
+let n = 0;
+function draw(name, svg, w, pad = 0) {
+  // (white where the page would have had its own colour)
+  svg = svg.replace(/<!--.*?-->/gs, '').replaceAll('currentColor', '#ffffff');
+  if (!/xmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  const vb = svg.match(/viewBox="([^"]+)"/)[1].split(/[ ,]+/).map(Number);
+  const p = pad * Math.max(vb[2], vb[3]);
+  svg = svg.replace(/viewBox="[^"]+"/, `viewBox="${vb[0] - p} ${vb[1] - p} ${vb[2] + 2 * p} ${vb[3] + 2 * p}"`);
+  const r = new Resvg(svg, { fitTo: { mode: 'width', value: w }, background: 'rgba(0,0,0,0)' }).render();
+  const d = Buffer.from(r.pixels);
+  // (out of its own alpha again; and under what is clear the colour of what is beside it, so that nothing dark shows at an edge)
+  for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a) for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, Math.round((d[i + k] * 255) / a)); else d[i] = d[i + 1] = d[i + 2] = 255; }
+  const file = `${name}.rgba`;
+  fs.writeFileSync(path.join(out, file), d);
+  lines.push(`${name} ${r.width} ${r.height} ${file}`);
+  n++;
+}
+const { rankIcon } = await import(path.join(root, 'client/ui/ranks.js'));
+const { PVP_CAP } = await import(path.join(root, 'shared/pvp.js'));
+for (let l = 1; l <= PVP_CAP; l++) draw(`rank-${l}`, rankIcon(l), 112);
+const signs = src('client/ui/flags.js').match(/SIGNS = \[([\s\S]*?)\];/)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1));
+signs.forEach((d, k) => draw(`sign-${k}`, `<svg viewBox="0 0 100 100"><path fill="#fff" fill-rule="evenodd" d="${d}"/></svg>`, 160, 0.04));
+draw('emblem', src('client/ui/emblem.js').match(/EMBLEM = '([\s\S]*?)';/)[1], 320);
+const ico = src('client/ui/classes.js').match(/const ICO = \{([\s\S]*?)\};/)[1];
+for (const m of ico.matchAll(/(\w+): '(<svg[^']+)'/g)) draw(`cls-${m[1].toLowerCase()}`, m[2].replace('<svg', '<svg fill="#fff"'), 72, 0.04);
+draw('vipcrown', '<svg viewBox="0 0 24 14"><path fill="#fff" d="M2 3L7.500 7L12 1L16.500 7L22 3L20 13H4Z"/></svg>', 96, 0.03);
+const { glyph, GLYPH_NAMES } = await import(path.join(root, 'client/ui/icons.js'));
+for (const g of GLYPH_NAMES) { const s = glyph(g).match(/<svg[\s\S]*<\/svg>/); if (s) draw(`ico-${g}`, s[0].replace('<svg', '<svg color="#fff"'), 72, 0.04); }
+fs.writeFileSync(path.join(out, 'list.txt'), lines.join('\n') + '\n');
+console.log(n, 'signs');

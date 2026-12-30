@@ -12,7 +12,7 @@
 //! vs_5_0 cutshadow_vs
 #include "common.hlsli"
 
-cbuffer Mats : register(b1) { float4 matTint[192]; float4 matLook[192]; };  // tint, roughness | layer, bare metal, relief, glow (above 0) / flags (below)
+cbuffer Mats : register(b1) { float4 matTint[192]; float4 matLook[192]; float4 matMore[192]; };  // tint, roughness | layer, bare metal, relief, glow (above 0) / flags (below) | what it is most of the way (a layer, or -1)
 cbuffer Cascade : register(b2) { float4x4 castMat; };
 
 Texture2DArray<float4> surfCol : register(t0);
@@ -77,12 +77,21 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
   float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   float2 w = (surfWay.Sample(smpAniso, uvl) * 2 - 1) * look.z;
+  float3 wn = abs(ng);
+  float2 mp = wn.y > 0.6 ? i.wp.xz : wn.x > wn.z ? i.wp.zy : i.wp.xy;
+  // (what has come off it, has here and there: else the same patches would be seen again every three metres)
+  float other = matMore[i.id.x].x;
+  [branch] if (other >= 0) {
+    float gone = noiseTex.SampleLevel(smpWrap, mp * 0.029 + 0.13, 0).r * 0.75 + noiseTex.SampleLevel(smpWrap, mp * 0.11 + 0.61, 0).g * 0.25;
+    float k = smoothstep(0.50, 0.58, gone);
+    float3 o = float3(i.uv * 0.83 + 0.29, other);
+    a = lerp(surfCol.SampleGrad(smpAniso, o, ux * 0.83, uy * 0.83), a, k);
+    w = lerp((surfWay.SampleGrad(smpAniso, o, ux * 0.83, uy * 0.83) * 2 - 1) * look.z, w, k);
+  }
   float3 n = normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
 
   // the lie of the land in it: no two walls quite one colour, none the same all over
   float shade = (i.id.y & 255) / 255.0;
-  float3 wn = abs(ng);
-  float2 mp = wn.y > 0.6 ? i.wp.xz : wn.x > wn.z ? i.wp.zy : i.wp.xy;
   float4 big = noiseTex.Sample(smpWrap, mp * 0.043);
   float4 mid = noiseTex.Sample(smpWrap, mp * 0.31 + 0.37);
   float3 albedo = a.rgb * tint.rgb * i.col * (0.93 + 0.14 * shade) * (0.84 + 0.32 * big.r) * (0.93 + 0.14 * mid.g);

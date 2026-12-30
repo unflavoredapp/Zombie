@@ -1,0 +1,36 @@
+// The game as a whole: its window, its screens one over the other, a frame after a frame.
+#pragma once
+#include "hud.h"
+#include "settings.h"
+
+class App {
+ public:
+  bool open(const Pack* assets, const Pack* maps);
+  bool frame();           // false: that was the last
+  void close();
+  void quit() { out = true; }
+  float fps = 60;
+  const Pack *assets = nullptr, *maps = nullptr;
+  bool applied = false;   // (settings.cpp: something of the picture has been changed)
+  void apply();
+
+ private:
+  double last = 0;
+  bool out = false;
+  View view;
+  float slow = 0, menuA = 0;
+  bool typing = false;
+  void screens(float dt);
+  void pace(double t0);
+#if defined(DEV)
+  void script();
+  struct Do { double at; std::string what; };
+  std::vector<Do> todo;
+  double devT = 0;
+  float devDt = 0;
+  bool look = true;
+  std::string snap;
+  int snapWait = 0;
+#endif
+};
+extern App app;

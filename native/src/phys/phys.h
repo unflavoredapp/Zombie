@@ -45,8 +45,9 @@ enum ColKind : u8 { C_BOX, C_CYL, C_WALL, C_SLAB, C_TILT };
 struct Col { ColKind kind; bool gone; u32 piece, flags; float x, z, y0, y1, hx, hz, c, s, r; };
 
 struct Body {
-  vec3 x, v, w, last;
-  quat q, lastQ;
+  vec3 x, v, w, last, ref{1e9f, 0, 0};
+  quat q, lastQ, refQ;
+  float refT = 0;             // (where it was a moment ago)
   float mass = 0, im = 0, radius = 0, still = 0, age = 0, jolt = 0;
   mat3 iLocal, iWorld;        // (upside down: 1 / inertia)
   std::vector<u32> pieces;

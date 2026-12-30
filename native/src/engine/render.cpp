@@ -41,6 +41,7 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
     float w = m.glow > 0 ? m.glow : m.flags & MF_CUT ? -(float)(cutLayer[s] + 1) : 0;
     mats.v.tint[i] = {c, m.rough};
     mats.v.look[i] = {(float)s, m.metal, m.bump, w};
+    mats.v.more[i] = {std::string_view(m.surface) == "plaster_worn" ? (float)surfaceOf("plaster") : -1.0f, 0, 0, 0};
   }
   return true;
 }
@@ -337,8 +338,10 @@ void Renderer::expose(const View& v) {
     gpu.ctx->Unmap(tinyRead[back], 0);
     if (std::isfinite(l)) {
       // (what it saw was already multiplied by an exposure: the one of that frame)
-      float avg = std::exp(l) / std::max(1e-4f, tinyExpose[back]), want = clampv(0.24f / std::pow(std::max(avg, 1e-3f), 0.72f), 0.14f, 1.5f) * env.exposure;
-      exposure = v.cut ? want : exposure * std::exp(std::log(want / exposure) * ease(want < exposure ? 3.2f : 1.6f, std::min(v.dt, 0.1f)));
+      float avg = std::exp(l) / std::max(1e-4f, tinyExpose[back]), want = clampv(0.24f / std::pow(std::max(avg, 1e-3f), 0.72f), 0.14f, 2.6f) * env.exposure;
+      // (what it goes by is a few frames old: after a cut it is taken at its word until it has seen the new place)
+      if (v.cut) cutLeft = 6;
+      exposure = cutLeft-- > 0 ? want : exposure * std::exp(std::log(want / exposure) * ease(want < exposure ? 3.2f : 1.6f, std::min(v.dt, 0.1f)));
     }
   }
 }

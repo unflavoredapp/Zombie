@@ -33,6 +33,7 @@ constexpr float PI = 3.14159265358979f;
 constexpr float TAU = 6.28318530717959f;
 
 template <class T> inline T clampv(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
+inline float sq(float v) { return v * v; }
 inline float sat(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float mixf(float a, float b, float t) { return a + (b - a) * t; }
 inline float smooth(float a, float b, float x) {

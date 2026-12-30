@@ -1,0 +1,87 @@
+// The world as it is shown: everybody in it, the hands in front of us, what flies, falls and lies about - seen out of somebody's eyes.
+// What it is told is the same whether it happens now or was recorded a moment ago (play.cpp): where all of them are (Moment), and what happened (Ev).
+#pragma once
+#include "../engine/fx.h"
+#include "../engine/sound.h"
+#include "../match/match.h"
+#include "arms.h"
+#include "bodies.h"
+
+enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512 };
+// one of them, as he is at a moment
+struct One {
+  vec3 p, v;
+  float yaw = 0, pitch = 0, hp = 0, heat = 0;
+  u32 f = 0;
+  int item = 0, parts = 0, paint = 0;
+  i16 mag = 0;
+  u8 st = 0, team = 0, look = 0, cur = 0;
+};
+struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; };
+struct Lump { u32 id = 0; vec3 x; quat q; };       // of the world, on its way down
+struct Moment {
+  double t = -1;
+  std::vector<Lump> lumps;
+  std::vector<One> all;
+  std::vector<Thing1> thrown, lying;
+  int bomb = 0; vec3 bombAt; float bombT = 0;    // Match::Bomb::S
+};
+using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
+
+struct Eyes {
+  int who = NOONE;              // whose (NOONE: a place of its own: cam)
+  bool live = false;            // they turn as the mouse does, this frame (yaw, pitch)
+  float yaw = 0, pitch = 0;
+  Camera cam;
+};
+
+class Stage {
+ public:
+  bool open(const Pack& assets);
+  void begin(const MapData* m, const PhysWorld* w);                  // another match
+  void show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e);  // between two moments, k of the way
+  void event(const Ev& e, const PhysWorld* w);
+  void sounds(const Ev& e, const PhysWorld* w);
+  void draw(View& v);
+  void cut();                    // somewhere else, or some other time: nothing goes on from before
+  Match* match = nullptr;        // (its rules of spread and climb)
+  Arms arms;
+  std::vector<Man> men;
+  struct Body_ { Man m; float t; };
+  std::vector<Body_> dead;
+  std::unordered_map<u32, LumpMesh> rubble;  // what each lump looks like
+  std::vector<Lump> lumps;
+  // ---- what the eye makes of it
+  Camera cam;
+  float fovBase = 75, ads = 0, spread = 0.02f, hurt = 0, flashOut = 0;
+  bool scoped = false;
+  Eyes eyes;
+  One me;                        // whoever's eyes these are, now
+  float time = 0;
+  float indoors = 0;
+  float gasRed = 0;
+  std::vector<One> now;          // all of them, as shown
+  std::vector<Thing1> thrown, lying;
+  int bomb = 0; vec3 bombAt; float bombT = 0;
+  vec3 headOf(int who) const { return who >= 0 && who < (int)men.size() ? men[who].headAt() : vec3(); }
+  bool mute = false;
+  bool lastCut = true;           // the picture has nothing to do with the one before
+  int teamOf = 0;                // our side (whose steps are softer)
+
+ private:
+  const PhysWorld* world = nullptr;
+  const MapData* map = nullptr;
+  float eyeH = 1.62f, stepOff = 0, lastY = 0, climb = 0, side = 0, punchT = 9, punchLen = 0.1f, punchUp = 0, dip = 0, dipV = 0, tilt = 0, fov = 75, aimT = 0, deaf = 0, fallV = 0, bobT = 0, hurtKick = 0, hurtRoll = 0, dead_ = 0;
+  bool was = false, onGround = true;
+  int lastWho = -2;
+  float lastYaw = 0, lastPitch = 0, lit = 0;
+  struct Hand { int item = 0; } hand;
+  std::vector<double> lastShot;
+  Rng rng{31};
+  void weapon(const Held& h, const mat4& m, int parts, int paint, const LitAt& l, float radius);
+  void eye(float dt);
+  Say_ from(vec3 at, float near, float far, float vol = 1) const;
+};
+extern Stage stage;
+// how a scope's own picture lies on the screen: a circle this much of its height
+constexpr float SCOPE_R = 0.44f;

@@ -27,6 +27,7 @@ class Models {
   u32 bone(const mat4* m, int n);                  // bones into the frame's list: gives where they begin
   void add(const Thing& t) { things.push_back(t); }
   void addOwn(const Thing& t) { own.push_back(t); }  // of our own hands
+  std::vector<Thing>& added() { return things; }
   float ownFov = 1.187f;                           // those are seen through a lens of their own; where they are is told from the eye on
   vec3 ownMid; float ownReach = 0.6f;              // the ball the weapon in our hands lies in
   void put();                                      // the frame's bones to the card
@@ -34,9 +35,8 @@ class Models {
   void hook();                                     // into the renderer's passes
   MeshBank banks[2];
   float time = 0;
-  struct Shot { int w = 0, h = 0; };
-  // one weapon by itself, for the screens: drawn onto a picture of its own
-  void portrait(Tex& to, Tex& depth, const mat4& viewProj, vec3 eye, const std::vector<Thing>& list, vec3 sunDir, float bright);
+  // what has been added since begin(), by itself, for the screens: onto a picture of its own (made w x h if it is not), clear where there is nothing
+  void portrait(Tex& to, int w, int h, const mat4& viewProj, vec3 eye, vec3 sunDir, vec3 sun);
 
  private:
   struct PassData { mat4 vp, steady, last; };
@@ -58,6 +58,7 @@ class Models {
   void ownPass();
   mat4 ownNow, ownLast;
   bool ownOnce = false;
+  Tex shotCol, shotDepth, studio, white, shotSoft;
   int bound = -1;
   bool ownIn = false;
 };

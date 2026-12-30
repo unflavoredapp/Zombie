@@ -89,3 +89,23 @@ struct Json {
     p += k ? k : 1;
   }
 };
+
+// ...and a small writer of it
+struct JsonOut {
+  std::string s;
+  bool first = true;
+  JsonOut& open(char c) { comma(); s += c; first = true; return *this; }
+  JsonOut& close(char c) { s += c; first = false; return *this; }
+  JsonOut& key(std::string_view k) { comma(); text(k); s += ':'; first = true; return *this; }
+  JsonOut& num(double v) { comma(); char b[40]; if (v == (double)(long long)v && std::fabs(v) < 1e15) std::snprintf(b, sizeof b, "%lld", (long long)v); else std::snprintf(b, sizeof b, "%.6g", v); s += b; return *this; }
+  JsonOut& str(std::string_view v) { comma(); text(v); return *this; }
+  JsonOut& yes(bool v) { comma(); s += v ? "true" : "false"; return *this; }
+
+ private:
+  void comma() { if (!first) s += ','; first = false; }
+  void text(std::string_view v) {
+    s += '"';
+    for (char c : v) { if (c == '"' || c == '\\') s += '\\', s += c; else if (c == '\n') s += "\\n"; else if ((u8)c < 32) s += ' '; else s += c; }
+    s += '"';
+  }
+};

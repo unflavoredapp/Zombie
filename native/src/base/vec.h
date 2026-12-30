@@ -115,6 +115,7 @@ inline quat slerp(quat a, quat b, float t) {
   return {a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q};
 }
 // turned about X, then Y, then Z, each in the frame the last left (three.js' 'XYZ')
+inline quat eulerYXZ(float x, float y, float z) { return axisAngle({0, 1, 0}, y) * axisAngle({1, 0, 0}, x) * axisAngle({0, 0, 1}, z); }
 inline quat eulerXYZ(float x, float y, float z) {
   float c1 = std::cos(x / 2), c2 = std::cos(y / 2), c3 = std::cos(z / 2), s1 = std::sin(x / 2), s2 = std::sin(y / 2), s3 = std::sin(z / 2);
   return {s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3};

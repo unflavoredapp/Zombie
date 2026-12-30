@@ -11,7 +11,6 @@ static float st(float a, float b, float x) { return smooth(a, b, x); }
 static float win(float u, float a, float b, float c, float d) { return st(a, b, u) * (1 - st(c, d, u)); }
 static float ez(float u, int e) { return e == 1 ? u : e == 2 ? 1 - (1 - u) * (1 - u) : e == 3 ? u * u : u * u * (3 - 2 * u); }
 // turned about Y, then X, then Z (three.js' 'YXZ')
-static quat eulerYXZ(float x, float y, float z) { return axisAngle({0, 1, 0}, y) * axisAngle({1, 0, 0}, x) * axisAngle({0, 0, 1}, z); }
 
 void Arms::set(int id, bool now) {
   if (now) { cur = armory.held(id); want = 0; itemNow = id; awayT = -1; drawT = 0; act.kind = 0; fireT = 9; lastBones.clear(); return; }

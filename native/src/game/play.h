@@ -1,0 +1,160 @@
+// A match as it is played on this machine: what the keys ask for, the match itself (worked out on a thread of its own, a sixtieth of a second at a time),
+// and what is shown of it - now, or a few seconds ago out of the eyes of whoever got us.
+#pragma once
+#include "../engine/window.h"
+#include "stage.h"
+#include "profile.h"
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+
+// one thing at a time, on a thread of its own
+class Worker {
+ public:
+  Worker() : t([this] { run(); }) {}
+  ~Worker() { { std::lock_guard<std::mutex> l(m); end = true; } cv.notify_all(); t.join(); }
+  void go(std::function<void()> f) { wait(); { std::lock_guard<std::mutex> l(m); job = std::move(f); busy_ = true; } cv.notify_all(); }
+  void wait() { std::unique_lock<std::mutex> l(m); done.wait(l, [this] { return !busy_; }); }
+  bool busy() { std::lock_guard<std::mutex> l(m); return busy_; }
+
+ private:
+  void run() {
+    for (;;) {
+      std::unique_lock<std::mutex> l(m);
+      cv.wait(l, [this] { return end || busy_; });
+      if (end) return;
+      auto f = std::move(job);
+      l.unlock();
+      f();
+      l.lock();
+      busy_ = false;
+      done.notify_all();
+    }
+  }
+  std::mutex m;
+  std::condition_variable cv, done;
+  std::function<void()> job;
+  bool busy_ = false, end = false;
+  std::thread t;
+};
+
+struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
+struct ScoreLine { std::string text; int n = 0; bool big = false; float t = 0; };
+struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; };
+struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; };
+struct HurtFrom { vec3 at; float t = 0, much = 0; };
+
+class Play {
+ public:
+  enum Show { NONE, LOADING, JOIN, LIVE, FALLING, REPLAY, WATCH, FINAL, ENDED } show = NONE;
+  // ---- in and out
+  void open(const Pack* assets, const Pack* maps);
+  void start(Mode mode, const std::string& map, int players, float skill, float from = 0);  // from: how far along a match one comes into is (0..1)
+  bool frame(float dt, bool keys);         // keys: they are the game's now, not a screen's
+  void draw(View& v);
+  void leave();
+  float loaded() const { return loading.load(); }
+  std::string loadingWhat;
+
+  // ---- what the screens over it read
+  int me = 0;
+  Mode mode = M_TDM;
+  std::string mapId, mapName;
+  const MapData* map() const { return data.get(); }
+  std::vector<Player> pl;                  // as of the last step
+  Player mine;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  std::deque<FeedLine> feed;
+  std::deque<ScoreLine> gains;             // the newest in front
+  int gainSum = 0, gainShown = 0, gainKills = 0;
+  float gainT = 99;                        // since the last of them
+  u32 xpWas = 0, xpNow = 0;                // the level bar: from, to
+  std::deque<ChatLine> chat;
+  Banner banner;
+  std::vector<HurtFrom> hurts;
+  float markT = 99; int markKind = 0; bool markHead = false;   // 1 struck, 2 down
+  float listT = 99;                        // since the weapon list was last asked for
+  float dropHold = 0;                      // how far the drop key has been held (0..1)
+  bool bigMap = false, boardUp = false;
+  float mapZoom = 1;
+  int watching = NOONE;                    // whose eyes, when not our own
+  int killer = NOONE; int killedBy = 0, killedParts = 0, killedPaint = 0; bool killedHead = false; float killedFar = 0;
+  float showT = 0;                         // how long this has been shown
+  float replayAt = 0, replayLen = 1;       // how far through it
+  bool wantIn = false;                     // OK has been pressed: in as soon as one may
+  int klass = 0;
+  float respawnIn() const { return std::max(0.0f, mine.respawnT); }
+  void deploy(int klass);                  // OK
+  void change();                           // the class screen again, for the next life
+  bool classScreen = false;
+  void send(const std::string& text, bool team);
+  void skip();
+  void again();
+  std::vector<vec3> seen;                  // enemies in sight now: by their number (0: not)
+  std::vector<float> seenT;
+  std::vector<float> shotAt;               // when each fired last (for the map)
+  int bestId = NOONE;                      // who was best, once it is over
+  double matchTime = 0;
+  float simMs = 0;
+  bool over() const { return show == ENDED || show == FINAL; }
+  bool leftEarly = false;
+  void dev(const std::string& what, float x, float y, float z);
+
+ private:
+  const Pack *assets = nullptr, *maps = nullptr;
+  std::unique_ptr<MapData> data;
+  std::vector<Model> models_;
+  Match m;
+  std::unique_ptr<Worker> sim;
+  std::atomic<float> loading{0};
+  std::atomic<int> stageOfLoad{0};
+  MatchDef def;
+  float from_ = 0;
+  // what a job gives back
+  struct Done {
+    std::vector<std::pair<double, Ev>> ev;
+    std::vector<Moment> moments;
+    std::vector<std::pair<int, std::array<MeshOut, 3>>> cells;
+    std::vector<std::pair<Box3, int>> broken;
+    std::vector<PhysEvent> phys;
+    struct B { u32 id; vec3 x; quat q; float r; bool asleep; };
+    std::vector<B> bodies;
+    std::vector<std::pair<u32, std::shared_ptr<std::array<MeshOut, 3>>>> fresh;
+    std::vector<u32> ended;
+    float ms = 0;
+  } out;
+  Moment a, b;
+  float acc = 0, shownK = 0;
+  std::deque<Moment> tape;
+  std::deque<std::pair<double, Ev>> said;
+  // ---- the keys
+  float yaw = 0, pitch = 0;
+  u32 stick = 0;                           // pressed since the last step was asked for
+  int wantSlot = -1;
+  bool prone = false, crouchOn = false, aimOn = false, sprintOn = false;
+  void input(float dt, bool keys);
+  void collect();
+  void run(int n);
+  void moment(Moment& o) const;
+  void happened(double t, const Ev& e);    // for the screens
+  void state(Show s);
+  void toReplay(double t0, double t1, int who);
+  void replay(float dt);
+  double rt = 0, rt0 = 0, rt1 = 0;
+  int rwho = NOONE;
+  double diedT = 0, lastKillT = 0;
+  int lastKillBy = NOONE, lastKillItem = 0;
+  Camera deadCam;
+  vec3 deadAt;
+  float deadYaw = 0;
+  Camera overview() const;
+  bool restart = false;
+  void award();
+  bool awarded = false;
+  Rng rng{17};
+  float seeT = 0;
+};
+extern Play play;
+extern std::vector<std::string> BOT_NAMES;
+std::string mapTitle(const std::string& id);

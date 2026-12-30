@@ -1,0 +1,58 @@
+#include "gallery.h"
+#include "stage.h"
+#include "../engine/ui.h"
+
+Gallery gallery;
+static mat4 flipped(const mat4& proj) { mat4 f; f.m[10] = -1; f.m[14] = 1; return f * proj; }  // (near is one, far is nothing: as the world's own depth)
+
+void Gallery::put(const Held& h, int parts, int paint) {
+  Thing t;
+  t.bank = 0; t.light = vec3(0.30f, 0.32f, 0.35f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.paint = paint; t.radius = 9;
+  mat4 one;
+  t.bones = t.was = models.bone(&one, 1);
+  for (int k : h.whole) { t.mesh = k; models.add(t); }
+  for (auto& f : h.fits) {
+    if (f.slot > 3 || ((parts >> (f.slot * 2)) & 3) != f.k) continue;
+    mat4 g = f.part < 0 ? one : translation(h.parts[f.part].base);
+    t.bones = t.was = models.bone(&g, 1);
+    for (auto& q : f.pieces) if (q.kind == 0) { t.mesh = q.mesh; models.add(t); }
+  }
+}
+const Tex* Gallery::weapon(int item, int parts, int paint) {
+  u64 key = (u64)item << 32 | (u64)(parts & 0xffff) << 8 | (u64)(paint & 255);
+  auto it = shots.find(key);
+  if (it != shots.end()) { it->second.used = time; return it->second.tex ? &it->second.tex : nullptr; }
+  const Held* h = armory.held(item);
+  if (!h || h->kind == HK_FISTS || made >= 2 || ui.dry) return nullptr;
+  made++;
+  Shot& s = shots[key];
+  s.used = time;
+  models.begin();
+  put(*h, parts, paint);
+  Box3 b = h->box;
+  if (b.lo.x > b.hi.x) b.lo = vec3(-0.2f), b.hi = vec3(0.2f);
+  vec3 mid = (b.lo + b.hi) * 0.5f, ext = b.hi - b.lo;
+  // (seen from its left, a little from over it and from ahead)
+  quat q = eulerYXZ(-0.10f, -PI / 2 - 0.22f, 0);
+  vec3 way = rotate(q, {0, 0, 1}), eye = mid + way * 4;
+  float hw = std::max(0.08f, (ext.z * 0.98f + ext.x * 0.22f) * 0.54f), hh = std::max(ext.y * 0.56f + 0.02f, hw * GH / GW);
+  hw = hh * GW / GH;
+  mat4 view = lookAt(eye, mid, {0, 1, 0});
+  models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * view, eye, normalize(vec3(-0.75f, 0.85f, -0.25f)), vec3(2.6f, 2.5f, 2.35f));
+  if (shots.size() > 150) { auto old = shots.begin(); for (auto i = shots.begin(); i != shots.end(); ++i) if (i->second.used < old->second.used) old = i; old->second.tex.free(); shots.erase(old); }
+  return &s.tex;
+}
+void Gallery::figure(Figure& f, int w, int h, float dt, int look, int item, int parts, int paint, float zoom, float lift) {
+  BodyIn in = f.man.in;
+  f.man.look = look;
+  in.pos = {0, 0, 0}; in.yaw = PI + 0.32f + f.turn; in.pitch = -0.05f; in.vel = {}; in.ground = true; in.item = item; in.parts = parts; in.paint = paint;
+  if (!f.begun) { f.begun = true; for (int i = 0; i < 40; i++) f.man.step(1 / 30.0f, in); }
+  f.man.step(dt, in);
+  if (ui.dry) return;
+  models.begin();
+  f.man.draw({0, 1.2f, 3}, 3);
+  for (auto& t : models.added()) { t.light = vec3(0.34f, 0.37f, 0.42f); t.way = {0.1f, 0.45f, 0.25f}; t.sun = 1; t.open = 1; }
+  float hh = 1.02f / zoom, hw = hh * w / h;
+  vec3 at{0, 0.95f + lift, 0}, eye = at + vec3(0, 0.25f, 4);
+  models.portrait(f.tex, w, h, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * lookAt(eye, at, {0, 1, 0}), eye, normalize(vec3(-0.6f, 0.75f, 0.65f)), vec3(2.9f, 2.75f, 2.55f));
+}

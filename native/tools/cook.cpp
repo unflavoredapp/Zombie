@@ -725,15 +725,16 @@ int main(int argc, char** argv) {
   { Writer w; saveModels(w, models); writeFile((out + "/models.bin").c_str(), w.b.data(), w.b.size()); }
   {
     // what each material's picture is to be multiplied by, to come out the colour it is meant to be
-    Writer w;
-    w.put<u32>((u32)matCount());
+    Writer w, all;
+    w.put<u32>((u32)matCount()); all.put<u32>((u32)matCount());
     for (int i = 0; i < matCount(); i++) {
       const MatDef& d = matDefs()[i];
       vec3 avg = surfaceAvg[surfaceOf(d.surface)], want_ = d.color ? hexLin(d.color) : d.flags & MF_TINTED ? vec3(1.0f) : avg;
       vec3 t = want_ / vmax(avg, vec3(0.01f));
       if (d.flags & MF_TINTED && d.color) t = want_ / vmax(avg, vec3(0.01f));
-      w.put(t);
+      w.put(t); all.put(want_);
     }
+    writeFile((out + "/colours.bin").c_str(), all.b.data(), all.b.size());  // (what each is, all in all: tools/plan.cpp)
     writeFile((out + "/tints.bin").c_str(), w.b.data(), w.b.size());
   }
   for (auto& p : places()) {

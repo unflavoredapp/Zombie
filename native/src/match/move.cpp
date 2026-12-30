@@ -146,11 +146,13 @@ void Match::moves(Player& p, u32, u32, vec3, float, float) {
     float v1 = std::hypot(p.v.x, p.v.z);
     if (v1 > v0 && v1 > 0) { p.v.x *= v0 / v1; p.v.z *= v0 / v1; }
   }
-  float g = world.ground(q.x, q.z, p.p.y, R * 0.7f), ny = p.p.y + p.v.y * dt;
+  u32 under = NOBODY;
+  float g = world.ground(q.x, q.z, p.p.y, R * 0.7f, &under), ny = p.p.y + p.v.y * dt;
+  auto stuffUnder = [&] { return under < world.pieces.size() ? world.pieces[under].stuff : matDefs()[def.map->groundMat].stuff; };
   bool on = p.ground;
   if (p.v.y > 0) { float top = world.ceiling(q.x, q.z, p.p.y + h - 0.05f, R * 0.7f) - 0.02f; if (ny + h > top) { ny = std::max(p.p.y, top - h); p.v.y = 0; } }
   if (ny <= g) {
-    if (!on && p.v.y < -3) emit({Ev::LAND, p.id, NOONE, 0, 0, q, {}, {}, -p.v.y});
+    if (!on && p.v.y < -3) emit({Ev::LAND, p.id, NOONE, 0, 0, q, {}, {}, -p.v.y, 0, stuffUnder()});
     if (!on && p.v.y < -13.5f) hurt(p, (-p.v.y - 13.5f) * 9, NOONE, 0, false, {0, -1, 0}, q);
     ny = g; p.v.y = 0; p.ground = true;
   } else if (on && p.v.y <= 0 && ny - g < 0.4f) { ny = g; p.v.y = 0; p.ground = true; }
@@ -159,7 +161,7 @@ void Match::moves(Player& p, u32, u32, vec3, float, float) {
   if (p.ground && p.slideT <= 0) {
     float sp = std::hypot(q.x - p.p.x, q.z - p.p.z);
     p.stepT += sp;
-    if (p.stepT > (p.sprinting ? 1.35f : p.st == STANDS_UP ? 0.95f : 1.2f)) { p.stepT = 0; if (sp / dt > 0.8f) emit({Ev::STEP, p.id, NOONE, 0, 0, q, {}, {}, p.sprinting ? 1.0f : p.st == STANDS_UP ? 0.55f : 0.16f}); }
+    if (p.stepT > (p.sprinting ? 1.35f : p.st == STANDS_UP ? 0.95f : 1.2f)) { p.stepT = 0; if (sp / dt > 0.8f) emit({Ev::STEP, p.id, NOONE, 0, 0, q, {}, {}, p.sprinting ? 1.0f : p.st == STANDS_UP ? 0.55f : 0.16f, 0, stuffUnder()}); }
   }
   p.p = {q.x, ny, q.z};
 }

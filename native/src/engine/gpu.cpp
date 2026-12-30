@@ -118,17 +118,6 @@ ID3D11InputLayout* Gpu::layout(const char* vsName, const D3D11_INPUT_ELEMENT_DES
 }
 void Gpu::use(ID3D11VertexShader* v, ID3D11PixelShader* p, ID3D11InputLayout* l) { ctx->IASetInputLayout(l); ctx->VSSetShader(v, nullptr, 0); ctx->PSSetShader(p, nullptr, 0); }
 
-static int bytesOf(DXGI_FORMAT f, bool& block) {
-  block = false;
-  switch (f) {
-    case DXGI_FORMAT_BC1_UNORM: case DXGI_FORMAT_BC1_UNORM_SRGB: case DXGI_FORMAT_BC4_UNORM: block = true; return 8;
-    case DXGI_FORMAT_BC3_UNORM: case DXGI_FORMAT_BC3_UNORM_SRGB: case DXGI_FORMAT_BC5_UNORM: case DXGI_FORMAT_BC7_UNORM: case DXGI_FORMAT_BC7_UNORM_SRGB: case DXGI_FORMAT_BC6H_UF16: block = true; return 16;
-    case DXGI_FORMAT_R8_UNORM: return 1;
-    case DXGI_FORMAT_R16_FLOAT: case DXGI_FORMAT_R8G8_UNORM: return 2;
-    case DXGI_FORMAT_R16G16B16A16_FLOAT: return 8;
-    default: return 4;
-  }
-}
 Tex Gpu::texture(int w, int h, DXGI_FORMAT f, int use, int layers, int mips, const D3D11_SUBRESOURCE_DATA* data, int samples) {
   Tex t;
   t.w = w; t.h = h; t.layers = layers; t.mips = mips; t.fmt = f;

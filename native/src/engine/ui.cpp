@@ -79,6 +79,7 @@ void Ui::begin(float d) {
 }
 void Ui::end() { flush(); typed.clear(); keys.clear(); pressed = released = false; wheel = 0; }
 void Ui::flush() {
+  if (dry) quads.clear();
   if (quads.empty()) return;
   u32 n = (u32)quads.size();
   if (n > room) { room = std::max(4096u, n * 2); inst.free(); inst = gpu.buffer(nullptr, room * (u32)sizeof(Quad), D3D11_BIND_VERTEX_BUFFER, 0, true); }
