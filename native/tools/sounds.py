@@ -256,6 +256,61 @@ def chord(fs, d): return sum(brass(f, d) for f in fs)
 put('win', [mix((0, chord((196, 247, 294), 0.32) * 0.6), (0.34, chord((220, 277, 330), 0.32) * 0.65), (0.68, chord((247, 294, 370, 494), 1.7) * 0.8), (0.68, tone(1.4, 62) * dec(1.4, 0.5, 0.004) * 3))], gain=0.5)
 put('lose', [mix((0, chord((220, 262, 330), 0.5) * 0.6), (0.52, chord((196, 233, 294), 0.5) * 0.6), (1.04, chord((165, 196, 247), 1.7) * 0.7), (1.04, tone(1.5, 55) * dec(1.5, 0.5, 0.004) * 3))], gain=0.45)
 
+
+# ---- fountains; the power of a house cut, and given back; the show in the hall: three notes that call for it, and its music, 24 seconds of it
+put('fountain', [loop(band(noise(5.2), 700, 7600) * knots(5.2, 40, 0.65, 1.1) * 0.30 + band(noise(5.2), 130, 520) * 0.10 + drops(5.2, 1500, 900, 3900, 0.007) * 0.30)], gain=0.42)
+def clunk(f=1.0): return mix((0, band(noise(0.10), 500, 5200) * dec(0.10, 0.007) * 0.9), (0, tone(0.22, 130 * f, 44 * f) * dec(0.22, 0.05) * 1.1), (0.012, modes(0.3, np.array([310, 540, 890]) * f, [0.07, 0.05, 0.03], [0.4, 0.3, 0.2])))
+put('power_off', [mix((0, clunk()), (0.02, sum(np.sin(2 * np.pi * h * np.cumsum(np.interp(t_(2.4), [0, 0.15, 2.4], [100, 96, 17])) / SR) * a for h, a in ((1, 0.5), (2, 0.35), (3, 0.14))) * dec(2.4, 0.8, 0.01) * 0.5), *[(q, clunk(1.5) * 0.28) for q in (0.24, 0.41, 0.72)])], gain=0.95)
+put('power_on', [mix((0, clunk(0.9)), *[(q, clunk(1.4) * 0.35) for q in (0.35, 0.62, 1.0)], (0.05, sum(np.sin(2 * np.pi * h * np.cumsum(np.interp(t_(1.8), [0, 1.0, 1.8], [22, 100, 100])) / SR) * a for h, a in ((1, 0.5), (2, 0.35), (3, 0.14))) * np.interp(t_(1.8), [0, 0.8, 1.8], [0, 0.45, 0])))], gain=0.95)
+put('show_call', [mix(*[(k * 0.32, bell(f, 1.6) * 0.6) for k, f in enumerate((587.3, 880.0, 1174.7))])], gain=0.7)
+def show_():
+    beat, N = 0.5, int(24 * SR)
+    y, duck = np.zeros(N + SR), np.ones(N + SR)
+    def at(sec, x, a=1.0, bus=None):
+        i = int(sec * SR); n = min(len(x), len(y) - i); (y if bus is None else bus)[i:i + n] += x[:n] * a
+    def saw(f, d, cut=9000): t = t_(d); return sum(np.sin(2 * np.pi * f * h * t + h * 0.7) / h for h in range(1, max(2, min(26, int(cut / f)))))
+    def pluck(f, d, tau, cut): return band(saw(f, d, 8000), 40, cut) * dec(d, tau, 0.002)
+    kick = tone(0.34, 165, 44) * dec(0.34, 0.11, 0.0006) * 1.25 + band(noise(0.34), 1500, 7000) * dec(0.34, 0.004) * 0.25
+    clap = sum(np.roll(band(noise(0.22), 900, 6500), int(k * 0.011 * SR)) * dec(0.22, 0.05, 0.001) for k in range(3)) * 0.42
+    hat, ride = band(noise(0.07), 7000, 16000) * dec(0.07, 0.014) * 0.55, band(noise(0.24), 6500, 15000) * dec(0.24, 0.075) * 0.42
+    crash = band(noise(2.6), 3200, 14000) * dec(2.6, 0.75, 0.002) * 0.6
+    roots, minor = [73.42, 58.27, 87.31, 65.41], [1, 0, 0, 0]
+    tones = lambda k: [roots[k] * 4 * r for r in ((1, 2 ** (3 / 12), 2 ** (7 / 12), 2) if minor[k] else (1, 2 ** (4 / 12), 2 ** (7 / 12), 2))]
+    bed = np.zeros(N + SR)
+    # it goes dark: something that falls, something that rises
+    at(0, tone(1.7, 92, 26) * dec(1.7, 0.7, 0.004) * 1.1); at(0, crash, 0.5)
+    r = t_(2.0); at(0, band(noise(2.0), 500, 9000) * (r / 2.0) ** 2.2 * 0.5)
+    for k in range(8): at(1.0 + k * 0.125, clap, 0.18 + 0.09 * k)
+    full = lambda b: 20 <= b < 36
+    for b in range(4, 44):
+        sec, bar = b * beat, (b // 4) % 4
+        if not 36 <= b < 40:
+            at(sec, kick, 1.0); i = int(sec * SR); d = 1 - 0.72 * np.exp(-t_(0.5) / 0.13); duck[i:i + len(d)] = d
+        if b >= 12 and b % 2 and not 36 <= b < 40: at(sec, clap, 0.95)
+        for q in range(4):
+            if b >= 12: at(sec + q * 0.125, ride if q == 2 else hat, 0.8 if full(b) or b >= 40 else 0.5)
+            # the bass between the kicks, the figure over it
+            if q and not 36 <= b < 40: at(sec + q * 0.125, pluck(roots[bar], 0.17, 0.075, 520 if full(b) else 300), 0.62, bed)
+            n = (b * 4 + q) % 16; f = (tones(bar) + [tones(bar)[1] * 2, tones(bar)[2] * 2])[[0, 2, 3, 2, 4, 3, 2, 3, 5, 3, 2, 4, 3, 2, 1, 2][n]]
+            at(sec + q * 0.125, pluck(f, 0.3, 0.085, 1500 + 120 * max(0, b - 4) if b < 36 else 2600), 0.20 if full(b) else 0.26, bed)
+        if b % 4 == 0 and b >= 12:
+            for f in tones(bar)[:3]:
+                for det in (0.994, 1.0, 1.007): at(sec, band(saw(f * det, 2.05, 5200), 160, 3600 if full(b) or b >= 40 else 1500) * np.interp(t_(2.05), [0, 0.05, 1.9, 2.05], [0, 1, 0.9, 0]), 0.075 if full(b) else 0.05, bed)
+    # over the loudest of it a tune
+    for b, l, semi in ((20, 1.5, 12), (21.5, 0.5, 15), (22, 1.5, 19), (23.5, 0.5, 17), (24, 1.5, 15), (25.5, 0.5, 14), (26, 2, 10), (28, 1.5, 12), (29.5, 0.5, 15), (30, 1.5, 24), (31.5, 0.5, 22), (32, 1.5, 19), (33.5, 0.5, 17), (34, 2, 19)):
+        f = 293.66 * 2 ** (semi / 12)
+        for det in (0.995, 1.005): at(b * beat, band(saw(f * det / 2, l * beat, 7000), 250, 5200) * np.interp(t_(l * beat), [0, 0.012, l * beat * 0.7, l * beat], [0, 1, 0.7, 0]), 0.13, bed)
+    r = t_(4.0); at(18, band(noise(4.0), 700, 10000) * (r / 4.0) ** 2.6 * 0.42)
+    for k in range(32): at(18 + 2 + k * 0.0625, clap, 0.10 + 0.016 * k)
+    for b in (4, 20, 40): at(b * beat, crash, 0.75)
+    # the end: one stroke of all of it
+    at(22, kick, 1.3); at(22, crash, 1.0); at(22, tone(1.6, 73.42, 36.7) * dec(1.6, 0.5, 0.003), 0.9)
+    for f in tones(0): at(22, band(saw(f, 2.0, 7000), 150, 4200) * dec(2.0, 0.55, 0.004), 0.16)
+    y += bed * duck
+    y = y[:N]; y[-int(0.4 * SR):] *= np.linspace(1, 0, int(0.4 * SR))
+    return soft(y / np.max(np.abs(y)) * 1.25, 1.2)
+put('show_music', [show_()], gain=0.95)
+
 # ---------------------------------------------------------------- four bits a step
 STEP = np.array([7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767])
 NEXT = np.array([-1, -1, -1, -1, 2, 4, 6, 8])

@@ -39,6 +39,7 @@ struct Player {
   bool ground = true, tired = false, sprinting = false, swim = false;
   Stance st = STANDS_UP;
   float slideT = 0, stamina = 100, staminaWait = 0, stepT = 0;
+  u32 struckOf = 0; float struckT = 0;  // what last came down on him: once for each, however long it takes to go past him
   float duckT = 0, jamT = 0, freeT = 0, climbT = 0;   // head down under something that leans there; held up by what lies about, how long; ...so it does not, for a moment; on the way up over it
   float sweptT = 0, dryT = 0;           // how long the water still has him; and how long he keeps his feet after that
   u32 was = 0;                          // the buttons of the last step
@@ -76,7 +77,7 @@ struct Player {
 };
 
 struct Ev {
-  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */ } k;
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */, POWER /* n 0 somebody has cut it, 1 it is back */ } k;
   int who = NOONE, by = NOONE, item = 0, n = 0;
   vec3 at, to, dir;
   float a = 0, b = 0;
@@ -94,6 +95,10 @@ struct Thrown {
 constexpr float BEAM = 1.7f, BEAM_A = 0.5f, BEAM_R = 0.36f, CHARGE_ARM = 1.4f;
 constexpr vec3 BEAM_EYE{0.078f, 0.199f, -0.004f};   // (where one of them starts, over the ground it stands on)
 struct Dropped { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; vec3 p; float yaw = 0, t = 0; bool live = false; u32 id = 0; };
+
+// the show in the hall of a place that has one: by the match's own clock, so it is the same moment for everybody, and again in a recording. s since it began (< 0: none now)
+struct ShowTime { static constexpr float LONG = 24, FIRST = 80, EVERY = 165; static float at(double t) { if (t < FIRST) return -1; double u = std::fmod(t - FIRST, (double)EVERY); return u < LONG ? (float)u : -1; } };
+constexpr float DARK_T = 26;            // s the power stays away once somebody has cut it
 
 enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE };
 struct ModeInfo { const char *id, *name, *size, *goal; };
@@ -129,6 +134,13 @@ class Match {
   struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; float yaw = 0; int site = -1, by = NOONE; float t = 0; bool fresh = false; /* it lies where the round began: nobody has had it yet */ int taker = NOONE; float waits = 0; /* which bot sees to it if nobody else does, and how long he leaves it to the others */ } bomb;
   std::vector<std::pair<vec3, float>> ring;   // where those stand who begin round the bomb: each as far from it as any other
   int attackers = 0;
+  // the house's own power, cut at its panel for a while; the hall its show is in
+  Box3 house, hall;
+  vec3 panelAt;
+  bool panel = false, shows = false;
+  float powerT = 0, powerS = 99;        // s until it is back (0: it is there); s since it went, or came
+  bool atPanel(const Player& p) const;  // may he cut it from where he stands
+  float light(vec3 p) const;            // how well one sees who is at p (1: as ever)
   Rng rng{1};
 
   void start(const MatchDef& d);

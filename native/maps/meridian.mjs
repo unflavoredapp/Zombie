@@ -76,7 +76,7 @@ export function meridian({ B, lights, LEVEL }) {
     if (top - y > 0.25) B.box(x, top - 0.025, z, 0.11, 0.025, 0.11, m, seen);
   };
   // (each lamp has a number of its own: shoot its lens out, and its light is gone from the room)
-  let fixtures = 0;
+  let fixtures = 0, tankLamp = 0;
   const fix = () => ++fixtures;
   // a spotlight at (x, y, z) that throws its light at (tx, ty, tz): full within `full` degrees of that, gone at `ends`. fixture: true, it hangs there in
   // its fork; a number, its lens is told elsewhere; false, nothing is to be seen of it
@@ -390,6 +390,25 @@ export function meridian({ B, lights, LEVEL }) {
     for (const q of [-1, 1]) B.box(X + sin(a) * q * 0.135, 5.06, Z + cos(a) * q * 0.135, 0.97, 0.16, 0.03, 'hall_dark', { collide: false, ry: a });
   }
   for (const [x, z] of [[0, 3.54], [0, -3.54], [3.54, 0], [-3.54, 0], [2.5, 2.5], [2.5, -2.5], [-2.5, 2.5], [-2.5, -2.5]]) B.cyl(x, 5.3, OZ + z, 0.011, HIGH + 1.02 - 5.3, 'steel', { sides: 6, collide: false });
+  // what the show is run with (src/game/show.cpp turns it and lights it): eight lamps that swing in their forks, their feet screwed under the girders;
+  // loudspeakers in a bow at the girders' ends; four pots by the stage's rim that throw sparks
+  const heads = [], speakers = [], pots = [];
+  for (const s of [-1, 1]) {
+    const z = OZ + s * 5.4;
+    for (const x of [-8.6, -3.3, 3.3, 8.6]) {
+      const id = fix();
+      B.box(x, 5.75, z, 0.3, 0.15, 0.46, 'hall_dark', seen); for (const q of [-1, 1]) B.box(x + q * 0.1, 5.88, z, 0.05, 0.03, 0.46, 'hall_steel', seen);
+      B.cyl(x, 5.735, z, 0.11, 0.016, 'hall_edge', { sides: 14, collide: false, fix: id });
+      heads.push([x, 5.735, z, id]);
+    }
+    for (const x of [-11.4, 11.4]) {
+      const e = side_(-x), id = fix();
+      B.box(x, 5.8, z, 0.7, 0.08, 0.5, 'hall_dark', seen);
+      for (let k = 0, y = 5.8, X = x; k < 5; k++) { const t = 0.05 + k * 0.09; y -= 0.245; X -= e * 0.245 * sin(t) * 0.8; B.box(X, y, z, 0.44, 0.235, 0.72, 'hall_dark', { collide: false, rz: e * -t }); B.box(X + e * 0.222 * cos(t), y + 0.02 - 0.222 * sin(t), z, 0.012, 0.19, 0.66, 'rubber', { collide: false, rz: e * -t }); if (!k) B.box(X + e * 0.235, y + 0.1, z, 0.01, 0.02, 0.1, 'hall_edge', { collide: false, fix: id }); }
+      speakers.push([x, 5.1, z]);
+    }
+  }
+  for (const a of [0.25, 0.75, 1.25, 1.75]) { const X = sin(a * PI) * 4.86, Z = OZ + cos(a * PI) * 4.86; B.box(X, 0, Z, 0.3, 0.24, 0.3, 'hall_dark', { ry: a * PI }); B.cyl(X, 0.24, Z, 0.07, 0.05, 'hall_steel', { sides: 10, collide: false }); pots.push([X, 0.3, Z]); }
   // six round lamps over the floor between the girders, each on its rod
   for (const [x, z] of [[-9, -12], [9, -12], [-9, 6], [9, 6], [0, 9], [0, -15]]) {
     const id = fix(), y = 5.6;
@@ -701,7 +720,9 @@ export function meridian({ B, lights, LEVEL }) {
     for (const s of [-1, 1]) (B.box(s * (X + 0.12), 0.5, z, 0.26, y1 - 0.5, 1.8, 'hall_dark'), B.box(s * (X + 0.27), 0.5, z, 0.02, y1 - 0.5, 1.5, 'hall_steel', seen));
     // its lid, with lamps under it that shine down into the water, and what it says to either side
     B.box(0, y1, z, X * 2 + 0.5, 0.72, 2, 'hall_dark');
-    for (const q of [-0.5, 0, 0.5]) for (const x of [-3.9, 0, 3.9]) B.box(x, y1 - 0.03, z + q, 3.3, 0.03, 0.12, 'tank_lamp', seen);
+    // (one lamp, all of it: it goes out when the water has gone, src/phys/flood.cpp)
+    tankLamp = fix();
+    for (const q of [-0.5, 0, 0.5]) for (const x of [-3.9, 0, 3.9]) B.box(x, y1 - 0.03, z + q, 3.3, 0.03, 0.12, 'tank_lamp', { collide: false, fix: tankLamp });
     for (const q of [-1, 1]) {
       const s = B.sub(0, z + q * 1.012, q > 0 ? 0 : PI);
       print(s, 0, y1 + 0.05, 0.01, 4.3, 0.614, 0.02, 'g_tickets');
@@ -722,7 +743,7 @@ export function meridian({ B, lights, LEVEL }) {
       else B.cyl(cx, top - 0.05, cz, R(0.2, 0.1), R(0.2, 0.1), m, { sides: 9, collide: false, rx: R(0.4, -0.4), rz: R(0.4, -0.4) });
     }
     // the light it throws on the floor either side
-    for (const q of [-1, 1]) for (const x of [-4.4, -1.5, 1.5, 4.4]) lights.push({ x, y: LEVEL + 3, z: z + q * 0.9, kind: 'spot', color: [2.6, 13, 19], way: [0, -0.62, q * 0.785], full: cos(0.6), ends: cos(1.25) });
+    for (const q of [-1, 1]) for (const x of [-4.4, -1.5, 1.5, 4.4]) lights.push({ x, y: LEVEL + 3, z: z + q * 0.9, kind: 'spot', color: [2.6, 13, 19], way: [0, -0.62, q * 0.785], full: cos(0.6), ends: cos(1.25), fix: tankLamp });
   }
 
   // ---------------------------------------------------------------- the second storey
@@ -1187,7 +1208,7 @@ export function meridian({ B, lights, LEVEL }) {
     // the storm: which way the wind blows the rain (m sideways for each it falls, x and z)
     storm: { wind: [0.16, -0.1] },
     // the aquarium: its water (x, z, x, z, from, to)
-    tank: { box: [-5.9, 16.1, 5.9, 17.7, 0.55, 4.95] },
+    tank: { box: [-5.9, 16.1, 5.9, 17.7, 0.55, 4.95], lamp: tankLamp },
     // (the rooms, for what is polished in them to mirror: x, z, x, z, from, to; tools/cook.cpp. The last four are what lies outside)
     rooms: [
       [-HX, 13, HX, HZ, 0, TOP], [-16, -19, 16, 13, 0, HIGH], [-20, -6, -16, 0, 0, LOW + 0.15], [16, -6, 20, 0, 0, LOW + 0.15], [-HX, -12, -20, 6, 0, LOW + 0.15], [-HX, 6, -20, 17, 0, LOW + 0.15], [-HX, -HZ, -20, -12, 0, LOW + 0.15],
@@ -1211,7 +1232,7 @@ export function meridian({ B, lights, LEVEL }) {
       // whoever comes in comes in out here, on their own side
       squares: [[[-24, 51.6, 24, 58.6], [-24, 51.6, 24, 58.6], [-43.6, 41, -33, 58], [33, 41, 43.6, 58]], [[-24, -58.6, 24, -50.4], [-24, -58.6, 24, -50.4], [-43.6, -58, -33, -42], [33, -45, 43.6, -36]]],
       top: { y: LEVEL + HIGH + 0.33, spots: [[-29.8, 13, -29.8, 10], [30, -11.6, 29.6, -8.4], [-5.4, -23.4, -2, -26.6], [6.8, 1.4, 0, -3], [-6.8, -7, 0, -3], [-26.4, -5, -30, -5], [33.2, 9.6, 30, 9.6]] },
-      belts, jets, beams: [[-36, TOP + 0.3, 30.6], [36, TOP + 0.3, 30.6], [-37, HIGH + 0.4, -30], [37, HIGH + 0.4, -30]],
+      belts, jets, heads, speakers, pots, beams: [[-36, TOP + 0.3, 30.6], [36, TOP + 0.3, 30.6], [-37, HIGH + 0.4, -30], [37, HIGH + 0.4, -30]],
       weather: 'Thunderstorm', breaker: [38.9, LEVEL, -21.65, 39.7, LEVEL + 1.35, -21.65],
     },
     // (as shared/harrow.js's)

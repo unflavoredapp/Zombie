@@ -1,7 +1,7 @@
 #include "phys.h"
 
-void Belt::go(float dt) {
-  if (dead) v = v > 0 ? std::max(0.0f, v - 4 * dt) : std::min(0.0f, v + 4 * dt);
+void Belt::go(float dt, bool power) {
+  if (dead || !power) way = dead ? way : 0, v = v > 0 ? std::max(0.0f, v - 4 * dt) : std::min(0.0f, v + 4 * dt);
   else {
     if (used) rest = WAITS; else if ((rest -= dt) <= 0) way = 0;
     float to = way * PACE;
@@ -119,6 +119,6 @@ void PhysWorld::beltsStep(float dt) {
       c.add(b.out({-b.wide * 0.5f, 0, k * b.len / Belt::PARTS})); c.add(b.out({b.wide * 0.5f, b.rise, (k + 1) * b.len / Belt::PARTS}));
       changed.push_back(c);
     }
-    b.go(dt);
+    b.go(dt, power);
   }
 }

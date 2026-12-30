@@ -1,6 +1,54 @@
 [
  [
   "30.12.2026",
+  "Fix",
+  "The black ground is gone",
+  "On some graphics chips the ground outside stayed black, and walls and trees had gaps. The game now checks your card behind the loading screen and draws so that nothing is missing."
+ ],
+ [
+  "30.12.2026",
+  "Match",
+  "Room to breathe in Free For All",
+  "After your first life you come back anywhere on the map where nobody sees you, not where the last fight was."
+ ],
+ [
+  "30.12.2026",
+  "Game",
+  "A smoother start",
+  "Everything a map needs is made ready behind the loading screen, not in the middle of your first fight."
+ ],
+ [
+  "30.12.2026",
+  "Game",
+  "F12 takes a picture",
+  "You find it in the folder \"pictures\" beside the game."
+ ],
+ [
+  "30.12.2026",
+  "Map",
+  "The show",
+  "Every few minutes the hall of Meridian goes dark for 24 seconds: music, lamps that swing, sparks round the stage. You see less, and nobody hears you coming."
+ ],
+ [
+  "30.12.2026",
+  "Map",
+  "Cut the power",
+  "There is a panel in the plant room. Press E at it and the whole house goes dark but for its red emergency light. After a while the power comes back by itself."
+ ],
+ [
+  "30.12.2026",
+  "Map",
+  "Light outside",
+  "The ground outside is no longer black. The pools are lit and have fountains, searchlights sweep the clouds, and the trees move in the wind."
+ ],
+ [
+  "30.12.2026",
+  "Match",
+  "Rubble does not kill you any more",
+  "Only what falls on your head or flies at you hurts. Climbing over what has come down does nothing."
+ ],
+ [
+  "30.12.2026",
   "Map",
   "Meridian Hall grows",
   "Both teams start outside, before a grand front of glass in the storm. There is a loading yard, a plant room and a roof to fight on, more ways to everything, and the bomb sites lie somewhere else."

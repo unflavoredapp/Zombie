@@ -57,6 +57,9 @@ class Play {
   void leave();
   void tell(RoomOf& r) const;              // how it stood when we left: the room goes on from there
   float loaded() const { return loading.load(); }
+  bool warming() const { return show == LOADING && warm > 0; }   // everything is drawn once behind the loading screen
+  bool warmLeft() const;                                          // ...it is not through with that yet
+  bool warmPlain() const { return warm > 1 && (warm <= 7 || warm > 28); }   // ...and just now it is the place alone that is looked at
   std::string loadingWhat;
 
   // ---- what the screens over it read
@@ -70,7 +73,7 @@ class Play {
   const MapData* map() const { return data.get(); }
   std::vector<Player> pl;                  // as of the last step
   Player mine;
-  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
   std::deque<FeedLine> feed;
   std::deque<ScoreLine> gains;             // the newest in front
   int gainSum = 0, gainShown = 0, gainKills = 0;
@@ -110,9 +113,12 @@ class Play {
   bool then() const { return show == REPLAY || show == FINAL || show == MVP; }
   bool leftEarly = false;
   void dev(const std::string& what, float x, float y, float z);
+  int warm = 0;
   int tailOf = -1; float tailD = 3, tailA = 0;    // (DEV: somebody seen from outside, always from the same side)
+  Camera devCam = [] { Camera c; c.fov = 0; return c; }();                              // (DEV: a place of its own to look from; fov 0: none)
 
  private:
+  bool warmUp();
   const Pack *assets = nullptr, *maps = nullptr;
   std::unique_ptr<MapData> data;
   std::vector<Model> models_;

@@ -223,6 +223,10 @@ void Gpu::makeStates() {
   raster(R_SHADOWBOTH, D3D11_CULL_NONE, 3, 2.2f, false, false);
   raster(R_DECAL, D3D11_CULL_NONE, 200, 1.5f, true, false);
   raster(R_CLIP, D3D11_CULL_NONE, 0, 0, true, true);
+  // (a few of the smallest steps there are, by how near the triangle comes: a card that works a corner out a bit differently the second time would leave black what it
+  // then takes to lie behind itself)
+  raster(R_AGAIN, D3D11_CULL_BACK, 4, 0.02f, true, false);
+  raster(R_AGAINBOTH, D3D11_CULL_NONE, 4, 0.02f, true, false);
   auto sampler = [&](int k, D3D11_FILTER f, D3D11_TEXTURE_ADDRESS_MODE a, int aniso, D3D11_COMPARISON_FUNC c) {
     D3D11_SAMPLER_DESC d{};
     d.Filter = f; d.AddressU = d.AddressV = d.AddressW = a; d.MaxAnisotropy = aniso; d.ComparisonFunc = c; d.MaxLOD = D3D11_FLOAT32_MAX;

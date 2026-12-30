@@ -644,6 +644,13 @@ void Hud::draw(Play& p, float fps) {
   if (p.show != Play::FALLING && p.show != Play::JOIN) heads(p);
   if (p.show == Play::LIVE) { aim(p); hurt(p); }
   if (!p.classScreen) { top(p); bombs(p); info(p, fps); }
+  // (what is there to be used, where one stands and looks)
+  if (p.show == Play::LIVE && !p.classScreen && p.board.panel) {
+    const std::string k = settings.label(A_USE), t = "Cut the power";
+    const float a = ui.width(k, F_SAIRA_BOLD, 14) + 14, w = a + 9 + ui.width(t, F_SAIRA_BOLD, 14), x = ui.W / 2 - w / 2, y = ui.H * 0.62f;
+    ui.panel({x, y, a, 22}, {Ink(0xf2f6f8, 0.95f), Ink(0xf2f6f8, 0.95f), 3}); ui.textIn({x, y, a, 22}, k, F_SAIRA_BOLD, 14, Ink(0x101a20));
+    ui.text(x + a + 9, y + 16, t, F_SAIRA_BOLD, 14, WHITE, LEFT_, 0, 1.5f);
+  }
   if (!p.classScreen) {
     // the map round the top right corner
     const float s = 162;

@@ -51,7 +51,7 @@ StormNow Storm::at(double t) const {
   const float w = much(t);
   o.wind = wind * ((0.55f + 0.85f * w) * (1 + 0.35f * (float)std::sin(t * 0.31) + 0.25f * (float)std::sin(t * 0.83 + 1.7)));
   o.rain = clampv(0.30f + 0.62f * w + 0.08f * (float)std::sin(t * 0.09 + seed % 7) + 0.06f * (float)std::sin(t * 0.37), 0.28f, 1.0f);
-  o.sky = vec3(0.115f, 0.108f, 0.120f) * (1.12f - 0.22f * w);
+  o.sky = vec3(0.225f, 0.215f, 0.245f) * (1.12f - 0.22f * w);
   float most = 0;
   each(t, 1.6, [&](const Strike& s) {
     float g = glow(s, t), near = 1 / (1 + std::pow(s.far / 620, 1.5f));

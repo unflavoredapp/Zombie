@@ -68,7 +68,7 @@ class Gpu {
 
   enum Blend { SOLID, ALPHA, PREMUL, ADD, NOCOLOR, BLEND_COUNT };
   enum Depth { D_WRITE, D_TEST, D_EQUAL, D_OFF, D_SHADOW, DEPTH_COUNT };
-  enum Raster { R_BACK, R_BOTH, R_SHADOW, R_SHADOWBOTH, R_DECAL, R_CLIP, RASTER_COUNT };
+  enum Raster { R_BACK, R_BOTH, R_SHADOW, R_SHADOWBOTH, R_DECAL, R_CLIP, R_AGAIN, R_AGAINBOTH, RASTER_COUNT };   // (AGAIN: what has been measured already, a hair nearer)
   void state(Blend b, Depth d, Raster r);
   void targets(ID3D11RenderTargetView* a, ID3D11DepthStencilView* d, int w, int h, ID3D11RenderTargetView* b = nullptr);
   void vsTex(int slot, ID3D11ShaderResourceView* s) { ctx->VSSetShaderResources(slot, 1, &s); }

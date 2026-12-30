@@ -38,6 +38,11 @@ cbuffer Frame : register(b0) {
   float4 tankMore;         // the height of its sand and of its water, how long ago it burst (less than nothing: it has not), how bright its lamps are
   float4 floodFrom;        // the water that has run out of it: the corner of its squares, 1 / how far they reach
   float4 floodMore;        // the height of the floor; 1: there is some; which way it fell; how much is still in the tank
+  float4 dimLo[2];         // two stretches of the place whose own light is down for a while (the hall during the show, all of it when the power is cut): from...
+  float4 dimHi[2];         // ...to
+  float4 dimCol[2];        // ...and what is left of it, colour by colour; w: 1, there is one
+  float4 gale;             // which way the wind goes (x, z), how hard it blows this moment
+  float4 skySpot[4];       // where a searchlight meets the clouds: x, z, how wide it is there, how bright
 };
 
 SamplerState smpAniso : register(s0);     // round and round
@@ -65,6 +70,11 @@ Texture2D<float> leftOpen : register(t18);         // ...and each point in the o
 Texture2D<float4> floodTex : register(t23);        // for each square of it: how deep, how fast each way, how white
 
 float sq(float x) { return x * x; }
+// a light that is no number at all is none: else it would leave a black hole in whatever it is added to. (One card rounds what stands under a root to a hair
+// below nothing where another does not)
+float3 sane(float3 c) { return (asuint(c) & 0x7f800000u) == 0x7f800000u ? 0 : c; }
+float4 sane(float4 c) { return (asuint(c) & 0x7f800000u) == 0x7f800000u ? 0 : c; }
+float3 skySeen(float3 r, float dull) { return sane(skyCube.SampleLevel(smpLinear, r, dull).rgb); }
 // ---- water
 float4 floodAt(float2 xz) { float2 u = (xz - floodFrom.xy) * floodFrom.zw; return floodMore.y < 0.5 || any(u < 0) || any(u > 1) ? 0 : floodTex.SampleLevel(smpLinear, u, 0); }
 float waterOver(float2 xz) { return tankMore.z < 0 ? tankMore.y : tankMore.x + (floodMore.y > 0.5 ? floodTex.SampleLevel(smpLinear, (xz - floodFrom.xy) * floodFrom.zw, 0).r : 0); }
@@ -80,6 +90,15 @@ float tankWay(float3 p, float3 d) {
   float3 lo = float3(tank.x - tank.z, tankMore.x - 0.2, tank.y - tank.w), hi = float3(tank.x + tank.z, waterOver(p.xz), tank.y + tank.w);
   float3 w = 1 / (abs(d) < 1e-4 ? 1e-4 : d), m = max((lo - p) * w, (hi - p) * w);
   return max(0, min(m.x, min(m.y, m.z)));
+}
+// where a corner of the world comes to lie on the screen: worked out to the last bit the same way by every shader that asks (a card may round it another way in
+// each of them otherwise, and then what was measured first is not met again by what is drawn after)
+float4 placed(float3 p) { precise float4 o = mul(viewProj, float4(p, 1)); return o; }
+// how much of its own light the place has on at p
+float3 houseAt(float3 p) {
+  float3 h = house;
+  [unroll] for (int k = 0; k < 2; k++) [flatten] if (dimCol[k].w > 0) h *= lerp(dimCol[k].rgb, 1, saturate(length(max(max(dimLo[k].xyz - p, p - dimHi[k].xyz), 0)) * 0.55));
+  return h;
 }
 float openLeft(float3 p) {
   if (fit.y < 0.5) return 1;
@@ -161,8 +180,9 @@ bool roomAt(float3 wp, float3 n, float3 r, float rough, out float3 c) {
   float t = max(0.05, min(m.x, min(m.y, m.z)));
   float3 d = wp + r * t - roomEye[k].xyz;
   float wide = 2.6 * rough * rough * t / max(0.3, length(d));
-  c = roomCube.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 81.5))).rgb * (house * roomEye[k].w);
+  c = roomCube.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 81.5))).rgb * houseAt((roomLo[k].xyz + roomHi[k].xyz) * 0.5) * roomEye[k].w;
   [branch] if (storm > 0.5) c += skyNow.rgb * sq(roomFlash.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 40.7))));
+  c = sane(c);
   return true;
 }
 // ---- what is seen in a wet floor, looked for in the picture itself: how far off things are now, and how they looked a frame ago. Along r from wp, over the
@@ -204,7 +224,7 @@ float4 echoAt(float3 wp, float3 r, float2 at) {
   float4 l = mul(lastViewProj, float4(eye + (eyeRight * (q.x * tanX) + eyeUp * (q.y * tanY) + eyeFwd) * min(z2, 400), 1));
   float2 v = l.xy / l.w * float2(0.5, -0.5) + 0.5;
   if (any(v < 0) || any(v > 1)) return 0;
-  return float4(min(lastPic.SampleLevel(smpLinear, v, 0).rgb, 24) * echo.y, sure);
+  return sane(float4(min(lastPic.SampleLevel(smpLinear, v, 0).rgb, 24) * echo.y, sure));
 }
 struct Skin { float3 albedo; float rough; float3 n; float metal; float3 f0; float ao; };
 
@@ -239,6 +259,6 @@ float3 lampsOn(Skin s, float3 v, float3 wp) {
     if (lightCol[i].w > 0.5) { float c = dot(-l, lightWay[i].xyz); f *= smoothstep(lightWay[i].w, lerp(lightWay[i].w, 1.0, 0.6), c); }
     sum += lit(s, v, l, lightCol[i].rgb * f);
   }
-  return sum;
+  return sane(sum);
 }
 #endif

@@ -174,20 +174,32 @@ void PhysWorld::splitBody(int k) {
   events.push_back({PhysEvent::CHIPS, pieces[list[0]].stuff, B.joltAt, {0, 1, 0}, clampv(std::cbrt(B.mass / 900), 0.3f, 2.0f), clampv(B.mass / 60, 4.0f, 40.0f)});
 }
 
-float PhysWorld::crushed(vec3 p, float r, float h, u32& by) const {
+// how hard something comes down on whoever is there (v: how fast he goes himself): on his head and shoulders, out of the air, faster than he falls with it; or it
+// is thrown at him and flies. What gives under his feet as he climbs over it, what slides, what he shoves aside: that is nothing
+float PhysWorld::crushed(vec3 p, vec3 v_, float r, float h, u32& by, u32& what) const {
   float worst = 0;
+  const float neck = p.y + h * 0.62f;
   for (auto& B : bodies) {
     if (!B.alive || B.asleep || B.mass < 6) continue;
-    float v = length(B.v);
-    if (v < 2.2f || !(p.x > B.box.lo.x - r && p.x < B.box.hi.x + r && p.z > B.box.lo.z - r && p.z < B.box.hi.z + r && p.y < B.box.hi.y && p.y + h > B.box.lo.y)) continue;
+    // (it has to be going itself: whoever runs into something that lies there or rolls has not been hit by it)
+    const float down = v_.y - B.v.y, along = std::hypot(B.v.x - v_.x, B.v.z - v_.z);
+    const bool falls = down > 3.4f && B.v.y < -3.4f, flies = along > 8.0f && std::hypot(B.v.x, B.v.z) > 7.5f;
+    const float v = falls ? std::max(down, flies ? along : 0.0f) : along;
+    if (!(falls || flies) || !(p.x > B.box.lo.x - r && p.x < B.box.hi.x + r && p.z > B.box.lo.z - r && p.z < B.box.hi.z + r && p.y < B.box.hi.y && p.y + h > B.box.lo.y)) continue;
     mat3 R = toMat3(B.q);
     vec3 m{p.x, p.y + h * 0.5f, p.z}, l = mulT(R, m - B.x);
     for (size_t i = 0; i < B.obb.size(); i++) {
       const Obb& o = B.obb[i];
       vec3 q = mulT(o.m, l - o.c), e{std::fabs(q.x) - o.h.x, std::fabs(q.y) - o.h.y, std::fabs(q.z) - o.h.z};
       if (e.x > r + 0.05f || e.z > r + 0.05f || e.y > h * 0.5f || maxOf(e) > h * 0.5f) continue;
-      float hard = std::min(B.mass, 900.0f) * v / 80;
-      if (hard > worst) { worst = hard; by = B.by; }
+      // (where it touches him: nothing that comes at him from below his neck has come down on him; and nothing flies at him that goes the other way)
+      const vec3 top{p.x, p.y + h, p.z}, c = B.x + R * (o.c + o.m * [&] { vec3 k = mulT(o.m, mulT(R, top - B.x) - o.c); return vec3(clampv(k.x, -o.h.x, o.h.x), clampv(k.y, -o.h.y, o.h.y), clampv(k.z, -o.h.z, o.h.z)); }());
+      const bool onHead = falls && c.y > neck && std::hypot(c.x - p.x, c.z - p.z) < r + 0.06f, atHim = flies && (m.x - B.x.x) * (B.v.x - v_.x) + (m.z - B.x.z) * (B.v.z - v_.z) > 0;
+      if (!onHead && !atHim) continue;
+      // (and only what of it is over him has its weight on him: of a long thin strip that is next to nothing)
+      const float part = std::min(1.0f, 0.4f / std::max(0.01f, o.h.x)) * std::min(1.0f, 0.4f / std::max(0.01f, o.h.y)) * std::min(1.0f, 0.4f / std::max(0.01f, o.h.z)) / (float)std::max<size_t>(1, B.obb.size());
+      float hard = std::min(B.mass * std::min(1.0f, part * 1.6f), 700.0f) * v / 80;
+      if (hard > worst) { worst = hard; by = B.by; what = B.id; }
       break;
     }
   }

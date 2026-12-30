@@ -32,6 +32,8 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   blackTex = gpu.texture(1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TU_SHOW, 1, 1, &e);
   tiny = gpu.texture(1, 1, DXGI_FORMAT_R32_FLOAT, TU_TARGET);
   for (auto& r : tinyRead) { D3D11_TEXTURE2D_DESC s{}; s.Width = s.Height = 1; s.MipLevels = s.ArraySize = 1; s.Format = DXGI_FORMAT_R32_FLOAT; s.SampleDesc.Count = 1; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ; gpu.dev->CreateTexture2D(&s, nullptr, &r); }
+  count = gpu.texture(96, 54, DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET);
+  { D3D11_TEXTURE2D_DESC s{}; s.Width = count.w; s.Height = count.h; s.MipLevels = s.ArraySize = 1; s.Format = count.fmt; s.SampleDesc.Count = 1; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ; gpu.dev->CreateTexture2D(&s, nullptr, &countRead); }
   makeTargets();
   for (int i = 0; i < matCount() && i < 256; i++) {
     const MatDef& m = matDefs()[i];
@@ -43,7 +45,7 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
     mats.v.look[i] = {(float)s, m.metal, m.bump, w};
     // (what moves on it: world.hlsl)
     std::string_view name = m.name;
-    float kind = name == "hall_run" ? 1.0f : name == "hall_ring" ? 2.0f : name == "city" ? 3.0f : name == "print0" || name == "print1" ? 4.0f : m.flags & MF_PRINT && m.glow > 0 ? 5.0f : name == "globe_ring" ? 6.0f : name == "pool_water" ? 7.0f : name == "tank_glass" ? 8.0f : 0.0f;
+    float kind = name == "hall_run" ? 1.0f : name == "hall_ring" ? 2.0f : name == "city" ? 3.0f : name == "print0" || name == "print1" ? 4.0f : m.flags & MF_PRINT && m.glow > 0 ? 5.0f : name == "globe_ring" ? 6.0f : name == "pool_water" ? 7.0f : name == "tank_glass" ? 8.0f : name == "sign_green" || name == "emissive_red" ? 9.0f : name == "leaves" || name == "weeds" ? 10.0f : 0.0f;
     mats.v.more[i] = {std::string_view(m.surface) == "plaster_worn" ? (float)surfaceOf("plaster") : -1.0f, kind, (float)surfaceOf("print0"), 0};
   }
   return true;
@@ -188,7 +190,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
   makeRooms(rooms_);
   makeRain(m);
   makeLamps(m);
-  histOk = false; shadowsOld = true;
+  histOk = false; shadowsOld = true; ways = {};
   logf("render: %s, %zu corners, %zu triangles, %d squares, %.2f s", m.id.c_str(), verts, idx / 3, nx * nz, now() - t0);
 }
 void Renderer::putCell(int k, Cell c) {
@@ -583,7 +585,12 @@ void Renderer::shadows(const View& v) {
   if (!shadow || luma(sunNow) < 0.02f) return;
   float reach[3] = {10, 34, 110}, from = 0.05f;
   int size = shadow.w;
-  bool all_ = shadowsOld || v.cut || q.rich || v.storm.on;
+  // (lightning is there for a few frames: what is further off is drawn as it begins, and stands for as long as it lasts)
+  static vec3 struck{0, 0, 0};
+  static float struckAt = -9;
+  const bool bolt_ = stormy && v.storm.on, begins = bolt_ && (length2(sunWay - struck) > 1e-5f || std::fabs(v.time - struckAt) > 0.45f);
+  if (bolt_) { if (begins) struck = sunWay, struckAt = v.time; }
+  bool all_ = shadowsOld || v.cut || (bolt_ ? begins : q.rich);
   shadowsOld = false;
   F.sunSplit = {reach[0], reach[1], reach[2], 3};
   F.sunTexel.w = 1.0f / size;
@@ -592,13 +599,13 @@ void Renderer::shadows(const View& v) {
   float ty = std::tan(v.cam.fov / 2), tx = ty * gpu.width / std::max(1, gpu.height), k2 = tx * tx + ty * ty;
   for (int c = 0; c < 3; c++) {
     // (on low the two further ones take turns: a sixtieth of a second later there is not seen)
-    if (!all_ && c && (c == 1) != (frameNo % 2 == 0)) { from = reach[c] * 0.92f; continue; }
+    if (!all_ && c && (bolt_ || (c == 1) != (frameNo % 2 == 0))) { from = reach[c] * 0.92f; (&F.sunTexel.x)[c] = keptTexel[c]; continue; }
     // the ball round what the eye sees between here and there
     float n = from, f = reach[c], r;
     vec3 mid;
     if (k2 >= (f - n) / (f + n)) { mid = v.cam.eye + fwd * f; r = f * std::sqrt(k2); }
     else { mid = v.cam.eye + fwd * (0.5f * (f + n) * (1 + k2)); r = 0.5f * std::sqrt((f - n) * (f - n) + 2 * (f * f + n * n) * k2 + (f + n) * (f + n) * k2 * k2); }
-    if (!all_ && c) r *= 1.10f;   // (and holds a little more, for the turn of a head until its next)
+    if ((bolt_ || !all_) && c) r *= 1.10f;   // (and holds a little more, for the turn of a head until its next)
     r = std::ceil(r * 8) / 8;
     float texel = 2 * r / size, depthR = 160;
     mat4 look = lookAt(mid + L * depthR, mid, up);
@@ -610,7 +617,7 @@ void Renderer::shadows(const View& v) {
     mat4 toTex;
     toTex.m[0] = 0.5f; toTex.m[5] = -0.5f; toTex.m[12] = 0.5f; toTex.m[13] = 0.5f;
     F.sun[c] = toTex * all;
-    (&F.sunTexel.x)[c] = texel;
+    (&F.sunTexel.x)[c] = keptTexel[c] = texel;
     gpu.targets(nullptr, shadow.dsv[c], size, size);
     gpu.ctx->ClearDepthStencilView(shadow.dsv[c], D3D11_CLEAR_DEPTH, 1, 0);
     cast.v = all;
@@ -691,7 +698,8 @@ void Renderer::world(const View& v) {
   F.sunDir = sunWay; F.sunCol = sunNow; F.expose = exposure;
   F.storm = wild ? 1.0f : 0.0f; F.house = wild ? st.house : 1.0f; F.raining = wild ? st.rain : 0.0f; F.skyNow = {st.sky, st.flash}; F.bolt = {st.way, st.near};
   F.rainFrom = rainFrom; F.rainTop = {rainTop.x, rainTop.y, st.wind.x, st.wind.y};
-  const bool echoes = q.ao && q.rich && q.smooth && histOk && !v.cut;
+  { float w = std::hypot(st.wind.x, st.wind.y); F.gale = w > 1e-3f ? vec4(st.wind.x / w, st.wind.y / w, std::min(1.6f, w * 5.5f), 0) : vec4(1, 0, 0, 0); }   // (how far the rain leans says how hard it blows)
+  const bool echoes = q.ao && q.rich && q.smooth && histOk && !v.cut && !ways.noEcho;
   F.echo = {echoes ? 1.0f : 0.0f, 1 / std::max(1e-4f, histExpose), 0, 0};
   F.fogCol = env.fog; F.fogK = 1.1f / std::max(10.0f, env.fogFar); F.skyUp = env.skyUp; F.fogBase = map ? map->groundAt(0, 0) : 0;
   F.screen = {(float)rw, (float)rh}; F.invScreen = {1.0f / rw, 1.0f / rh}; F.nudge = nudge; F.nearZ = NEAR_Z; F.frameNo = (float)(smooth ? frameNo % 64 : 0);
@@ -704,7 +712,7 @@ void Renderer::world(const View& v) {
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   frame.put(0); mats.put(1);
   gpu.clearTex(0, 16); gpu.clearTex(16, 8);
-  if (wild) rainFalls(v);
+  if (wild) { rainFalls(v); gpu.vsTex(13, rainMap.srv); }   // (leaves ask it whether the wind gets to them)
   if (lampsOld) { lampsWork(); mats.put(1); }
   if (holesOld) holesWork();
   shadows(v);
@@ -751,6 +759,10 @@ void Renderer::world(const View& v) {
   }
   // ---- what it looks like
   mats.put(1);
+#if defined(DEV)
+  // (a card that works out where a corner lies a little differently the second time)
+  if (getenv("OG_BENT")) { mat4 keep = F.viewProj; for (int i = 0; i < 4; i++) F.viewProj.m[i * 4 + 3] *= 1 + (float)atof(getenv("OG_BENT")); frame.put(0); F.viewProj = keep; }
+#endif
   float zero[4] = {0, 0, 0, 1}, far_[4] = {100, 100, 0, 0};
   gpu.ctx->ClearRenderTargetView(moved.rtv[0], far_);
   gpu.ctx->ClearRenderTargetView(color.rtv[0], zero);
@@ -762,12 +774,20 @@ void Renderer::world(const View& v) {
   gpu.psTex(23, flood ? flood.srv : blackTex.srv);
   gpu.psTex(8, shadow.srv); gpu.psTex(9, skyBox.srv); gpu.psTex(10, dark ? aoSoft.srv : white.srv); gpu.psTex(11, noise.srv);
   if (wild) { gpu.psTex(13, rainMap.srv); gpu.psTex(14, wet[wetAt].srv); gpu.psTex(15, roomFlash.srv); }
-  bool low = !q.rich;
-  gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BACK);
+  bool low = !q.rich || ways.plainLight;
+  Gpu::Depth past = Gpu::D_TEST;
+  if (ways.ownDepth) { past = Gpu::D_WRITE; gpu.ctx->ClearDepthStencilView(depth.dsv[0], D3D11_CLEAR_DEPTH, 0, 0); }
+  // (nothing but what lies foremost gets past what was measured. Not "just as far off": not every card works that out twice the same)
+  gpu.state(Gpu::SOLID, past, Gpu::R_AGAIN);
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1" : "world_ps"), inWorld);
-  drawCells(0, eyeSees, 1, order);
+  drawCells(0, eyeSees, 1, plain);
   drawLoose(0, 1);
-  gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BOTH);
+  if (!shot.empty()) {
+    gpu.psTex(19, holeList.srv); gpu.psTex(20, holeHash.srv);
+    gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1,HOLES=1" : "world_ps:HOLES=1"), inWorld);
+    drawCells(0, eyeSees, 1, shot);
+  }
+  gpu.state(Gpu::SOLID, past, Gpu::R_AGAINBOTH);
   gpu.use(gpu.vs("world_vs"), gpu.ps(low ? "world_ps:LOW=1,CUT=1" : "world_ps:CUT=1"), inWorld);
   drawCells(1, eyeSees, 1, order);
   drawLoose(1, 1);
@@ -784,6 +804,7 @@ void Renderer::world(const View& v) {
   // ---- what is seen through, the furthest first
   if (wild && !low) { gpu.targets(nullptr, nullptr, 1, 1); gpu.ctx->CopyResource(behind.res, color.res); gpu.targets(color.rtv[0], depth.dsv[0], rw, rh); gpu.psTex(16, behind.srv); }
   if (reefWater) reefWater();
+  if (yardWater) yardWater();
   mats.put(1);
   gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv);
   gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
@@ -793,6 +814,7 @@ void Renderer::world(const View& v) {
   drawLoose(2, 1);
   if (reefGlass) reefGlass();
   if (wild) { gpu.timeMark("sky, glass"); drawRain(v); gpu.timeMark("rain"); }
+  if (yardShafts) yardShafts();
   if (moreClear) moreClear();
   gpu.timeMark("sky, glass");
   lastSteady = steady;
@@ -861,6 +883,60 @@ void Renderer::soften() {
 void Renderer::blank(vec3 c) {
   float f[4] = {c.x, c.y, c.z, 1};
   gpu.ctx->ClearRenderTargetView(gpu.back.rtv[0], f);
+}
+void Renderer::tallyAsk() {
+  if (!countRead) return;
+  gpu.targets(nullptr, nullptr, 1, 1);
+  gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  gpu.clearTex(0, 12);
+  gpu.targets(count.rtv[0], nullptr, count.w, count.h);
+  post.v.px = {1.0f / rw, 1.0f / rh, (float)rw, (float)rh};
+  post.put(1);
+  gpu.psTex(0, color.srv); gpu.psTex(2, depth.srv);
+  gpu.use(gpu.vs("screen_vs"), gpu.ps("tally_ps"), nullptr);
+  gpu.triangle();
+  gpu.clearTex(0, 4);
+  gpu.targets(nullptr, nullptr, 1, 1);
+  gpu.ctx->CopyResource(countRead, count.res);
+  counting = true;
+}
+bool Renderer::tallyTold(Tally& t) {
+  if (!counting) return false;
+  D3D11_MAPPED_SUBRESOURCE m{};
+  if (FAILED(gpu.ctx->Map(countRead, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m))) return false;
+  int solid = 0, black = 0, odd = 0;
+  for (int y = 0; y < count.h; y++) for (int x = 0; x < count.w; x++) { const u8* p = (const u8*)m.pData + (size_t)y * m.RowPitch + x * 4; solid += p[0] > 127; black += p[1] > 127; odd += p[2] > 127; }
+  gpu.ctx->Unmap(countRead, 0);
+  counting = false;
+  t.solid = (float)solid / (count.w * count.h); t.black = (float)black / std::max(1, solid); t.odd = (float)odd / (count.w * count.h);
+  return true;
+}
+Renderer::Tally Renderer::tally() {
+  Tally t;
+  tallyAsk();
+  gpu.ctx->Flush();
+  for (int i = 0; i < 400 && counting && !tallyTold(t); i++) Sleep(1);
+  return t;
+}
+// ...as any program for pictures reads it, every so many dots of it; tells how much of it is black
+bool Renderer::picture(const std::string& path, int every, float* black) {
+  std::vector<u8> px;
+  if (!gpu.grab(gpu.back, px)) return false;
+  const int w = gpu.width / every, h = gpu.height / every, row = (w * 3 + 3) & ~3;
+  std::vector<u8> o(54 + (size_t)row * h, 0);
+  auto put = [&](size_t at, u32 v) { std::memcpy(&o[at], &v, 4); };
+  o[0] = 'B'; o[1] = 'M'; put(2, (u32)o.size()); put(10, 54); put(14, 40); put(18, (u32)w); put(22, (u32)h); o[26] = 1; o[28] = 24; put(34, (u32)(row * h));
+  size_t dark = 0;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    int s[3] = {0, 0, 0};
+    for (int b = 0; b < every; b++) for (int a = 0; a < every; a++) for (int c = 0; c < 3; c++) s[c] += px[(((size_t)y * every + b) * gpu.width + x * every + a) * 3 + c];
+    u8* q = &o[54 + (size_t)(h - 1 - y) * row + x * 3];
+    for (int c = 0; c < 3; c++) q[2 - c] = (u8)(s[c] / (every * every));
+    dark += q[0] + q[1] + q[2] < 5;
+  }
+  if (black) *black = (float)dark / std::max(1, w * h);
+  return writeFile(path.c_str(), o.data(), o.size());
 }
 bool Renderer::snap(const char* path) {
   std::vector<u8> px;

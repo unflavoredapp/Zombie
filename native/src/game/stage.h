@@ -7,7 +7,9 @@
 #include "arms.h"
 #include "bodies.h"
 #include "flights.h"
+#include "show.h"
 #include "storm.h"
+#include "yard.h"
 
 enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512 };
 // one of them, as he is at a moment
@@ -32,6 +34,7 @@ struct Moment {
   std::vector<One> all;
   std::vector<Thing1> thrown, lying;
   std::vector<BeltNow> belts;
+  float powerT = 0, powerS = 99;                 // Match's: the house without its power, and since when
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
 };
 using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
@@ -53,6 +56,7 @@ class Stage {
   void event(const Ev& e, const PhysWorld* w);
   void sounds(const Ev& e, const PhysWorld* w);
   void draw(View& v);
+  void leave();                  // the match is over with: nothing of its place goes on
   void cut();                    // somewhere else, or some other time: nothing goes on from before
   Match* match = nullptr;        // (its rules of spread and climb)
   Arms arms;
@@ -73,6 +77,9 @@ class Stage {
   double clock = 0;              // ...and by the match's own clock, of what is shown
   Storm storm;
   Flights flights;
+  Yard yard;
+  Show hall;
+  float powerT = 0, powerS = 99;
   std::vector<float> lifts;      // how much higher each of them is shown than he is: on a step of an escalator
   float indoors = 0;
   float gasRed = 0;

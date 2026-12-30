@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
       if (e.k == Ev::SHOT) shots++;
       if (e.k == Ev::HEAL && !e.n) healed++;
       if (e.k == Ev::MARK) hits++;
-      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : "?"]++; lives.push_back(M.pl[e.who].aliveT); }
+      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : e.dir.y < -0.99f ? "(rubble)" : e.by == NOONE ? "(nobody)" : "(car or the like)"]++; lives.push_back(M.pl[e.who].aliveT); }
       if (e.k == Ev::ROUND) std::printf("  round %d at %.0f s, %d:%d\n", e.n, M.time, M.rounds[0], M.rounds[1]);
       auto up = [&](int side) { int n = 0; for (auto& p : M.pl) n += p.used && p.alive && p.team == side; return n; };
       if (e.k == Ev::ARMED && e.n) std::printf("  armed at %.0f, %d against %d\n", M.time, up(M.attackers), up(M.attackers ^ 1)), armed++;

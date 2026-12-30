@@ -66,7 +66,7 @@ void Reef::frame(float dt) {
   ago = now.since < 0 ? -1 : fresh || ago < 0 ? now.since : ago + dt;
   const vec3 mid = now.tank.mid(), half = now.tank.half();
   F.tank = {mid.x, mid.z, half.x, half.z};
-  F.tankMore = {now.sand, now.top + 0.012f * std::sin(renderer.frame.v.time * 1.1f), ago, 1.0f * renderer.lampLeft({mid.x, now.top - 0.2f, mid.z}) * F.house};
+  F.tankMore = {now.sand, now.top + 0.012f * std::sin(renderer.frame.v.time * 1.1f), ago, renderer.lampLeft({mid.x, now.top - 0.2f, mid.z}) * F.house * (F.dimCol[1].w > 0 ? F.dimCol[1].y : 1.0f)};
   F.floodFrom = {now.x0, now.z0, 1 / (now.nx * Flood::CELL), 1 / (now.nz * Flood::CELL)};
   F.floodMore = {now.floor, now.loose && !now.h.empty() ? 1.0f : 0.0f, (float)now.side, now.left};
   if (fresh && now.loose && !now.h.empty()) {

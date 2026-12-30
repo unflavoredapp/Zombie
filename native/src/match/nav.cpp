@@ -64,6 +64,9 @@ template <class F> void Nav::each(int n, F f) const {
       const Node& b = nodes[m];
       float d = b.y - a.y;
       if (d > OVER || d < -DOWN) continue;
+      // (each stands as far from the other as he can: a pane, a sheet of something is between them, right on the line)
+      if (k < 4 && (DX[k] * a.ox < 0 && DX[k] * b.ox > 0)) continue;
+      if (k < 4 && (DZ[k] * a.oz < 0 && DZ[k] * b.oz > 0)) continue;
       if (std::fabs(d) <= UP) { if (k < 4) open[k] = true; f(m, (k < 4 ? 1.0f : 1.414f) + (b.low ? 1.4f : 0) + b.wall * 0.35f + b.danger * 0.02f, (u8)(b.low ? 2 : 0)); }
       else if (k < 4 && d > 0) f(m, 5.0f + d * 2, (u8)(1 | (b.low ? 2 : 0)));
       else if (k < 4 && b.over > a.y + UP) f(m, 2.5f - d, (u8)4);   // (down: nothing between that would hold him)

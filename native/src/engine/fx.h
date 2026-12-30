@@ -42,6 +42,8 @@ class Fx {
   void dust(vec3 at, vec3 v, float size, float a, vec3 col, float life);
   void fire(vec3 at, float flames, float smoke, float dt, float& wait);   // something that burns there, for this frame (flames 0: it only smokes)
   float rand() { return rng.f(); }
+  void sparkle(vec3 at, vec3 v, float life) { if (sparks.size() < 2600) sparks.push_back({at, v, 0, life, 0.0055f, {1.0f, 0.74f, 0.42f}, 8.5f, true}); }   // out of a pot on a stage: bright, and it falls
+  void glimmer(vec3 at, vec3 col, float reach) { lamps.push_back({at, col, reach, 0, 0.034f}); }                                                          // light, for this frame
   void spray(vec3 p, vec3 v, float much, const LitAt& l);        // water thrown up: a breath of mist and what drops out of it
   void beam(vec3 a, vec3 b, vec3 col, float width, float bright) { beams.push_back({a, b, col, width, bright}); }   // a line of light, for this frame
   void check(const PhysWorld& w, const Box3& b);  // marks there whose wall has gone

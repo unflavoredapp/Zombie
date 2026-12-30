@@ -58,5 +58,5 @@ struct Belt : BeltNow {
     y = high(x + STEP * 0.5f * std::cos(TILT));
     return true;
   }
-  void go(float dt);
+  void go(float dt, bool power = true);
 };

@@ -60,6 +60,9 @@ bool MapData::load(Reader r) {
   probes.from = r.get<vec3>(); probes.step = r.get<float>(); probes.stepY = r.get<float>(); probes.nx = r.get<u32>(); probes.ny = r.get<u32>(); probes.nz = r.get<u32>();
   r.list(probes.v);
   if (r.bad) return false;
+  // (a place somebody sweeps: no weeds round the feet of what stands there. The top bit of a prop's number says so)
+  const bool swept = meta["arena"]["storm"].size() > 0;
+  for (auto& p : props) p.seed = (p.seed & 0x7fffffffu) | (swept ? 0x80000000u : 0u);
   lampCount = 0; lampParts.clear(); lightShare.clear(); probeShare.clear();
   if (r.end - r.p > 8 && r.get<u32>() == 0x504d414c) { lampCount = r.get<u32>(); r.list(lampParts); r.list(lightShare); r.list(probeShare); }
   return !r.bad;
@@ -403,9 +406,10 @@ void partMesh(const MapData& m, const Part& p, const Face* faces, MeshOut& out, 
 void modelMesh(const Model& m, const Prop& p, const u32* light, const u32* sun, MeshOut lists[3]) {
   float c = std::cos(p.ry), s = std::sin(p.ry);
   u8 vary = (u8)(hashU32(p.seed * 7 + p.model) & 255);
+  static const int weeds = matOf("weeds");
   for (auto& sub : m.subs) {
     int l = listOf(sub.mat);
-    if (l < 0) continue;
+    if (l < 0 || (p.seed >> 31 && sub.mat == weeds)) continue;
     const MatDef& d = matDefs()[sub.mat];
     MeshOut& out = lists[l];
     u32 b = (u32)out.v.size();

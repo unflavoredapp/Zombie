@@ -122,10 +122,10 @@ float4 fish_ps(FishMid i, bool front : SV_IsFrontFace) : SV_Target {
   float2 eye_ = float2((s - 0.11) * (id >= 66 ? 1.9 : 1), (up - 0.28) * 0.13);
   float r = length(eye_);
   if (abs(i.s.z) > 0.4 && r < 0.028) c = r < 0.017 ? float3(0.005, 0.005, 0.006) : id >= 66 ? c * 0.6 : float3(0.85, 0.80, 0.55);
-  float3 L = i.k.y > 0.5 ? float3(0.34, 0.33, 0.31) * house : lampLight(i.wp, n);
+  float3 L = i.k.y > 0.5 ? float3(0.34, 0.33, 0.31) * houseAt(i.wp) : lampLight(i.wp, n);
   float shine = pow(saturate(dot(reflect(-V, n), float3(0, 1, 0))), 10);
   c = c * L + L * shine * (i.k.y > 0.5 ? 0.35 : 0.16);
-  return float4(fogged(i.k.y > 0.5 ? c : beforeGlass(c, i.wp, V), i.wp) * expose, 1);
+  return float4(sane(fogged(i.k.y > 0.5 ? c : beforeGlass(c, i.wp, V), i.wp)) * expose, 1);
 }
 
 // ---------------------------------------------------------------- weed: ribbons that lean with the water, and lie down once that has gone
@@ -151,8 +151,8 @@ WeedMid weed_vs(uint v : SV_VertexID, uint id : SV_InstanceID) {
 }
 float4 weed_ps(WeedMid i) : SV_Target {
   float3 V = normalize(eye - i.wp), c = lerp(float3(0.05, 0.16, 0.03), float3(0.26, 0.30, 0.05), i.k) * (0.7 + 0.5 * i.u.y) * (1 - 0.35 * exp(-i.u.x * i.u.x * 60));
-  float3 L = tankMore.z >= 0 && waterOver(i.wp.xz) < i.wp.y ? float3(0.3, 0.3, 0.3) * house : lampLight(i.wp, float3(0, 0.6, 0));
-  return float4(fogged(beforeGlass(c * L * 1.5, i.wp, V), i.wp) * expose, 1);
+  float3 L = tankMore.z >= 0 && waterOver(i.wp.xz) < i.wp.y ? float3(0.3, 0.3, 0.3) * houseAt(i.wp) : lampLight(i.wp, float3(0, 0.6, 0));
+  return float4(sane(fogged(beforeGlass(c * L * 1.5, i.wp, V), i.wp)) * expose, 1);
 }
 
 // ---------------------------------------------------------------- bubbles, from three places in the sand
@@ -175,7 +175,7 @@ float4 bubble_ps(BubbleMid i) : SV_Target {
   clip(1 - r);
   float ring = smoothstep(0.55, 0.95, r) * (1 - smoothstep(0.95, 1, r)), top = saturate(1 - length(i.u - float2(-0.3, 0.4)) * 3.4);
   float3 c = lampLight(i.wp, float3(0, 1, 0)) * (ring * 0.55 + top * 0.9 + 0.05);
-  return float4(c * expose, 0.10 + 0.25 * ring);
+  return sane(float4(c * expose, 0.10 + 0.25 * ring));
 }
 
 // ---------------------------------------------------------------- the water on the floor
@@ -226,7 +226,7 @@ float4 flood_ps(FloodMid i) : SV_Target {
   }
   float3 n = normalize(float3(-slope.x + lap.x * (0.10 + 0.22 * saturate(speed)), 1, -slope.y + lap.y * (0.10 + 0.22 * saturate(speed))));
   float nv = saturate(dot(n, V)), F = 0.02 + 0.98 * pow(1 - nv, 5);
-  float3 light = lightNear.SampleLevel(smpLinear, i.u, 0).rgb * house * openLeft(i.wp) + (storm > 0.5 ? skyNow.rgb * 0.15 : 0);
+  float3 light = lightNear.SampleLevel(smpLinear, i.u, 0).rgb * houseAt(i.wp) * openLeft(i.wp) + (storm > 0.5 ? skyNow.rgb * 0.15 : 0);
   float edge = saturate(f.r * 45), foam = saturate((f.a * 1.5 + saturate(f.r * 3) * saturate(speed - 1.6) * 0.5) * smoothstep(0.34, 0.62, white) + saturate(f.a * 1.6 - 1.0));
   float3 deepC = light * float3(0.10, 0.22, 0.22), T = exp(-f.r * float3(2.6, 1.0, 0.85) / max(0.35, nv));
   float3 r = reflect(-V, n), env = light * 0.8;
@@ -239,11 +239,11 @@ float4 flood_ps(FloodMid i) : SV_Target {
   float3 c = through * T + deepC * (1 - T);
   c = lerp(c, env, F);
   c = lerp(c, light * 0.85, foam * 0.85);
-  return float4(fogged(c, i.wp) * expose * edge, edge);
+  return sane(float4(fogged(c, i.wp) * expose * edge, edge));
 #else
   float a = saturate(1 - T.g + F * 0.7 + foam * 0.8) * edge;
   float3 c = lerp(lerp(deepC, env, F), light * 0.85, foam * 0.85);
-  return float4(fogged(c, i.wp) * expose * a, a);
+  return sane(float4(fogged(c, i.wp) * expose * a, a));
 #endif
 }
 
@@ -272,5 +272,5 @@ float4 crack_ps(CrackMid i) : SV_Target {
   sum = max(sum, (1 - smoothstep(0.010, 0.026, r)) * 0.95);
   sum = max(sum, (1 - smoothstep(0.02, 0.10, r)) * 0.35);
   float3 c = (tankMore.w * float3(0.55, 0.80, 0.85) + 0.15) * sum;
-  return float4(c * expose, sum * 0.75);
+  return sane(float4(c * expose, sum * 0.75));
 }

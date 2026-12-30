@@ -38,6 +38,17 @@ void Match::start(const MatchDef& d) {
   };
   const Json& a = arena();
   float lv = level(), uy = a["up"]["y"].f(lv);
+  // (the house is all of its rooms, the hall the one the show's lamps hang in)
+  house = hall = {}; powerT = 0; powerS = 99;
+  panel = a["breaker"].size() == 6; shows = a["heads"].size() > 0;
+  if (panel) panelAt = {(a["breaker"][0].f() + a["breaker"][3].f()) / 2, (a["breaker"][1].f() + a["breaker"][4].f()) / 2 + 0.3f, (a["breaker"][2].f() + a["breaker"][5].f()) / 2};
+  for (auto& r : a["rooms"].list()) {
+    if (std::fabs(r[0].f()) > 45 || std::fabs(r[1].f()) > 45 || std::fabs(r[2].f()) > 45 || std::fabs(r[3].f()) > 45) continue;
+    Box3 b;
+    b.add({r[0].f(), lv + r[4].f() - 0.5f, r[1].f()}); b.add({r[2].f(), lv + r[5].f() + 1.2f, r[3].f()});
+    house.add(b.lo); house.add(b.hi);
+    if (shows && hall.empty() && b.holds({a["heads"][0][0].f(), lv + a["heads"][0][1].f(), a["heads"][0][2].f()})) hall = b;
+  }
   for (auto& q : a["bomb"]["sites"].list()) spot(q["x"].f(), lv, q["z"].f());
   for (auto& q : a["labels"].list()) spot(q[0].f(), lv, q[1].f());
   for (auto& q : a["up"]["spots"].list()) spot(q[0].f(), uy, q[1].f());
@@ -50,6 +61,16 @@ void Match::start(const MatchDef& d) {
   chat.begin(this);
 }
 int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }
+bool Match::atPanel(const Player& p) const {
+  vec3 d = panelAt - p.eyeAt();
+  float l = length(d);
+  return panel && powerT <= 0 && powerS > 5 && l < 2.1f && dot(d, lookDir(p.yaw, p.pitch)) > 0.55f * l;
+}
+float Match::light(vec3 p) const {
+  if (powerT > 0 && house.holds(p)) return 0.22f;
+  float s = shows ? ShowTime::at(time) : -1;
+  return s > 1 && s < 22.5f && hall.holds(p) ? 0.4f : 1;
+}
 Player* Match::add(const std::string& name, int team, bool bot) {
   Player p;
   p.id = (int)pl.size(); p.used = true; p.bot = bot; p.name = name; p.look = (int)(hashStr(name) % 3);
@@ -139,6 +160,15 @@ vec3 Match::spawnPlace(const Player& p, float& yaw) {
       vec3 q = nav.place(n), f{0, 0, sp[e][0]["z"].f() * 0.55f};
       if (std::fabs(q.y - level()) < 0.6f) can.push_back({q, std::atan2(q.x - f.x, q.z - f.z)});
     }
+    // (everybody for himself: that is only how it begins. After that anywhere, wherever nobody looks, or they would be waited for out there)
+    if (def.mode == M_FFA && p.deaths > 0) for (int k = 0; k < 40; k++) {
+      vec3 q;
+      if (!nav.random(rng, {0, level() + 1, 0}, std::max(arena()["hx"].f(48), arena()["hz"].f(40)), q)) continue;
+      // (looking the way there is most to see)
+      float far_ = 0, yaw_ = 0, a0 = rng.f() * TAU;
+      for (int i = 0; i < 8; i++) { RayHit h; float a = a0 + i * TAU / 8, l = world.ray(q + vec3(0, 1.4f, 0), lookDir(a, 0), 30, h) ? h.t : 30.0f; if (l > far_) far_ = l, yaw_ = a; }
+      can.push_back({q, yaw_});
+    }
     float best = -1e9f;
     size_t pick = 0;
     for (size_t k = 0; k < can.size(); k++) {
@@ -151,7 +181,7 @@ vec3 Match::spawnPlace(const Player& p, float& yaw) {
         if (foes(p, e)) { nf = std::min(nf, d); if (d < 60 && !seen && world.clear(e.eyeAt(), q + vec3(0, 1.4f, 0))) seen = true; }
         else nm = std::min(nm, d);
       }
-      s += std::min(nf, 45.0f) * 0.9f - (nf < 12 ? 120 : 0) - (seen ? 60 : 0) - (nm < 1.3f ? 200 : 0);
+      s += std::min(nf, 45.0f) * (def.mode == M_FFA ? 1.6f : 0.9f) - (nf < 12 ? 120 : 0) - (seen ? 60 : 0) - (nm < 1.3f ? 200 : 0);
       if (s > best) best = s, pick = k;
     }
     yaw = can[pick].second;
@@ -267,6 +297,8 @@ int Match::placeOf(const Player& p) const { int k = 0; for (auto& q : pl) if (q.
 void Match::step() {
   time += TICK;
   phaseT -= TICK;
+  powerS += TICK;
+  if (powerT > 0 && (powerT -= TICK) <= 0) { powerT = powerS = 0; world.power = true; emit({Ev::POWER, NOONE, NOONE, 0, 1, panelAt}); }
   if (phase == WARMUP && !begun) {
     waits = false;
     for (auto& p : pl) waits |= p.used && !p.bot && !p.picked;
@@ -290,11 +322,13 @@ void Match::step() {
     if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
     Cmd c = p.cmd;
     if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT | BT_MELEE), c.free = false;
+    if (c.b & BT_USE && !(p.was & BT_USE) && atPanel(p)) { powerT = DARK_T; powerS = 0; world.power = false; emit({Ev::POWER, p.id, NOONE, 0, 0, panelAt}); }
     simulate(p, c);
     p.cmd.slot = -1;
-    u32 by = NOBODY;
-    float k = world.crushed(p.p, 0.32f, p.tall(), by);
-    if (k > 1.2f) hurt(p, (k - 1.2f) * 60, by < pl.size() ? (int)by : NOONE, 0, false, {0, -1, 0}, p.p + vec3(0, 1.2f, 0));
+    u32 by = NOBODY, what = 0;
+    float k = world.crushed(p.p, p.v, 0.32f, p.tall(), by, what);
+    if (p.struckT > 0) p.struckT -= TICK;
+    if (k > 0.9f && (what != p.struckOf || p.struckT <= 0)) { p.struckOf = what; p.struckT = 0.8f; hurt(p, (k - 0.6f) * 12, by < pl.size() ? (int)by : NOONE, 0, false, {0, -1, 0}, p.p + vec3(0, 1.2f, 0)); }
   }
   // nobody stands in anybody
   for (size_t i = 0; i < pl.size(); i++) for (size_t j = i + 1; j < pl.size(); j++) {
@@ -357,6 +391,7 @@ void Match::nextRound() {
   attackers = ((round - 1) / 4) & 1;
   begun = true;
   bomb = {};
+  if (powerT > 0) powerT = 0, powerS = 99, world.power = true;
   thrown.clear(); dropped.clear(); bangs.clear();
   if (round > 1) { world.reset(); world.build(*def.map, *def.models); float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120); nav.build(world, {-hx, level() - 3, -hz}, {hx, level() + 16, hz}); std::fill(world.cellDirty.begin(), world.cellDirty.end(), 1); }
   for (auto& p : pl) if (p.used) { p.alive = false; p.bomb = false; }

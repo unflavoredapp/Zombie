@@ -57,7 +57,7 @@ void BotMind::look(Match& m, Player& p) {
     vec3 d = e.p + vec3(0, e.eye() * 0.8f, 0) - eye;
     float l = length(d), c = dot(d / std::max(l, 0.01f), way_);
     // (from the corner of his eye only what is near or moving; past that nothing)
-    bool in = l < 130 && (c > 0.42f || (l < 5 && c > -0.2f) || (f.now && c > 0.1f)), sees = in && m.sees(p, e);
+    bool in = l < 130 && (c > 0.42f || (l < 5 && c > -0.2f) || (f.now && c > 0.1f)), sees = in && l < 130 * m.light(e.p) * (f.now ? 1.5f : 1) && m.sees(p, e);   // (in the dark he knows them only when they are near, or once he has them)
     if (sees) {
       if (!f.now) f.since = t;
       f.now = true; f.t = t; f.p = e.p; f.v = e.v;
@@ -72,7 +72,7 @@ void BotMind::look(Match& m, Player& p) {
     if (pick != NOONE) {
       float l = dist(p.p, m.pl[pick].p), c = dot(normalize(m.pl[pick].p + vec3(0, 1.2f, 0) - eye), way_);
       // (how long it takes him to know what he sees)
-      reactT = mixf(0.46f, 0.18f, skill) + l * 0.003f + (1 - sat(c)) * 0.28f + (m.pl[pick].st != STANDS_UP ? 0.12f : 0) + rng.f(0, 0.14f);
+      reactT = mixf(0.46f, 0.18f, skill) + l * 0.003f + (1 - sat(c)) * 0.28f + (m.pl[pick].st != STANDS_UP ? 0.12f : 0) + (1 - m.light(m.pl[pick].p)) * 0.5f + rng.f(0, 0.14f);
       if (foes[pick].t - lostT < 1.2f && lostT > 0) reactT *= 0.4f;
       burst = 0; rest = 0;
     } else lostT = t;

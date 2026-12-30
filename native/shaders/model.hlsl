@@ -60,7 +60,7 @@ Mid model_vs(In i) {
   if (flags & 1) { float f = i.id.w / 255.0 * 0.005; at += n * f; was += n * f; }
   o.n = n;
   o.rel = flags & 4 ? at : at - eye;
-  o.at = mul(passVP, float4(at, 1));
+  { precise float4 to = mul(passVP, float4(at, 1)); o.at = to; }     // (as world.hlsl's)
   float4 s = mul(passSteady, float4(at, 1)), l = mul(passLast, float4(was, 1));
   o.now = s;
   o.was = l.xyw;
@@ -69,7 +69,7 @@ Mid model_vs(In i) {
   o.id = i.id;
   return o;
 }
-float4 modeldepth_vs(In i) : SV_Position { return mul(passVP, float4(bent(boneNow, i, float4(i.pos, 1)), 1)); }
+float4 modeldepth_vs(In i) : SV_Position { precise float4 to = mul(passVP, float4(bent(boneNow, i, float4(i.pos, 1)), 1)); return to; }
 float4 modelshadow_vs(In i) : SV_Position { float4 p = mul(castMat, float4(bent(boneNow, i, float4(i.pos, 1)), 1)); p.z = max(p.z, 0.0); return p; }
 
 struct Out { float4 c : SV_Target0; float2 mv : SV_Target1; };
@@ -172,7 +172,7 @@ void paint(uint kind, float3 p, float t, inout float3 c, inout float metal, inou
       c = float3(0.010, 0.035, 0.038) + 0.02 * h; glow = float3(0.04, 0.82, 0.70) * (tr * step(0.3, h) * 0.55 + pad) * run * 0.9; gloss = 0.3;
       break; }
     case 14: {  // diamond
-      float2 v = cCell(p * float3(58, 58, 40)); float tw = pow(0.5 + 0.5 * sin(v.x * 40 + t * 1.3 + p.z * 60), 6.0);
+      float2 v = cCell(p * float3(58, 58, 40)); float tw = pow(saturate(0.5 + 0.5 * sin(v.x * 40 + t * 1.3 + p.z * 60)), 6.0);
       c = lerp(float3(0.34, 0.55, 0.72), float3(0.88, 0.97, 1.0), v.x); c = lerp(float3(0.95, 1.0, 1.0), c, smoothstep(0.0, 0.05, v.y)); glow = float3(0.55, 0.8, 1.0) * tw * 0.35; gloss = 0.8; metal = 0.5;
       break; }
     case 15: {  // contour
@@ -186,7 +186,7 @@ void paint(uint kind, float3 p, float t, inout float3 c, inout float metal, inou
       break; }
     case 17: {  // obsidian
       float3 q = p * float3(30, 30, 17) + cNoise(p * 42) * 0.7; float2 v = cCell(q); float vein = 1 - smoothstep(0.012, 0.065, v.y);
-      float run = pow(0.5 + 0.5 * sin(p.z * 22 - t * 1.5 + v.x * 3), 8.0); c = lerp(float3(0.012, 0.011, 0.017) + 0.018 * v.x, float3(0.86, 0.50, 0.08), vein); glow = float3(1.0, 0.68, 0.20) * vein * run * 0.75; metal = vein; gloss = 0.6;
+      float run = pow(saturate(0.5 + 0.5 * sin(p.z * 22 - t * 1.5 + v.x * 3)), 8.0); c = lerp(float3(0.012, 0.011, 0.017) + 0.018 * v.x, float3(0.86, 0.50, 0.08), vein); glow = float3(1.0, 0.68, 0.20) * vein * run * 0.75; metal = vein; gloss = 0.6;
       break; }
     case 30: {  // the uniform everybody wears, on our own sleeves
       float3 q = floor(p * 170) / 170; float n = cFbm(q * float3(20, 11, 20)) + 0.10 * (cHash(q * 977) - 0.5), m = cFbm(q * float3(26, 14, 26) + 13) + 0.10 * (cHash(q * 577) - 0.5);
@@ -199,7 +199,7 @@ void paint(uint kind, float3 p, float t, inout float3 c, inout float metal, inou
 float3 shaded(Skin s, float3 ng, float3 V, float3 rel, float2 px) {
   float3 wp = rel + eye;
   // (under a storm the fourth of its light is how much of the sky gets to it, by its root)
-  float3 L0 = thingLight.rgb * house, above = storm > 0.5 ? skyNow.rgb * sq(thingLight.w) : 0;
+  float3 L0 = thingLight.rgb * houseAt(wp), above = storm > 0.5 ? skyNow.rgb * sq(thingLight.w) : 0;
   float3 amb = (L0 * max(0.18, 1 + dot(thingWay.xyz, s.n)) + above * (0.62 + 0.38 * s.n.y)) * s.ao;
   float sun = thingLight.w > 0.004 && dot(sunCol, 1) > 1e-4 ? sunAt(wp, ng, px, thingLight.w) : 0;
   L0 += above;
@@ -214,19 +214,19 @@ float3 shaded(Skin s, float3 ng, float3 V, float3 rel, float2 px) {
   }
 #endif
   float3 c = s.albedo * amb;
-  c += lit(s, V, sunDir, sunCol * sun) * lerp(1, s.ao, 0.4);
+  c += sane(lit(s, V, sunDir, sunCol * sun)) * lerp(1, s.ao, 0.4);
   c += lampsOn(s, V, wp) * lerp(1, s.ao, 0.4);
   float nv = saturate(dot(s.n, V));
   float3 r = reflect(-V, s.n);
   float open = storm > 0.5 ? saturate(thingLight.w * 1.1 - 0.05) : saturate(thingWay.w);
-  float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+  float3 env = skySeen(r, s.rough * 6);
   if (storm > 0.5) env += skyNow.rgb * saturate(r.y * 2 + 0.4);
   // (under a roof there is no sky to mirror: the light of the room, more of it from above)
   env = lerp(L0 * (0.75 + 0.55 * saturate(r.y * 0.6 + 0.4)) * (0.6 + 0.8 * saturate(dot(thingWay.xyz, r) + 0.4)), env, open);
   float3 room;
   [branch] if (s.rough < 0.66 && roomAt(wp, 0, r, s.rough, room)) env = lerp(room, env, smoothstep(0.54, 0.66, s.rough));
   float occ = saturate(pow(nv + s.ao, exp2(-16 * s.rough - 1)) - 1 + s.ao);
-  c += env * mirrored(s.f0, s.rough, nv) * occ;
+  c = sane(c) + sane(env * mirrored(s.f0, s.rough, nv) * occ);
   // (a little of the light comes round the edge of cloth and skin)
   return c;
 }
@@ -235,7 +235,8 @@ float3 bumped(float3 ng, float3 wp, float2 uv, float2 w) {
   float2 ux = ddx(uv), uy = ddy(uv);
   float3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
   float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-24));
-  return normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
+  float3 n = normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
+  return all(abs(n) < 2) ? n : ng;
 }
 
 Out gun_ps(Mid i) {
@@ -282,6 +283,7 @@ Out gun_ps(Mid i) {
     float3 dp = ddx(i.rel), dq = ddy(i.rel), rx = cross(dq, ng), ry = cross(ng, dp);
     float3 gr = (ddx(h0) * rx + ddy(h0) * ry) / max(dot(dp, rx), 1e-12);
     n = normalize(ng - clamp(gr * 0.00022, -0.5, 0.5));
+    if (!all(abs(n) < 2)) n = ng;
 #endif
   } else {
     // ---- a weapon, or a sleeve
@@ -324,7 +326,7 @@ Out gun_ps(Mid i) {
   s.n = dot(n, V) < 0 ? normalize(n - V * dot(n, V) * 1.02) : n;
   s.ao = ao;
   float3 c = shaded(s, ng, V, i.rel, i.at.xy);
-  o.c = float4(fogged(c, i.rel + eye) * expose + glow, 1);
+  o.c = float4(sane(fogged(c, i.rel + eye) * expose + glow), 1);
   return o;
 }
 
@@ -348,7 +350,7 @@ Out body_ps(Mid i) {
   s.ao = 0.88 + 0.12 * saturate(ng.y * 0.5 + 0.5);
   float3 c = shaded(s, ng, V, i.rel, i.at.xy);
   c = lerp(c, float3(1.6, 0.12, 0.06) * (0.3 + luma(thingLight.rgb)), more.z * 0.45);
-  o.c = float4(fogged(c, i.rel + eye) * expose, 1);
+  o.c = float4(sane(fogged(c, i.rel + eye)) * expose, 1);
   return o;
 }
 // a car, and whatever else has a sheet of pictures of its own: paint, glass, the rest of it, and what the street has left on it
@@ -386,7 +388,7 @@ Out ride_ps(Mid i) {
   s.rough = lerp(s.rough, 0.92, saturate(d * 1.15));
   s.ao = i.col.a;
   float3 c = shaded(s, ng, V, i.rel, i.at.xy) + embers;
-  o.c = float4(fogged(c, i.rel + eye) * expose, 1);
+  o.c = float4(sane(fogged(c, i.rel + eye)) * expose, 1);
   return o;
 }
 // the glass of a sight: next to nothing but what it mirrors
@@ -394,7 +396,7 @@ float4 lens_ps(Mid i) : SV_Target {
   float3 V = normalize(-i.rel), n = normalize(i.n);
   if (dot(n, V) < 0) n = -n;
   float nv = saturate(dot(n, V)), f = 0.03 + 0.5 * pow(1 - nv, 4);
-  float3 env = lerp(thingLight.rgb * house, skyCube.SampleLevel(smpLinear, reflect(-V, n), 1).rgb, storm > 0.5 ? saturate(thingLight.w) : saturate(thingWay.w));
+  float3 env = lerp(thingLight.rgb * houseAt(i.rel + eye), skySeen(reflect(-V, n), 1), storm > 0.5 ? saturate(thingLight.w) : saturate(thingWay.w));
   return float4(env * f * float3(0.8, 0.9, 1.15) * expose + float3(0.004, 0.006, 0.010), saturate(f * 0.8 + 0.03));
 }
 // what shines in it: over whatever is behind, or it would be lost against a white wall

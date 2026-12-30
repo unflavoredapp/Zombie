@@ -110,6 +110,7 @@ class PhysWorld {
   Flood flood;                     // what stands in a tank, and runs where it will once that is broken
   // ---- escalators
   std::vector<Belt> belts;
+  bool power = true;                  // (without it no escalator runs)
   void rides(vec3 p);              // somebody is there: the one he steps onto begins to go
   vec3 carried(vec3 p) const;      // how fast what he stands on takes him along
   int beltAt(vec3 p) const;
@@ -146,7 +147,7 @@ class PhysWorld {
   void wreck(int car, vec3 from, float power, u32 by);   // it comes apart, and its parts fly
   void step(float dt);
   // the hardest thing falling on somebody at p (r wide, h tall): how hard (kg m/s over his own weight), whose doing
-  float crushed(vec3 p, float r, float h, u32& by) const;
+  float crushed(vec3 p, vec3 v, float r, float h, u32& by, u32& what) const;
   int falling() const { int n = 0; for (auto& b : bodies) n += b.alive && !b.asleep; return n; }
   float now_ = 0;
   u32 era = 0;                     // how often it has been built (a piece's number means another one each time)

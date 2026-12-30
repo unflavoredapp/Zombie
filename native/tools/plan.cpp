@@ -62,6 +62,14 @@ int main(int argc, char** argv) {
       col[k] = q; high[k] = y0;
     }
   }
+  // (a tank full of water is a tank full of water, not the sand at its bottom)
+  if (A.has("tank")) {
+    const Json& t = A["tank"]["box"];
+    for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) {
+      size_t k = (size_t)y * N + x;
+      if (high[k] < 8 && at(x) > t[0].f() && at(x) < t[2].f() && at(y) > t[1].f() && at(y) < t[3].f()) col[k] = vec3(0.045f, 0.30f, 0.40f), high[k] = L + 0.5f;
+    }
+  }
   // walls: light where they are thin, dark in the middle of a solid block; a thin dark line round everything that stands up
   std::vector<u8> px((size_t)N * N * 4);
   std::vector<int> deep((size_t)N * N);

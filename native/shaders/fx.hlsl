@@ -63,7 +63,7 @@ Mid fx_vs(In i) {
   return o;
 }
 // the light it hangs in: the place's own, and what the sky gives now
-float3 lightOn(Mid i) { return i.light.rgb * house + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0); }
+float3 lightOn(Mid i) { return i.light.rgb * houseAt(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0); }
 float behind(Mid i, float soft) {
   float d = depthTex.Load(int3(i.at.xy, 0));
   float z = nearZ / max(d, 1e-7), me = dot(i.wp - eye, eyeFwd);
@@ -96,7 +96,7 @@ float4 played(Mid i) {
   float3 col = fogged(al * light, i.wp) * expose * thick;
   // what burns in it: red where it dies, orange, white where it is hottest
   col += (float3(1.0, 0.28, 0.045) * hot * 1.8 + float3(0.9, 0.55, 0.20) * hot * hot * 0.42) * i.col.a;
-  return float4(col, thick) * here;
+  return sane(float4(col, thick) * here);
 }
 float4 fx_ps(Mid i) : SV_Target {
   [branch] if (i.kind.x > 60) return played(i);
@@ -116,12 +116,12 @@ float4 fx_ps(Mid i) : SV_Target {
   // what burns in it: white where it is thickest, then yellow, red, and out
   float hot = i.kind.y * saturate(t.b * 1.25 - 0.1);
   c += float3(1.0, 0.42, 0.10) * hot + float3(0.5, 0.5, 0.32) * hot * hot * 0.35;
-  return float4(c * a, a * (1 - saturate(i.kind.y * 0.12)));
+  return sane(float4(c * a, a * (1 - saturate(i.kind.y * 0.12))));
 }
 float4 streak_ps(Mid i) : SV_Target {
   float w = saturate(1 - abs(i.c.x)), e = saturate(1 - abs(i.c.y));
   float a = w * w * smoothstep(0, 0.35, e) * i.col.a * behind(i, 0.05);
-  return float4(i.col.rgb * a * i.kind.y, 0);
+  return sane(float4(i.col.rgb * a * i.kind.y, 0));
 }
 float4 mark_ps(Mid i) : SV_Target {
   float4 t = sheet.Sample(smpAniso, i.uv);
@@ -135,7 +135,7 @@ float4 mark_ps(Mid i) : SV_Target {
   Skin s;
   s.albedo = al; s.rough = 0.8; s.n = n; s.metal = 0; s.f0 = 0.03; s.ao = 1;
   c += lampsOn(s, normalize(eye - i.wp), i.wp);
-  return float4(fogged(c, i.wp) * expose * a, a);
+  return sane(float4(fogged(c, i.wp) * expose * a, a));
 }
 
 // ---------------------------------------------------------------- a pane that has gone: every splinter of it on its own way down. Nothing of that is worked out
@@ -194,8 +194,8 @@ float4 shard_ps(ShardMid i) : SV_Target {
   if (dot(n, V) < 0) n = -n;
   float nv = saturate(dot(n, V)), F = 0.06 + 0.94 * pow(1 - nv, 4);
   float3 r = reflect(-V, n), env;
-  float3 light = i.light.rgb * house + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0);
-  if (!roomAt(i.wp + n * 0.05, n, r, 0.08, env)) env = skyCube.SampleLevel(smpLinear, r, 1).rgb + (storm > 0.5 ? skyNow.rgb * saturate(r.y) : 0);
+  float3 light = i.light.rgb * houseAt(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0);
+  if (!roomAt(i.wp + n * 0.05, n, r, 0.08, env)) env = skySeen(r, 1) + (storm > 0.5 ? skyNow.rgb * saturate(r.y) : 0);
   // (its edges catch the light, green as thick glass is)
   float3 b = float3(i.e, 1 - i.e.x - i.e.y);
   float edge = 1 - smoothstep(0.05, 0.24, min(b.x, min(b.y, b.z))), glint = pow(saturate(nv), 24);
@@ -204,7 +204,7 @@ float4 shard_ps(ShardMid i) : SV_Target {
   s.albedo = 0.02; s.rough = 0.12; s.n = n; s.metal = 0; s.f0 = 0.05; s.ao = 1;
   c += lampsOn(s, V, i.wp);
   float a = saturate(F * 0.8 + 0.20 + edge * 0.45);
-  return float4(fogged(c, i.wp) * expose, a);
+  return sane(float4(fogged(c, i.wp) * expose, a));
 }
 // ...and for the blink before they go: the whole of it white with cracks, that run out from where it was struck
 struct CrazeMid { float4 at : SV_Position; float3 wp : WP; nointerpolation uint b : B; };
@@ -227,7 +227,7 @@ float4 craze_ps(CrazeMid i) : SV_Target {
   [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++) { float2 o = float2(x, y), h = hash22(c + o); float e = length(o + h - f); if (e < d1) { d2 = d1; d1 = e; id = c + o; } else d2 = min(d2, e); }
   clip(far / 15 + 0.035 + 0.05 * hash21(id + 3.7) - T);
   float line_ = 1 - smoothstep(0.02, 0.13, d2 - d1), a = atan2(p.y, p.x) * 2.6 + sV[i.b].w, ray = (1 - smoothstep(0.0, 0.10, abs(frac(a) - 0.5) * far)) * step(hash21(float2(floor(a), 5)), 0.7);
-  float3 light = sLit[i.b].rgb * house + (storm > 0.5 ? skyNow.rgb * sq(sHit[i.b].w) : 0);
+  float3 light = sLit[i.b].rgb * houseAt(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(sHit[i.b].w) : 0);
   float w = saturate(max(line_, ray) * 0.75 + 0.20 + 0.25 * hash21(id));
-  return float4(fogged(light * float3(0.62, 0.72, 0.70) * w, i.wp) * expose, w * 0.85);
+  return sane(float4(fogged(light * float3(0.62, 0.72, 0.70) * w, i.wp) * expose, w * 0.85));
 }

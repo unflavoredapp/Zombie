@@ -3,6 +3,8 @@
 //! ps_5_0 world_ps
 //! ps_5_0 world_ps CUT=1
 //! ps_5_0 world_ps LOW=1
+//! ps_5_0 world_ps HOLES=1
+//! ps_5_0 world_ps LOW=1 HOLES=1
 //! ps_5_0 world_ps LOW=1 CUT=1
 //! ps_5_0 glass_ps
 //! ps_5_0 glass_ps LOW=1
@@ -26,6 +28,8 @@ cbuffer Mats : register(b1) { float4 matTint[256]; float4 matLook[256]; float4 m
 #define RISES 6     // light that goes up the rings of the globe
 #define POOL 7      // water that always stands there
 #define TANK 8      // thick glass with water behind it
+#define LASTS 9     // it has a light of its own: it stays on when the power is cut
+#define SWAYS 10    // leaves
 cbuffer Cascade : register(b2) { float4x4 castMat; };
 
 Texture2DArray<float4> surfCol : register(t0);
@@ -35,6 +39,33 @@ Texture2DArray<float3> lightTex : register(t3);
 Texture2DArray<float4> lightDirTex : register(t4);
 Texture2D<float3> behindTex : register(t16);   // the picture as it was before any glass
 
+StructuredBuffer<float4> holeList : register(t19);   // five each: in (how wide), out (how wide), the face's way (a number), colour (sky), light
+Texture2D<uint4> holeHash : register(t20);
+float ragged(float3 q, float3 d, float z) {
+  float3 t = normalize(abs(d.y) < 0.9 ? cross(d, float3(0, 1, 0)) : float3(1, 0, 0)), b = cross(d, t);
+  float a = atan2(dot(q, b), dot(q, t));
+  return 0.90 + 0.13 * sin(a * 3 + z) + 0.09 * sin(a * 7 + z * 3.1);
+}
+bool holedAt(float3 wp) {
+  int3 c = floor(wp * 2);
+  uint h = ((uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)c.z * 83492791u) & 4095u;
+  uint4 l = holeHash.Load(int3(h & 63, h >> 6, 0));
+  float in_ = 0;
+  [branch] if (l.x) {
+    [unroll] for (int k = 0; k < 4; k++) {
+      uint n = (max(l[k], 1u) - 1) * 5;
+      float4 a = holeList[n], b = holeList[n + 1];
+      float3 d = b.xyz - a.xyz;
+      float L = max(length(d), 1e-3);
+      d /= L;
+      float t = dot(wp - a.xyz, d);
+      float3 q = wp - a.xyz - d * t;
+      float r = lerp(a.w, b.w, saturate(t / L)) * ragged(q, d, holeList[n + 2].w);
+      in_ = max(in_, l[k] && t > -0.05 && t < L + 0.05 && dot(q, q) < r * r ? 1 : 0);
+    }
+  }
+  return in_ > 0.5;
+}
 struct In {
   float3 pos : POSITION;
   float3 n : NORMAL;
@@ -56,10 +87,25 @@ struct Mid {
   nointerpolation uint2 id : ID;   // material | page, shade
 };
 
+// leaves go with the wind: further the higher they hang, a branch as one and each a little by itself; under a roof there is none
+float3 blown(float3 p, uint mat) {
+  [branch] if (matMore[mat].y == SWAYS && storm > 0.5) {
+    float2 u = (p.xz - rainFrom.xy) * rainFrom.zw;
+    float over = any(u < 0) || any(u > 1) ? 0 : rainMap.SampleLevel(smpPoint, u, 0);
+    [flatten] if ((rainTop.x - p.y) / rainTop.y < over + 0.5 / rainTop.y) {
+      float w = sin(time * 1.7 + p.x * 0.35 + p.z * 0.22) + 0.6 * sin(time * 2.9 + p.x * 0.8 - p.z * 0.5), f = sin(time * 10 + p.x * 9 + p.y * 7 + p.z * 8);
+      float much = min(0.32, 0.02 + max(0, p.y - fogBase - 3.6) * 0.055) * gale.z;
+      p.xz += gale.xy * (much * (0.75 + 0.42 * w)) + float2(f, -f) * (0.011 * gale.z);
+      p.y -= much * much * 0.35;
+    }
+  }
+  return p;
+}
 Mid world_vs(In i) {
   Mid o;
+  i.pos = blown(i.pos, i.ids.x);
   o.wp = i.pos;
-  o.at = mul(viewProj, float4(i.pos, 1));
+  o.at = placed(i.pos);
   o.n = i.n;
   o.uv = i.uv * 64.0;
   bool own = i.ids.y == 255;
@@ -80,6 +126,9 @@ float3 onScreen(float3 uvl, float first, float shade, out float edge) {
   return float3(p.x, p.y + (fmod(show, 2) > 0.5 ? 0.5 : 0), first + (show > 1.5 ? 1 : 0));
 }
 float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
+#ifdef HOLES
+  if (holedAt(i.wp)) discard;
+#endif
   float4 tint = matTint[i.id.x], look = matLook[i.id.x];
   float3 uvl = float3(i.uv, look.x);
   float kind = matMore[i.id.x].y, wipe = 0;
@@ -121,6 +170,7 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   }
 #endif
   float3 n = normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
+  if (!all(abs(n) < 2)) n = ng;
 
   // the lie of the land in it: no two walls quite one colour, none the same all over
   float shade = (i.id.y & 255) / 255.0;
@@ -184,17 +234,20 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
       float hollow = big.b * 0.55 + mid.g * 0.25;
       film = saturate(soaked * 2.6 - hollow * 1.7 * (1 - soaked)) * lerp(0.8, 1, up);
       float deep = up * saturate((film * 1.55 - hollow * 1.35) * 3.2);
-      albedo *= 1 - film * 0.45 * saturate(rough * 1.5);
+      albedo *= 1 - film * 0.20 * saturate(rough * 1.5);
       rough = lerp(rough, 0.17, film * 0.9);
       rough = lerp(rough, 0.035, deep);
       n = normalize(lerp(n, ng, saturate(film * 0.4 + deep * 0.6)));
       float strikes = out_ * up;
       [branch] if (strikes > 0.05 && dist < 18) { float2 r2 = rings(i.wp.xz) * (0.35 + 0.65 * deep) * saturate(1.6 - dist * 0.09) * strikes; n = normalize(n + float3(r2.x, 0, r2.y) * 0.55); }
+      // (out in the open the ground keeps its grain and its colour under the water: it is lit from all of the sky, and one has to see where one treads)
+      albedo = lerp(albedo, albedo * 1.35 + 0.040, out_ * up);
       // (down a wall it runs in streaks)
       if (up < 0.1 && out_ > 0.05) { float2 q = float2(mp.x * 9, mp.y * 0.55 + time * 0.55); float st = noiseTex.SampleLevel(smpWrap, q * 0.11, 0).g; rough = lerp(rough, 0.10, smoothstep(0.45, 0.75, st) * out_ * 0.8); }
     }
   }
 
+  if (!all(abs(n) < 2)) n = ng;
   Skin s;
   s.metal = look.y * saturate((0.82 - a.a) * 6);
   s.rough = clamp(rough, film > 0.01 ? 0.03 : 0.07, 1);
@@ -219,7 +272,8 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
 #ifndef LOW
   s.ao = aoTex.SampleLevel(smpLinear, i.at.xy * invScreen, 0);
 #endif
-  base *= house;
+  const float3 on = houseAt(i.wp);
+  base *= on;
 #ifndef LOW
   // the net of light the tank's water throws: on what stands in it, and out over the floor beside it
   [branch] if (tank.w > 0) {
@@ -232,20 +286,34 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     }
   }
 #endif
+  base = sane(base); fromSky = sane(fromSky);
   float3 amb = (base * slant + fromSky) * s.ao;
   base += fromSky;
   float3 c = s.albedo * amb;
-  [branch] if (dot(sunCol, 1) > 1e-4) c += lit(s, V, sunDir, sunCol * sunAt(i.wp, ng, i.at.xy, way.w));
-  c += lampsOn(s, V, i.wp);
+#ifndef LOW
+  // down through the water of a pool to its tiles: bent by its surface, lamps under it, and the net of light they throw
+  [branch] if (kind == POOL && ng.y > 0.5) {
+    float3 d = refract(-V, n, 0.75);
+    float down = max(0.25, -d.y), way_ = 0.55 / down;
+    float2 b = i.wp.xz + d.xz / down * 0.55, g = abs(frac(b / 0.25) - 0.5);
+    float line_ = smoothstep(0.44, 0.48, max(g.x, g.y)) * saturate(1.4 - dist * 0.05), tone = hash21(floor(b / 0.25));
+    float3 tile = lerp(lerp(float3(0.06, 0.27, 0.34), float3(0.12, 0.42, 0.48), tone * tone), float3(0.02, 0.09, 0.11), line_ * 0.6);
+    c += tile * (base * 0.8 + skyNow.rgb * 0.4 + float3(0.16, 0.34, 0.40) * on) * exp(-way_ * float3(1.2, 0.25, 0.18)) * (0.50 + 1.7 * caustic(b * 1.3));
+  }
+#else
+  if (kind == POOL && ng.y > 0.5) c += float3(0.010, 0.050, 0.062) * on;
+#endif
+  [branch] if (dot(sunCol, 1) > 1e-4) c += sane(lit(s, V, sunDir, sunCol * sunAt(i.wp, ng, i.at.xy, way.w)));
+  c = sane(c) + lampsOn(s, V, i.wp);
   // what is mirrored in it: the sky, as much of it as can be from here
   float nv = saturate(dot(n, V));
   float3 r = reflect(-V, n);
   float open = storm > 0.5 ? saturate(way.w * 1.1 - 0.05) : saturate(luma(base) / max(luma(skyUp) * 0.318, 1e-3) * 1.15);
 #ifdef LOW
   float3 env = skyUp * 0.318 * (0.55 + 0.45 * saturate(r.y + 0.4));
-  [branch] if (s.rough < 0.5) env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+  [branch] if (s.rough < 0.5) env = skySeen(r, s.rough * 6);
 #else
-  float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
+  float3 env = skySeen(r, s.rough * 6);
 #endif
   if (storm > 0.5) env = (env + skyNow.rgb * saturate(r.y * 2 + 0.4));
   env = lerp(base * (0.7 + 0.6 * saturate(dot(way.xyz, r) + 0.3)), env, open * open);
@@ -256,7 +324,7 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   [branch] if (s.rough < 0.62 && roomAt(i.wp, ng, r, wetly ? max(s.rough, 0.30) : s.rough, room)) env = lerp(room, env, smoothstep(0.5, 0.62, s.rough));
   [branch] if (wetly) {
     float u1 = fine(i.at.xy + 3.7), u2 = fine(i.at.yx + 29.1) * 6.2832;
-    float2 lean = float2(cos(u2), sin(u2)) * (sq(s.rough) * 1.3 * sqrt(-log(max(1 - u1 * 0.96, 0.04))));
+    float2 lean = float2(cos(u2), sin(u2)) * (sq(s.rough) * 1.3 * sqrt(max(0, -log(max(1 - u1 * 0.96, 0.04)))));
     float3 r2 = reflect(-V, normalize(n + float3(lean.x, 0, lean.y)));
     r2.y = max(r2.y, 0.004);
     float4 ec = echoAt(i.wp + ng * 0.01, normalize(r2), i.at.xy);
@@ -265,17 +333,17 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
 #else
   [branch] if (s.rough < 0.62 && roomAt(i.wp, ng, r, max(s.rough, 0.14), room)) env = lerp(room, env, smoothstep(0.5, 0.62, s.rough));
 #endif
-  c += env * mirrored(s.f0, s.rough, nv) * lerp(s.ao, 1, 0.3);
+  c += sane(env * mirrored(s.f0, s.rough, nv) * lerp(s.ao, 1, 0.3));
   if (look.w > 0) {
-    float k = house;
-    if (kind == RUNS) { float t = (i.wp.x + i.wp.z + i.wp.y) * 0.9 - time * 3.4; k *= 0.42 + 1.75 * pow(0.5 + 0.5 * sin(t), 7); }
-    else if (kind == RISES) { float t = i.wp.y * 1.15 - time * 1.9; k *= 0.5 + 1.5 * pow(0.5 + 0.5 * sin(t), 5); }
-    else if (kind == PULSES) { float t = atan2(i.wp.x, i.wp.z + 3) * 3 + i.wp.y * 1.6 - time * 1.9; k *= 0.5 + 1.5 * pow(0.5 + 0.5 * sin(t), 5); }
+    float3 k = kind == LASTS ? house : on;
+    if (kind == RUNS) { float t = (i.wp.x + i.wp.z + i.wp.y) * 0.9 - time * 3.4; k *= 0.42 + 1.75 * pow(saturate(0.5 + 0.5 * sin(t)), 7); }
+    else if (kind == RISES) { float t = i.wp.y * 1.15 - time * 1.9; k *= 0.5 + 1.5 * pow(saturate(0.5 + 0.5 * sin(t)), 5); }
+    else if (kind == PULSES) { float t = atan2(i.wp.x, i.wp.z + 3) * 3 + i.wp.y * 1.6 - time * 1.9; k *= 0.5 + 1.5 * pow(saturate(0.5 + 0.5 * sin(t)), 5); }
     else if (kind == SCREEN || kind == SHOWN) k *= (0.94 + 0.06 * sin(i.uv.y * 1024 * 1.6 + time * 9)) * (0.97 + 0.03 * sin(time * 47 + shade * 60));
-    c += a.rgb * tint.rgb * look.w * 0.55 * k + wipe * float3(0.7, 1.1, 1.5) * house;
+    c += a.rgb * tint.rgb * look.w * 0.55 * k + wipe * float3(0.7, 1.1, 1.5) * on;
   }
   c += own;
-  return float4(fogged(c, i.wp) * expose, 1);
+  return float4(sane(fogged(c, i.wp)) * expose, 1);
 }
 
 // ---- glass. What is wet on its other side: drops that hang on it, and those that have grown too heavy and run down, each with its trail
@@ -319,7 +387,7 @@ float4 glass_ps(Mid i) : SV_Target {
     bool in_ = (q.z > tank.y ? D.z < 0 : D.z > 0), dry = q.y > waterOver(float2(q.x, clamp(q.z, tank.y - tank.w + 0.05, tank.y + tank.w - 0.05)));
     float nv0 = saturate(dot(ng, V)), f0 = 0.05 + 0.95 * pow(1 - nv0, 5);
     float3 r0 = reflect(-V, ng), e0 = 0;
-    if (!roomAt(q + ng * 0.12, ng, r0, 0.05, e0)) e0 = i.light.rgb * house * 0.5;
+    if (!roomAt(q + ng * 0.12, ng, r0, 0.05, e0)) e0 = i.light.rgb * houseAt(q) * 0.5;
     if (!in_ || dry) return float4(fogged(e0 * f0, q) * expose, f0);
     float3 bent = normalize(refract(D, ng, 0.76) + float3(lerp(-0.5, 0.5, noiseTex.SampleLevel(smpWrap, q.xy * 0.21 + time * 0.03, 0).r), lerp(-0.5, 0.5, noiseTex.SampleLevel(smpWrap, q.xy * 0.19 - time * 0.02, 0).g), 0) * 0.02);
     float t = tankWay(q, bent);
@@ -344,13 +412,13 @@ float4 glass_ps(Mid i) : SV_Target {
     float top = waterOver(q.xz) - q.y;
     c += tankMore.w * float3(0.35, 0.6, 0.65) * exp(-top * 26) * (0.35 + 0.65 * noiseTex.SampleLevel(smpWrap, float2(q.x * 0.4 + time * 0.05, 0.3), 0).g);
     c = lerp(c, e0, f0);
-    return float4(fogged(c, q) * expose, 1);
+    return float4(sane(fogged(c, q)) * expose, 1);
 #else
     float a = 1 - exp(-0.35 * t);
     return float4(fogged(lerp(S * a * 1.6, e0, f0), q) * expose, saturate(a + f0));
 #endif
   }
-  float3 n = ng, light = i.light.rgb * house * openLeft(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0);
+  float3 n = ng, light = i.light.rgb * houseAt(i.wp) * openLeft(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(i.light.w) : 0);
   float2 mp = abs(ng.y) > 0.6 ? i.wp.xz : abs(ng.x) > abs(ng.z) ? i.wp.zy : i.wp.xy;
   float4 big = noiseTex.Sample(smpWrap, mp * 0.23), small = noiseTex.Sample(smpWrap, mp * 1.9);
   float outside = 0, inside = 0;
@@ -372,14 +440,14 @@ float4 glass_ps(Mid i) : SV_Target {
   float3 r = reflect(-V, n), env;
   [branch] if (!roomAt(i.wp + ng * 0.12, ng, r, 0.03, env)) {
     float open = storm > 0.5 ? saturate(i.light.w + inside) : saturate(luma(light) / max(luma(skyUp) * 0.318, 1e-3) + 0.15);
-    env = skyCube.SampleLevel(smpLinear, r, 0.8).rgb * lerp(0.25, 1, open);
+    env = skySeen(r, 0.8) * lerp(0.25, 1, open);
   }
   float dirt = saturate(big.r * 1.3 - 0.45) * 0.05 + small.r * 0.012;
   float3 c = env * f + dirt * float3(0.95, 0.96, 0.92) * light;
   float a = saturate(f * 0.92 + dirt + 0.035);
   Skin s;
   s.albedo = 0; s.rough = 0.07; s.n = n; s.metal = 0; s.f0 = 0.04; s.ao = 1;
-  [branch] if (dot(sunCol, 1) > 1e-4) c += lit(s, V, sunDir, sunCol * sunAt(i.wp, n, i.at.xy, i.light.w)) * 0.5;
+  [branch] if (dot(sunCol, 1) > 1e-4) c += sane(lit(s, V, sunDir, sunCol * sunAt(i.wp, n, i.at.xy, i.light.w))) * 0.5;
   s.rough = 0.12;
   c += lampsOn(s, V, i.wp);
 #ifndef LOW
@@ -395,47 +463,23 @@ float4 glass_ps(Mid i) : SV_Target {
     a = lerp(a, 1, k);
   }
 #endif
-  return float4(fogged(c, i.wp) * expose * 1.0, a);
+  return sane(float4(fogged(c, i.wp) * expose, a));
 }
 
 struct PosIn { float3 pos : POSITION; };
-float4 depth_vs(PosIn i) : SV_Position { return mul(viewProj, float4(i.pos, 1)); }
+float4 depth_vs(PosIn i) : SV_Position { return placed(i.pos); }
 float4 shadow_vs(PosIn i) : SV_Position { float4 p = mul(castMat, float4(i.pos, 1)); p.z = max(p.z, 0.0); return p; }
 struct CutMid { float4 at : SV_Position; float3 uv : UV; };
 struct CutIn { float3 pos : POSITION; float2 uv : UV; uint4 ids : IDS; };
-CutMid cutdepth_vs(CutIn i) { CutMid o; o.at = mul(viewProj, float4(i.pos, 1)); o.uv = float3(i.uv * 64.0, max(0, -matLook[i.ids.x].w - 1)); return o; }
+CutMid cutdepth_vs(CutIn i) { CutMid o; o.at = placed(blown(i.pos, i.ids.x)); o.uv = float3(i.uv * 64.0, max(0, -matLook[i.ids.x].w - 1)); return o; }
 CutMid cutshadow_vs(CutIn i) { CutMid o; o.at = mul(castMat, float4(i.pos, 1)); o.uv = float3(i.uv * 64.0, max(0, -matLook[i.ids.x].w - 1)); return o; }
 void cutdepth_ps(CutMid i) { clip(surfCut.Sample(smpAniso, i.uv) - 0.5); }
 
 // ---- where a round has gone right through: the faces it went by are left out there (where things are is all that has to know it: what lies behind is
 // nearer then), and the way through the wall is drawn between them
-StructuredBuffer<float4> holeList : register(t19);   // five each: in (how wide), out (how wide), the face's way (a number), colour (sky), light
-Texture2D<uint4> holeHash : register(t20);
 struct HoleMid { float4 at : SV_Position; float3 wp : WP; };
-HoleMid holedepth_vs(PosIn i) { HoleMid o; o.wp = i.pos; o.at = mul(viewProj, float4(i.pos, 1)); return o; }
-float ragged(float3 q, float3 d, float z) {
-  float3 t = normalize(abs(d.y) < 0.9 ? cross(d, float3(0, 1, 0)) : float3(1, 0, 0)), b = cross(d, t);
-  float a = atan2(dot(q, b), dot(q, t));
-  return 0.90 + 0.13 * sin(a * 3 + z) + 0.09 * sin(a * 7 + z * 3.1);
-}
-void holedepth_ps(HoleMid i) {
-  int3 c = floor(i.wp * 2);
-  uint h = ((uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)c.z * 83492791u) & 4095u;
-  uint4 l = holeHash.Load(int3(h & 63, h >> 6, 0));
-  [branch] if (!l.x) return;
-  [unroll] for (int k = 0; k < 4; k++) if (l[k]) {
-    uint n = (l[k] - 1) * 5;
-    float4 a = holeList[n], b = holeList[n + 1];
-    float3 d = b.xyz - a.xyz;
-    float L = max(length(d), 1e-3);
-    d /= L;
-    float t = dot(i.wp - a.xyz, d);
-    if (t < -0.05 || t > L + 0.05) continue;
-    float3 q = i.wp - a.xyz - d * t;
-    float r = lerp(a.w, b.w, saturate(t / L)) * ragged(q, d, holeList[n + 2].w);
-    if (dot(q, q) < r * r) discard;
-  }
-}
+HoleMid holedepth_vs(PosIn i) { HoleMid o; o.wp = i.pos; o.at = placed(i.pos); return o; }
+void holedepth_ps(HoleMid i) { if (holedAt(i.wp)) discard; }
 struct TunnelMid { float4 at : SV_Position; float3 wp : WP; float3 n : N; float2 u : U; nointerpolation uint id : ID; };
 TunnelMid tunnel_vs(uint v : SV_VertexID, uint id : SV_InstanceID) {
   TunnelMid o;
@@ -459,7 +503,7 @@ float4 tunnel_ps(TunnelMid i) : SV_Target {
   clip(dot(a.xyz - i.wp, n.xyz));
   clip(dot(i.wp - b.xyz, n.xyz));
   float g = noiseTex.SampleLevel(smpWrap, float2(i.u.y * 0.31, i.u.x * 0.7) + n.w, 0).r, end = saturate(1 - 2.2 * min(abs(i.u.x), abs(1 - i.u.x)));
-  float3 light = li.rgb * house + (storm > 0.5 ? skyNow.rgb * sq(col.w) : 0);
+  float3 light = li.rgb * houseAt(i.wp) + (storm > 0.5 ? skyNow.rgb * sq(col.w) : 0);
   float3 c = col.rgb * (0.45 + 0.8 * g) * light * (0.10 + 0.55 * end * end);
-  return float4(fogged(c, i.wp) * expose, 1);
+  return float4(sane(fogged(c, i.wp)) * expose, 1);
 }

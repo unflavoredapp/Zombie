@@ -198,7 +198,7 @@ static const MatDef DEFS[] = {
     // ---- what has come since (always at the end: finished maps and models know them by their numbers). The motor show's; and print, what is shown on a
     // screen and what hangs on a wall (tools/prints.mjs: its sheets, one after the other)
     {"hall_black", "wallpaint", 0x14161a, 1.2f, 0, 1, 0, 1, Stuff::PLASTER, 0},
-    {"hall_gloss", "porcelain", 0x2e3136, 0.85f, 0, 1, 0, 1, Stuff::TILE, 0},
+    {"hall_gloss", "porcelain", 0x4a4f57, 0.85f, 0, 1, 0, 1, Stuff::TILE, 0},
     {"hall_floor", "epoxy", 0, 1, 0, 1, 0, 1, Stuff::CONCRETE, 0},
     {"hall_navy", "carpet", 0x1f3a58, 1, 0, 1, 0, 1, Stuff::CLOTH, 0},
     {"brass_plate", "steel", 0xc79a4a, 0.6f, 1, 0.5f, 0, 1, Stuff::METAL, 0},
@@ -222,7 +222,7 @@ static const MatDef DEFS[] = {
     {"terrace", "porcelain", 0x77797a, 1.5f, 0, 1.2f, 0, 1, Stuff::STONE, 0},
     {"city", "concrete", 0x55524e, 1, 0, 0.6f, 0, 2, Stuff::CONCRETE, 0},
     {"tank_glass", "plain", 0xa8d4de, 0.1f, 0, 0, 0, 1, Stuff::GLASS, MF_GLASS},
-    {"tank_lamp", "plain", 0xcfeaff, 1, 0, 0, 12, 1, Stuff::GLASS, MF_GLOW},
+    {"tank_lamp", "plain", 0xeef6ff, 1, 0, 0, 12, 1, Stuff::GLASS, MF_GLOW},
     {"tank_sand", "sand", 0xdccca4, 1, 0, 1, 0, 0.5f, Stuff::SAND, 0},
     {"coral_pink", "broken", 0xd9607c, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},
     {"coral_gold", "broken", 0xe09a30, 0.8f, 0, 0.7f, 0, 0.35f, Stuff::STONE, MF_NOWEAR},

@@ -20,9 +20,10 @@ bool Stage::open(const Pack& assets) {
   fx.hook();
   return true;
 }
+void Stage::leave() { storm.end(); flights.end(); reef.end(); yard.end(); hall.end(); map = nullptr; world = nullptr; }
 void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
   storm.begin(m, seed);
-  flights.begin(m); reef.begin(m); lifts.assign(128, 0.0f);
+  flights.begin(m); reef.begin(m); yard.begin(m); hall.begin(m); lifts.assign(128, 0.0f); powerT = 0; powerS = 99;
   map = m; world = w;
   men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
   fx.clear();
@@ -152,6 +153,7 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
     sound.at(n, at, s);
   };
   switch (e.k) {
+    case Ev::POWER: { Say_ q; q.vol = 0.95f; q.near = 9; q.far = 120; q.echo = 0.8f; sound.at(e.n ? "power_on" : "power_off", e.at, q); break; }
     case Ev::SHOT: {
       if (!d) break;
       static const struct { const char *key, *rec; float lo, hi, vol; } SHOTS[] = {{"ak47", "gun_ak47", 0.97f, 1.03f, 1}, {"m4a1", "gun_m4a1", 0.98f, 1.04f, 1}, {"mp5", "gun_mp5", 0.98f, 1.05f, 0.9f}, {"pistol", "gun_pistol", 0.97f, 1.04f, 0.85f}, {"rifle", "gun_rifle", 0.97f, 1.02f, 1.1f}, {"shotgun", "gun_shotgun", 0.96f, 1.03f, 1.05f}, {"dbshotgun", "gun_dbshotgun", 0.90f, 0.96f, 1.1f}, {"deagle", "gun_pistol", 0.76f, 0.82f, 1.1f}, {"atrifle", "gun_rifle", 0.74f, 0.79f, 1.2f}, {"rpg", "gun_dbshotgun", 0.72f, 0.78f, 1.2f}, {"crossbow", "fol_xbow", 0.94f, 1.04f, 0.7f}};
@@ -258,6 +260,8 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   }
   thrown = b.thrown; lying = b.lying;
   flights.show(a.belts, b.belts, k);
+  powerT = b.powerT; powerS = b.powerS;
+  if (world) yard.look(*world, dt);
   for (auto& t : thrown) for (auto& s : a.thrown) if (s.id == t.id) { t.p = mix(s.p, t.p, k); t.q = slerp(s.q, t.q, k); }
   // (asked here and not when it is drawn: by then the match is at its next step already, and the world may be changing)
   for (auto& t : thrown) if (t.how == 2 && t.item == guns.claymore && dist(t.p, cam.eye) < 45) for (int i = 0; i < 2; i++) {
@@ -315,7 +319,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   if (storm.on) l.open = sq(l.sun) * 1.2f;
   indoors += ((1 - sat(l.open * 1.6f)) - indoors) * ease(2.5f, dt);
   sound.place(indoors, 12);
-  flights.sounds(cam.eye, mute); reef.sounds(cam.eye, mute);
+  flights.sounds(cam.eye, mute); reef.sounds(cam.eye, mute); yard.sounds(cam.eye, mute); hall.sounds(cam.eye, mute);
   storm.sounds(clock, cam.eye, 1 - indoors, cam.eye.y - (map ? map->groundAt(0, 0) : 0) > 3.9f ? 1.0f : 0.45f, mute);
 }
 
@@ -556,6 +560,9 @@ void Stage::draw(View& v) {
   }
   flights.draw(cam, zoom);
   reef.frame(v.dt);
+  hall.frame(clock, powerT, powerS, cam.eye, v.dt, yard);
+  yard.frame((float)clock, cam.eye);
   fx.draw(v);
+  hall.light(v);
   models.put();
 }

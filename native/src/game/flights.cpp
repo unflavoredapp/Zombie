@@ -1,24 +1,8 @@
 #include "flights.h"
+#include "bits.h"
 
 static constexpr float RAIL = 0.92f, RAIL_UP = 0.954f;
-static void corner(MeshOut& o, vec3 p, vec3 n, float u, float v, int mat) {
-  WVert w{};
-  w.pos = p;
-  setNormal(w, n);
-  w.u = (u16)std::lround(clampv(u, 0.0f, 63.9f) * 1024); w.v = (u16)std::lround(clampv(v, 0.0f, 63.9f) * 1024);
-  w.mat = (u8)mat; w.page = 255; w.sun = 255; w.vary = 128;
-  w.col[0] = w.col[1] = w.col[2] = w.col[3] = 255;
-  for (auto& e : w.edge) e = toHalf(0.5f);
-  o.v.push_back(w);
-}
-// a flat piece: a corner of it, its two sides (left round, seen from outside), how large its surface's picture is
-static void sheet(MeshOut& o, vec3 at, vec3 a, vec3 b, int mat, float tile) {
-  u32 k = (u32)o.v.size();
-  vec3 n = normalize(cross(a, b));
-  float la = length(a) / tile, lb = length(b) / tile;
-  corner(o, at, n, 0, 0, mat); corner(o, at + a, n, la, 0, mat); corner(o, at + a + b, n, la, lb, mat); corner(o, at + b, n, 0, lb, mat);
-  for (u32 i : {0u, 1u, 2u, 0u, 2u, 3u}) o.i.push_back(k + i);
-}
+using bits::sheet;
 
 void Flights::begin(const MapData* m) {
   end();

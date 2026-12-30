@@ -55,7 +55,7 @@ float seenBy(Mid i, float soft) { float z = nearZ / max(depthTex.Load(int3(i.at.
 float4 drop_ps(Mid i) : SV_Target {
   float w = saturate(1 - abs(i.uv.x)), l = saturate(1 - abs(i.uv.y));
   float a = w * smoothstep(0, 0.6, l) * i.col.a * seenBy(i, 0.06);
-  return float4(i.col.rgb * a * expose, 0);
+  return sane(float4(i.col.rgb * a * expose, 0));
 }
 // a drop that strikes: a little crown of water, gone in a tenth of a second or two
 Mid splash_vs(uint v : SV_VertexID, uint n : SV_InstanceID) {
@@ -86,7 +86,7 @@ float4 splash_ps(Mid i) : SV_Target {
     a += saturate(1 - length((i.uv - b) * float2(7.5, 9.5))) * 0.9;
   }
   a *= (1 - f * f) * seenBy(i, 0.05);
-  return float4(i.col.rgb * a * expose * 1.6, 0);
+  return sane(float4(i.col.rgb * a * expose * 1.6, 0));
 }
 // ---- seen from above, a dot for each hand's breadth of the place. r: how wet, g: how deep that floor lies, b: where water has run, a: how high it stood
 struct Full { float4 at : SV_Position; float2 uv : UV; };

@@ -158,7 +158,7 @@ void Models::hook() {
     looks.put(4);
     pass.v.vp = F.viewProj; pass.v.steady = F.steady; pass.v.last = F.last;
     pass.put(1);
-    gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
+    gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_AGAINBOTH);
     gpu.psTex(4, rideCol.srv); gpu.psTex(5, rideWay.srv);
     static const char* const PS[3][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}};
     for (int b = 2; b >= 0; b--) {

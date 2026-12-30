@@ -34,24 +34,29 @@ float3 stormy(float3 d) {
     float lit = lerp(0.25, 1.0, up) * (0.22 + 1.25 * heap * heap);
     c += skyNow.rgb * lit * k * 1.6;
   }
+  // where the searchlights end: a soft patch each on the underside of it all, torn by its heaps
+  [branch] if (d.y > 0.05) {
+    float2 p = eye.xz + d.xz * ((fogBase + 130 - eye.y) / d.y);
+    [unroll] for (int i = 0; i < 4; i++) { float2 e = (p - skySpot[i].xy) / skySpot[i].z; c += float3(0.74, 0.86, 1.0) * (skySpot[i].w * exp(-dot(e, e)) * (0.25 + 1.3 * heap)); }
+  }
   return c;
 }
 float4 sky_ps(Mid i) : SV_Target {
   float2 q = i.uv * float2(2, -2) + float2(-1, 1);
   float3 d = normalize(eyeFwd + eyeRight * q.x * tanX + eyeUp * q.y * tanY);
-  if (storm > 0.5) return float4(min(stormy(d), 60) * expose, 1);
+  if (storm > 0.5) return float4(sane(min(stormy(d), 60)) * expose, 1);
   float3 c = skyLook(d);
   float m = dot(d, sunDir);
   // the sun: its disc, and the glare round it
   float up = saturate(d.y * 30 + 0.4);
   c += sunCol * (smoothstep(0.99990, 0.99996, m) * 90 + pow(saturate(m), 1800) * 1.6 + pow(saturate(m), 90) * 0.05) * up;
-  return float4(min(c, 400) * expose, 1);
+  return float4(sane(min(c, 400)) * expose, 1);
 }
 // the same sky as a box, for what mirrors it
 float4 skyface_ps(Mid i) : SV_Target {
   float2 q = i.uv * 2 - 1;
   float3 d = normalize(faceZ.xyz + faceX.xyz * q.x + faceY.xyz * q.y);
-  if (d.y >= 0) return float4(min(skyLook(d), 30), 1);
+  if (d.y >= 0) return float4(sane(min(skyLook(d), 30)), 1);
   // (what lies below: the ground, in the light there is)
   float3 g = float3(0.30, 0.27, 0.22) * (skyUp + sunCol * max(0, sunDir.y)) / PI;
   return float4(lerp(fogCol, g, saturate(-d.y * 5)), 1);
@@ -64,12 +69,13 @@ float4 skysoft_ps(Mid i) : SV_Target {
   const int N = 48;
   for (int k = 0; k < N; k++) {
     float2 u = float2((k + 0.5) / N, frac(k * 0.6180339));
-    float c = sqrt((1 - u.x) / (1 + (a * a - 1) * u.x)), s = sqrt(1 - c * c), p = u.y * 2 * PI;
+    // (never a hair over one: what is under the second root would be less than nothing then, and all of the picture black)
+    float cc = saturate((1 - u.x) / (1 + (a * a - 1) * u.x)), c = sqrt(cc), s = sqrt(max(0, 1 - cc)), p = u.y * 2 * PI;
     float3 h = t * (s * cos(p)) + b * (s * sin(p)) + n * c, l = 2 * dot(n, h) * h - n;
     float w = dot(n, l);
-    if (w <= 0) continue;
+    if (!(w > 0)) continue;
     sum += min(skyIn.SampleLevel(smpLinear, l, faceK.y).rgb, 24) * w;
     wsum += w;
   }
-  return float4(sum / max(wsum, 1e-4), 1);
+  return float4(sane(sum / max(wsum, 1e-4)), 1);
 }

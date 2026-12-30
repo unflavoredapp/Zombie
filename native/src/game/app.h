@@ -18,6 +18,14 @@ class App {
   bool applied = false;   // (settings.cpp: something of the picture has been changed)
   void apply();
 
+  bool shoot = false;                  // a picture is wanted
+  // (what tryOut and keepLook go by)
+  struct Trial { struct Seen { View v; Renderer::Tally t; }; std::string map; std::vector<Seen> seen; bool done = false; } trial;
+  struct { std::string now, done; int n = 0; } kept;
+  struct { std::string map; float wait = 3, was = 0; bool asked = false, trying = false, want = false; } watch;
+  void tryOut();
+  void lookOut(float dt);
+  void keepLook();
  private:
   double last = 0;
   bool out = false;
@@ -38,6 +46,7 @@ class App {
   double devT = 0;
   float devDt = 0;
   bool look = true;
+  bool bare = false;
   std::string snap;
   int snapWait = 0;
   std::string strip; int stripLeft = 0, stripEvery = 3, stripAt = 0, stripN = 0;   // (DEV: a picture every so many frames)

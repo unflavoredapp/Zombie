@@ -27,7 +27,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   mode = md; mapId = map_; mapName = mapTitle(map_);
   into_ = into ? *into : RoomOf{};
   if (!sim) sim = std::make_unique<Worker>();
-  loading = 0.03f; stageOfLoad = 0; cellT.clear(); cellWas.clear();
+  loading = 0.03f; stageOfLoad = 0; warm = 0; cellT.clear(); cellWas.clear();
   loadingWhat = "Reading the map";
   feed.clear(); gains.clear(); chat.clear(); hurts.clear(); tape.clear(); said.clear(); reel = {}; runs.clear(); bests.clear();
   gainT = markT = listT = 99; gainSum = gainShown = gainKills = 0; banner = {}; killer = watching = NOONE; bigMap = boardUp = false; wantIn = false; classScreen = false; awarded = false; acc = shownK = 0; a = b = {};
@@ -57,7 +57,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     def.map = data.get(); def.models = &models_;
     m.chat.load(WORDS, mapId);
     m.start(def);
-    loading = 0.8f;
+    loading = 0.7f;
     // whoever is in it already, and a place for us on the side that is short
     bool on = !into_.who.empty(), ffa = def.mode == M_FFA;
     Rng r(def.seed);
@@ -91,10 +91,10 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
       else {
         int steps = 20 * 60;
         m.clock = std::max(75.0f, room.clock);
-        for (int i = 0; i < steps && m.phase != Match::OVER; i++) { m.step(); m.ev.clear(); m.clock += TICK; if (i % 60 == 0) loading = 0.8f + 0.17f * i / steps; }
+        for (int i = 0; i < steps && m.phase != Match::OVER; i++) { m.step(); m.ev.clear(); m.clock += TICK; if (i % 60 == 0) loading = 0.7f + 0.15f * i / steps; }
       }
     }
-    loading = 0.97f;
+    loading = 0.85f;
     stageOfLoad = 1;
   });
 }
@@ -113,6 +113,7 @@ void Play::leave() {
       social.played(m.def.mode == M_FFA ? theirs : ours, theirs, m.def.mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team);
     }
   }
+  stage.leave();
   sound.quiet();
   show = NONE;
 }
@@ -160,6 +161,7 @@ auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
     }
   }
   for (auto& q : m.world.belts) o.belts.push_back(q);
+  o.powerT = m.powerT; o.powerS = m.powerS;
   o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t; o.bombYaw = m.bomb.yaw;
 }
 void Play::run(int n) {
@@ -251,7 +253,7 @@ void Play::collect() {
   out = {};
   pl = m.pl;
   if (me < (int)pl.size()) mine = pl[me];
-  board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb;
+  board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb; board.panel = me < (int)m.pl.size() && m.pl[me].alive && m.atPanel(m.pl[me]);
   if (seen.size() < pl.size()) seen.resize(pl.size()), seenT.resize(pl.size(), 99), shotAt.resize(pl.size(), 99);
 }
 
@@ -315,7 +317,10 @@ void Play::happened(double t, const Ev& e) {
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
     case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); if (chat.size() > 40) chat.pop_front(); break;
     case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Pick up the bomb and arm it at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
+    case Ev::POWER: if (!e.n) banner = {"Lights out", e.who == me ? "You have cut the power" : name(e.who) + " has cut the power", -1, 0, 3.2f}; break;
     case Ev::ROUND:
+      // (every wall stands again: no hole, no scorch, nobody lies about)
+      if (e.n > 1) { fx.clear(); stage.dead.clear(); }
       if (e.n > 0) banner = {"Round " + std::to_string(e.n), m.pl[me].team == m.attackers ? "You attack. The bomb lies in front of you" : "You defend", m.pl[me].team, 0, 4};
       else { int t_ = -1 - e.n; static const char* HOW[] = {"All of them are down", "Time ran out", "The bomb was defused", "The target is gone"}; banner = {t_ == m.pl[me].team ? "Round won" : "Round lost", HOW[clampv(e.item, 0, 3)], t_, 0, 5}; sound.here(t_ == m.pl[me].team ? "go" : "ui_no", {.vol = 0.7f, .bus = BUS_SCREEN}); }
       break;
@@ -486,20 +491,82 @@ Camera Play::overview() const {
   return c;
 }
 
+// everything there is to see here, drawn once while the loading screen lies over it: what the card has to make ready for that - its shaders, its pictures - it
+// makes ready now, and not in the middle of a fight
+static constexpr int WARM = 34;
+static constexpr float LOOKS = 5.5f;
+bool Play::warmLeft() const { return warm < WARM; }
+bool Play::warmUp() {
+  if (warm >= WARM) return false;
+  const int k = warm++ - 1;
+  Moment q = b;
+  Eyes e;
+  const auto& P = m.places;
+  auto put = [&](size_t i, vec3 at, float yaw_, int item, int parts, int paint) {
+    if (i >= q.all.size()) return;
+    One& o = q.all[i];
+    o.f = O_USED | O_ALIVE | O_GROUND; o.p = at; o.p.y = m.world.ground(at.x, at.z, at.y + 0.5f, 0.2f); o.yaw = yaw_; o.hp = 100; o.item = item; o.parts = parts; o.paint = paint; o.mag = 30;
+  };
+  // ---- all round the place, from where one stands in it, and from above
+  vec3 at = P.empty() ? vec3(0, m.level(), 0) : P[(size_t)(k * 7) % P.size()];
+  const float turn = k * 2.4f;
+  if (k % 6 == 5) e.cam = overview();
+  else { e.cam.eye = at + vec3(0, 1.62f, 0); e.cam.rot = lookQuat(turn, -0.06f); e.cam.fov = settings.fov * PI / 180; }
+  const vec3 f = lookDir(turn, 0), before = at + f * 5.0f + vec3(0, 1.2f, 0);
+  // ---- whoever is in it, with what he carries
+  if (k >= 6 && k < 12) for (size_t i = 0; i < m.pl.size(); i++) put(i, at + f * (3.0f + 1.2f * (i / 4)) + vec3(-f.z, 0, f.x) * ((i % 4) - 1.5f), turn + PI, m.pl[i].kit.gun, m.pl[i].kit.parts, m.pl[i].kit.paint);
+  // ---- what is in our own hands, one after another
+  if (k >= 12 && k < 24) {
+    Player mine_ = m.pl[me];
+    mine_.kit = profile.kitOf(klass);
+    m.give(mine_);
+    int n = 0;
+    for (int s = 0; s < SLOTS; s++) if (mine_.slot[s].item && n++ == (k - 12) / 2) { put(me, at, turn, mine_.slot[s].item, mine_.slot[s].parts, mine_.slot[s].paint); q.all[me].cur = (u8)s; e.who = me; e.live = true; e.yaw = turn; }
+  }
+  // ---- and what a fight throws about
+  static const Stuff ON[] = {Stuff::BRICK, Stuff::WOOD, Stuff::METAL, Stuff::GLASS, Stuff::EARTH, Stuff::TILE, Stuff::STONE};
+  auto ev = [&](Ev::K kind, vec3 p, vec3 dir, float a_, Stuff st, int n = 0) { Ev x{kind, NOONE, NOONE, 0, n, p, p + f * 0.3f, dir, a_, 0, st}; stage.event(x, &m.world); };
+  if (k % 3 == 1) for (int i = 0; i < 7; i++) ev(Ev::IMPACT, before + vec3(0, 0.1f * i - 0.4f, 0), -f, 1, ON[i]);
+  if (k == 3 || k == 14) ev(Ev::BLAST, before, {}, 6.5f, Stuff::EARTH);
+  if (k == 7 || k == 15) ev(Ev::FLESH, before, f, 1, Stuff::EARTH);
+  if (k == 9) ev(Ev::HOLE, before, -f, 0.015f, Stuff::WOOD);
+  if (k == 10) { PhysEvent x; x.kind = PhysEvent::PANE; x.stuff = Stuff::GLASS; x.at = before; x.dir = f; x.size = 1.2f; x.n = 1; fx.phys(x); }
+  if (k == 16) fx.tracer(before, before + f * 30.0f, 1);
+  if (k == 18) stage.storm.strikeAt(q.t + 0.01, 300, 1);
+  // (the hall as it is in the middle of its show; the tank as its water runs out)
+  if (k >= 20 && k < 23 && m.shows) q.t = ShowTime::FIRST + 11 + k * 0.1;
+  if (k >= 24 && k < 27 && m.world.flood.any) { FloodNow w; w.take(m.world.flood); w.loose = true; w.since = 1; w.left = 0.5f; const size_t c = (size_t)w.nx * w.nz; w.h.assign(c, 0.2f); w.u.assign(c, 1.5f); w.v.assign(c, 0.5f); w.foam.assign(c, 0.4f); reef.show(std::move(w)); e.cam.eye = m.world.flood.tank.mid() + vec3(3, 0.6f, 9); e.cam.rot = lookQuat(0.3f, -0.15f); }
+  stage.show(q, q, 1, 1 / 60.0f, e);
+  fx.step(1 / 60.0f, &m.world);
+  loading = 0.85f + 0.09f * k / WARM;
+  return true;
+}
+
 bool Play::frame(float dt, bool keys) {
   if (show == NONE) return false;
   showT += dt;
   if (show == LOADING) {
-    if (sim->busy()) return true;
-    if (stageOfLoad < 0) { state(NONE); return false; }
-    renderer.setMap(*data, models_, maps->get(mapId + ".sky"), maps->get(mapId + ".rooms"));
-    stage.match = &m;
-    stage.fovBase = settings.fov;
+    if (warm == 0) {
+      if (sim->busy()) return true;
+      if (stageOfLoad < 0) { state(NONE); return false; }
+      renderer.setMap(*data, models_, maps->get(mapId + ".sky"), maps->get(mapId + ".rooms"));
+      stage.match = &m;
+      stage.fovBase = settings.fov;
+      stage.begin(data.get(), &m.world, def.seed);
+      moment(b);
+      warm = 1;
+      return true;
+    }
+    if (warmUp()) return true;
+    // (time to read what stands there, however fast the machine is)
+    if (showT < LOOKS) { warm = WARM; loading = 0.94f + 0.06f * sat(showT / LOOKS); return true; }
+    warm = 0;
     stage.begin(data.get(), &m.world, def.seed);
     stage.cam = overview();
     moment(b);
     a = b;
     clearOut();
+    floodWas = -9; if (m.world.flood.any) { out.flood = std::make_unique<FloodNow>(); out.flood->take(m.world.flood); }
     collect();
     stage.teamOf = mine.team;
     loading = 1;
@@ -533,7 +600,8 @@ bool Play::frame(float dt, bool keys) {
   if (show == JOIN) { e.cam = overview(); }
   if (show == LIVE) { e.who = me; e.live = true; }
 #if defined(DEV)
-  if (show == LIVE && tailOf >= 0 && tailOf < (int)b.all.size()) {
+  if (show == LIVE && devCam.fov > 0) { m.pl[me].guardT = 3; e.who = NOONE; e.live = false; e.cam = devCam; }
+  else if (show == LIVE && tailOf >= 0 && tailOf < (int)b.all.size()) {
     m.pl[me].guardT = 3;
     if (tailOf < (int)stage.now.size()) {
       vec3 o = stage.now[tailOf].p + vec3(0, 1.05f, 0), d = normalize(vec3(std::sin(tailA), 0.22f, std::cos(tailA)));
@@ -654,6 +722,9 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   if (w == "strike") stage.storm.strikeAt(stage.clock + 0.02, x, y * PI / 180);   // lightning: so far off, that way
   if (w == "pal") devPal |= 1u << ((int)x & 31);   // somebody is to be a friend
   if (w == "tail") { tailOf = (int)x; tailD = y > 0 ? y : 3; tailA = z * PI / 180; }
+  if (w == "cam") { devCam.eye = {x, y, z}; devCam.rot = lookQuat(p.yaw, p.pitch); devCam.fov = 58 * PI / 180; }   // from there, the way one looks (look yaw pitch, before it)
+  if (w == "lens") devCam.fov = x * PI / 180;                     // how wide (0: our own eyes again)
+  if (w == "skip") m.time += x;                                     // the match's clock so many seconds on
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }
   if (w == "hit") { int k = (int)x; if (k < (int)m.pl.size()) m.hurt(m.pl[k], y, me, p.held().item, z > 0, lookDir(yaw, 0), m.pl[k].p + vec3(0, 1.5f, 0)); }

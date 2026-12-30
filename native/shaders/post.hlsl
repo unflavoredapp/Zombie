@@ -15,6 +15,7 @@
 //! ps_5_0 copy_ps
 //! ps_5_0 blur_ps
 //! ps_5_0 portrait_ps
+//! ps_5_0 tally_ps
 #include "common.hlsli"
 Texture2D<float4> tex0 : register(t0);
 Texture2D<float4> tex1 : register(t1);
@@ -161,6 +162,15 @@ float4 smooth_ps(Mid i) : SV_Target {
   float move = length(mv * px.zw), a = lerp(0.075, 0.2, saturate(move / 40));
   return float4(wild(fromY(lerp(h, c, a))), 1);
 #endif
+}
+
+// ---- does this card draw what it should? A dot for each hundredth of the picture: does something stand there, has it no light at all, is its light no number
+float4 tally_ps(Mid i) : SV_Target {
+  int3 p = int3(i.uv * px.zw, 0);
+  float d = depthTex.Load(p);
+  float3 c = tex0.Load(p).rgb;
+  bool odd = any((asuint(c) & 0x7f800000u) == 0x7f800000u);
+  return float4(d > 0 ? 1 : 0, d > 0 && !odd && dot(c, 1) <= 0 ? 1 : 0, odd ? 1 : 0, 1);
 }
 
 // ---- the glow round what is bright

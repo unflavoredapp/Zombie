@@ -74,6 +74,15 @@ class Renderer {
   int draws = 0, tris = 0;
   float exposure = 1;
   bool snap(const char* ppm);         // the screen as it is, into a file (for tests)
+  bool picture(const std::string& bmp, int every = 1, float* black = nullptr);
+  // does this card draw what it should? Of the picture just drawn (between world and finish): how much of it something stands in; how much of that came out with no
+  // light at all; how much is no number. Asked now, one waits for it; asked for later (tallyAsk), it is there a few frames on (tallyTold)
+  struct Tally { float solid = 0, black = 0, odd = 0; };
+  Tally tally();
+  void tallyAsk();
+  bool tallyTold(Tally& t);
+  // (for a card that does not: each thing is measured as it is drawn, and not all of it beforehand; wet floors mirror nothing of the picture; the simpler light)
+  struct Ways { bool ownDepth = false, noEcho = false, plainLight = false; } ways;
 
   // for the others that draw into the same picture (models.cpp, fx.cpp)
   struct FrameData {
@@ -96,6 +105,8 @@ class Renderer {
     vec4 openFrom, openStep;          // the grid of points in the open: where it begins, 1 / its size
     vec4 echo;                        // 1: wet floors mirror the picture itself; 1 / what the last one was multiplied by
     vec4 tank, tankMore, floodFrom, floodMore{0, 0, 1, 1};   // the great tank and what has run out of it (game/reef.cpp)
+    vec4 dimLo[2], dimHi[2], dimCol[2];   // where the place's own light is down for a while (game/show.cpp)
+    vec4 gale, skySpot[4];            // the wind; where the searchlights meet the clouds (game/yard.cpp)
   };
   CBuf<FrameData> frame;
   Frustum eyeSees;
@@ -107,6 +118,7 @@ class Renderer {
   std::function<void()> ownShadow;             // ...the weapon in our own hands, onto itself (the fourth picture)
   std::function<void()> moreDepth, moreSolid, moreClear;  // what else is drawn among the solid things, and among what is seen through
   std::function<void()> reefSolid, reefWater, reefGlass;   // the great tank: what is in it, among the solid things; the water; the cracks in its glass
+  std::function<void()> yardWater, yardShafts;            // fountains, with whatever else is seen through; beams of light in the air (game/yard.cpp)
   std::function<void()> effects;               // smoke, sparks, streaks: after all of that
   Tex& shadowMap() { return shadow; }
   Tex& noisePic() { return noise; }
@@ -140,10 +152,13 @@ class Renderer {
   int nx = 0, nz = 0;
   float cellSize = 16, cellFrom = 0;
   Tex surfCol, surfWay, surfCut, lights, lightWays, skyPic, skyRaw, skyBox, noise, white, blackTex;
-  Tex shadow, half, ao, aoSoft, hist[2], bloom[6], soft[2], tiny;
+  Tex shadow, half, ao, aoSoft, hist[2], bloom[6], soft[2], tiny, count;
+  ID3D11Texture2D* countRead = nullptr;
+  bool counting = false;
   ID3D11Texture2D* tinyRead[3] = {};
   int histAt = 0, tinyAt = 0;
   bool histOk = false, shadowsOld = true;
+  float keptTexel[3] = {0.01f, 0.03f, 0.1f};
   float histExpose = 1, tinyExpose[3] = {1, 1, 1};
   mat4 lastSteady;
   int frameNo = 0, cutLeft = 6;
