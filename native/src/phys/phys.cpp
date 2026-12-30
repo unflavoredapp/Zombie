@@ -186,6 +186,10 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
     if (p.mass > 3500) p.flags |= P_FIXED;
     add(std::move(p));
   }
+#if !defined(CARS_DRAWN)
+  // (the parked cars are not drawn yet: nothing to walk into where none is seen)
+  std::erase_if(loose, [&](u32 i) { const Solid& s = m.solids[i]; for (auto& c : m.meta["cars"].list()) if (std::fabs(s.x - c["x"].f()) < 2.8f && std::fabs(s.z - c["z"].f()) < 2.8f && s.y1 < levelY + 2 && std::string_view(matDefs()[s.mat].name) == "metal") return true; return false; });
+#endif
   for (u32 i : loose) {
     const Solid& s = m.solids[i];
     Piece p;

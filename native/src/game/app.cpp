@@ -50,6 +50,20 @@ void App::close() {
   renderer.close();
   window.close();
 }
+void App::tellPace(float dt) {
+  took.push_back(dt * 1000);
+  if ((tookT += dt) < 20) return;
+  tookT = 0;
+  std::sort(took.begin(), took.end());
+  double sum = 0;
+  for (float t : took) sum += t;
+  size_t n = took.size();
+  auto at = [&](double k) { return took[std::min(n - 1, (size_t)(k * n))]; };
+  std::string how;
+  for (auto& s : gpu.spent) if (s.ms > 0.15f) { char b[64]; std::snprintf(b, sizeof b, " %s %.1f", s.what, s.ms); how += b; }
+  logf("pace: %.0f a second, a frame %.1f ms, 99%% under %.1f, worst %.1f; card %.1f ms (%s), match %.2f ms, %d draws, %d triangles, %d x %d at %d%%, quality %d", 1000 * n / sum, sum / n, at(0.99), took.back(), gpu.spentAll, how.c_str(), play.simMs, renderer.draws, renderer.tris, window.w, window.h, settings.scale, settings.quality);
+  took.clear();
+}
 void App::pace(double t0) {
   if (settings.cap <= 0) return;
   double end = t0 + 1.0 / settings.cap;
@@ -104,8 +118,9 @@ bool App::frame() {
   if (drawn && !snap.empty() && --snapWait <= 0) { renderer.snap(snap.c_str()); logf("snap %s: %d draws, %d triangles, sim %.2f ms, gpu %.1f", snap.c_str(), renderer.draws, renderer.tris, play.simMs, gpu.spentAll); snap.clear(); look = devDt <= 0; }
 #endif
   if (on && drawn) gpu.timeEnd();
-  if (drawn) gpu.present(settings.vsync ? 1 : 0);
-  pace(t0);
+  // (a screen of the lobby is drawn as often as it is shown and no more: the machine is to keep quiet there)
+  if (drawn) gpu.present(settings.vsync || !on ? 1 : 0);
+  if (on) { pace(t0); tellPace(dt); }
   if (gpu.lost) { logf("app: the card went away"); return false; }
   return true;
 }

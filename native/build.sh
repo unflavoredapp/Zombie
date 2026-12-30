@@ -24,7 +24,7 @@ compile() {  # those older than their source or any header
 objs() { local f; for f in "$@"; do echo $OBJ/${f//\//_}.o; done; }
 library() {  # name, what it stands on, its units
   local n=$1 on=$2; shift 2
-  $CXX -shared -s -o "$OUT/$n.dll" $(objs "$@") $OBJ/$n.res.o -Wl,--export-all-symbols -Wl,--out-implib,$OBJ/lib$n.a -L$OBJ $on $LIBS
+  $CXX -shared -s -Wl,--no-insert-timestamp -o "$OUT/$n.dll" $(objs "$@") $OBJ/$n.res.o -Wl,--export-all-symbols -Wl,--out-implib,$OBJ/lib$n.a -L$OBJ $on $LIBS
 }
 resource() {  # file's name, what it says it is, its picture
   cat > $OBJ/$1.rc <<RC
@@ -45,7 +45,7 @@ data() {  # name, the things in it: one pack, as a dll that is nothing but that
   python3 tools/pack.py $OBJ/$n.pak "$@" > /dev/null
   printf '.section .rdata,"dr"\n.globl pack\n.balign 64\npack:\n.incbin "%s"\n.section .drectve\n.ascii " -export:pack,data"\n' $OBJ/$n.pak > $OBJ/$n.s
   $T-gcc-posix -c $OBJ/$n.s -o $OBJ/$n.o
-  $T-gcc-posix -shared -nostdlib -s -Wl,-e,0 -o "$OUT/$n.dll" $OBJ/$n.o
+  $T-gcc-posix -shared -nostdlib -s -Wl,--no-insert-timestamp -Wl,-e,0 -o "$OUT/$n.dll" $OBJ/$n.o
   rm -f $OBJ/$n.pak $OBJ/$n.o
 }
 
@@ -69,7 +69,7 @@ game)
   library physics "-lcore" $PHYSICS
   library engine "-lphysics -lcore" $ENGINE
   library match "-lphysics -lcore" $MATCH
-  $CXX -s -mwindows -o "$OUT/Game.exe" $(objs $GAME) $OBJ/game.res.o -L$OBJ -lmatch -lengine -lphysics -lcore $LIBS
+  $CXX -s -mwindows -Wl,--no-insert-timestamp -o "$OUT/Game.exe" $(objs $GAME) $OBJ/game.res.o -L$OBJ -lmatch -lengine -lphysics -lcore $LIBS
   for f in $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libstdc++-6.dll $(dirname $($CXX -print-file-name=libstdc++-6.dll))/libgcc_s_seh-1.dll /usr/$T/lib/libwinpthread-1.dll; do $T-strip -o "$OUT/$(basename $f)" $f; done
   # the launcher knows how every other file has to be
   python3 - "$OUT" > $OBJ/files.new <<'PY'
@@ -85,7 +85,7 @@ print('};')
 PY
   cmp -s $OBJ/files.new $OBJ/files.inc || { cp $OBJ/files.new $OBJ/files.inc; rm -f $OBJ/launcher_main.o; }
   compile $LAUNCHER
-  $CXX -s -mwindows -o "$OUT/oneshotGG.exe" $(objs $LAUNCHER) $OBJ/launcher.res.o -L$OBJ -lengine -lphysics -lcore $LIBS
+  $CXX -s -mwindows -Wl,--no-insert-timestamp -o "$OUT/oneshotGG.exe" $(objs $LAUNCHER) $OBJ/launcher.res.o -L$OBJ -lengine -lphysics -lcore $LIBS
   du -sh "$OUT" | cut -f1; ls -la "$OUT" | awk 'NR>3{print $5, $9}'
   ;;
 *) sed -n '2,6p' "$0"; exit 1 ;;

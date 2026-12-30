@@ -22,6 +22,9 @@ class App {
   bool typing = false;
   void screens(float dt);
   void pace(double t0);
+  void tellPace(float dt);                // how it runs, every so often, into the log
+  std::vector<float> took;
+  float tookT = 0;
 #if defined(DEV)
   void script();
   struct Do { double at; std::string what; };
