@@ -31,6 +31,7 @@ struct Profile {
   // ---- the shop's lists (out of the weapons' own file)
   static const Json& shop(const char* list);        // GUNS, SIDEARMS, MELEES, EXTRAS, SLOTS, CAMOS, PICS, BORDERS, CARDS, PACKS
   static const Json& parts(int slot);               // optic muzzle grip mag
+  static int extra(const Json& o);                  // what one of EXTRAS puts into a slot (0: nothing the matches have by now)
   bool open(const Json& o) const;                   // may it be used
   std::string why(const Json& o) const;             // why it may not be bought ("" - it may)
   bool buy(const Json& o);

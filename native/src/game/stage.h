@@ -17,7 +17,7 @@ struct One {
   i16 mag = 0;
   u8 st = 0, team = 0, look = 0, cur = 0;
 };
-struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; };
+struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off
 struct Lump { u32 id = 0; vec3 x; quat q; };       // of the world, on its way down
 struct Moment {
   double t = -1;

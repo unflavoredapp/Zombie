@@ -3,12 +3,19 @@
 #include "../phys/phys.h"
 #include "render.h"
 
-struct Puff { vec3 p, v; float size, grow, t, life, turn, spin, drag, rise, a, hot, soft; vec3 col, light; float sun; u8 pic; };
+struct Puff {
+  vec3 p, v; float size, grow, t, life, turn, spin, drag, rise, a, hot, soft; vec3 col, light; float sun; u8 pic;
+  u8 play = 0;                     // of the sheets that move (tools/smoke.cpp): 1 a blast, 2 dust that is thrown up along `up`, 3 a puff that hangs and rolls
+  bool keep = false;               // (not the first to go when there are too many)
+  vec3 up{0, 1, 0};
+};
+struct Trail { vec3 p, v; float t, life, next, size; vec3 col; };   // something that flies burning, smoke behind it
 struct Spark { vec3 p, v; float t, life, width; vec3 col; float bright; bool falls; };
 struct Mark { vec3 p, n; float size, turn, t, life, a; vec3 light, col; float sun; u8 pic; };
 struct Streak { vec3 a, d; float len, at, speed, width; vec3 col; };
 struct Bit { vec3 p, v, spin; quat q; vec3 half; float t, life; u16 mat; vec3 tint; bool brass, rests; };
 struct Light_ { vec3 p, col; float reach, t, life; };
+struct Beam { vec3 a, b, col; float width, bright; };
 
 class Fx {
  public:
@@ -29,6 +36,7 @@ class Fx {
   void pane(vec3 at, vec3 way);
   void step(vec3 at, Stuff s, float hard);   // a boot
   void dust(vec3 at, vec3 v, float size, float a, vec3 col, float life);
+  void beam(vec3 a, vec3 b, vec3 col, float width, float bright) { beams.push_back({a, b, col, width, bright}); }   // a line of light, for this frame
   void check(const PhysWorld& w, const Box3& b);  // marks there whose wall has gone
   float shake = 0;                 // how much the ground shakes under whoever looks (m near by)
   vec3 eye;
@@ -36,12 +44,16 @@ class Fx {
  private:
   struct Inst { vec4 at, way, col, light, kind; };
   std::vector<Puff> puffs;
+  std::vector<Trail> trails;
+  int dustLeft = 0;
   std::vector<Spark> sparks;
   std::vector<Mark> marks;
   std::vector<Streak> streaks;
   std::vector<Bit> bits;
   std::vector<Light_> lamps;
-  Tex sheet;
+  std::vector<Beam> beams;
+  Tex sheet, burst[2], roll[2];
+  bool played = false;
   Buf buf;
   u32 room = 0;
   ID3D11InputLayout* in = nullptr;

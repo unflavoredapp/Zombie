@@ -1,7 +1,6 @@
 // A map from straight above, as if its roofs were lifted off: what the corner of the screen, the big map and the deploy window show.
 //   plan <cooked dir> <map> <out.rgba> <list.txt line out> [dots]
 #include "../src/phys/phys.h"
-#include "../src/base/jobs.h"
 #include "../src/base/log.h"
 #include <cstdio>
 int main(int argc, char** argv) {
@@ -24,7 +23,24 @@ int main(int argc, char** argv) {
   std::vector<float> high((size_t)N * N);
   auto at = [&](int i) { return ((i + 0.5f) / N * 2 - 1) * half; };
   auto matCol = [&](int k) { const MatDef& d = matDefs()[k]; vec3 q = k < (int)tint.size() ? tint[k] : vec3(0.3f); (void)d; return q; };
-  jobs().each(N, [&](int y) {
+  // what lies flat on the floor and is only to be looked at: tiles, carpets, a lawn, lines
+  std::vector<int> laid((size_t)N * N, -1);
+  std::vector<float> laidY((size_t)N * N, -1e9f);
+  for (auto& q : m.parts) {
+    float up = rotate(q.rot, {0, 1, 0}).y, top = q.pos.y + q.half.y;
+    if ((q.flags & (PF_SOLID | PF_GLASS)) || up < 0.99f || (q.shape != BOX && q.shape != CYL) || top < L - 0.1f || top > L + 0.12f || std::min(q.half.x, q.half.z) < 0.06f) continue;
+    float r = std::sqrt(q.half.x * q.half.x + q.half.z * q.half.z);
+    int x0 = clampv((int)((q.pos.x - r + half) / (2 * half) * N), 0, N - 1), x1 = clampv((int)((q.pos.x + r + half) / (2 * half) * N) + 1, 0, N - 1), y0 = clampv((int)((q.pos.z - r + half) / (2 * half) * N), 0, N - 1), y1 = clampv((int)((q.pos.z + r + half) / (2 * half) * N) + 1, 0, N - 1);
+    quat back = conj(q.rot);
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+      vec3 l = rotate(back, vec3(at(x), q.pos.y, at(y)) - q.pos);
+      if (q.shape == CYL ? l.x * l.x + l.z * l.z > q.half.x * q.half.x : std::fabs(l.x) > q.half.x || std::fabs(l.z) > q.half.z) continue;
+      size_t k = (size_t)y * N + x;
+      if (top >= laidY[k]) laidY[k] = top, laid[k] = q.mat;
+    }
+  }
+  // (one row after another: the world's rays keep their notes in one place)
+  for (int y = 0; y < N; y++) {
     for (int x = 0; x < N; x++) {
       vec3 p{at(x), cut, at(y)};
       size_t k = (size_t)y * N + x;
@@ -36,6 +52,7 @@ int main(int argc, char** argv) {
       if (hit && h.t < 0.05f) { col[k] = vec3(-1); high[k] = 9; continue; }
       float y0 = hit ? cut - h.t : L - 6;
       vec3 q = hit ? matCol(h.mat) : vec3(0.05f, 0.07f, 0.08f);
+      if (laid[k] >= 0 && y0 < L + 0.12f && laidY[k] > y0 - 0.002f) q = matCol(laid[k]);
       RayHit u;
       bool roof = W.ray(p, {0, 1, 0}, 30, u, COL_NOBULLET);
       float lit = 1;
@@ -44,7 +61,7 @@ int main(int argc, char** argv) {
       if (y0 > L + 0.35f) q = q * 1.25f + vec3(0.03f);
       col[k] = q; high[k] = y0;
     }
-  }, 8);
+  }
   // walls: light where they are thin, dark in the middle of a solid block; a thin dark line round everything that stands up
   std::vector<u8> px((size_t)N * N * 4);
   std::vector<int> deep((size_t)N * N);
@@ -67,5 +84,4 @@ int main(int argc, char** argv) {
   }
   writeFile(argv[3], px.data(), px.size());
   std::printf("%s %d dots, %.1f m across, %.3f m each\n", id.c_str(), N, 2 * half, dot);
-  jobs().stop();
 }

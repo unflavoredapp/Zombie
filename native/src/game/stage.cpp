@@ -93,7 +93,8 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       break;
     case Ev::LOADED: if (own) { if (e.n) arms.stopReload(); } else if (m && e.n) m->stop(); break;
     case Ev::HEAL: if (own && e.n) arms.useShot(e.item == guns.sp ? 1 : 0, e.a > 0 ? e.a : 1.95f); else if (m && e.n) m->reload(1.8f); break;
-    case Ev::THROW: if (e.n == 1) { if (own) arms.toss(); else if (m) m->toss(); } break;
+    case Ev::THROW: if (e.n == 1) { if (own) arms.toss(); else if (m) { if (guns.sets(e.item)) m->put(); else m->toss(); } } break;
+    case Ev::CHARGE: if (e.n == 2 && e.item == guns.betty) for (int k = 0; k < 3; k++) fx.impact(e.at + vec3((k - 1) * 0.1f, 0.04f, (k - 1) * 0.06f), {0, 1, 0}, {0, 1, 0}, Stuff::EARTH, 1.4f, 0, true); break;
     case Ev::SWING: if (own) arms.melee(e.n == 2); else if (m) m->blow(); break;
     case Ev::SWINGHIT: if (own) arms.hit(); if (e.by != NOONE && e.by < (int)men.size()) { men[e.by].struck(e.dir, e.n ? 2.4f : 1.4f, false); fx.flesh(e.at, e.dir, 0.7f, false, w); } break;
     case Ev::VAULT: if (own) arms.vault(); break;
@@ -190,7 +191,8 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
     case Ev::LOADED: if (e.b > 0 && d && d->pellets > 1) say("fol_pump", own ? cam.eye : e.at, 2, 24, 0.6f); break;
     case Ev::DRY: if (own) say("fol_dry", e.at, 1, 8, 0.6f); break;
     case Ev::SWITCH: say("fol_draw", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.2f, 0) : e.at, 1.5f, 13, own ? 0.42f : 0.3f); break;
-    case Ev::THROW: if (e.n == 1) { if (e.item == guns.grenade) say("pin", own ? cam.eye : e.at, 1.5f, 18, 0.55f); } else say("swing", own ? cam.eye : e.at, 2, 18, 0.5f); break;
+    case Ev::CHARGE: if (e.n == 0) say("clink", e.at, 1.5f, 14, 0.5f, 0.6f, 0.7f); else if (e.n == 1) say("beep", e.at, 1.5f, 12, 0.3f, 1.2f, 1.25f); else { say("pin", e.at, 3, 34, 1.0f, 0.75f, 0.85f); if (e.item == guns.betty) say("land", e.at, 3, 34, 0.9f, 1.5f, 1.6f); } break;
+    case Ev::THROW: if (e.n == 1) { if (e.item == guns.grenade || e.item == guns.pipe) say("pin", own ? cam.eye : e.at, 1.5f, 18, 0.55f); } else say("swing", own ? cam.eye : e.at, 2, 18, 0.5f); break;
     case Ev::BOUNCE: { Say_ s = from(e.at, 2.5f, 36, clampv(e.a * 0.09f, 0.15f, 0.7f)); s.rate = rng.f(0.92f, 1.08f); sound.at("clink", e.at, s); break; }
     case Ev::SWING: say("swing", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.3f, 0) : e.at, 2, 18, 0.6f, 0.9f, 1.1f); break;
     case Ev::SWINGHIT: say(e.by != NOONE ? "hit_flesh" : "hit_wood", e.at, 2, 22, 0.8f, 0.85f, 0.95f); break;
@@ -392,7 +394,25 @@ void Stage::draw(View& v) {
   if (lastWho >= 0) arms.draw(cam.eye, cam.rot, models.litAt(cam.eye), 0, vec3(1.0f));
   // ---- what has been thrown, what was dropped, the bomb
   auto put = [&](const Thing1& t, const mat4& m, float r) { if (const Held* h = armory.held(t.item)) if (dist(t.p, cam.eye) < 70) weapon(*h, m, t.parts, t.paint, models.litAt(t.p + vec3(0, 0.2f, 0)), r); };
-  for (auto& t : thrown) put(t, trs(t.p, t.q), 0.3f);
+  for (auto& t : thrown) {
+    // (put down: once the hands have come away from it. A claymore stands on its legs, a betty is in the ground up to its lid)
+    if (t.how && t.item == guns.claymore) {
+      if (dist(t.p, cam.eye) > 70) continue;
+      mat4 g = trs(t.p + vec3(0, 0.045f, 0), axisAngle({0, 1, 0}, t.yaw));
+      LitAt l = models.litAt(t.p + vec3(0, 0.25f, 0));
+      Thing q;
+      q.bank = 0; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = g.pos(); q.radius = 0.3f; q.bones = q.was = models.bone(&g, 1);
+      for (int k : armory.stood) { q.mesh = k; models.add(q); }
+      if (t.how == 2 && dist(t.p, cam.eye) < 45) for (float k : {-1.0f, 1.0f}) {
+        vec3 a = t.p + rotate(axisAngle({0, 1, 0}, t.yaw), vec3(BEAM_EYE.x * k, BEAM_EYE.y, BEAM_EYE.z)), d = lookDir(t.yaw - k * BEAM_A, 0);
+        RayHit h;
+        float len = world && world->ray(a + d * 0.02f, d, BEAM, h) ? h.t : BEAM;
+        fx.beam(a, a + d * len, {1, 0.05f, 0.03f}, 0.0042f, 7);
+      }
+      continue;
+    }
+    put(t, trs(t.how && t.how < 3 ? t.p - vec3(0, 0.026f, 0) : t.p, t.q), 0.3f);
+  }
   for (auto& t : lying) put(t, trs(t.p + vec3(0, 0.035f, 0), axisAngle({0, 1, 0}, t.yaw) * axisAngle({0, 0, 1}, PI / 2)), 0.8f);
   // ---- lumps on their way down
   for (auto& r : lumps) {

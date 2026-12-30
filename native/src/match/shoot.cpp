@@ -99,6 +99,8 @@ void Match::fire(Player& p, const GunDef& d) {
       end = from + dir * std::max(0.0f, d.range - gone);
       if (gone >= d.range) break;
     }
+    // a charge in its way goes off
+    for (auto& t : thrown) if (t.set && t.goT <= 0) { vec3 q = t.p + vec3(0, t.item == guns.claymore ? 0.15f : 0.03f, 0) - o; float l = dot(q, dir); if (l > 0.3f && l < dist(o, end) + 0.2f && length2(q - dir * l) < 0.03f) trip(t, 0.05f, p.id); }
     if (d.pellets == 1 || i % 3 == 0) emit({Ev::TRACE, p.id, NOONE, c.item, 0, o, end, dir});
   }
   (void)marked;
@@ -134,7 +136,9 @@ void Match::swing(Player& p, const GunDef& d, bool heavy) {
 void Match::toss(Player& p) {
   Carry& c = p.held();
   if (kindOf(c.item) != IK_THROW || c.spare <= 0) return;
+  if (guns.sets(c.item)) { if (!put(p, false)) return; }
   c.spare--;
+  if (guns.sets(c.item)) { p.guardT = 0; if (c.spare <= 0) empty(p); return; }
   Thrown t;
   t.item = c.item; t.by = p.id;
   vec3 dir = lookDir(p.yaw, std::min(1.45f, p.pitch + 0.16f)), side = cross(dir, vec3(0, 1, 0));
@@ -143,11 +147,91 @@ void Match::toss(Player& p) {
   if (world.ray(p.eyeAt(), dir, 0.5f, h)) t.p = p.eyeAt() + dir * std::max(0.0f, h.t - 0.1f);
   t.v = dir * 15.5f + vec3(p.v.x, std::max(0.0f, p.v.y) * 0.5f, p.v.z) * 0.6f;
   t.spin = rng.onBall() * 9;
-  t.fuse = 2.6f; t.live = true; t.id = ids++;
+  t.fuse = c.item == guns.pipe ? 3.0f : 2.6f; t.live = true; t.id = ids++;
   thrown.push_back(t);
   emit({Ev::THROW, p.id, NOONE, c.item, 2, t.p, {}, dir});
   p.guardT = 0;
-  if (c.spare <= 0) { c.item = 0; p.back = p.cur; p.cur = p.slot[p.back].item ? p.back : p.slot[0].item ? 0 : p.slot[1].item ? 1 : 2; p.switchT = 0.42f + 0.3f; emit({Ev::SWITCH, p.id, NOONE, p.held().item}); }
+  if (c.spare <= 0) empty(p);
+}
+// the last of it is gone: what was in the hands before
+void Match::empty(Player& p) {
+  p.held().item = 0; p.back = p.cur; p.cur = p.slot[p.back].item ? p.back : p.slot[0].item ? 0 : p.slot[1].item ? 1 : 2; p.switchT = 0.42f + 0.3f;
+  emit({Ev::SWITCH, p.id, NOONE, p.held().item});
+}
+
+// ---------------------------------------------------------------- what is put down and left for somebody
+// A claymore stands on two legs with a beam out of either end of it and fires the way it looks when somebody of the other side walks through one. A
+// betty lies in the ground, jumps when it is stepped on and bursts over it: whoever lies flat lives. Both are live a moment after they are put
+// down, both go off when they are shot or a blast reaches them, and nobody has more than two of them out at once.
+bool Match::put(Player& p, bool only) {
+  if (!p.ground) return false;
+  vec3 f = lookDir(p.yaw, 0);
+  RayHit h;
+  float far = world.ray(p.p + vec3(0, 0.5f, 0), f, 1.05f, h) ? h.t : 1.05f, d = std::min(0.85f, far - 0.16f);
+  if (d < 0.3f) return false;
+  vec3 at = p.p + f * d;
+  at.y = world.ground(at.x, at.z, p.p.y + 0.5f, 0.06f);
+  if (std::fabs(at.y - p.p.y) > 0.6f) return false;
+  if (only) return true;
+  Thrown *old = nullptr;
+  int n = 0;
+  for (auto& t : thrown) if (t.live && t.set && t.by == p.id) { n++; if (!old || t.id < old->id) old = &t; }
+  if (n >= 2) old->live = false;
+  Thrown t;
+  t.item = p.held().item; t.by = p.id; t.p = at; t.foot = at.y; t.yaw = p.yaw; t.q = axisAngle({0, 1, 0}, p.yaw); t.set = t.rest = t.live = true; t.id = ids++;
+  thrown.push_back(t);
+  emit({Ev::CHARGE, p.id, NOONE, t.item, 0, at});
+  return true;
+}
+// is any of them in one of its beams? They stand out from it a hand over the ground: a jump clears them
+static bool inBeam(const Thrown& t, const Player& q) {
+  if (q.p.y > t.foot + 0.32f) return false;
+  vec3 d = q.p - t.p;
+  float f = -std::sin(t.yaw) * d.x - std::cos(t.yaw) * d.z, r = std::cos(t.yaw) * d.x - std::sin(t.yaw) * d.z;
+  for (float k : {-1.0f, 1.0f}) {
+    float x = r - k * BEAM_EYE.x, along = f * std::cos(BEAM_A) + k * x * std::sin(BEAM_A), off = std::fabs(x * std::cos(BEAM_A) - k * f * std::sin(BEAM_A));
+    if (along > 0.1f && along < BEAM && off < BEAM_R) return true;
+  }
+  return false;
+}
+void Match::trip(Thrown& t, float fuse, int by) {
+  if (t.goT > 0 || !t.live) return;
+  t.goT = fuse;
+  // (whoever sets it off with a round of theirs has it, if it was not theirs to be hurt by)
+  if (by != NOONE && t.by != NOONE && foes(pl[by], pl[t.by])) t.by = by;
+  emit({Ev::CHARGE, NOONE, t.by, t.item, 2, t.p});
+}
+void Match::charge(Thrown& t) {
+  bool clay = t.item == guns.claymore;
+  static constexpr float JUMP = 0.42f;
+  if (t.goT > 0) {
+    if (!clay) { t.p.y = t.foot + 1.25f * std::sin(std::min(1.0f, 1 - t.goT / JUMP) * PI / 2); t.q = axisAngle({0, 1, 0}, t.yaw + (JUMP - t.goT) * 22); }
+    if ((t.goT -= TICK) > 0) return;
+    t.live = false;
+    vec3 f = lookDir(t.yaw, 0), at = clay ? vec3(t.p.x, t.foot + 0.35f, t.p.z) + f * 0.4f : t.p, from = t.p;
+    int by = t.by, item = t.item;
+    blast(at, clay ? 6.5f : 5.5f, 160, by, item, clay ? 1.5f : 0.9f, [=](const Player& q) {
+      vec3 d{q.p.x - from.x, 0, q.p.z - from.z};
+      float l = std::max(0.01f, length(d));
+      if (clay) return dot(f, d) / l > 0.38f ? 1.0f : l < 1.2f ? 0.35f : 0.0f;
+      return q.st == LIES_DOWN ? 0.0f : q.st == CROUCHES ? 0.55f : 1.0f;
+    });
+    return;
+  }
+  // (what it stood on is gone: down with it)
+  float g = world.ground(t.p.x, t.p.z, t.foot + 0.05f, 0.06f);
+  if (g < t.foot - 0.05f) { t.foot = std::max(g, t.foot - 5 * TICK); t.p.y = t.foot; }
+  if (t.t < CHARGE_ARM) return;
+  if (t.t - TICK < CHARGE_ARM) emit({Ev::CHARGE, NOONE, t.by, t.item, 1, t.p});
+  if (phase != PLAY || t.by == NOONE) return;
+  for (auto& q : pl) {
+    if (!q.used || !q.alive || q.guardT > 0 || !foes(pl[t.by], q)) continue;
+    float d = std::hypot(q.p.x - t.p.x, q.p.z - t.p.z);
+    if (d > (clay ? 3.4f : 1.9f) || std::fabs(q.p.y - t.foot) > 1.5f || (clay && !inBeam(t, q))) continue;
+    if (!world.clear(t.p + vec3(0, 0.3f, 0), q.p + vec3(0, std::min(0.6f, q.tall() * 0.6f), 0))) continue;
+    trip(t, clay ? 0.18f : JUMP);
+    break;
+  }
 }
 void Match::things() {
   const float dt = TICK;
@@ -157,6 +241,7 @@ void Match::things() {
     const GunDef* d = guns.of(t.item);
     bool rocket = d && d->rocketSpeed > 0;
     t.t += dt;
+    if (t.set) { charge(t); continue; }
     if (!t.rest) {
       if (!rocket) t.v.y -= 13 * dt; else t.v.y -= 3 * dt;
       float l = length(t.v) * dt;
@@ -170,16 +255,28 @@ void Match::things() {
         else {
           if (h.stuff == Stuff::GLASS && h.piece != NOBODY) { world.pane(h.piece, dir, t.by); emit({Ev::PANE, NOONE, t.by, 0, 0, t.p + dir * h.t, {}, dir}); t.v = t.v * 0.7f; }
           else {
-            t.p += dir * std::max(0.0f, h.t - 0.06f);
-            float vn = dot(t.v, h.n);
-            float hard = -vn;
-            t.v = (t.v - h.n * vn) * 0.68f - h.n * vn * 0.36f;
-            t.spin = t.spin * 0.6f + cross(h.n, t.v) * 2.0f;
-            if (hard > 1.2f) emit({Ev::BOUNCE, NOONE, t.by, t.item, 0, t.p, {}, h.n, hard, 0, h.stuff});
-            if (length(t.v) < 0.7f && h.n.y > 0.6f) { t.rest = true; t.v = {}; }
+            // off it, or along it
+            t.p += dir * h.t + h.n * 0.034f;
+            float hard = -dot(t.v, h.n);
+            vec3 along = t.v + h.n * hard;
+            t.v = along * (hard > 1.1f ? 0.74f : 1.0f) + h.n * (hard > 1.1f ? hard * 0.36f : 0.0f);
+            t.spin = mix(t.spin, cross(h.n, along) / 0.034f, 0.4f);
+            if (hard > 1.1f) emit({Ev::BOUNCE, NOONE, t.by, t.item, 0, t.p, {}, h.n, hard, 0, h.stuff});
           }
         }
       } else t.p += t.v * dt;
+      // (never under the ground, whatever it came through)
+      if (float g = world.map->groundAt(t.p.x, t.p.z) + 0.03f; t.p.y < g) { t.p.y = g; if (rocket) t.t = t.fuse; }
+      // with something under it, it rolls out
+      if (!rocket && t.v.y < 0.4f && world.ray(t.p, {0, -1, 0}, 0.045f, h) && h.n.y > 0.5f) {
+        t.p.y += std::max(0.0f, 0.034f - h.t);
+        float in = dot(t.v, h.n);
+        if (in < 0) t.v -= h.n * in;
+        float q = length(t.v), left = std::max(0.0f, q - 6.5f * dt);
+        t.v = q > 1e-4f ? t.v * (left / q) : vec3(0);
+        t.spin = mix(t.spin, cross(h.n, t.v) / 0.034f, 0.5f);
+        if (left < 0.1f && h.n.y > 0.7f) { t.rest = true; t.v = {}; }
+      }
       float s = length(t.spin);
       if (s > 0.01f) t.q = normalize(axisAngle(t.spin / s, s * dt) * t.q);
     } else if (world.ground(t.p.x, t.p.z, t.p.y, 0.05f) < t.p.y - 0.25f) t.rest = false;  // (what it lay on is gone)
@@ -187,15 +284,18 @@ void Match::things() {
       t.live = false;
       int by = t.by, item = t.item;
       vec3 at = t.p + vec3(0, 0.12f, 0);
-      blast(at, rocket ? d->rocketRadius : 6.6f, rocket ? 190 : 155, by, item);
+      bool pipe = item == guns.pipe;
+      blast(at, rocket ? d->rocketRadius : pipe ? 8.0f : 6.6f, rocket ? 190 : pipe ? 185 : 155, by, item);
     }
   }
   thrown.erase(std::remove_if(thrown.begin(), thrown.end(), [](const Thrown& t) { return !t.live; }), thrown.end());
   for (auto& d : dropped) if (d.live) { d.t += dt; float g = world.ground(d.p.x, d.p.z, d.p.y, 0.08f); if (d.p.y > g + 0.02f) d.p.y = std::max(g, d.p.y - 5 * dt); if (d.t > 25) d.live = false; }
   dropped.erase(std::remove_if(dropped.begin(), dropped.end(), [](const Dropped& t) { return !t.live; }), dropped.end());
 }
-void Match::blast(vec3 at, float reach, float much, int by, int item) {
+void Match::blast(vec3 at, float reach, float much, int by, int item, float hole, const std::function<float(const Player&)>& share) {
   emit({Ev::BLAST, NOONE, by, item, 0, at, {}, {}, reach});
+  wentOff = at;
+  for (auto& t : thrown) if (t.set && t.live && dist(t.p, at) < reach * 0.6f) trip(t, 0.12f);
   // (who it reaches is worked out before the walls that shelter them go)
   struct W { Player* p; float m; vec3 d, at; };
   std::vector<W> who;
@@ -211,9 +311,10 @@ void Match::blast(vec3 at, float reach, float much, int by, int item) {
       float k = 1 - l / reach, m = much * std::min(1.0f, k * k * 1.15f + k * 0.35f);
       if (m > best) best = m, way = l > 0.01f ? (q - at) / l : vec3(0, 1, 0), spot = q;
     }
+    if (share) best *= share(e);
     if (best > 1) who.push_back({&e, best, way, spot});
   }
-  world.blast(at, reach > 6 ? 2.0f : 2.4f, much > 170 ? 1.5f : 1.0f, (u32)by);
+  if (hole > 0) world.blast(at, hole, 0.8f, (u32)by); else world.blast(at, reach > 6 ? 2.0f : 2.4f, much > 170 ? 1.5f : 1.0f, (u32)by);
   for (auto& w : who) {
     if (!w.p->alive) continue;
     w.p->v += vec3(w.d.x, 0.5f + std::max(0.0f, w.d.y), w.d.z) * (w.m * 0.05f);

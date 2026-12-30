@@ -1,6 +1,24 @@
 [
  [
   "29.12.2026",
+  "Map",
+  "Meridian Hall is in the new engine",
+  "The motor show by night, the second map: a show floor with cars on their stands, galleries round it, escalators, and air ducts you crouch through. Its walls break, its glass goes, its lamps light every room. Team Deathmatch, Search and Destroy and Free-for-all."
+ ],
+ [
+  "29.12.2026",
+  "Match",
+  "Explosions you can see",
+  "Grenades no longer sink through the ground. A blast is a real ball of fire now that rolls up into black smoke, throws dirt and burning bits, and leaves its smoke hanging in the air."
+ ],
+ [
+  "29.12.2026",
+  "Match",
+  "Claymores and bouncing betties are back",
+  "A claymore stands on its legs with two lasers and fires when an enemy walks through one. A betty jumps up when somebody steps on it. Both are in the shop under Items, they go into slot 6, 7 or 8, and the bots use them too. The kill cam shows them from above."
+ ],
+ [
+  "29.12.2026",
   "Lobby",
   "Look at somebody, write to them, add them",
   "Click a name in a waiting room, in the list or in the ranking and you see that player's profile. From there you send a message or a friend request. Friends, messages, who is playing and what the lobby is saying are in the tabs along the foot of the main menu."
@@ -57,7 +75,7 @@
   "29.12.2026",
   "Match",
   "Maps come over one at a time",
-  "Harrow Cross is the first one in the new engine, with Team Deathmatch, Search and Destroy and Free-for-all. The others follow. Until then the old version stays where it is."
+  "Harrow Cross was the first one in the new engine and Meridian Hall is the second. The others follow. Until then the old version stays where it is."
  ],
  [
   "29.12.2026",

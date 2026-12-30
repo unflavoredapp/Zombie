@@ -10,7 +10,7 @@ struct BotMind {
   // ---- what he knows
   struct Seen { float t = -99, since = -99; vec3 p, v; bool now = false; } foes[128];
   int target = NOONE;
-  float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0;
+  float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;
   vec3 heardAt, goal, watch, lastPos;
   bool hasGoal = false, hasWatch = false, holding = false, low = false;
   std::vector<WayPoint> way;

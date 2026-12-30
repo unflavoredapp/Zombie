@@ -33,7 +33,7 @@ bool mine(Item i) {
 }
 // (what this version has a use for: the rest is not shown)
 bool works(Item i) {
-  if (i.kind == I_EXTRA) { const Json& o = of(i); int it = o["item"].i(); return i.k == 0 || o.has("ammo") || it == guns.hp || it == guns.sp || it == guns.grenade; }
+  if (i.kind == I_EXTRA) { const Json& o = of(i); int it = o["item"].i(); return i.k == 0 || o.has("ammo") || Profile::extra(o) != 0; (void)it; }
   if (i.kind == I_PACK) { for (auto& k : of(i)["items"].list()) { Item q = itemOf(k.str()); if (!q || !works(q)) return false; } return true; }
   return true;
 }
@@ -123,7 +123,7 @@ void art(Box b, Item i, bool own) {
   switch (i.kind) {
     case I_GUN: case I_SIDE: { int g = o["gun"].i(); photo(b, gallery.weapon(g, own ? profile.partsOf(g) : shopParts(o), own ? profile.paintOf(g) : 0), g); break; }
     case I_MELEE: photo(b, gallery.weapon(o["gun"].i(), 0, 0), o["gun"].i()); break;
-    case I_EXTRA: { int g = o["item"].i(); if (!g) break; if (g == guns.grenade) photo(b, gallery.weapon(g, 0, 0), g); else Hud::gunPic({b.x + b.w * 0.2f, b.y + b.h * 0.08f, b.w * 0.6f, b.h * 0.84f}, g); break; }
+    case I_EXTRA: { int g = o["item"].i(); if (!g) break; if (guns.blasts(g)) photo(b, gallery.weapon(g, 0, 0), g); else Hud::gunPic({b.x + b.w * 0.2f, b.y + b.h * 0.08f, b.w * 0.6f, b.h * 0.84f}, g); break; }
     case I_SLOT: ui.textIn(b, std::to_string(i.k + EX + 1), F_OSWALD, std::min(54.0f, b.h * 0.7f), Ink(BRIGHT)); break;
     case I_PACK: {
       Ink a{hexOf(o["hue"][0].str())}, c{hexOf(o["hue"][1].str())};

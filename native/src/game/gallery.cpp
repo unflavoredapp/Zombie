@@ -10,7 +10,7 @@ void Gallery::put(const Held& h, int parts, int paint) {
   t.bank = 0; t.light = vec3(0.30f, 0.32f, 0.35f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.paint = paint; t.radius = 9;
   mat4 one;
   t.bones = t.was = models.bone(&one, 1);
-  for (int k : h.whole) { t.mesh = k; models.add(t); }
+  for (int k : h.id == guns.claymore && !armory.stood.empty() ? armory.stood : h.whole) { t.mesh = k; models.add(t); }
   for (auto& f : h.fits) {
     if (f.slot > 3 || ((parts >> (f.slot * 2)) & 3) != f.k) continue;
     mat4 g = f.part < 0 ? one : translation(h.parts[f.part].base);
@@ -33,7 +33,10 @@ const Tex* Gallery::weapon(int item, int parts, int paint) {
   if (b.lo.x > b.hi.x) b.lo = vec3(-0.2f), b.hi = vec3(0.2f);
   vec3 mid = (b.lo + b.hi) * 0.5f, ext = b.hi - b.lo;
   // (seen from its left, a little from over it and from ahead)
-  quat q = eulerYXZ(-0.10f, -PI / 2 - 0.22f, 0);
+  // (what is put down: from in front of it)
+  bool sets = guns.sets(item);
+  if (sets) { for (int k : armory.stood) if (item == guns.claymore) b.add(models.banks[0].list[k].box); mid = (b.lo + b.hi) * 0.5f; ext = b.hi - b.lo; ext = {ext.z, ext.y * 1.12f, ext.x}; }
+  quat q = sets ? eulerYXZ(-0.22f, PI + 0.55f, 0) : eulerYXZ(-0.10f, -PI / 2 - 0.22f, 0);
   vec3 way = rotate(q, {0, 0, 1}), eye = mid + way * 4;
   float hw = std::max(0.08f, (ext.z * 0.98f + ext.x * 0.22f) * 0.54f), hh = std::max(ext.y * 0.56f + 0.02f, hw * GH / GW);
   hw = hh * GW / GH;

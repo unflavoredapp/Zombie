@@ -83,7 +83,7 @@ static std::vector<Opt> optionsOf(int klass, int row) {
       const Json& o = ex[k];
       std::string nm = o["name"].str();
       // (what the matches have by now)
-      int item = nm == "HP shot" ? guns.hp : nm == "SP shots" ? guns.sp : nm == "Frag grenades" ? guns.grenade : 0;
+      int item = Profile::extra(o);
       if (k && !item && !o.has("ammo")) continue;
       Opt q;
       q.name = nm; q.item = item; q.open = profile.open(o); q.used = p.extra[s] == k; q.n = o["n"].i(); q.take = [&p, s, k] { p.extra[s] = k; };
@@ -147,7 +147,7 @@ void Screens::deploy(float dt) {
     if (k == 2 && i == 0 && !e) { r.item = guns.sp; r.n = 2; r.name = "SP shot"; }
     else if (e >= 128) { r.item = Profile::shop("SIDEARMS")[e - 128]["gun"].i(); r.parts = profile.partsOf(r.item); r.paint = profile.paintOf(r.item); r.name = nameOf(r.item); }
     else if (e >= 64) { r.item = Profile::shop("GUNS")[e - 64]["gun"].i(); r.parts = profile.partsOf(r.item); r.paint = profile.paintOf(r.item); r.name = nameOf(r.item); }
-    else if (e) { const Json& o = Profile::shop("EXTRAS")[e]; r.name = o["name"].str(); r.n = o["n"].i(); r.item = r.name == "HP shot" ? guns.hp : r.name == "SP shots" ? guns.sp : r.name == "Frag grenades" ? guns.grenade : 0; }
+    else if (e) { const Json& o = Profile::shop("EXTRAS")[e]; r.name = o["name"].str(); r.n = o["n"].i(); r.item = Profile::extra(o); }
   }
   for (int i = 0; i < 8; i++) {
     Box b{rx, ry + i * (rh + 5), rw, rh};

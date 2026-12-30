@@ -152,7 +152,10 @@ class Play {
   void moment(Moment& o) const;
   void happened(double t, const Ev& e);    // for the screens
   void state(Show s);
-  bool toReplay(int who);                  // what is on the reel, from its beginning
+  // a kill by something left on the ground is seen from over it, not out of the eyes of whoever left it there
+  struct Left { int item = 0; vec3 of, at; float yaw = 0; } lastKill, myEnd, seenOver;
+  bool toReplay(int who, const Left& by);
+  Camera over(const Left& c) const;                  // what is on the reel, from its beginning
   void afterReplay();
   void replay(float dt);
   double rt = 0, rt0 = 0, rt1 = 0;

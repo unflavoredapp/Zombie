@@ -198,7 +198,11 @@ void Match::hands(Player& p, u32 b, u32 pressed) {
   if (k == IK_SHOT) {
     if (click && p.switchT <= 0) { if ((c.item == guns.hp && p.hp < 100) || (c.item == guns.sp && p.stamina < 95)) { p.useT = p.useAll = 1.6f; emit({Ev::HEAL, p.id, NOONE, c.item, 1}); } }
   } else if (k == IK_THROW) {
-    if (click && p.coolT <= 0 && p.switchT <= 0 && c.spare > 0 && p.throwT < 0) { p.coolT = 1.1f; p.throwT = 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
+    if (click && p.coolT <= 0 && p.switchT <= 0 && c.spare > 0 && p.throwT < 0) {
+      bool sets = guns.sets(c.item);
+      if (sets && !put(p, true)) { p.coolT = 0.25f; emit({Ev::DRY, p.id, NOONE, c.item}); }   // (no room for it there)
+      else { p.coolT = sets ? 1.3f : 1.1f; p.throwT = sets ? 0.62f : 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
+    }
   } else if (k == IK_MELEE) {
     bool alt = b & BT_AIM;
     if ((fire_ || alt) && p.coolT <= 0 && p.switchT <= 0) {

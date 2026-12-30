@@ -408,6 +408,14 @@ void Hud::heads(Play& p) {
     rank(tx + nw + 5, ty - 10.5f, 12, q.level, na);
     ui.text(tx + nw + 20, ty - 0.5f, lv, F_SAIRA_BOLD, 10, Ink(0xe8eef0, na), LEFT_, 0, 1);
   }
+  // the charges of one's own side, so that nobody walks into them
+  for (auto& t : stage.thrown) {
+    if (!t.how || t.how > 2 || t.by >= p.pl.size() || (t.by != eyes && (p.mode == M_FFA || p.pl[t.by].team != ours))) continue;
+    float x, y, l;
+    if (!spot(p, t.p + vec3(0, t.item == guns.claymore ? 0.44f : 0.30f, 0), x, y, &l) || l > 25) continue;
+    float s = clampv(1.1f - l / 45, 0.62f, 1.1f);
+    gunPic({x - 15 * s, y - 17 * s, 30 * s, 17 * s}, t.item, Ink(0x9dffc9, 0.92f * sat((25 - l) / 4)), 0.6f);
+  }
 }
 
 // ---------------------------------------------------------------- what a kill was worth

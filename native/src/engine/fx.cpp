@@ -1,10 +1,13 @@
 #include "fx.h"
 #include "models.h"
+#include "../base/log.h"
+#include <cstdlib>
 
 Fx fx;
 static const D3D11_INPUT_ELEMENT_DESC FX_IN[] = {{"AT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1}, {"WAY", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1}, {"COL", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D11_INPUT_PER_INSTANCE_DATA, 1},
     {"LIT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 48, D3D11_INPUT_PER_INSTANCE_DATA, 1}, {"KIND", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 64, D3D11_INPUT_PER_INSTANCE_DATA, 1}};
 static float lin(u32 c, int s) { float v = ((c >> s) & 255) / 255.0f; return v * v; }
+static constexpr float ROLL0 = 0.36f, ROLL1 = 0.74f;   // (how much of its picture a puff fills at first, and at last)
 static vec3 hexLin(u32 c) { return {lin(c, 16), lin(c, 8), lin(c, 0)}; }
 
 bool Fx::open(const Pack& assets) {
@@ -15,15 +18,32 @@ bool Fx::open(const Pack& assets) {
   for (int m = 0; m < mips; m++) { const u8* p = r.take((size_t)(w >> m) * (h >> m) * 4); d.push_back({p, (UINT)(w >> m) * 4, 0}); }
   if (r.bad) return false;
   sheet = gpu.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, TU_SHOW, 1, mips, d.data());
+  // the sheets that move
+  auto moving = [&](const char* name, Tex* to) {
+    Reader m = assets.get(name).reader();
+    if (m.get<u32>() != 0x4d53474f) { logf("fx: no %s", name); return false; }
+    int one = (int)m.get<u32>(), across = (int)m.get<u32>(), down = (int)m.get<u32>(), n = (int)m.get<u32>();
+    for (int s = 0; s < 2; s++) {
+      std::vector<D3D11_SUBRESOURCE_DATA> q;
+      for (int i = 0; i < n; i++) { int mw = one * across >> i, mh = one * down >> i; const u8* p = m.take((size_t)(mw / 4) * (mh / 4) * 16); q.push_back({p, (UINT)(mw / 4) * 16, 0}); }
+      if (m.bad) return false;
+      to[s] = gpu.texture(one * across, one * down, DXGI_FORMAT_BC7_UNORM, TU_SHOW, 1, n, q.data());
+    }
+    return true;
+  };
+  played = moving("burst.tex", burst) && moving("puff.tex", roll);
   in = gpu.layout("fx_vs", FX_IN, countOf(FX_IN));
   return in != nullptr;
 }
-void Fx::clear() { puffs.clear(); sparks.clear(); marks.clear(); streaks.clear(); bits.clear(); lamps.clear(); shake = 0; }
+void Fx::clear() { trails.clear(); puffs.clear(); sparks.clear(); marks.clear(); streaks.clear(); bits.clear(); lamps.clear(); shake = 0; }
 Puff& Fx::puff(vec3 p, vec3 v, float size, float grow, float life, float a, vec3 col, int pic) {
   LitAt l = models.litAt(p);
-  if (puffs.size() > 900) puffs.erase(puffs.begin(), puffs.begin() + 100);
+  // (too many: the oldest that nobody will miss)
+  if (puffs.size() > 900) { int n = 100; puffs.erase(std::remove_if(puffs.begin(), puffs.end(), [&](const Puff& q) { return n > 0 && !q.keep && n--; }), puffs.end()); if (n > 90) puffs.erase(puffs.begin(), puffs.begin() + 60); }
   puffs.push_back({p, v, size, grow, 0, life, rng.f() * TAU, rng.f(-0.5f, 0.5f), 2.2f, 0.15f, a, 0, size * 0.7f, col, l.light, l.sun, (u8)pic});
-  return puffs.back();
+  Puff& q = puffs.back();
+  if (pic < 8 && played) q.play = 3, q.spin *= 0.3f;
+  return q;
 }
 void Fx::mark(vec3 p, vec3 n, float size, u8 pic, float a, vec3 col, float life) {
   LitAt l = models.litAt(p + n * 0.15f);
@@ -81,20 +101,41 @@ void Fx::flesh(vec3 at, vec3 way, float power, bool head, const PhysWorld* w) {
   if (w && w->ray(at, normalize(way + vec3(0, -0.12f, 0) + rng.inBall() * 0.15f), 3.2f, h) && h.body < 0) mark(at + way * h.t, h.n, rng.f(0.14f, 0.30f) * std::sqrt(k), 13, 0.95f, vec3(1.0f), 45);
   if (w && w->ray(at, {way.x * 0.35f, -1, way.z * 0.35f}, 2.4f, h) && h.body < 0) mark(at + normalize(vec3(way.x * 0.35f, -1, way.z * 0.35f)) * h.t, h.n, rng.f(0.12f, 0.24f), 13, 0.9f, vec3(1.0f), 45);
 }
+// a charge going off: the flash, the ball of fire that rolls up into black smoke (worked out beforehand: tools/smoke.cpp), the ground thrown out
+// round it, what flies burning, what hangs in the air for a while after
 void Fx::blast(vec3 at, float reach, const PhysWorld* w) {
-  float k = reach / 6.5f;
-  lamps.push_back({at + vec3(0, 0.5f, 0), vec3(1.0f, 0.55f, 0.22f) * (240 * k), 16 * k, 0, 0.22f});
-  for (int i = 0; i < 9; i++) { Puff& p = puff(at + rng.inBall() * (0.35f * k), rng.inBall() * (5.5f * k) + vec3(0, 1.8f, 0), 0.55f * k, 2.2f * k, rng.f(0.28f, 0.5f), 1, vec3(0.05f), rng.i(8, 9)); p.hot = rng.f(5, 11); p.drag = 5; p.rise = 2.5f; p.soft = 0.4f; }
-  for (int i = 0; i < 12; i++) { vec3 d = rng.onBall(); d.y = std::fabs(d.y) * 0.8f; Puff& p = puff(at + d * (0.4f * k), d * rng.f(1.5f, 6.5f) * k, 0.7f * k, 2.0f * k, rng.f(1.8f, 4.2f), 0.62f, mix(vec3(0.05f), vec3(0.20f, 0.18f, 0.16f), rng.f()), rng.i(0, 3)); p.drag = 2.6f; p.rise = 0.7f; p.soft = 0.9f; p.hot = i < 5 ? 1.2f : 0; }
-  // dust thrown out along the ground
+  float k = clampv(reach / 6.5f, 0.6f, 2.0f);
+  bool rich = renderer.q.rich;
   RayHit h;
-  vec3 ground = at, n{0, 1, 0}, dc{0.35f, 0.3f, 0.24f};
-  if (w && w->ray(at, {0, -1, 0}, 2.5f, h)) { ground = at - vec3(0, h.t, 0); n = h.n; dc = hexLin(stuffDef(h.stuff).dust); mark(ground, h.n, 1.15f * k, 14, 0.95f, vec3(1.0f), 90); }
-  for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + rng.f(-0.2f, 0.2f); vec3 d{std::cos(a), 0.12f, std::sin(a)}; Puff& p = puff(ground + d * (0.5f * k) + vec3(0, 0.2f, 0), d * rng.f(5, 9) * k, 0.45f * k, 1.9f * k, rng.f(1.2f, 2.6f), 0.42f, dc, rng.i(4, 7)); p.drag = 3.6f; p.rise = 0.25f; p.soft = 0.6f; }
-  for (int i = 0; i < 6; i++) { Puff& p = puff(ground + vec3(0, 0.3f, 0), normalize(vec3(rng.f(-0.5f, 0.5f), 1, rng.f(-0.5f, 0.5f))) * rng.f(5, 11) * k, 0.3f, 1.1f * k, rng.f(0.7f, 1.3f), 0.8f, dc * 0.7f, rng.i(4, 7)); p.drag = 2.4f; p.rise = -4; }
-  for (int i = 0; i < 34; i++) { vec3 d = normalize(rng.onBall() + vec3(0, 0.5f, 0)); sparks.push_back({at, d * rng.f(6, 24) * k, 0, rng.f(0.2f, 0.9f), 0.008f, {1, 0.6f, 0.25f}, 9, true}); }
-  for (int i = 0; i < 26 && bits.size() < 260; i++) { float z = rng.f(0.012f, 0.045f); bits.push_back({ground + vec3(0, 0.1f, 0), normalize(rng.onBall() + vec3(0, 1.1f, 0)) * rng.f(3, 13) * k, rng.onBall() * rng.f(4, 16), {}, {z, z * 0.7f, z * 1.2f}, 0, rng.f(2, 5), (u16)brokenMat(Stuff::CONCRETE), dc * 1.4f, false, false}); }
-  shake = std::max(shake, sat(1.25f - dist(at, eye) / (22 * k)) * 1.0f);
+  vec3 ground = at, dc{0.35f, 0.3f, 0.24f};
+  Stuff under = Stuff::CONCRETE;
+  bool low = w && w->ray(at, {0, -1, 0}, 2.8f, h);
+  if (low) { ground = at - vec3(0, h.t, 0); under = h.stuff; dc = hexLin(stuffDef(h.stuff).dust); mark(ground, h.n, 1.25f * k * (h.t > 1 ? 0.8f : 1), 14, 0.95f, vec3(1.0f), 90); }
+  lamps.push_back({at + vec3(0, 0.6f, 0), vec3(1.0f, 0.74f, 0.42f) * (420 * k), 24 * k, 0, 0.09f});
+  lamps.push_back({at + vec3(0, 1.1f * k, 0), vec3(1.0f, 0.42f, 0.12f) * (110 * k), 15 * k, 0, 0.8f});
+  auto body = [&](vec3 off, float size, float later) {
+    Puff& p = puff(at + vec3(0, 0.5f, 0), {}, size, 0, 3.2f, 1, dc, 0);
+    p.p = (low && h.t < 1.5f ? ground : at - vec3(0, 0.9f * k, 0)) + off + vec3(0, size * 0.93f, 0);
+    p.play = 1; p.keep = true; p.t = -later; p.turn = rng.f(-0.12f, 0.12f); p.spin = 0; p.drag = 0; p.rise = 0; p.hot = 1; p.soft = 0.7f * k; p.grow = rng.chance(0.5f) ? -1.0f : 1.0f;  // (grow: which way round it is shown)
+    p.v = {0.12f, 0.10f, 0.05f};
+  };
+  body({}, 4.1f * k, 0);
+  vec3 side = normalize(vec3(rng.f(-1, 1), 0, rng.f(-1, 1)));
+  body(side * (0.7f * k), 3.0f * k, 0.02f);
+  if (rich) body(side * (-0.8f * k), 2.6f * k, 0.05f);
+  // smoke that stays when the fire is out
+  for (int i = 0, m = rich ? 7 : 4; i < m; i++) {
+    vec3 d = rng.inBall();
+    Puff& p = puff(at + vec3(d.x * 0.9f, 0.7f + (i + d.y) * 0.35f, d.z * 0.9f) * k, vec3(d.x * 0.5f, 0.55f, d.z * 0.5f), 0.8f * k, 1.0f * k, rng.f(4.5f, 8.0f), 0.66f, mix(vec3(0.05f), dc * 0.5f, rng.f(0.05f, 0.45f)), 0);
+    p.t = -rng.f(0.30f, 0.7f); p.keep = true; p.drag = 0.5f; p.rise = 0.10f; p.soft = 1.1f * k;
+  }
+  // dust thrown out along the ground
+  if (low) for (int i = 0, m = rich ? 13 : 8; i < m; i++) { float a = i * TAU / m + rng.f(-0.2f, 0.2f); vec3 d{std::cos(a), 0.10f, std::sin(a)}; Puff& p = puff(ground + d * (0.6f * k) + vec3(0, 0.25f, 0), d * rng.f(5, 9.5f) * k, 0.40f * k, 1.5f * k, rng.f(1.6f, 3.2f), 0.45f, dc, 4); p.keep = true; p.drag = 3.4f; p.rise = 0.22f; p.soft = 0.6f; }
+  // what flies out of it, some of it burning
+  for (int i = 0, m = rich ? 7 : 3; i < m; i++) { vec3 d = normalize(rng.onBall() + vec3(0, 1.0f, 0)); trails.push_back({at + d * 0.3f, d * rng.f(7, 15) * std::sqrt(k), 0, rng.f(0.5f, 1.15f), 0, rng.f(0.7f, 1.3f) * k, mix(vec3(0.06f), dc, rng.f(0, 0.7f))}); }
+  for (int i = 0; i < (rich ? 60 : 34); i++) { vec3 d = normalize(rng.onBall() + vec3(0, 0.55f, 0)); sparks.push_back({at, d * rng.f(5, 26) * k, 0, rng.f(0.2f, 1.3f), rng.f(0.006f, 0.012f), {1, rng.f(0.45f, 0.65f), 0.22f}, 9, true}); }
+  for (int i = 0; i < 30 && bits.size() < 280; i++) { float z = rng.f(0.012f, 0.05f); bits.push_back({ground + vec3(0, 0.1f, 0), normalize(rng.onBall() + vec3(0, 1.1f, 0)) * rng.f(3, 14) * std::sqrt(k), rng.onBall() * rng.f(4, 16), {}, {z, z * 0.7f, z * 1.2f}, 0, rng.f(2, 5), (u16)brokenMat(under), dc * 1.4f, false, false}); }
+  shake = std::max(shake, sat(1.3f - dist(at, eye) / (24 * k)) * 1.15f);
 }
 void Fx::casing(vec3 at, vec3 way, vec3 vel, bool shell) {
   if (bits.size() > 260) return;
@@ -111,7 +152,9 @@ void Fx::phys(const PhysEvent& e) {
     int n = (int)std::min(e.n, far_ < 30 ? 26.0f : 8.0f);
     for (int i = 0; i < n && bits.size() < 300; i++) { float z = rng.f(0.012f, 0.05f) * (e.stuff == Stuff::WOOD ? 1.3f : 1); bits.push_back({e.at + rng.inBall() * (e.size * 0.6f), e.dir * rng.f(1, 5) + rng.inBall() * 2.6f + vec3(0, 1, 0), rng.onBall() * rng.f(3, 14), quat(), e.stuff == Stuff::WOOD ? vec3(z * 0.35f, z * 0.35f, z * 2) : vec3(z, z * 0.75f, z * 1.15f), 0, rng.f(1.5f, 4), (u16)brokenMat(e.stuff), vec3(1.0f), false, false}); }
   } else if (e.kind == PhysEvent::DUST || e.kind == PhysEvent::THUD) {
-    int n = far_ < 40 ? (int)clampv(e.size * 3, 1.0f, 7.0f) : 2;
+    // (a house on its way down would fill the sky with it: so much a frame and no more, and none of it in place of a blast)
+    int n = std::min(far_ < 40 ? (int)clampv(e.size * 3, 1.0f, 7.0f) : 2, puffs.size() > 420 ? 0 : dustLeft);
+    dustLeft -= n;
     for (int i = 0; i < n; i++) { Puff& p = puff(e.at + rng.inBall() * (e.size * 0.6f), rng.inBall() * (0.7f + e.size * 0.6f) + e.dir * 0.6f, 0.25f + e.size * 0.35f, 0.5f + e.size * 0.55f, rng.f(1.3f, 3.6f), e.kind == PhysEvent::THUD ? 0.36f : 0.45f, dc, rng.i(0, 7)); p.drag = 1.8f; p.rise = 0.12f; p.soft = 0.5f + e.size * 0.3f; }
     if (e.kind == PhysEvent::THUD) shake = std::max(shake, sat(0.02f * std::sqrt(e.n) - far_ * 0.012f) * 0.6f);
   } else if (e.kind == PhysEvent::GIVES) shake = std::max(shake, sat(0.5f - far_ * 0.012f) * 0.5f);
@@ -131,7 +174,21 @@ void Fx::check(const PhysWorld& w, const Box3& b) {
 
 void Fx::step(float dt, const PhysWorld* w) {
   shake *= std::exp(-dt * 5.5f);
-  for (auto& p : puffs) { p.t += dt; float d = std::exp(-p.drag * dt); p.v = p.v * d; p.v.y += p.rise * dt; p.p += p.v * dt; p.size += p.grow * dt * std::exp(-p.t * 1.6f); p.turn += p.spin * dt; if (p.hot > 0) p.hot *= std::exp(-dt * (p.life < 0.1f ? 0 : 6.5f)); }
+  dustLeft = 14;
+  for (size_t i = 0; i < trails.size(); i++) {
+    Trail& t = trails[i];
+    t.t += dt; t.v.y -= 9.8f * dt; t.v = t.v * std::exp(-dt * 0.5f); t.p += t.v * dt;
+    if ((t.next -= dt) > 0) continue;
+    t.next = 0.032f;
+    float u = 1 - t.t / t.life;
+    vec3 at = t.p, c = t.col, v = t.v * 0.12f;
+    float z = t.size;
+    Puff& p = puff(at, v + rng.inBall() * 0.3f, 0.09f * z * (0.5f + u), 0.42f * z, rng.f(0.8f, 1.5f), 0.55f * (0.35f + 0.65f * u), c, 0);
+    p.drag = 2.5f; p.rise = 0.3f; p.soft = 0.15f;
+    if (u > 0.35f) { Puff& f = puff(at, v, 0.10f * z * u, 0, 0.07f, 0.8f * u, {0.3f, 0.12f, 0.03f}, 15); f.hot = 5 * u; f.soft = 0.05f; f.drag = 0; }
+  }
+  trails.erase(std::remove_if(trails.begin(), trails.end(), [&](const Trail& t) { return t.t >= t.life || (w && w->map && t.p.y < w->map->groundAt(t.p.x, t.p.z)); }), trails.end());
+  for (auto& p : puffs) { p.t += dt; if (p.play == 1) { p.p += p.v * dt; continue; } if (p.t < 0) continue; float d = std::exp(-p.drag * dt); p.v = p.v * d; p.v.y += p.rise * dt; p.p += p.v * dt; p.size += p.grow * dt * std::exp(-p.t * 1.6f); p.turn += p.spin * dt; if (p.hot > 0) p.hot *= std::exp(-dt * (p.life < 0.1f ? 0 : 6.5f)); }
   puffs.erase(std::remove_if(puffs.begin(), puffs.end(), [](const Puff& p) { return p.t >= p.life; }), puffs.end());
   for (auto& s : sparks) { s.t += dt; if (s.falls) s.v.y -= 9.8f * dt; s.v = s.v * std::exp(-dt * 1.4f); s.p += s.v * dt; }
   sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& p) { return p.t >= p.life; }), sparks.end());
@@ -212,9 +269,14 @@ void Fx::put(const std::vector<Inst>& l, const char* ps, Gpu::Blend b) {
   renderer.draws++;
 }
 void Fx::paint() {
-  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty()) return;
+  struct Off { std::vector<Beam>& b; ~Off() { b.clear(); } } off{beams};
+#if defined(DEV)
+  if (getenv("FXLOG") && !puffs.empty()) { float a = 0, z = 0; for (auto& p : puffs) a = std::max(a, p.a), z = std::max(z, p.size); logf("fx: %d puffs (up to %.2f thick, %.2f m), %d sparks, %d marks, first at %.1f %.1f %.1f light %.2f %.2f %.2f", (int)puffs.size(), a, z, (int)sparks.size(), (int)marks.size(), puffs[0].p.x, puffs[0].p.y, puffs[0].p.z, puffs[0].light.x, puffs[0].light.y, puffs[0].light.z); }
+#endif
+  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty() && beams.empty()) return;
   gpu.targets(renderer.color.rtv[0], nullptr, renderer.rw, renderer.rh);
   gpu.psTex(0, sheet.srv); gpu.psTex(1, renderer.depth.srv);
+  for (int k = 0; k < 2; k++) gpu.psTex(2 + k, burst[k].srv), gpu.psTex(4 + k, roll[k].srv);
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
   std::vector<Inst> l;
   const Frustum& F = renderer.eyeSees;
@@ -222,9 +284,22 @@ void Fx::paint() {
   put(l, "mark_ps", Gpu::PREMUL);
   l.clear();
   std::vector<std::pair<float, const Puff*>> o;
-  for (auto& p : puffs) if (F.sees(p.p, p.size * 1.5f)) o.push_back({-dot(p.p - eye, renderer.frame.v.fwd), &p});
+  for (auto& p : puffs) if (p.t >= 0 && F.sees(p.p, p.size * (p.play ? 2.4f : 1.5f))) o.push_back({-dot(p.p - eye, renderer.frame.v.fwd), &p});
   std::sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.first < b.first; });
-  for (auto& [d, p] : o) { float u = p->t / p->life, a = p->a * (p->life < 0.1f ? 1 : smooth(0, 0.06f, u) * (1 - smooth(0.35f, 1, u))); l.push_back({{p->p, p->size}, {0, 0, 0, p->turn}, {p->col, a}, {p->light, p->sun}, {(float)p->pic, p->hot, p->soft, 0}}); }
+  for (auto& [d, p] : o) {
+    if (p->play) {
+      // which picture of it: they lie closer together where it moves fastest
+      float u = sat(p->t / p->life), f, size = p->size, a = p->a, turn = p->turn, pic = 192;
+      if (p->play == 1) { f = clampv(64 * std::pow(p->t / 3.2f, 1 / 1.75f) - 0.6f, 0.0f, 63.0f); pic = 64; }
+      else {
+        f = clampv(32 * std::pow(u, 1 / 1.4f) - 0.3f, 0.0f, 31.0f) + (p->play == 3 ? 32 : 0);
+        size /= mixf(ROLL0, ROLL1, 1 - (1 - u) * (1 - u)); a *= smooth(0, 0.05f, u) * (1 - smooth(0.45f, 1, u));
+        if (p->play == 2) turn = std::atan2(-dot(p->up, renderer.frame.v.right), dot(p->up, renderer.frame.v.up));
+      }
+      l.push_back({{p->p, size}, {0, 0, 0, turn}, {p->col, a}, {p->light, p->sun}, {pic + f, p->hot, p->play == 1 ? p->soft * p->grow : p->soft, 0}});
+      continue;
+    }
+    float u = p->t / p->life, a = p->a * (p->life < 0.1f ? 1 : smooth(0, 0.06f, u) * (1 - smooth(0.35f, 1, u))); l.push_back({{p->p, p->size}, {0, 0, 0, p->turn}, {p->col, a}, {p->light, p->sun}, {(float)p->pic, p->hot, p->soft, 0}}); }
   put(l, "fx_ps", Gpu::PREMUL);
   l.clear();
   std::vector<Inst> dark;
@@ -244,8 +319,9 @@ void Fx::paint() {
     vec3 m = s.a + s.d * ((a + b) / 2);
     l.push_back({{m, s.width * (1 + dist(m, eye) * 0.07f)}, {s.d * (b - a), 0}, {s.col, 1}, {}, {0, 2.4f, 0, 1}});
   }
+  for (auto& b : beams) l.push_back({{(b.a + b.b) * 0.5f, b.width * (1 + dist((b.a + b.b) * 0.5f, eye) * 0.12f)}, {b.b - b.a, 0}, {b.col, 1}, {}, {0, b.bright, 0, 1}});
   put(l, "streak_ps", Gpu::ADD);
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-  gpu.clearTex(0, 2);
+  gpu.clearTex(0, 6);
 }
 void Fx::hook() { renderer.effects = [this] { paint(); }; }

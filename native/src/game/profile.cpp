@@ -16,6 +16,13 @@ std::string rankName(int level) {
 }
 const Json& Profile::shop(const char* l) { return armory.info["pvp"][l]; }
 const Json& Profile::parts(int s) { static const char* N[4] = {"optic", "muzzle", "grip", "mag"}; return armory.info["parts"][N[s & 3]]; }
+int Profile::extra(const Json& o) {
+  const std::string& n = o["name"].str();
+  if (n == "HP shot") return guns.hp;
+  if (n == "SP shots") return guns.sp;
+  int i = o["item"].i();
+  return guns.blasts(i) ? i : 0;
+}
 bool Profile::open(const Json& o) const { return !o.has("price") || own.count(o["key"].str()) > 0; }
 std::string Profile::why(const Json& o) const {
   if (open(o)) return "Owned";
@@ -62,10 +69,7 @@ Kit Profile::kitOf(int k) const {
     if (!open(e)) continue;
     if (e.has("ammo")) { o.ammo *= e["ammo"].f(1); continue; }
     if (e["vest"]) continue;
-    int item = e["item"].i();
-    if (e["name"].str() == "HP shot") item = guns.hp;
-    if (e["name"].str() == "SP shots") item = guns.sp;
-    if (item == guns.hp || item == guns.sp || item == guns.grenade) o.extra[n++] = {item, e["n"].i(1), 0, 0};
+    if (int item = extra(e)) o.extra[n++] = {item, e["n"].i(1), 0, 0};
   }
   return o;
 }

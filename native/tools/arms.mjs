@@ -188,10 +188,16 @@ for (const [name, shotN, item] of [['HP_SHOT', 1, ITEM.HP_SHOT], ['SP_SHOT', 2, 
   vm.holdShot(0);
   settle();
 }
+{  // a claymore as it stands: its legs apart
+  const g = W.createSetClaymore(), list = [];
+  g.updateMatrixWorld(true);
+  g.traverse((o) => { if (useful(o)) list.push(o); });
+  things.push({ name: 'CLAYMORE_SET', list, stood: true });
+}
 body.u32(things.length);
 for (const t of things) {
   body.str(t.name).u32(t.list.length);
-  for (const o of t.list) { const m = o.material, c = m.vertexColors ? new THREE.Color(1, 1, 1) : m.color || new THREE.Color(1, 1, 1); body.f32(c.r, c.g, c.b).u8(m.vertexColors ? 1 : 0).u8(m.transparent ? 1 : 0).u16(0); mesh(o.geometry); }
+  for (const o of t.list) { const m = o.material, c = m.vertexColors ? new THREE.Color(1, 1, 1) : m.color || new THREE.Color(1, 1, 1); body.f32(c.r, c.g, c.b).u8(m.vertexColors ? 1 : 0).u8(m.transparent ? 1 : 0).u16(0); mesh(o.geometry, t.stood ? o.matrixWorld : null); }
 }
 // ---------------------------------------------------------------- arms and hand
 for (const a of [vm.armR, vm.armL]) { mesh(a.sets.normal.upper.geometry); mesh(a.sets.normal.fore.geometry); }

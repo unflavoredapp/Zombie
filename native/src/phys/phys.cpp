@@ -511,7 +511,7 @@ static bool rayCol(const Col& c, vec3 o, vec3 d, float far, float& t, vec3& n, f
 static float rayGround(const MapData& m, vec3 o, vec3 d, float far) {
   if (o.y < m.groundAt(o.x, o.z)) return -1;
   float t = 0, last = 0;
-  for (int i = 0; i < 400 && t < far; i++) {
+  for (int i = 0; i < 400; i++) {
     vec3 p = o + d * t;
     float h = p.y - m.groundAt(p.x, p.z);
     if (h < 0) {
@@ -519,9 +519,9 @@ static float rayGround(const MapData& m, vec3 o, vec3 d, float far) {
       for (int k = 0; k < 12; k++) { float c = (a + b) / 2; vec3 q = o + d * c; if (q.y < m.groundAt(q.x, q.z)) b = c; else a = c; }
       return (a + b) / 2;
     }
-    if (d.y >= 0 && h > 60) break;
+    if (t >= far || (d.y >= 0 && h > 60)) break;
     last = t;
-    t += clampv(h * 0.6f, 0.4f, 24.0f);
+    t = std::min(far, t + clampv(h * 0.6f, 0.4f, 24.0f));  // (the end of it is looked at too: what flies a hand's breadth a step would never find the ground)
   }
   return -1;
 }

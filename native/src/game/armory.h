@@ -60,6 +60,7 @@ class Armory {
   int upper[2], fore[2], hand = -1;  // right, left
   std::vector<std::array<mat4, 25>> poses;
   std::vector<Shown> shown;          // what goes on a weapon, by itself
+  std::vector<int> stood;            // a claymore on its two legs
   Json info;                         // everything else it says of them
 
  private:

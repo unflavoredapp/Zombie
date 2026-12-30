@@ -6,12 +6,18 @@
 #include "common.hlsli"
 Texture2D<float4> sheet : register(t0);
 Texture2D<float> depthTex : register(t1);
+// a blast and puffs of dust as they were worked out (tools/smoke.cpp): how each dot takes light from the right, the left, above | how much there is;
+// from below, from the front | how much of it is earth | how hot
+Texture2D<float4> burstA : register(t2);
+Texture2D<float4> burstB : register(t3);
+Texture2D<float4> puffA : register(t4);
+Texture2D<float4> puffB : register(t5);
 struct In {
   float4 at : AT;        // where, how large
   float4 way : WAY;      // along (a streak, a mark: which way it faces), how it is turned
   float4 col : COL;      // its colour; how much of it there is
   float4 light : LIT;    // the light on it; how much of the sun
-  float4 kind : KIND;    // which picture, how much it shines, how soft against what is behind it, 0 a puff 1 a streak 2 a mark
+  float4 kind : KIND;    // which picture (from 64: how far into the blast, from 192: into a puff), how much it shines, how soft against what is behind it, 0 a puff 1 a streak 2 a mark
   uint id : SV_VertexID;
 };
 struct Mid {
@@ -48,7 +54,7 @@ Mid fx_vs(In i) {
   if (i.kind.w > 1.5) o.at.z += 0.00004 * o.at.w + 0.0001 * nearZ;  // (just in front of what it lies on)
   float2 uv = c * float2(0.5, -0.5) + 0.5, cell = float2(fmod(i.kind.x, 4), floor(i.kind.x / 4));
   o.uv = (cell + clamp(uv, 0.012, 0.988)) * float2(0.25, 0.2);
-  o.c = c;
+  o.c = float2(i.kind.x > 60 && i.kind.z < 0 ? -c.x : c.x, c.y);  // (shown the other way round)
   o.col = i.col; o.light = i.light; o.kind = i.kind; o.turn = float2(s, k);
   return o;
 }
@@ -57,7 +63,37 @@ float behind(Mid i, float soft) {
   float z = nearZ / max(d, 1e-7), me = dot(i.wp - eye, eyeFwd);
   return saturate((z - me) / max(soft, 0.01)) * saturate((me - 0.12) * 4);
 }
+// what was worked out, played back: two pictures of it mixed, lit from where the light comes now
+float4 played(Mid i) {
+  bool burst = i.kind.x < 160;
+  float f = i.kind.x - (burst ? 64 : 192), f0 = floor(f), k = f - f0, last = burst ? 63 : f0 < 32 ? 31 : 63, f1 = min(f0 + 1, last);
+  float2 c = i.c * float2(0.5, -0.5) + 0.5, u0 = (float2(fmod(f0, 8), floor(f0 / 8)) + c) / 8, u1 = (float2(fmod(f1, 8), floor(f1 / 8)) + c) / 8, gx = ddx(c) / 8, gy = ddy(c) / 8;
+  float4 a, b;
+  [branch] if (burst) {
+    a = lerp(burstA.SampleGrad(smpLinear, u0, gx, gy), burstA.SampleGrad(smpLinear, u1, gx, gy), k);
+    b = lerp(burstB.SampleGrad(smpLinear, u0, gx, gy), burstB.SampleGrad(smpLinear, u1, gx, gy), k);
+  } else {
+    a = lerp(puffA.SampleGrad(smpLinear, u0, gx, gy), puffA.SampleGrad(smpLinear, u1, gx, gy), k);
+    b = lerp(puffB.SampleGrad(smpLinear, u0, gx, gy), puffB.SampleGrad(smpLinear, u1, gx, gy), k);
+    b.a = 0;
+  }
+  float here = behind(i, abs(i.kind.z)), thick = a.a * i.col.a, hot = b.a * b.a * 4 * i.kind.y;
+  clip((thick + hot) * here - 0.002);
+  float back = lerp(0.8, 0.05, a.a);
+  float3 al = burst ? lerp(float3(0.042, 0.040, 0.038), i.col.rgb, b.b) : i.col.rgb;
+  float3 v = normalize(eye - i.wp);
+  #define SIDE(l, out) { float3 q = float3(dot(eyeRight, l), dot(eyeUp, l), -dot(eyeFwd, l)); q.xy = float2(q.x * i.turn.y + q.y * i.turn.x, q.y * i.turn.y - q.x * i.turn.x); if (i.kind.z < 0) q.x = -q.x; float3 w = q * q; out = w.x * (q.x > 0 ? a.r : a.g) + w.y * (q.y > 0 ? a.b : b.r) + w.z * (q.z > 0 ? b.g : back); }
+  float s;
+  float3 light = i.light.rgb * (a.b * 0.42 + b.g * 0.24 + (a.r + a.g) * 0.14 + b.r * 0.10) * 1.15;
+  if (i.light.w > 0.01 && dot(sunCol, 1) > 0) { SIDE(sunDir, s); float ahead = saturate(dot(-v, sunDir)); light += sunCol * sunAt(i.wp, v, i.at.xy, i.light.w) * s * (0.30 + 0.5 * ahead * ahead * ahead * ahead); }
+  for (uint n = 0; n < lights; n++) { float3 l = lightAt[n].xyz - i.wp; float d2 = dot(l, l), r = lightAt[n].w; if (d2 < r * r) { l /= sqrt(max(d2, 1e-4)); SIDE(l, s); light += lightCol[n].rgb * sq(saturate(1 - sq(d2 / (r * r)))) / max(d2, 0.6) * s * 0.30; } }
+  float3 col = fogged(al * light, i.wp) * expose * thick;
+  // what burns in it: red where it dies, orange, white where it is hottest
+  col += (float3(1.0, 0.28, 0.045) * hot * 1.8 + float3(0.9, 0.55, 0.20) * hot * hot * 0.42) * i.col.a;
+  return float4(col, thick) * here;
+}
 float4 fx_ps(Mid i) : SV_Target {
+  [branch] if (i.kind.x > 60) return played(i);
   float4 t = sheet.Sample(smpLinear, i.uv);
   float a = t.a * i.col.a * behind(i, i.kind.z);
   clip(a - 0.002);

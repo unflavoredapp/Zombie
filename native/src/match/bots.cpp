@@ -300,7 +300,13 @@ void BotMind::think(Match& m, Player& p) {
           c.slot = 3; wantSlotT = t + 2.4f; peekT = t + 2;
         }
       }
-      if (m.kindOf(h.item) == IK_THROW && p.switchT <= 0 && p.throwT < 0 && k != NOONE) {
+      // ---- a charge where he waits, with nobody about: looking the way somebody would come from
+      if (k == NOONE && holding && t > nextMine && t - heardT > 1.5f && length2(p.v) < 0.1f && p.ground && p.useT <= 0 && p.reloadT <= 0 && !p.bomb) {
+        nextMine = t + rng.f(5, 12);
+        for (int s = 5; s < SLOTS; s++) if (guns.sets(p.slot[s].item) && p.slot[s].spare > 0 && rng.chance(0.35f + 0.4f * skill)) { c.slot = s; wantSlotT = t + 3.2f; holdT = std::max(holdT, t + 3.4f); break; }
+      }
+      if (guns.sets(h.item) && k == NOONE) { wantPitch = -0.35f; if (holding && hasWatch) wantYaw = yawTo(p.p, watch); if (p.switchT <= 0 && p.throwT < 0 && p.coolT <= 0 && std::fabs(wrapA(yaw - wantYaw)) < 0.2f && !(p.was & BT_FIRE)) c.b |= BT_FIRE; }
+      if (m.kindOf(h.item) == IK_THROW && !guns.sets(h.item) && p.switchT <= 0 && p.throwT < 0 && k != NOONE) {
         // (thrown so that it comes down there)
         vec3 q = foes[k].p - p.eyeAt();
         float l = std::hypot(q.x, q.z), v = 15.5f, g = 13, rt = v * v * v * v - g * (g * l * l + 2 * q.y * v * v);
@@ -308,7 +314,7 @@ void BotMind::think(Match& m, Player& p) {
         wantPitch = rt > 0 ? std::atan2(v * v - std::sqrt(rt), g * l) - 0.16f : 0.6f;
         if (std::fabs(wrapA(yaw - wantYaw)) < 0.08f && std::fabs(pitch - wantPitch) < 0.08f && !(p.was & BT_FIRE)) c.b |= BT_FIRE;
       }
-      if (k == NOONE && m.kindOf(h.item) == IK_THROW && p.throwT < 0 && t > wantSlotT) c.slot = 0;
+      if (m.kindOf(h.item) == IK_THROW && p.throwT < 0 && (guns.sets(h.item) ? k != NOONE || (t > wantSlotT && p.coolT <= 0) : k == NOONE && t > wantSlotT)) c.slot = 0;
     }
   }
   // ---- his hand on the mouse

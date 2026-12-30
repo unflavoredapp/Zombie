@@ -85,7 +85,7 @@ bool Armory::load(Blob b, MeshBank& bank) {
   for (u32 k = 0; k < n; k++) {
     std::string name = r.str();
     u32 m = r.get<u32>();
-    for (u32 p = 0; p < m; p++) { bool clear = r.get<u8>(); int mesh = r.get<i32>(); if (k < 2) shots[k].meshes.push_back({mesh, clear}); }
+    for (u32 p = 0; p < m; p++) { bool clear = r.get<u8>(); int mesh = r.get<i32>(); if (k < 2) shots[k].meshes.push_back({mesh, clear}); else if (name == "CLAYMORE_SET") stood.push_back(mesh); }
   }
   for (int k = 0; k < 2; k++) { upper[k] = r.get<i32>(); fore[k] = r.get<i32>(); }
   hand = r.get<i32>();

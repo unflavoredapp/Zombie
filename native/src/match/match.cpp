@@ -61,6 +61,7 @@ Kit Match::kitFor(int k, Rng& r) {
   o.medic = k == 2;
   o.ammo = k == 0 ? 1.5f : 1;
   if (r.chance(0.4f)) o.extra[0] = {guns.grenade, 2, 0, 0};
+  if (r.chance(k == 3 ? 0.6f : 0.35f)) o.extra[1] = {k == 3 || r.chance(0.45f) ? guns.claymore : guns.betty, 2, 0, 0};
   return o;
 }
 void Match::give(Player& p) {
@@ -168,7 +169,7 @@ void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, v
   if (p.hp <= 0) die(p, by, item, head, dir);
 }
 void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
-  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.respawnT = RESPAWN; p.actT = 0;
+  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.diedOf = wentOff; p.respawnT = RESPAWN; p.actT = 0;
   p.aiming = false;
   if (rounds_()) p.out = true;
   drop(p, p.cur < 2 ? p.cur : 0);
@@ -177,7 +178,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
   Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
   const GunDef* d = guns.of(item);
   e.a = d ? d->power : 3;
-  if (item == guns.grenade || (d && d->rocketSpeed > 0)) e.a = 4;
+  if (guns.blasts(item) || (d && d->rocketSpeed > 0)) e.a = 4;
   emit(e);
   if (by != NOONE && by != p.id) {
     Player& k = pl[by];
@@ -191,7 +192,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
     for (auto& h : p.hurts) if (h.by != NOONE && h.by != by && h.much > 8 && time - h.at < 8) { pl[h.by].assists++; pay(pl[h.by], PAY_ASSIST, 250); }
   } else if (def.mode == M_TDM && by == p.id) score[p.team ^ 1]++;
   for (auto& m : minds) m->heardDeath(*this, p, by);
-  chat.fell(p, by != NOONE ? &pl[by] : nullptr, head, item == guns.grenade || (d && d->rocketSpeed > 0));
+  chat.fell(p, by != NOONE ? &pl[by] : nullptr, head, guns.blasts(item) || (d && d->rocketSpeed > 0));
   if (rounds_()) { int up = 0, left = 0; for (auto& q : pl) if (q.used && q.alive) (q.team == p.team ? up : left)++; if (up == 1) chat.alone(p.team, left); }
 }
 void Match::drop(Player& p, int s) {

@@ -5,6 +5,7 @@
 #include "guns.h"
 #include "nav.h"
 #include "chat.h"
+#include <functional>
 #include <memory>
 
 constexpr float TICK = 1.0f / 60;
@@ -52,7 +53,7 @@ struct Player {
   bool picked = false;                  // has picked one at all: a match does not begin before
   int killer = NOONE, killedBy = 0, lastFoe = NOONE;
   bool killedHead = false;
-  vec3 diedAt;
+  vec3 diedAt, diedOf;                  // where he fell; where what felled him went off (a charge)
   struct Hurt { int by = NOONE; float much = 0, at = -99; } hurts[4];
   // ---- the count
   int kills = 0, deaths = 0, assists = 0, revives = 0, score = 0, xp = 0, heads = 0, plants = 0, cuts = 0, best = 0, row = 0, multi = 0, ping = 20;
@@ -71,7 +72,7 @@ struct Player {
 };
 
 struct Ev {
-  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH } k;
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */ } k;
   int who = NOONE, by = NOONE, item = 0, n = 0;
   vec3 at, to, dir;
   float a = 0, b = 0;
@@ -80,7 +81,14 @@ struct Ev {
 };
 enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK };
 
-struct Thrown { int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0; };
+struct Thrown {
+  int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0;
+  // put down, not thrown (a claymore, a betty): which way it looks, the ground under it, how long until it goes off once somebody has set it off
+  bool set = false; float yaw = 0, foot = 0, goT = 0;
+};
+// a claymore's two beams: how long, how far either side of straight ahead (radians), how near one's middle comes to it that is in it
+constexpr float BEAM = 1.7f, BEAM_A = 0.5f, BEAM_R = 0.36f, CHARGE_ARM = 1.4f;
+constexpr vec3 BEAM_EYE{0.078f, 0.199f, -0.004f};   // (where one of them starts, over the ground it stands on)
 struct Dropped { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; vec3 p; float yaw = 0, t = 0; bool live = false; u32 id = 0; };
 
 enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE };
@@ -150,7 +158,12 @@ class Match {
   void fire(Player& p, const GunDef& d);
   void swing(Player& p, const GunDef& d, bool heavy);
   void toss(Player& p);
-  void blast(vec3 at, float reach, float much, int by, int item);
+  void empty(Player& p);
+  void blast(vec3 at, float reach, float much, int by, int item, float hole = 0, const std::function<float(const Player&)>& share = {});
+  bool put(Player& p, bool look);       // a charge, at their feet (look: only whether there is room for it)
+  void charge(Thrown& t);
+  void trip(Thrown& t, float fuse, int by = NOONE);
+  vec3 wentOff;                         // where the last blast was
   void things();
   void die(Player& p, int by, int item, bool head, vec3 dir);
   void rules();

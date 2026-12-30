@@ -26,7 +26,9 @@ class Guns {
   std::vector<GunDef> list;
   Json info;
   // those the game itself asks for
-  int fists = 0, knife = 0, grenade = 0, hp = 0, sp = 0, ak = 0;
+  int fists = 0, knife = 0, grenade = 0, hp = 0, sp = 0, ak = 0, claymore = 0, betty = 0, pipe = 0;
+  bool sets(int item) const { return item && (item == claymore || item == betty); }                      // put down, not thrown
+  bool blasts(int item) const { return item && (item == grenade || item == pipe || sets(item)); }
 
  private:
   std::unordered_map<int, int> at;
