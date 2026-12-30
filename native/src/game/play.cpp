@@ -119,13 +119,14 @@ void Play::moment(Moment& o) const {
     q.p = p.p; q.v = p.v; q.yaw = p.yaw; q.pitch = p.pitch; q.hp = p.hp; q.heat = p.heat;
     const Carry& c = p.held();
     q.item = c.item; q.parts = c.parts; q.paint = c.paint; q.mag = (i16)c.mag; q.st = p.st; q.team = (u8)p.team; q.look = (u8)p.look; q.cur = (u8)p.cur;
+    q.what = p.actT > 0 ? (u8)p.doing : 0; q.work = p.actT; q.code = p.code;
 auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
     q.f = on(p.used, O_USED) | on(p.alive, O_ALIVE) | on(p.ground, O_GROUND) | on(p.sprinting, O_SPRINT) | on(p.aiming, O_AIM) | on(p.slideT > 0, O_SLIDE) | on(p.bomb, O_BOMB) | on(p.reloadT > 0, O_LOADS) | on(p.actT > 0, O_BUSY) | on(p.swim, O_SWIM);
   }
   for (auto& t : m.thrown) if (t.live) { Thing1 q; q.p = t.p; q.q = t.q; q.yaw = t.yaw; q.item = t.item; q.id = t.id; q.by = (u8)t.by; q.how = !t.set ? 0 : t.goT > 0 ? 3 : t.t >= CHARGE_ARM ? 2 : 1; o.thrown.push_back(q); }
   for (auto& t : m.dropped) if (t.live) { Thing1 q; q.p = t.p; q.yaw = t.yaw; q.item = t.item; q.parts = t.parts; q.paint = t.paint; q.id = t.id; o.lying.push_back(q); }
   for (auto& w : m.world.bodies) if (w.alive) o.lumps.push_back({w.id, w.x, w.q});
-  o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t;
+  o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t; o.bombYaw = m.bomb.yaw;
 }
 void Play::run(int n) {
   double t0 = now();
@@ -310,7 +311,7 @@ void Play::input(float dt, bool keys) {
   u32 b_ = 0;
   if (show == LIVE && keys) {
     float base = stage.fovBase * PI / 180, zoom = std::min(1.0f, std::tan(stage.cam.fov / 2) / std::tan(base / 2)), k = 0.0022f * s.sens * zoom * (1 + (0.82f * s.aimSens - 1) * sat(stage.ads));
-    yaw -= w.dx * k; pitch = clampv(pitch - w.dy * k * (s.invert ? -1 : 1), -1.5f, 1.5f);
+    if (mine.actT <= 0) { yaw -= w.dx * k; pitch = clampv(pitch - w.dy * k * (s.invert ? -1 : 1), -1.5f, 1.5f); }   // (at the bomb the eyes are on it)
     yaw = std::remainder(yaw, TAU);
     auto on = [&](Act a_, u32 bit) { if (s.down(w, a_)) b_ |= bit; if (s.was(w, a_)) stick |= bit; };
     on(A_FWD, BT_FWD); on(A_BACK, BT_BACK); on(A_LEFT, BT_LEFT); on(A_RIGHT, BT_RIGHT); on(A_JUMP, BT_JUMP); on(A_FIRE, BT_FIRE); on(A_RELOAD, BT_RELOAD); on(A_USE, BT_USE); on(A_MELEE, BT_MELEE);
@@ -427,6 +428,13 @@ Camera Play::overview() const {
   vec3 d = normalize(vec3(0, y + 1, 0) - c.eye);
   c.rot = lookQuat(std::atan2(-d.x, -d.z), std::asin(d.y));
   c.fov = 55 * PI / 180;
+  // (a place with a roof over it is looked at from within: round what is in its middle)
+  static const struct { const char* id; float z, r, up, to, fov; } INSIDE[] = {{"meridian", -3, 13.2f, 4.75f, 0.9f, 66}};
+  for (auto& q : INSIDE) if (mapId == q.id) {
+    c.eye = {std::sin(t) * q.r, y + q.up, q.z + std::cos(t) * q.r};
+    d = normalize(vec3(0, y + q.to, q.z) - c.eye);
+    c.rot = lookQuat(std::atan2(-d.x, -d.z), std::asin(d.y)); c.fov = q.fov * PI / 180;
+  }
   return c;
 }
 
@@ -573,6 +581,15 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   if (w == "look") yaw = x * PI / 180, pitch = y * PI / 180, p.yaw = yaw, p.pitch = pitch;
   if (w == "goal") m.goal = (int)x;
   if (w == "pack") { p.slot[5] = {}; p.slot[5].item = x < 1 ? guns.claymore : x < 2 ? guns.betty : guns.pipe; p.slot[5].spare = 2; }   // a charge into the sixth slot
+  if (w == "bomb" && x > 2.5f) {   // 3: one of our side with it in his hands, two metres before us
+    m.phase = Match::PLAY; m.phaseT = 0; m.clock = 170; m.attackers = p.team; m.bomb = {};
+    for (auto& q : m.pl) q.bomb = false;
+    for (auto& q : m.pl) if (q.used && q.bot && q.team == p.team) { q.p = p.p + lookDir(p.yaw, 0) * 2; q.p.y = m.world.ground(q.p.x, q.p.z, p.p.y + 0.4f, 0.2f) + 0.02f; q.v = {}; q.bomb = true; m.bomb.by = q.id; break; }
+  } else if (w == "bomb") {   // 0: into our hands; 1: armed, before us; 2: armed further off, for the others to undo
+    m.phase = Match::PLAY; m.phaseT = 0; m.clock = 170;
+    if (x < 1) { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team; p.bomb = true; m.bomb = {}; m.bomb.by = me; }
+    else { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team ^ (x < 2 ? 1 : 0); m.bomb.s = Match::Bomb::ARMED; m.bomb.site = 0; m.bomb.t = 40; m.bomb.yaw = p.yaw; m.bomb.p = p.p + lookDir(p.yaw, 0) * (x < 2 ? 0.6f : 1.8f); m.bomb.p.y = m.world.ground(m.bomb.p.x, m.bomb.p.z, p.p.y + 0.2f, 0.1f); m.bomb.by = me; }
+  }
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }
   if (w == "hit") { int k = (int)x; if (k < (int)m.pl.size()) m.hurt(m.pl[k], y, me, p.held().item, z > 0, lookDir(yaw, 0), m.pl[k].p + vec3(0, 1.5f, 0)); }

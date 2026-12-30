@@ -1,4 +1,4 @@
-// oneshotGG on the desktop: the launcher (launcher.html) and the game's own window. The game is the same server and page as ever, kept in ../../game:
+// ForceFire on the desktop: the launcher (launcher.html) and the game's own window. The game is the same server and page as ever, kept in ../../game:
 // the launcher checks its files, starts the server on this PC and loads the lobby out of sight, and Launch puts it on the whole screen.
 const { app, BrowserWindow, ipcMain, shell, session, Menu } = require('electron');
 const { spawn } = require('node:child_process');
@@ -43,7 +43,7 @@ else {
 function open() {
   mkdirSync(DATA, { recursive: true });
   session.defaultSession.setPermissionRequestHandler((wc, what, done, d) => done(!!origin && (d.requestingUrl || wc.getURL()).startsWith(`${origin}/`) && ['pointerLock', 'fullscreen', 'media', 'clipboard-sanitized-write', 'keyboardLock'].includes(what)));
-  launcher = new BrowserWindow({ width: 960, height: 640, frame: false, resizable: false, maximizable: false, show: false, backgroundColor: '#060b11', title: 'oneshotGG', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true } });
+  launcher = new BrowserWindow({ width: 960, height: 640, frame: false, resizable: false, maximizable: false, show: false, backgroundColor: '#060b11', title: 'ForceFire', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true } });
   launcher.loadFile(join(__dirname, 'launcher.html'));
   launcher.once('ready-to-show', () => (launcher.show(), prepare()));
   launcher.on('closed', () => {
@@ -105,7 +105,7 @@ async function serve() {
 // the lobby, loaded in its window before it is shown
 function load() {
   const o = options();
-  const w = (game = new BrowserWindow({ width: 1280, height: 720, show: false, backgroundColor: '#05080b', title: 'oneshotGG', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, backgroundThrottling: false } }));
+  const w = (game = new BrowserWindow({ width: 1280, height: 720, show: false, backgroundColor: '#05080b', title: 'ForceFire', icon: join(__dirname, 'icon.png'), webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, backgroundThrottling: false } }));
   w.whole = o.fullscreen;
   const c = w.webContents;
   c.setWindowOpenHandler(({ url }) => (/^https:\/\//.test(url) && shell.openExternal(url), { action: 'deny' }));

@@ -127,7 +127,7 @@ static bool takeUpdate() {
   }
   DeleteFileW(wide(besideExe("update\\ready.txt")).c_str());
   logf("launcher: %zu new files", l.size());
-  std::wstring exe = wide(besideExe("oneshotGG.exe")), cmd = L"\"" + exe + L"\" new", dir = wide(besideExe(""));
+  std::wstring exe = wide(besideExe(GAME_NAME ".exe")), cmd = L"\"" + exe + L"\" new", dir = wide(besideExe(""));
   STARTUPINFOW s{};
   s.cb = sizeof s;
   PROCESS_INFORMATION p{};
@@ -153,10 +153,10 @@ static void sweep(Box b, const std::string& pic, Ink c = {}) {
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
   bool anew = line && std::strstr(line, "new");         // (begun by the launcher before us, which is still on its way out)
-  HANDLE only = CreateMutexW(nullptr, TRUE, L"oneshotGG-launcher");
+  HANDLE only = CreateMutexW(nullptr, TRUE, GAME_WIDE L"-launcher");
   if (anew && GetLastError() == ERROR_ALREADY_EXISTS) WaitForSingleObject(only, 5000);
-  else if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG launcher")) { ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); } return 0; }
-  if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG")) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); return 0; }  // (it is running already)
+  else if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(GAME_WIDE, GAME_WIDE L" launcher")) { ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); } return 0; }
+  if (HWND w = FindWindowW(GAME_WIDE, GAME_WIDE)) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); return 0; }  // (it is running already)
   CreateDirectoryW(wide(besideExe("data")).c_str(), nullptr);
   moveFile(besideExe("data\\launcher.txt").c_str(), besideExe("data\\launcher-last.txt").c_str());
   logOpen(besideExe("data\\launcher.txt").c_str());
@@ -169,10 +169,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
   if (const char* e = getenv("OG_SIZE")) sscanf(e, "%dx%d", &W, &H);
 #endif
   static Pack pack, pics;
-  if (!mount(pack, "look.dll") || !mount(pics, "screens.dll")) { MessageBoxW(nullptr, L"look.dll or screens.dll is missing or damaged. Put the game's files back into this folder.", L"oneshotGG", MB_ICONERROR); return 1; }
+  if (!mount(pack, "look.dll") || !mount(pics, "screens.dll")) { MessageBoxW(nullptr, L"look.dll or screens.dll is missing or damaged. Put the game's files back into this folder.", GAME_WIDE, MB_ICONERROR); return 1; }
   pack.next = &pics;
-  if (!window.open("oneshotGG launcher", W, H, Window::WINDOWED)) return 1;
-  if (!gpu.open(window.wnd, window.w, window.h) || !gpu.shaders(pack.get("shaders.bin")) || !ui.open(pack)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", L"oneshotGG", MB_ICONERROR); return 1; }
+  if (!window.open(GAME_NAME " launcher", W, H, Window::WINDOWED)) return 1;
+  if (!gpu.open(window.wnd, window.w, window.h) || !gpu.shaders(pack.get("shaders.bin")) || !ui.open(pack)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", GAME_WIDE, MB_ICONERROR); return 1; }
   std::vector<News> news;
   { Blob b = pack.get("news.json"); Json j = Json::parse(std::string_view((const char*)b.p, b.n)); for (auto& n : j.list()) news.push_back({n[0].str(), n[1].str(), n[2].str(), n[3].str()}); }
   if (!news.empty()) news[0].on = true;
@@ -206,9 +206,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
     // ---- behind it all, and the bar at the top
     sweep({0, 0, w, h}, "front-back", Ink(0.42f, 0.46f, 0.52f)); ui.rect({0, 0, w, h}, Ink(0x060b11, 0.55f));
     ui.panel({0, 0, w, 56}, {Ink(0x2a3e50, 0.98f), Ink(0x0a121a, 0.98f)}); ui.rect({0, 55.4f, w, 1.2f}, Ink(0x3f5a70));
-    ui.pic({18, 11, 34, 34}, "emblem");
-    float x = 62 + ui.text(62, 39, "oneshot", F_OSWALD, 29, Ink(0xffffff), LEFT_, 0, 1);
-    x += ui.text(x, 39, "GG", F_OSWALD, 29, Ink(CYAN), LEFT_, 0, 1) + 14;
+    ui.pic({16, 10, 36, 36}, "emblem");
+    float x = 60 + logo({60, 15.5f, 200, 25}, LEFT_) + 16;
     ui.panel({x, 20, 86, 19}, {Ink(0x145c68), Ink(0x0a2832), 0, 1, Ink(0x2fa3b4)}); ui.textIn({x, 20, 86, 19}, "CLOSED BETA", F_SAIRA_BOLD, 11, Ink(0xa8ecf8));
     ui.text(x + 98, 34, "version " OG_VERSION, F_SAIRA, 13, Ink(0x7f98ab));
     if (iconButton({w - 92, 13, 34, 30}, "ico-arrowRight", false, 60)) ShowWindow(window.wnd, SW_MINIMIZE);
@@ -323,7 +322,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
     // ---- the game is on its way: we go when it is there
     if (child) {
       childT += dt;
-      HWND g = FindWindowW(L"oneshotGG", L"oneshotGG");
+      HWND g = FindWindowW(GAME_WIDE, GAME_WIDE);
       if (g && IsWindowVisible(g)) { logf("launcher: the game is up after %.1f s", childT); break; }
       if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(child, &c); CloseHandle(child); child = nullptr; logf("launcher: the game went away again (%lu)", c); check.tell("The game closed by itself while it was starting.", "Log file, above, says more"); check.state = 2; }
     }

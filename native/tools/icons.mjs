@@ -3,11 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { logo, mark } from './brand.mjs';
 const req = createRequire(path.join(process.env.RESVG || process.cwd(), 'x.js'));
 const { Resvg } = req('@resvg/resvg-js');
 const out = process.argv[2], root = path.resolve(import.meta.dirname, '../..');
 const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^((rank|sign|ico|cls|border|take|mark)-|bag)/.test(l) && !/^(emblem|vipcrown) /.test(l));
+const lines = fs.readFileSync(path.join(out, 'list.txt'), 'utf8').split('\n').filter((l) => l && !/^((rank|sign|ico|cls|border|take|mark)-|bag)/.test(l) && !/^(emblem|logo|vipcrown) /.test(l));
 let n = 0;
 function draw(name, svg, w, pad = 0) {
   // (white where the page would have had its own colour)
@@ -30,7 +31,7 @@ const { PVP_CAP } = await import(path.join(root, 'shared/pvp.js'));
 for (let l = 1; l <= PVP_CAP; l++) draw(`rank-${l}`, rankIcon(l), 112);
 const signs = src('client/ui/flags.js').match(/SIGNS = \[([\s\S]*?)\];/)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1));
 signs.forEach((d, k) => draw(`sign-${k}`, `<svg viewBox="0 0 100 100"><path fill="#fff" fill-rule="evenodd" d="${d}"/></svg>`, 160, 0.04));
-draw('emblem', src('client/ui/emblem.js').match(/EMBLEM = '([\s\S]*?)';/)[1], 320);
+draw('emblem', mark(), 320); draw('logo', logo, 1132);
 const ico = src('client/ui/classes.js').match(/const ICO = \{([\s\S]*?)\};/)[1];
 for (const m of ico.matchAll(/(\w+): '(<svg[^']+)'/g)) draw(`cls-${m[1].toLowerCase()}`, m[2].replace('<svg', '<svg fill="#fff"'), 72, 0.04);
 draw('vipcrown', '<svg viewBox="0 0 24 14"><path fill="#fff" d="M2 3L7.500 7L12 1L16.500 7L22 3L20 13H4Z"/></svg>', 96, 0.03);

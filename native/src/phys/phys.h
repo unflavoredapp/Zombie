@@ -113,8 +113,7 @@ class PhysWorld {
   float gfrom = 0;
   struct Square { std::vector<u32> cols, pieces; };
   std::vector<Square> grid;
-  mutable u32 stamp = 1;
-  mutable std::vector<u32> colSeen, pieceSeen;
+  u32 stamp = 1;                   // (pieces' marks. What a question has looked at already each thread keeps for itself: phys.cpp, Seen)
   std::vector<u32> shaken;         // pieces something near was taken from: what they rest on is worked out anew
   std::vector<std::vector<u32>> ghosts;  // ghosts[k]: the pieces a ghost goes with
   std::vector<u32> ghostOf;

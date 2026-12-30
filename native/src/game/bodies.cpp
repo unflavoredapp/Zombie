@@ -84,7 +84,7 @@ void Man::step(float dt, const BodyIn& s) {
   if (act && (actT += dt) >= actDur) act = 0;
   float sy = std::sin(s.yaw), cy = std::cos(s.yaw), f = -s.vel.x * sy - s.vel.z * cy, r = s.vel.x * cy - s.vel.z * sy, speed = std::hypot(f, r);
   auto go = [&](float& w, float to, float rate) { if (first) w = to; else w += (to - w) * ease(rate, dt); };
-  go(crouchW, s.crouch && !s.prone && !s.slide, 10); go(proneW, s.prone, 7); go(airW, !s.ground && !s.swim, 12); go(runW, s.sprint && speed > 4 && f > 1, 10); go(slideW, s.slide, 13); go(moveW, sat(speed / 0.9f), 12); go(swimW, s.swim, 5);
+  go(crouchW, s.crouch && !s.prone && !s.slide, 10); go(proneW, s.prone, 7); go(airW, !s.ground && !s.swim, 12); go(runW, s.sprint && speed > 4 && f > 1, 10); go(slideW, s.slide, 13); go(workW, s.work, 9); go(moveW, sat(speed / 0.9f), 12); go(swimW, s.swim, 5);
   for (auto [a, v] : {std::pair{&jerk.f, &jerk.vf}, std::pair{&jerk.r, &jerk.vr}, std::pair{&jerk.t, &jerk.vt}, std::pair{&jerk.h, &jerk.vh}}) { *v = (*v - *a * 120 * dt) * std::exp(-9 * dt); *a = clampv(*a + *v * dt, -0.5f, 0.5f); }
   jerk.k *= std::exp(-dt * 4);
   if (speed > 0.3f) { float want = std::atan2(r, f), d = std::remainder(want - dirNow, TAU); dirNow = std::remainder(dirNow + d * (first ? 1 : ease(12, dt)), TAU); }
@@ -199,6 +199,14 @@ void Man::step(float dt, const BodyIn& s) {
         blend(U, q, w, act == 4 ? ~0ull : ARMS | (1ull << B_NECK) | (1ull << B_HEAD));
         if (act == 4) blend(L, q, w, LEGS);
       }
+    }
+    // at the bomb: down over it as one puts a charge down, the hands busy
+    if (workW > 0.01f) if (auto* c = get(armory.idOf("CLAYMORE"), "set")) {
+      bodies.at(*c, 0.47f + 0.022f * std::sin(time * 9.3f) + 0.016f * std::sin(time * 5.1f + 1), false, q);
+      // (bent right down to it, the arms hanging from the shoulders, a finger of the right one going)
+      q.q[B_SPINE] = eulerXYZ(-0.42f, 0, 0) * q.q[B_SPINE]; q.q[B_CHEST] = eulerXYZ(-0.46f, 0, 0) * q.q[B_CHEST];
+      q.q[B_CLAVL] = eulerXYZ(0.9f, 0, 0) * q.q[B_CLAVL]; q.q[B_CLAVR] = eulerXYZ(0.9f + 0.05f * std::sin(time * 7.7f), 0.12f, 0) * q.q[B_CLAVR];
+      blend(U, q, workW); blend(L, q, workW, LEGS);
     }
     if (swimW > 0.01f) { still(speed > 0.5f ? "swim" : "tread", q, time / (speed > 0.5f ? 2.1f : 3.2f)); blend(L, q, swimW); blend(U, q, swimW); }
     // the chest faces where they aim whatever the hips do under it

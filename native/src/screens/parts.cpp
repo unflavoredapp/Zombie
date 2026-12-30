@@ -1,4 +1,5 @@
 #include "parts.h"
+#include "../base/version.h"
 #include "../engine/window.h"
 using namespace look;
 
@@ -14,6 +15,13 @@ bool doubled(Box b) {
   return d;
 }
 void plate(Box b, float a, float round) { ui.panel(b, {Ink(0x0e1c28, a), Ink(PLATE, a), round, 1, Ink(LINE, 0.8f * a)}); }
+float logo(Box b, Align al, float a) {
+  const Pic* p = ui.picture("logo");
+  if (!p) return ui.text(b.x, b.y + b.h, GAME_NAME, F_OSWALD, b.h, Ink(0xffffff, a), LEFT_, 0, 1);
+  float k = std::min(b.w / p->w, b.h / p->h), w = p->w * k, h = p->h * k;
+  ui.pic({al == RIGHT_ ? b.x + b.w - w : al == MID_ ? b.x + (b.w - w) / 2 : b.x, b.y + (b.h - h) / 2, w, h}, "logo", Ink(1, 1, 1, a));
+  return w;
+}
 void header(Box b, std::string_view t, float size) {
   ui.panel(b, {Ink(0x1d3d54, 0.96f), Ink(0x10202d, 0.96f)});
   ui.rect({b.x, b.y, b.w, 1.4f}, Ink(0x7cc4e8, 0.8f));

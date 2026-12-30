@@ -45,7 +45,9 @@ function mesh(g, move = null, paint = null) {
 // ---------------------------------------------------------------- how hands are bent
 const poses = [], poseAt = new Map();
 function poseOf(g) {
-  const d = g.userData.digits;
+  return digitsAt(g.userData.digits);
+}
+function digitsAt(d) {
   if (!d) return -1;
   const key = JSON.stringify(d.map((D) => [D.J.map((a) => a.map((v) => +v.toFixed(5))), D.back.map((a) => a.map((v) => +v.toFixed(4)))]));
   let k = poseAt.get(key);
@@ -194,6 +196,29 @@ for (const [name, shotN, item] of [['HP_SHOT', 1, ITEM.HP_SHOT], ['SP_SHOT', 2, 
   g.traverse((o) => { if (useful(o)) list.push(o); });
   things.push({ name: 'CLAYMORE_SET', list, stood: true });
 }
+// ---------------------------------------------------------------- the bomb: its parts, and the two hands on it (one holds it, one types)
+let c4;
+{
+  const C = await import('../../client/render/models/c4pack.js');
+  const { poseDigits } = await import('../../client/render/models/weapons/hands.js');
+  const { BOMB_POSES: P } = await import('../../client/render/models/bombhands.js');
+  const { handQ } = await import('../../client/render/models/weapons/parts.js');
+  const plain = { vertexColors: true, transparent: false }, S = C.packShapes();
+  const add = (name, geometry) => things.push({ name, list: [{ geometry, material: plain }] });
+  add('C4_BODY', S.body); add('C4_LCD', S.lcd); add('C4_LAMP', S.lamp);
+  S.keys.forEach((g, k) => add(`C4_K${k}`, g));
+  for (const [ch, g] of Object.entries(S.letters)) add(`C4_L${ch}`, g);
+  // where the end of the forefinger is, from the wrist, in the hand's own space
+  const tip = (pose) => { const i = poseDigits(pose)[1]; return new THREE.Vector3(i.J[3][0] - i.back[2][0] * 0.0055, i.J[3][1] - i.back[2][1] * 0.0055 - 0.004, i.J[3][2]); };
+  const q4 = (q) => [q.x, q.y, q.z, q.w], hand = (pose, side, f, n) => ({ pose: digitsAt(poseDigits(pose)), q: q4(handQ(side, f, n)) });
+  // the right: from the lower right, its forefinger down onto the keys. The left: along the pack's side, the thumb up over its edge
+  const F = [-0.46, -0.66, -0.6], N = [-0.3, -0.62, 0.72];
+  const typing = (pose) => ({ ...hand(pose, 1, F, N), tip: tip(pose).applyQuaternion(handQ(1, F, N)).toArray() });
+  const hold = { curl: [[0.3, 0.42, 0.28], [0.3, 0.44, 0.3], [0.34, 0.46, 0.3], [0.4, 0.5, 0.32]], spread: 0.03, thumb: [[-0.5, -0.5, -0.71], [-0.86, -0.46, -0.22]], center: [-0.026, -0.095, 0] };
+  const LF = [0.2, -0.22, -0.96], LN = [0.93, -0.32, 0.18], lq = handQ(-1, LF, LN), at = new THREE.Vector3(-C.PACK.W / 2 - 0.004, 0.026, 0.004);
+  const lw = at.clone().sub(new THREE.Vector3(-hold.center[0], hold.center[1], hold.center[2]).applyQuaternion(lq));
+  c4 = { keys: Array.from({ length: 12 }, (_, k) => C.keyAt(k)), line: C.LINE, size: C.PACK, point: typing(P.point), press: typing(P.press), left: { ...hand(hold, -1, LF, LN), p: lw.toArray() }, flat: { pose: digitsAt(poseDigits(P.flat)) } };
+}
 body.u32(things.length);
 for (const t of things) {
   body.str(t.name).u32(t.list.length);
@@ -292,6 +317,7 @@ function group(g, lit) {
 }
 const b = new Bin();
 const json = JSON.stringify({
+  c4,
   parts: PARTS, takes: Object.fromEntries(all.map((id) => [id, Object.fromEntries(PART_SLOTS.map((s) => [s, PARTS[s].map((_, k) => k).filter((k) => goesOn(id, s, k))]))])),
   skins: Object.entries(SKINS).map(([id, s]) => ({ id: +id, key: names[id], camo: s.camo, color: s.color })),
   pvp: Object.fromEntries(Object.entries(pvp).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, v instanceof Set ? [...v] : v instanceof Map ? [...v] : v])),

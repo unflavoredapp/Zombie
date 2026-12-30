@@ -81,11 +81,18 @@ bool Armory::load(Blob b, MeshBank& bank) {
     u32 nw = r.get<u32>();
     for (u32 p = 0; p < nw; p++) h.whole.push_back(r.get<i32>());
   }
+  for (int& k : bomb.key) k = -1;
+  for (int& k : bomb.letter) k = -1;
   n = r.get<u32>();
   for (u32 k = 0; k < n; k++) {
     std::string name = r.str();
     u32 m = r.get<u32>();
-    for (u32 p = 0; p < m; p++) { bool clear = r.get<u8>(); int mesh = r.get<i32>(); if (k < 2) shots[k].meshes.push_back({mesh, clear}); else if (name == "CLAYMORE_SET") stood.push_back(mesh); }
+    for (u32 p = 0; p < m; p++) { bool clear = r.get<u8>(); int mesh = r.get<i32>(); if (k < 2) shots[k].meshes.push_back({mesh, clear}); else if (name == "CLAYMORE_SET") stood.push_back(mesh);
+      else if (name == "C4_BODY") bomb.body.push_back(mesh);
+      else if (name == "C4_LCD") bomb.lcd = mesh;
+      else if (name == "C4_LAMP") bomb.lamp = mesh;
+      else if (name.rfind("C4_K", 0) == 0) bomb.key[clampv(atoi(name.c_str() + 4), 0, 11)] = mesh;
+      else if (name.rfind("C4_L", 0) == 0 && name.size() == 5) bomb.letter[name[4] & 127] = mesh; }
   }
   for (int k = 0; k < 2; k++) { upper[k] = r.get<i32>(); fore[k] = r.get<i32>(); }
   hand = r.get<i32>();
@@ -137,6 +144,12 @@ bool Armory::load(Blob b, MeshBank& bank) {
     shown.push_back(s);
   }
   if (r.bad) { logf("armory: the weapons are cut short"); return false; }
+  if (const Json& c = info["c4"]) {
+    for (int k = 0; k < 12; k++) bomb.keyAt[k] = vecOf(c["keys"][k]);
+    bomb.line = {c["line"]["x"].f(), c["line"]["y"].f(), c["line"]["z"].f()}; bomb.pitch = c["line"]["pitch"].f(0.0126f);
+    auto hand_ = [&](const Json& j) { Bombpack::Hand h; h.pose = j["pose"].i(-1); const Json& q = j["q"]; h.q = quat(q[0].f(), q[1].f(), q[2].f(), q[3].f()); if (j["tip"]) h.tip = vecOf(j["tip"]); if (j["p"]) h.p = vecOf(j["p"]); return h; };
+    bomb.point = hand_(c["point"]); bomb.press = hand_(c["press"]); bomb.left = hand_(c["left"]); bomb.flat = c["flat"]["pose"].i(-1);
+  }
   for (auto& w : info["weapons"].list()) {
     auto it = at.find(w["id"].i());
     if (it == at.end()) continue;

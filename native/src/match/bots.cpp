@@ -81,6 +81,13 @@ bool BotMind::go(Match& m, Player& p, vec3 to) {
   holding = false; stuckT = 0;
   return hasGoal;
 }
+// (of the side that has to undo it, whoever is nearest: he sees to it, the others see to those who would keep him from it)
+static bool undoes(const Match& m, const Player& p) {
+  if (m.bomb.s != Match::Bomb::ARMED || p.team == m.attackers) return false;
+  float d = dist(p.p, m.bomb.p);
+  for (auto& q : m.pl) if (q.used && q.alive && q.team == p.team && q.id != p.id) { float e = dist(q.p, m.bomb.p); if (e < d || (e == d && q.id < p.id)) return false; }
+  return true;
+}
 void BotMind::choose(Match& m, Player& p) {
   const Json& a = m.arena();
   float t = (float)m.time, lv = m.level();
@@ -114,7 +121,12 @@ void BotMind::choose(Match& m, Player& p) {
       hold(rng.f(2, 6), to + vec3(0, 1.2f, 0));
       return;
     }
-    if (B.s == Match::Bomb::ARMED) { if (go(m, p, B.p)) return; }
+    if (B.s == Match::Bomb::ARMED) {
+      if (undoes(m, p)) { if (go(m, p, B.p)) return; }
+      vec3 r;
+      for (int i = 0; i < 8; i++) if (m.nav.random(rng, B.p, 9, r) && dist(r, B.p) > 2.5f && m.world.clear(r + vec3(0, 1.4f, 0), B.p + vec3(0, 0.8f, 0)) && go(m, p, r)) { hold(rng.f(3, 8), r + (r - B.p) * 3 + vec3(0, 1.3f, 0)); return; }
+      if (go(m, p, B.p)) return;
+    }
     int s = mine % 2;
     if (heardT > t - 8 && rng.chance(0.4f)) { if (go(m, p, heardAt)) { hold(rng.f(2, 5), heardAt); return; } }
     const Json& hs = b["plan"][s]["hold"];
@@ -162,6 +174,12 @@ void BotMind::walk(Match& m, Player& p, Cmd& c, bool fight) {
   const WayPoint& w = way[at];
   vec3 d = w.p - p.p;
   float l = std::hypot(d.x, d.z);
+  // (over the place he is to come down on, and something still holds him up, a rail, an edge: on, the way he came or the way he goes next, till he falls)
+  if (l < 0.6f && p.ground && p.p.y - w.p.y > 1.3f) {
+    vec3 e = at > 0 && t - stuckT < 0.8f ? w.p - way[at - 1].p : at + 1 < way.size() && t - stuckT < 1.6f ? way[at + 1].p - w.p : lookDir(p.yaw, 0);
+    e.y = 0;
+    if (length2(e) > 0.01f) d = w.p + normalize(e) * 1.2f - p.p;
+  }
   c.free = true; c.way = std::atan2(-d.x, -d.z);
   if (w.how & 2 || (at + 1 < way.size() && way[at + 1].how & 2 && l < 1)) c.b |= BT_CROUCH;
   if (w.how & 1 && l < 1.15f && p.ground && !(p.was & BT_JUMP)) c.b |= BT_JUMP;
@@ -233,6 +251,16 @@ void BotMind::fightOn(Match& m, Player& p, Cmd& c, Player& foe) {
     for (int i = 0; i < 10; i++) if (m.nav.random(rng, p.p, 9, r) && !m.world.clear(foe.eyeAt(), r + vec3(0, 1.2f, 0))) { go(m, p, r); holdT = rng.f(1, 3); break; }
   }
   if (bad && hasGoal) { walk(m, p, c, true); return; }
+  // (a long way off, and it goes on: he does not stand there for it, he goes where he was going and shoots on the way)
+  if (l > 24 && !scoped && offT > (l > 40 ? 1.2f : 2.6f) + 1.5f * temper) {
+    if (!hasGoal && t > nextGoal) { nextGoal = t + rng.f(0.7f, 1.4f); choose(m, p); }
+    if (hasGoal) { walk(m, p, c, true); return; }
+  }
+  // (what he holds does not reach that far: nearer, by a way there is)
+  if (float reach = k == IK_MELEE ? 2.0f : d ? d->range * (d->pellets > 1 ? 0.62f : 0.95f) : 99; l > reach) {
+    if (!hasGoal && t > nextGoal) { nextGoal = t + rng.f(0.7f, 1.4f); go(m, p, foe.p); }
+    if (hasGoal) { walk(m, p, c, true); return; }
+  }
   vec3 fw = normalize(vec3(foe.p.x - p.p.x, 0, foe.p.z - p.p.z)), sd = cross(fw, vec3(0, 1, 0));
   float push_ = (k == IK_MELEE || (d && d->pellets > 1 && l > 9)) ? 1.0f : temper == 0 && l > 16 ? 0.55f : l < 5 ? -0.35f : 0;
   if (holding && temper != 0 && l > 10) push_ = 0;
@@ -256,6 +284,15 @@ void BotMind::think(Match& m, Player& p) {
   bool fight = foe && foe->alive && foes[target].now;
   const Carry& h = p.held();
   const GunDef* d = guns.of(h.item);
+  if (m.rounds_()) {
+    // (the moment it is armed everybody thinks again; and whoever is to undo it does not stand about)
+    bool lit = m.bomb.s == Match::Bomb::ARMED;
+    if (lit && !litWas) { holding = hasGoal = false; nextGoal = t + rng.f(0.15f, 0.9f); }
+    if (lit && holding && undoes(m, p)) { holding = false; nextGoal = 0; }
+    litWas = lit;
+    // (with a few seconds left he lets them shoot)
+    if (fight && lit && m.bomb.t < 9 && p.actT > 0 && p.doing == 2) fight = false;
+  }
   if (fight) fightOn(m, p, c, *foe);
   else {
     offT = 0; low = false;
@@ -264,7 +301,7 @@ void BotMind::think(Match& m, Player& p) {
     if (m.rounds_() && m.phase == Match::PLAY) {
       const auto& B = m.bomb;
       if (p.bomb) { const Json& s = m.arena()["bomb"]["sites"]; for (auto& q : s.list()) if (std::hypot(q["x"].f() - p.p.x, q["z"].f() - p.p.z) < 2.6f) work = true; }
-      if (B.s == Match::Bomb::ARMED && p.team != m.attackers && dist(p.p, B.p) < 1.6f) work = true;
+      if (dist(p.p, B.p) < 1.6f && undoes(m, p)) work = true;
       if (work) { c.b |= BT_USE; hasGoal = false; wantPitch = -0.9f; wantYaw = yaw; if (B.s == Match::Bomb::ARMED) wantYaw = yawTo(p.p, B.p); }
     }
     if (!work) {

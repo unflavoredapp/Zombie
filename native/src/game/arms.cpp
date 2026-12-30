@@ -78,6 +78,36 @@ void Arms::jolt(float p) {
 }
 void Arms::useShot(int which, float secs) { act = {}; act.kind = 4; act.which = which; act.dur = secs; shotNow = which; }
 
+// ---------------------------------------------------------------- the bomb
+int codeAt(u32 code, int k) { for (int i = CODE_LONG - 1; i > k; i--) code /= 10; return (int)(code % 10); }
+float keyTime(int what, u32 code, int k) {
+  // (nobody types like a clock: a little early here, a little late there, the same for everybody who sees it)
+  float off = k < CODE_LONG && k > 0 ? ((hashU32(code * 31 + (u32)k) >> 8) / 16777216.0f - 0.5f) : 0;
+  if (what == 1) return k >= CODE_LONG ? 3.48f : 1.0f + k * 0.335f + off * 0.10f;
+  return k >= CODE_LONG ? 5.62f : 1.25f + k * 0.60f + off * 0.26f;
+}
+std::string bombLine(int what, float t, u32 code, float clock) {
+  auto runs = [&] { if (clock < 0) return std::string(CODE_LONG, '*'); int s = (int)std::ceil(clock); char b[16]; std::snprintf(b, sizeof b, "%d:%02d", s / 60, s % 60); return std::string(b); };
+  if (!what) return runs();
+  int n = 0;
+  while (n < CODE_LONG && t >= keyTime(what, code, n)) n++;
+  if (t > keyTime(what, code, CODE_LONG)) return what == 1 ? runs() : std::string(CODE_LONG, '-');
+  if (what == 2 && !n) return runs();
+  std::string s(CODE_LONG - n, '*');
+  for (int k = 0; k < n; k++) s += (char)('0' + codeAt(code, k));
+  return s;
+}
+void bombParts(std::vector<BombPart>& out, const std::string& line, bool lit, bool lamp, int key, float down) {
+  const Bombpack& b = armory.bomb;
+  mat4 one;
+  for (int m : b.body) out.push_back({m, one});
+  if (lit) out.push_back({b.lcd, one});
+  if (lamp) out.push_back({b.lamp, one});
+  for (int k = 0; k < 12; k++) out.push_back({b.key[k], k == key ? translation({0, -0.0021f * down, 0}) : one});
+  // (it is written from the right)
+  if (lit) for (int i = 0, n = (int)line.size(); i < n; i++) if (int m = b.letter[line[i] & 127]; m >= 0) out.push_back({m, translation(b.line - vec3((n - i - 0.5f) * b.pitch, 0, 0))});
+}
+
 // a clip at u of it: the weapon where its own pose has it plus what the clip does to that, its parts and the hands with it
 void Arms::place(const HeldClip& c, float u, const HeldClip* idle, bool rootToo) {
   vec3 cp, ip;
@@ -168,6 +198,7 @@ void Arms::update(float dt, const ArmsIn& s) {
   partOn.assign(c ? c->parts.size() : 0, 0);
   hands[0] = hands[1] = {};
   scope = false;
+  if (job) { ads = adsRaw = 0; act.kind = 0; drawT = 0; fov = VM_FOV * PI / 180; return; }   // (nothing else is in the hands meanwhile)
   if (shotNow >= 0 || !c) return;
 
   // ---- how the weapon is carried
@@ -259,7 +290,38 @@ void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve)
   HandAt h[2] = {hands[0], hands[1]};
   vec3 hp = rootP;
   quat hq = rootQ;
-  if (shotNow >= 0) {
+  if (job) {
+    // the bomb before us on the ground, tipped up to the eye: one hand holds it, the other types
+    const Bombpack& b = armory.bomb;
+    float all = keyTime(job, jobCode, CODE_LONG), t = jobT, end = job == 1 ? 4.2f : 6.4f, up = st(0, job == 1 ? 0.45f : 0.3f, t), off_ = st(all + 0.25f, end, t);
+    hp = vec3(-0.004f, -0.088f, -0.392f) + vec3(0, -(1 - up) * 0.40f, (1 - up) * 0.05f); hq = axisAngle({1, 0, 0}, 1.02f - (1 - up) * 0.5f);
+    mat4 r = base * trs(hp, hq);
+    // the forefinger: over the next key, down on it, up again
+    auto keyOf = [&](int k) { static const int AT[10] = {10, 0, 1, 2, 3, 4, 5, 6, 7, 8}; return k >= CODE_LONG ? 11 : AT[codeAt(jobCode, k)]; };
+    vec3 from{0.17f, 0.10f, 0.20f}, tip = from;
+    float down = 0;
+    int key = -1;
+    for (int k = 0; k <= CODE_LONG; k++) {
+      float T = keyTime(job, jobCode, k), t0 = k ? keyTime(job, jobCode, k - 1) + 0.11f : T - 0.5f;
+      vec3 over = b.keyAt[keyOf(k)] + vec3(0, 0.015f, 0);
+      if (t < t0) break;
+      vec3 was = k ? b.keyAt[keyOf(k - 1)] + vec3(0, 0.015f, 0) : from;
+      float go = st(t0, std::max(t0 + 0.05f, T - 0.075f), t), press = st(T - 0.075f, T, t) * (1 - st(T + 0.045f, T + 0.11f, t));
+      tip = mix(was, over, go);
+      tip.y += std::sin(PI * go) * (k ? 0.006f : 0.03f) - press * 0.0165f;
+      if (press > 0.55f) key = keyOf(k), down = sat((press - 0.55f) / 0.45f);
+      if (press > 0) poseMix[0] = press; else poseMix[0] = 0;
+    }
+    tip = mix(tip, from, off_);
+    vec3 at0 = mix(b.point.tip, b.press.tip, poseMix[0]);
+    h[0] = {b.point.pose, tip - at0, b.point.q, tip - at0 + vec3(0.24f, -0.05f, 0.24f)}; poseB[0] = b.press.pose;
+    vec3 lp = b.left.p + mix(vec3(-0.10f, -0.05f, 0.20f), vec3(0.0f), st(job == 1 ? -0.4f : 0.05f, 0.42f, t)) + vec3(-0.12f, -0.06f, 0.22f) * off_;
+    h[1] = {b.left.pose, lp, b.left.q, lp + vec3(-0.26f, -0.04f, 0.20f)}; poseB[1] = -1;
+    std::vector<BombPart> l;
+    bool live = job == 1 ? t > all : t < all;
+    bombParts(l, bombLine(job, t, jobCode, jobClock), t > 0.25f, live && (job == 2 || t > all) && std::fmod(t, job == 1 ? 0.25f : 0.5f) < (job == 1 ? 0.13f : 0.12f), key, down);
+    for (auto& p : l) put(p.mesh, r * p.at, {}, 0);
+  } else if (shotNow >= 0) {
     // the injector, in both hands' own places
     const Injector& j = armory.shots[shotNow];
     bool use = act.kind == 4;
@@ -294,7 +356,7 @@ void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve)
   for (int s = 0; s < 2; s++) {
     if (h[s].pose < 0) continue;
     vec3 p = hp + rotate(hq, h[s].p), el = hp + rotate(hq, h[s].elbow), sh = SHOULDER[s];
-    if (cur && cur->kind == HK_FISTS && shotNow < 0 && s == 1) sh = {-0.2f, -0.29f, 0.1f};
+    if (job || (cur && cur->kind == HK_FISTS && shotNow < 0 && s == 1)) sh = {s ? -0.2f : 0.2f, -0.29f, 0.1f};
     quat q = hq * h[s].q, qu, ql;
     vec3 way = p - sh;
     float far = length(way), most = L1 + L2 - 0.004f;

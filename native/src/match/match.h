@@ -61,7 +61,8 @@ struct Player {
   bool out = false;                     // (in a round: until the next one)
   int side = 0;                         // of the two ends of the map, the one they come in at
   bool bomb = false;
-  float actT = 0;                       // arming, cutting
+  float actT = 0;                       // arming, cutting: how long already
+  int doing = 0; u32 code = 0;          // ...which of the two (1, 2), and the number they type for it: another one every time
   Cmd cmd;
 
   float eye() const { return st == LIES_DOWN ? 0.4f : st == CROUCHES ? 1.05f : 1.62f; }
@@ -121,7 +122,7 @@ class Match {
   Chat chat;                            // what the bots write
   int foeOf(int id) const;              // whom a bot is after (NOONE: nobody he sees)
   // search and destroy
-  struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; int site = -1, by = NOONE; float t = 0; } bomb;
+  struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; float yaw = 0; int site = -1, by = NOONE; float t = 0; } bomb;
   int attackers = 0;
   Rng rng{1};
 

@@ -195,7 +195,7 @@ export class Front {
     this.people(this.playView, all, 'Nobody is playing');
     this.bars[0].tabs[1].textContent = `Playing${all.length ? ` (${all.length})` : ''}`;
     this.servView.textContent = '';
-    for (const [k, v] of [['Server', offline ? 'not answering' : 'oneshotGG, this PC'], ['Rooms', list.length], ['Playing', all.length], ...MODES.map((m, i) => [m.name, list.filter((g) => (g.mode | 0) === i).length])]) {
+    for (const [k, v] of [['Server', offline ? 'not answering' : 'ForceFire, this PC'], ['Rooms', list.length], ['Playing', all.length], ...MODES.map((m, i) => [m.name, list.filter((g) => (g.mode | 0) === i).length])]) {
       const r = el('div', 'ft-kv', this.servView);
       el('span', '', r, k);
       el('b', '', r, String(v));

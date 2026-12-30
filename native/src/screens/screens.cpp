@@ -6,6 +6,7 @@ using namespace look;
 
 Screens screens_;
 static Gallery::Figure FIG;
+static const float NAME_STAYS = 1.1f, NAME_GOES = 0.45f;
 
 void Screens::open() { lobby.open(); }
 bool Screens::wantsMouse() const { return menu || sets || play.classScreen || hud.typing || play.show == Play::JOIN || play.show == Play::ENDED || play.show == Play::NONE || play.show == Play::LOADING; }
@@ -19,7 +20,15 @@ void Screens::dev(const std::string& c, const std::string& a, const std::string&
 void Screens::draw(float dt) {
   gallery.frame();
   lobby.live(dt);
-  if (play.show == Play::NONE) { menu = false; lobby.draw(dt, sets); if (sets) settings_(); return; }
+  if (play.show == Play::NONE) {
+    menu = false;
+    // (the name still stands over it: a key or a click takes that away and does nothing else)
+    if (nameT < NAME_STAYS) { if (ui.pressed || !ui.keys.empty()) nameT = NAME_STAYS; ui.pressed = false; ui.keys.clear(); ui.typed.clear(); }
+    lobby.draw(dt, sets);
+    if (sets) settings_();
+    name(dt);
+    return;
+  }
   if (play.show == Play::LOADING) { loading(); return; }
   bool esc = false;
   for (int k : ui.keys) if (k == VK_ESCAPE) esc = true;
@@ -43,6 +52,19 @@ void Screens::draw(float dt) {
   if (sets) settings_();
 }
 
+// ---------------------------------------------------------------- the game's name, for a moment, when it begins
+void Screens::name(float dt) {
+  if (nameT >= NAME_STAYS + NAME_GOES) return;
+  nameT += std::min(dt, 0.05f);
+  float in = smooth(0, 0.35f, nameT), a = 1 - sat((nameT - NAME_STAYS) / NAME_GOES), W = ui.W, H = ui.H, w = 470 * (0.97f + 0.03f * in + 0.012f * nameT);
+  a *= a * (3 - 2 * a);
+  ui.rect({0, 0, W, H}, Ink(0x060a0f, a));
+  ui.glow({W / 2 - 230, H / 2 - 26, 230, 40}, Ink(0x2c6f9e, 0.20f * a * in), 90, 20); ui.glow({W / 2 + 40, H / 2 - 26, 210, 40}, Ink(0xff7a1a, 0.24f * a * in), 90, 20);
+  float h = 0;
+  if (const Pic* p = ui.picture("logo")) h = w * p->h / p->w;
+  logo({W / 2 - w / 2, H / 2 - h / 2, w, h}, MID_, a * in);
+}
+
 // ---------------------------------------------------------------- while a map is read
 void Screens::loading() {
   float W = ui.W, H = ui.H;
@@ -52,6 +74,7 @@ void Screens::loading() {
   float x = 64, y = H - 104;
   ui.text(x, y, play.mapName, F_OSWALD, 46, Ink(0xffffff), LEFT_, 0.01f, 1.5f);
   ui.text(x, y + 26, std::string(MODES[play.mode].name) + "   \xC2\xB7   " + MODES[play.mode].goal, F_SAIRA, 16, Ink(0xbfd4df), LEFT_, 0.01f, 1);
+  logo({W - 64 - 230, 34, 230, 30}, RIGHT_);
   float k = play.loaded(), bw = W - 128;
   static float shown = 0;
   if (k < shown) shown = 0;

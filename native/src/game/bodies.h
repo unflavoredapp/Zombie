@@ -31,7 +31,7 @@ struct BodyIn {
   vec3 pos;
   float yaw = 0, pitch = 0;
   vec3 vel;
-  bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false;
+  bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false, work = false;   // (work: both hands on something on the ground before them)
   int item = 0, parts = 0, paint = 0;
 };
 class Man {
@@ -56,7 +56,7 @@ class Man {
   void reset() { *this = Man(); }
 
  private:
-  float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
+  float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, workW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
   int act = 0, side = 0;
   std::string deadBy;
   bool wasDead = false, first = true;

@@ -1,4 +1,4 @@
-# oneshotGG
+# ForceFire
 
 An online shooter for Windows: Demolition, Search and Destroy, Team Deathmatch and Free-for-all, with bots in every empty place. `desktop/` is the launcher and the app round it (Electron); the game itself is the three.js client and the Node server below.
 

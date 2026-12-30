@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "oneshotGG: Search and Destroy, Team Deathmatch and Free-for-all, with bots. A Windows app (desktop/) round a three.js client, authoritative Node uWebSockets.js server",
+  "description": "ForceFire (oneshotGG until 2.1): Search and Destroy, Team Deathmatch and Free-for-all, with bots. A Windows app (desktop/) round a three.js client, authoritative Node uWebSockets.js server",
   "engines": {
     "node": "24.x"
   },

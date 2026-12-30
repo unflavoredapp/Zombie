@@ -14,6 +14,7 @@ bool choice(Box b, const std::vector<std::string>& l, int& at);                 
 bool typed(Box b, std::string& s, bool& focus, size_t most, std::string_view hint = "", bool secret = false);
 void plate(Box b, float a = 0.94f, float round = 0);                                    // a panel with its rim
 void header(Box b, std::string_view text, float size = 18);
+float logo(Box b, Align al = LEFT_, float a = 1);                                       // the game's name as it is drawn, as large as goes in; how wide that is
 struct Scroll { float at = 0, to = 0; };
 void scrolled(Box b, Scroll& s, float all);                                             // begins a clipped list b high of `all`; end with ui.unclip()
 void scrollBar(Box b, const Scroll& s, float all);

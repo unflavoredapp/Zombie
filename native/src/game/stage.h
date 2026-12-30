@@ -16,15 +16,16 @@ struct One {
   int item = 0, parts = 0, paint = 0;
   i16 mag = 0;
   u8 st = 0, team = 0, look = 0, cur = 0;
+  u8 what = 0; float work = 0; u32 code = 0;     // at the bomb: 1 arming, 2 undoing it; how long already; the number they type
 };
-struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off
+struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; float beam[2] = {0, 0}; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off; beam: how far its two reach
 struct Lump { u32 id = 0; vec3 x; quat q; };       // of the world, on its way down
 struct Moment {
   double t = -1;
   std::vector<Lump> lumps;
   std::vector<One> all;
   std::vector<Thing1> thrown, lying;
-  int bomb = 0; vec3 bombAt; float bombT = 0;    // Match::Bomb::S
+  int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
 };
 using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
 
@@ -64,7 +65,7 @@ class Stage {
   float gasRed = 0;
   std::vector<One> now;          // all of them, as shown
   std::vector<Thing1> thrown, lying;
-  int bomb = 0; vec3 bombAt; float bombT = 0;
+  int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;
   vec3 headOf(int who) const { return who >= 0 && who < (int)men.size() ? men[who].headAt() : vec3(); }
   bool mute = false;
   bool lastCut = true;           // the picture has nothing to do with the one before
@@ -77,6 +78,8 @@ class Stage {
   const MapData* map = nullptr;
   float eyeH = 1.62f, stepOff = 0, lastY = 0, climb = 0, side = 0, punchT = 9, punchLen = 0.1f, punchUp = 0, dip = 0, dipV = 0, tilt = 0, fov = 75, aimT = 0, deaf = 0, fallV = 0, bobT = 0, hurtKick = 0, hurtRoll = 0, dead_ = 0;
   bool was = false, onGround = true;
+  std::vector<float> workWas;
+  float bombWas = 0, kneel = 0;
   int lastWho = -2;
   float lastYaw = 0, lastPitch = 0, lit = 0;
   struct Hand { int item = 0; } hand;
@@ -84,6 +87,7 @@ class Stage {
   Rng rng{31};
   void weapon(const Held& h, const mat4& m, int parts, int paint, const LitAt& l, float radius);
   void eye(float dt);
+  void workAt(size_t n);
   Say_ from(vec3 at, float near, float far, float vol = 1) const;
 };
 extern Stage stage;

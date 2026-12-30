@@ -1,6 +1,7 @@
 #include "window.h"
 #include "packs.h"
 #include "../base/log.h"
+#include "../base/version.h"
 #include <windowsx.h>
 #include <dwmapi.h>
 
@@ -39,7 +40,7 @@ bool Window::open(const char* title, int W, int H, Mode m, int icon) {
   WNDCLASSEXW c{};
   c.cbSize = sizeof c;
   c.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
-  c.lpfnWndProc = proc; c.hInstance = me; c.lpszClassName = L"oneshotGG";
+  c.lpfnWndProc = proc; c.hInstance = me; c.lpszClassName = GAME_WIDE;
   c.hCursor = LoadCursorA(nullptr, (LPCSTR)IDC_ARROW);
   c.hIcon = LoadIconW(me, MAKEINTRESOURCEW(icon));
   c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
@@ -55,7 +56,7 @@ bool Window::open(const char* title, int W, int H, Mode m, int icon) {
   RECT r{0, 0, w, h};
   AdjustWindowRect(&r, st, FALSE);
   int fw = r.right - r.left, fh = r.bottom - r.top;
-  wnd = CreateWindowExW(frameless ? WS_EX_APPWINDOW : 0, L"oneshotGG", wide(title).c_str(), st, std::max(0, (sw - fw) / 2), std::max(0, (sh - fh) / 2), fw, fh, nullptr, nullptr, me, this);
+  wnd = CreateWindowExW(frameless ? WS_EX_APPWINDOW : 0, GAME_WIDE, wide(title).c_str(), st, std::max(0, (sw - fw) / 2), std::max(0, (sh - fh) / 2), fw, fh, nullptr, nullptr, me, this);
   if (!wnd) { logf("window: none (%lu)", GetLastError()); return false; }
   BOOL dark = TRUE;
   DwmSetWindowAttribute(wnd, 20, &dark, sizeof dark);

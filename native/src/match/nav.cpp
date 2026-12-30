@@ -11,11 +11,21 @@ void Nav::column(const PhysWorld& w, int cx, int cz, std::vector<Node>& out) con
   for (int k = 0; k < 8; k++) {
     float g = w.ground(x, z, y, 0.16f);
     if (g < bottom || g > last - 0.3f) break;
+    float over = last;
     last = g;
     // (is there room to be on it)
-    vec3 p{x, g + 0.03f, z};
-    bool stand = w.fits(p, 0.3f, 1.75f) && w.ceiling(x, z, g + 0.3f, 0.2f) > g + 1.75f, low = !stand && w.fits(p, 0.3f, 1.15f) && w.ceiling(x, z, g + 0.3f, 0.2f) > g + 1.15f;
-    if (stand || low) out.push_back({g, (u16)cx, (u16)cz, (u8)(low ? 1 : 0), 0, 0, -1, 0});
+    // (asked with the body's own measure, a hair more: what it does not get through is no way. Not in the middle of the square: a little beside it, perhaps)
+    static const float OX[9] = {0, 0.13f, -0.13f, 0, 0, 0.13f, 0.13f, -0.13f, -0.13f}, OZ[9] = {0, 0, 0, 0.13f, -0.13f, 0.13f, -0.13f, 0.13f, -0.13f};
+    int ok = 0, at = 0;
+    for (int tall = 1; tall >= 0 && !ok; tall--) {
+      float h = tall ? 1.8f : 1.2f;
+      if (w.ceiling(x, z, g + 0.3f, 0.2f) <= g + h) continue;
+      for (int i = 0; i < 9 && !ok; i++) {
+        float px = x + OX[i], pz = z + OZ[i], pg = i ? w.ground(px, pz, y, 0.16f) : g;
+        if (std::fabs(pg - g) < 0.2f && w.fits({px, std::max(pg, g) + 0.02f, pz}, 0.355f, h - 0.01f)) ok = tall ? 1 : 2, at = i;
+      }
+    }
+    if (ok) out.push_back({g, (u16)cx, (u16)cz, (u8)(ok - 1), 0, 0, -1, 0, over, (i8)std::lround(OX[at] * 100), (i8)std::lround(OZ[at] * 100)});
     float ny = g - 0.55f - 0.45f;
     if (ny < bottom) break;
     y = ny;
@@ -37,7 +47,9 @@ void Nav::build(const PhysWorld& w, vec3 lo, vec3 hi) {
   }
   walls(0, 0, nx - 1, nz - 1);
   parts();
-  logf("nav: %zu places to stand on %d x %d, %.2f s", nodes.size(), nx, nz, now() - t0);
+  size_t all = 0;
+  for (auto& n : nodes) all += n.part == 1;
+  logf("nav: %zu places to stand on %d x %d, %zu of them hang together, %.2f s", nodes.size(), nx, nz, all, now() - t0);
 }
 template <class F> void Nav::each(int n, F f) const {
   const Node a = nodes[n];
@@ -53,7 +65,7 @@ template <class F> void Nav::each(int n, F f) const {
       if (d > OVER || d < -DOWN) continue;
       if (std::fabs(d) <= UP) { if (k < 4) open[k] = true; f(m, (k < 4 ? 1.0f : 1.414f) + (b.low ? 1.4f : 0) + b.wall * 0.35f + b.danger * 0.02f, (u8)(b.low ? 2 : 0)); }
       else if (k < 4 && d > 0) f(m, 5.0f + d * 2, (u8)(1 | (b.low ? 2 : 0)));
-      else if (k < 4) f(m, 2.5f - d, (u8)4);
+      else if (k < 4 && b.over > a.y + UP) f(m, 2.5f - d, (u8)4);   // (down: nothing between that would hold him)
     }
   }
 }
@@ -116,7 +128,7 @@ void Nav::refresh(const PhysWorld& w, const Box3& b) {
   }
   walls(ax - 1, az - 1, bx + 1, bz + 1);
 }
-vec3 Nav::place(int n) const { return {x0 + (nodes[n].cx + 0.5f) * CELL, nodes[n].y, z0 + (nodes[n].cz + 0.5f) * CELL}; }
+vec3 Nav::place(int n) const { const Node& a = nodes[n]; return {x0 + (a.cx + 0.5f) * CELL + a.ox * 0.01f, a.y, z0 + (a.cz + 0.5f) * CELL + a.oz * 0.01f}; }
 int Nav::nodeAt(vec3 p, float up) const {
   int cx = (int)std::floor((p.x - x0) / CELL), cz = (int)std::floor((p.z - z0) / CELL), best = -1;
   float bd = 1e9f;
@@ -147,7 +159,7 @@ bool Nav::line(vec3 a, vec3 b) const {
       int x = (int)std::floor((p.x + side.x * s - x0) / CELL), z = (int)std::floor((p.z + side.z * s - z0) / CELL);
       if (x < 0 || z < 0 || x >= nx || z >= nz) return false;
       bool ok = false;
-      for (i32 m = col[(size_t)z * nx + x]; m >= 0; m = nodes[m].next) if (!nodes[m].low && std::fabs(nodes[m].y - y) <= UP) { ok = true; if (s == 0) ny = nodes[m].y; break; }
+      for (i32 m = col[(size_t)z * nx + x]; m >= 0; m = nodes[m].next) if (!nodes[m].low && !nodes[m].ox && !nodes[m].oz && std::fabs(nodes[m].y - y) <= UP) { ok = true; if (s == 0) ny = nodes[m].y; break; }   // (a narrow place is gone through square by square)
       if (!ok) return false;
     }
     y = ny;

@@ -49,6 +49,15 @@ struct Held {
 };
 struct Injector { std::vector<std::pair<int, bool>> meshes; HeldClip hold, use; };
 struct Shown { u8 slot, k; std::vector<FitPiece> pieces; };
+// the bomb of Search and Destroy: its parts, where its keys and its display are, and the hands on it (client/render/models/c4pack.js)
+struct Bombpack {
+  std::vector<int> body;
+  int lcd = -1, lamp = -1, key[12], letter[128];
+  vec3 keyAt[12], line;              // each key's top; the display: the right edge of its last letter
+  float pitch = 0.0126f;
+  struct Hand { int pose = -1; quat q; vec3 tip, p; } point, press, left;  // tip: the forefinger's end from the wrist; p: the wrist
+  int flat = -1;
+};
 
 class Armory {
  public:
@@ -61,6 +70,7 @@ class Armory {
   std::vector<std::array<mat4, 25>> poses;
   std::vector<Shown> shown;          // what goes on a weapon, by itself
   std::vector<int> stood;            // a claymore on its two legs
+  Bombpack bomb;
   Json info;                         // everything else it says of them
 
  private:

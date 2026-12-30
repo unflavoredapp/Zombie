@@ -68,9 +68,14 @@ void PhysWorld::dropCols(u32 k) {
   }
   pieces[k].cols.clear();
 }
+// (what one question has come across already: each thread has its own, several may ask at once)
+struct Seen { u32 st = 0; std::vector<u32> cols, pieces; };
+static thread_local Seen SEEN;
 void PhysWorld::near(const Box3& b, std::vector<u32>& out) const {
   out.clear();
-  u32 st = ++stamp;
+  Seen& seen = SEEN;
+  u32 st = ++seen.st;
+  auto& pieceSeen = seen.pieces;
   if (pieceSeen.size() < pieces.size()) pieceSeen.resize(pieces.size() + 256, 0);
   squares(b, [&](size_t s) { for (u32 k : grid[s].pieces) { if (pieceSeen[k] == st) continue; pieceSeen[k] = st; if (pieces[k].box.meets(b)) out.push_back(k); } });
 }
@@ -251,7 +256,6 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
 }
 void PhysWorld::reset() {
   pieces.clear(); bonds.clear(); cols.clear(); bodies.clear(); events.clear(); freshBodies.clear(); endedBodies.clear(); shaken.clear(); ghosts.clear(); ghostOf.clear(); wear.clear();
-  colSeen.clear(); pieceSeen.clear();
   for (auto& g : grid) { g.cols.clear(); g.pieces.clear(); }
   lying = 0; settleWait = 0;
 }
@@ -397,12 +401,14 @@ static bool pushBox(float cx, float cz, float hx, float hz, float c, float s, fl
 }
 bool PhysWorld::push(vec3& p, float r, float h, u32* who) const {
   bool hit = false;
+  Seen& seen = SEEN;
+  auto& colSeen = seen.cols;
   for (int turn = 0; turn < 3; turn++) {
     bool moved = false;
     Box3 b;
     b.lo = {p.x - r - 0.1f, 0, p.z - r - 0.1f}; b.hi = {p.x + r + 0.1f, 0, p.z + r + 0.1f};
     float lo = p.y + STEP_UP, hi = p.y + h;
-    u32 st = ++stamp;
+    u32 st = ++seen.st;
     if (colSeen.size() < cols.size()) colSeen.resize(cols.size() + 256, 0);
     squares(b, [&](size_t sq) {
       for (u32 i : grid[sq].cols) {
@@ -529,7 +535,9 @@ bool PhysWorld::ray(vec3 o, vec3 d, float far, RayHit& h, u32 skip) const {
   float best = far;
   h = RayHit();
   bool any = false;
-  u32 st = ++stamp;
+  Seen& seen = SEEN;
+  auto& colSeen = seen.cols;
+  u32 st = ++seen.st;
   if (colSeen.size() < cols.size()) colSeen.resize(cols.size() + 256, 0);
   // square by square along it
   float fx = (o.x - gfrom) / GRID, fz = (o.z - gfrom) / GRID;

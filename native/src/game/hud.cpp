@@ -137,9 +137,9 @@ void Hud::bombs(Play& p) {
   }
   if (p.mine.actT > 0 && p.show == Play::LIVE) {
     float k = sat(p.mine.actT / (p.mine.bomb ? 4.2f : 6.4f));
-    ui.rect({X - 110, ui.H * 0.62f, 220, 8}, DARK);
-    ui.rect({X - 109, ui.H * 0.62f + 1, 218 * k, 6}, p.mine.bomb ? Ink(0xffb02e) : Ink(0x3fb6ff));
-    ui.text(X, ui.H * 0.62f - 6, p.mine.bomb ? "ARMING" : "DEFUSING", F_SAIRA_BOLD, 13, WHITE, MID_, 0.04f, 1);
+    // (right under what it says: the middle of the screen is the bomb's, its display has to be read)
+    ui.rect({X - 110, Y + 88, 220, 7}, DARK);
+    ui.rect({X - 109, Y + 89, 218 * k, 5}, p.mine.bomb ? Ink(0xffb02e) : Ink(0x3fb6ff));
   }
   // the two places, wherever they are
   const Json& sites = p.map()->meta["arena"]["bomb"]["sites"];
@@ -375,7 +375,7 @@ void Hud::aim(Play& p) {
       if (c.mag == 0 && c.spare == 0) ui.text(X, Y + 58, "NO AMMO", F_SAIRA_BOLD, 13, Ink(0xff6a55), MID_, 0.04f, 1);
       else if (c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
     }
-    if (p.mine.guardT > 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
+    if (p.mine.guardT > 0 && p.mine.actT <= 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
   }
 }
 // green over one's own, red over whoever is in sight; a name and a badge over the one looked at

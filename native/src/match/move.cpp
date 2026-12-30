@@ -50,7 +50,7 @@ void Match::simulate(Player& p, const Cmd& c) {
     emit({Ev::SWITCH, p.id, NOONE, p.held().item});
   }
   bool busy = p.actT > 0;  // (at the bomb: both hands are on it)
-  if (busy) b &= ~(BT_FIRE | BT_AIM | BT_RELOAD | BT_JUMP | BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_SPRINT), pressed &= b;
+  if (busy) b &= ~(BT_FIRE | BT_AIM | BT_RELOAD | BT_JUMP | BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_SPRINT), pressed &= b, b |= BT_CROUCH;
   float f = (b & BT_FWD ? 1.0f : 0) - (b & BT_BACK ? 1.0f : 0), r = (b & BT_RIGHT ? 1.0f : 0) - (b & BT_LEFT ? 1.0f : 0), sy = std::sin(p.yaw), cy = std::cos(p.yaw);
   vec3 want{-sy * f + cy * r, 0, -cy * f - sy * r};
   float wl = length(want);

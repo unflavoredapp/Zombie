@@ -1,5 +1,6 @@
 // Where the game begins: its files, its log, then frames until it is closed.
 #include "app.h"
+#include "../base/version.h"
 #include "../engine/packs.h"
 #include <direct.h>
 
@@ -40,21 +41,21 @@ int main(int argc, char** argv) {
 }
 #else
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
-  CreateMutexW(nullptr, TRUE, L"oneshotGG-game");
-  if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(L"oneshotGG", L"oneshotGG")) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); } return 0; }
+  CreateMutexW(nullptr, TRUE, GAME_WIDE L"-game");
+  if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(GAME_WIDE, GAME_WIDE)) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); } return 0; }
   static Pack p[16];
   static const char* DLLS[] = {"look.dll", "screens.dll", "textures.dll", "models.dll", "sounds.dll"};
   static const char* PLACES[] = {"harrow", "meridian", "kestrel", "frostpeak", "pelican"};
   int n = 0;
   for (const char* d : DLLS) {
-    if (!mount(p[n], d)) { MessageBoxW(nullptr, (wide(d) + L" is missing or damaged. Start oneshotGG.exe: it says which files are wrong.").c_str(), L"oneshotGG", MB_ICONERROR); return 1; }
+    if (!mount(p[n], d)) { MessageBoxW(nullptr, (wide(d) + L" is missing or damaged. Start " GAME_WIDE L".exe: it says which files are wrong.").c_str(), GAME_WIDE, MB_ICONERROR); return 1; }
     if (n) p[n - 1].next = &p[n];
     n++;
   }
   // (a map that is not there is not in the lists)
   int first = n;
   for (const char* m : PLACES) if (mount(p[n], ("map_" + std::string(m) + ".dll").c_str())) { if (n > first) p[n - 1].next = &p[n]; n++; }
-  if (n == first) { MessageBoxW(nullptr, L"There is no map here. Start oneshotGG.exe: it says which files are wrong.", L"oneshotGG", MB_ICONERROR); return 1; }
+  if (n == first) { MessageBoxW(nullptr, L"There is no map here. Start " GAME_WIDE L".exe: it says which files are wrong.", GAME_WIDE, MB_ICONERROR); return 1; }
   return runGame(&p[0], &p[first]);
 }
 #endif

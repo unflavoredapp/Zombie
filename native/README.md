@@ -1,4 +1,4 @@
-# oneshotGG, native
+# ForceFire, native
 
 The game as a Windows program of its own: our launcher, our engine, our rules, in C++. What ships is `.exe` and `.dll` files and nothing else
 (no Electron, no scripts, no style sheets). It is built here on Linux with mingw-w64 and tried under wine; the current (web) version stays as

@@ -32,7 +32,7 @@ resource() {  # file's name, what it says it is, its picture
 $([ -n "$3" ] && echo "1 ICON \"$3\"")
 $([ -n "$3" ] && echo "1 24 \"$here/data/app.manifest\"")
 VS_VERSION_INFO VERSIONINFO FILEVERSION $VC PRODUCTVERSION $VC FILEOS VOS_NT_WINDOWS32 FILETYPE VFT_APP
-{ BLOCK "StringFileInfo" { BLOCK "040904b0" { VALUE "CompanyName", "Decrypt.Team" VALUE "FileDescription", "$2" VALUE "FileVersion", "$V" VALUE "ProductName", "oneshotGG" VALUE "ProductVersion", "$V" } } BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 } }
+{ BLOCK "StringFileInfo" { BLOCK "040904b0" { VALUE "CompanyName", "Decrypt.Team" VALUE "FileDescription", "$2" VALUE "FileVersion", "$V" VALUE "ProductName", "ForceFire" VALUE "ProductVersion", "$V" } } BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 } }
 RC
   $T-windres $OBJ/$1.rc -o $OBJ/$1.res.o
 }
@@ -65,8 +65,8 @@ game)
   data sounds $C/sounds.bin
   for m in $MAPS; do [ -f $C/$m.map ] && data map_$m $C/$m.map $C/$m.sky; done
   compile $CORE $PHYSICS $ENGINE $MATCH $GAME
-  for n in core:"oneshotGG core" physics:"oneshotGG physics" engine:"oneshotGG engine" match:"oneshotGG match"; do resource ${n%%:*} "${n#*:}"; done
-  resource game oneshotGG "$here/data/icon.ico"; resource launcher "oneshotGG launcher" "$here/data/icon.ico"
+  for n in core:"ForceFire core" physics:"ForceFire physics" engine:"ForceFire engine" match:"ForceFire match"; do resource ${n%%:*} "${n#*:}"; done
+  resource game ForceFire "$here/data/icon.ico"; resource launcher "ForceFire launcher" "$here/data/icon.ico"
   library core "" $CORE
   library physics "-lcore" $PHYSICS
   library engine "-lphysics -lcore" $ENGINE
@@ -87,7 +87,7 @@ print('};')
 PY
   cmp -s $OBJ/files.new $OBJ/files.inc || { cp $OBJ/files.new $OBJ/files.inc; rm -f $OBJ/launcher_main.o; }
   compile $LAUNCHER
-  $CXX -s -mwindows -Wl,--no-insert-timestamp -o "$OUT/oneshotGG.exe" $(objs $LAUNCHER) $OBJ/launcher.res.o -L$OBJ -lengine -lphysics -lcore $LIBS
+  $CXX -s -mwindows -Wl,--no-insert-timestamp -o "$OUT/ForceFire.exe" $(objs $LAUNCHER) $OBJ/launcher.res.o -L$OBJ -lengine -lphysics -lcore $LIBS
   du -sh "$OUT" | cut -f1; ls -la "$OUT" | awk 'NR>3{print $5, $9}'
   ;;
 *) sed -n '2,6p' "$0"; exit 1 ;;

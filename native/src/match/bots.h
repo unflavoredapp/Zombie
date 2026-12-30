@@ -12,7 +12,7 @@ struct BotMind {
   int target = NOONE;
   float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;
   vec3 heardAt, goal, watch, lastPos;
-  bool hasGoal = false, hasWatch = false, holding = false, low = false;
+  bool hasGoal = false, hasWatch = false, holding = false, low = false, litWas = false;
   std::vector<WayPoint> way;
   size_t at = 0;
   // ---- his aim: where the gun points, and how it gets to where it should

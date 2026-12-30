@@ -216,7 +216,7 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
     case Ev::VAULT: say("cloth", e.at, 1.8f, 14, 0.55f, 0.85f, 1.0f); break;
     case Ev::SLIDE: say("slide", e.at, 2.2f, 22, 0.5f); break;
     case Ev::HEAL: if (e.n) { say("fol_click", e.at, 1.5f, 14, 0.6f); say("hiss", e.at, 2, 18, 0.5f, 0.96f, 1.04f, (e.a > 0 ? e.a : 1.95f) * 0.62f); } break;
-    case Ev::ARMED: case Ev::CUT: if (e.n == 0) say("keys", e.at, 2.5f, 26, 0.6f); break;
+    case Ev::ARMED: if (e.n == 0) say("land", e.at, 2.5f, 20, 0.45f, 1.2f, 1.3f); break;
     case Ev::SPLASH: say("fs_water", e.at, 3, 30, 0.8f); break;
     default: break;
   }
@@ -224,6 +224,11 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
 
 // ---------------------------------------------------------------- where everybody is now
 static float turnTo(float a, float b, float k) { return a + std::remainder(b - a, TAU) * k; }
+// where one of a claymore's two beams begins, and which way it goes
+static void beamOf(const Thing1& t, int i, vec3& at, vec3& d) {
+  float k = i ? 1.0f : -1.0f;
+  at = t.p + rotate(axisAngle({0, 1, 0}, t.yaw), vec3(BEAM_EYE.x * k, BEAM_EYE.y, BEAM_EYE.z)); d = lookDir(t.yaw - k * BEAM_A, 0);
+}
 void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes& e) {
   eyes = e;
   time += dt;
@@ -235,11 +240,19 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     One& o = now[i];
     o = y;
     // (between where he was and where he is; not across the map when he comes in anew)
-    if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); }
+    if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); if (x.what == y.what) o.work = mixf(x.work, y.work, k); }
   }
   thrown = b.thrown; lying = b.lying;
   for (auto& t : thrown) for (auto& s : a.thrown) if (s.id == t.id) { t.p = mix(s.p, t.p, k); t.q = slerp(s.q, t.q, k); }
-  bomb = b.bomb; bombAt = b.bombAt; bombT = b.bombT;
+  // (asked here and not when it is drawn: by then the match is at its next step already, and the world may be changing)
+  for (auto& t : thrown) if (t.how == 2 && t.item == guns.claymore && dist(t.p, cam.eye) < 45) for (int i = 0; i < 2; i++) {
+    vec3 at, d;
+    beamOf(t, i, at, d);
+    RayHit h;
+    t.beam[i] = world && world->ray(at + d * 0.02f, d, BEAM, h) ? h.t : BEAM;
+  }
+  bomb = b.bomb; bombAt = b.bombAt; bombT = b.bombT; bombYaw = b.bombYaw;
+  workAt(n);
   lumps = b.lumps;
   for (size_t i = 0; i < lumps.size(); i++) {
     auto& l = lumps[i];
@@ -256,7 +269,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     m.look = o.look;
     BodyIn in = m.in;
     if (o.f & O_ALIVE) {
-      in.pos = o.p; in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false;
+      in.pos = o.p; in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false; in.work = o.what != 0;
       in.item = o.item; in.parts = o.parts; in.paint = o.paint;
     } else {
       in.dead = true; in.vel = {};
@@ -275,6 +288,34 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   sound.place(indoors, 12);
 }
 
+// what is heard of a bomb: each figure typed, its clock, the one that sets it off or stops it
+static float beatOf(float left) { return left > 20 ? 1 : left > 10 ? 0.5f : left > 4 ? 0.25f : 0.125f; }
+void Stage::workAt(size_t n) {
+  if (workWas.size() != n) workWas.assign(n, 0);
+  auto say = [&](const char* what, vec3 at, bool own, float near, float far, float vol, float rate) {
+    if (mute) return;
+    if (own) { Say_ s; s.vol = vol; s.rate = rate; s.echo = 0.5f; sound.here(what, s); return; }
+    Say_ s = from(at, near, far, vol); s.rate = rate; sound.at(what, at, s);
+  };
+  for (size_t i = 0; i < n; i++) {
+    const One& o = now[i];
+    float t = o.what ? o.work : 0, was_ = workWas[i];
+    if (o.what && t > was_) for (int k = 0; k <= CODE_LONG; k++) {
+      float T = keyTime(o.what, o.code, k);
+      if (was_ >= T || t < T) continue;
+      bool own = (int)i == eyes.who;
+      if (k < CODE_LONG) say("keys", o.p + vec3(0, 0.3f, 0), own, 2.5f, 26, own ? 0.42f : 0.6f, 0.9f + 0.035f * codeAt(o.code, k));
+      else { say("beep", o.p + vec3(0, 0.3f, 0), own, 4, 45, 0.8f, o.what == 1 ? 1.0f : 0.72f); if (o.what == 1) say("beep", o.p + vec3(0, 0.3f, 0), own, 4, 45, 0.7f, 1.33f); }
+    }
+    workWas[i] = t;
+  }
+  // (its clock, the quicker the less is left)
+  if (bomb == Match::Bomb::ARMED) {
+    float p = beatOf(bombT);
+    if (bombWas > bombT && std::floor(bombWas / p) != std::floor(bombT / p)) say("beep", bombAt, false, 6, 55, bombT < 10 ? 0.95f : 0.7f, bombT < 10 ? 1.06f : 1.0f);
+    bombWas = bombT;
+  } else bombWas = 0;
+}
 void Stage::eye(float dt) {
   bool held = eyes.who != NOONE && eyes.who < (int)now.size() && (now[eyes.who].f & O_ALIVE);
   hurt *= std::exp(-dt * 1.4f);
@@ -303,6 +344,10 @@ void Stage::eye(float dt) {
   // ---- how high it is: down on a knee, up a step, down with a landing
   float want = me.st == LIES_DOWN ? 0.4f : me.st == CROUCHES ? 1.05f : 1.62f;
   if (me.f & O_SLIDE) want = 0.92f;
+  // (at the bomb: down on both knees, the eye over it)
+  if (me.what) want = 0.66f;
+  kneel += ((me.what ? 1 : 0) - kneel) * ease(me.what ? 8 : 10, dt);
+  arms.work(me.what, me.work, me.code, me.what == 1 ? 40.0f : bombT);
   eyeH += (want - eyeH) * ease(me.st == LIES_DOWN ? 9 : 13, dt);
   bool ground = me.f & O_GROUND;
   float dy = me.p.y - lastY;
@@ -336,6 +381,7 @@ void Stage::eye(float dt) {
   tilt += (clampv(right / 6, -1.0f, 1.0f) * -0.013f * (1 - aimT * 0.6f) - tilt) * std::min(1.0f, dt * 8);
   cam.eye = me.p + vec3(0, eyeH + stepOff + dip * 0.5f + arms.viewDip - std::fabs(std::sin(bobT * 0.5f)) * 0.028f * bw, 0);
   if (me.f & O_SLIDE) tilt += (0.03f - tilt) * ease(6, dt);
+  if (kneel > 0.002f) me.pitch = mixf(me.pitch, -0.92f, kneel);
   cam.rot = lookQuat(me.yaw + side, clampv(me.pitch + climb + punch * punchUp + hurtKick + dip * 0.10f, -1.55f, 1.55f)) * eulerYXZ(std::sin(bobT) * 0.0016f * bw, std::sin(bobT * 0.5f) * 0.0022f * bw, tilt + arms.viewRoll + hurtRoll) * trembling();
   cam.fov = fov * PI / 180;
   // ---- the hands
@@ -403,17 +449,40 @@ void Stage::draw(View& v) {
       Thing q;
       q.bank = 0; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = g.pos(); q.radius = 0.3f; q.bones = q.was = models.bone(&g, 1);
       for (int k : armory.stood) { q.mesh = k; models.add(q); }
-      if (t.how == 2 && dist(t.p, cam.eye) < 45) for (float k : {-1.0f, 1.0f}) {
-        vec3 a = t.p + rotate(axisAngle({0, 1, 0}, t.yaw), vec3(BEAM_EYE.x * k, BEAM_EYE.y, BEAM_EYE.z)), d = lookDir(t.yaw - k * BEAM_A, 0);
-        RayHit h;
-        float len = world && world->ray(a + d * 0.02f, d, BEAM, h) ? h.t : BEAM;
-        fx.beam(a, a + d * len, {1, 0.05f, 0.03f}, 0.0042f, 7);
-      }
+      for (int i = 0; i < 2; i++) if (t.beam[i] > 0) { vec3 a, d; beamOf(t, i, a, d); fx.beam(a, a + d * t.beam[i], {1, 0.05f, 0.03f}, 0.0042f, 7); }
       continue;
     }
     put(t, trs(t.how && t.how < 3 ? t.p - vec3(0, 0.026f, 0) : t.p, t.q), 0.3f);
   }
   for (auto& t : lying) put(t, trs(t.p + vec3(0, 0.035f, 0), axisAngle({0, 1, 0}, t.yaw) * axisAngle({0, 0, 1}, PI / 2)), 0.8f);
+  // ---- the bomb: where it lies, or before whoever is just setting it (not under our own hands: there it is in front of us)
+  auto pack = [&](vec3 at, float yaw, const std::string& line, bool lit, bool lamp, int key, float down) {
+    float d = dist(at, cam.eye);
+    if (d > 80) return;
+    LitAt l = models.litAt(at + vec3(0, 0.25f, 0));
+    mat4 g = trs(at, axisAngle({0, 1, 0}, yaw));
+    std::vector<BombPart> parts;
+    bombParts(parts, line, lit, lamp, key, down);
+    if (d > 14) parts.resize(armory.bomb.body.size() + lit + lamp);
+    for (auto& p : parts) {
+      if (p.mesh < 0) continue;
+      mat4 m = g * p.at;
+      Thing q;
+      q.bank = 0; q.mesh = p.mesh; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = at; q.radius = 0.3f; q.bones = q.was = models.bone(&m, 1);
+      models.add(q);
+    }
+    if (lamp) { Flash f; f.at = at + vec3(0, 0.12f, 0); f.reach = 1.8f; f.color = vec3(1.0f, 0.06f, 0.03f) * 0.5f; if (v.lights.size() < 8) v.lights.push_back(f); }
+  };
+  int at_ = NOONE;   // (whoever is undoing it: what they type is what it shows)
+  for (size_t i = 0; i < now.size(); i++) if (now[i].what == 2 && now[i].f & O_ALIVE) at_ = (int)i;
+  if (bomb == Match::Bomb::LIES) pack(bombAt, bombYaw, "", false, false, -1, 0);
+  if (bomb == Match::Bomb::CUT && bombT > 0) pack(bombAt, bombYaw, "", false, false, -1, 0);
+  if (bomb == Match::Bomb::ARMED && !(at_ == eyes.who && lastWho >= 0)) { float p = beatOf(bombT); pack(bombAt, bombYaw, at_ != NOONE ? bombLine(2, now[at_].work, now[at_].code, bombT) : bombLine(0, 0, 0, bombT), true, std::fmod(bombT, p) > p - std::min(0.09f, p * 0.5f), -1, 0); }
+  for (size_t i = 0; i < now.size(); i++) {
+    const One& o = now[i];
+    if (o.what != 1 || !(o.f & O_ALIVE) || ((int)i == eyes.who && lastWho >= 0) || o.work < 0.3f) continue;
+    pack(o.p + lookDir(o.yaw, 0) * 0.6f, o.yaw, bombLine(1, o.work, o.code, 40), true, o.work > keyTime(1, o.code, CODE_LONG) && std::fmod(o.work, 0.25f) < 0.13f, -1, 0);
+  }
   // ---- lumps on their way down
   for (auto& r : lumps) {
     auto it = rubble.find(r.id);

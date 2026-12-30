@@ -38,6 +38,8 @@ class Arms {
   void vault() { vaultT = 0; }
   void useShot(int which, float secs);   // the injector: 0 health, 1 wind
   void holdShot(int which) { shotWant = which; }  // -1: put away
+  // at the bomb: what (0 nothing, 1 arming, 2 undoing it), how long already, the number that is typed, what its clock says (s; below 0: it does not run)
+  void work(int what, float t, u32 code, float clock) { job = what; jobT = t; jobCode = code; jobClock = clock; }
   void update(float dt, const ArmsIn& in);
   void draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve);
   float fov = 1.187f;              // the lens it is seen through
@@ -58,6 +60,7 @@ class Arms {
   Spring land{120, 22}, recZ{260, 22}, recU{300, 24}, recX{210, 15}, recY{150, 13}, recR{170, 12}, dragF{90, 13}, dragR{90, 13}, swayX{160, 25}, swayY{160, 25};
   struct Act { int kind = 0; float t = 0, dur = 1; std::string clip, then; float thenSecs = 0; bool heavy = false; int which = 0; } act;  // 1 reload, 2 blow, 3 throw, 4 use
   int shotNow = -1, shotWant = -1;
+  int job = 0; float jobT = 0, jobClock = -1; u32 jobCode = 0;
   float shotT = 0;
   Rng rng{99};
   ArmsIn in;
@@ -73,3 +76,11 @@ class Arms {
   void place(const HeldClip& c, float u, const HeldClip* idle, bool rootToo);
 };
 extern const float SHOULDERS[2][3];
+// ---------------------------------------------------------------- the bomb
+constexpr int CODE_LONG = 7;                      // so many figures
+int codeAt(u32 code, int k);                      // the k-th of them
+float keyTime(int what, u32 code, int k);         // when it is typed (s after it was begun); k = CODE_LONG: what ends it
+std::string bombLine(int what, float t, u32 code, float clock);   // what its display says
+// its parts as they are at that moment: each of them (mesh, where from the pack's own place)
+struct BombPart { int mesh; mat4 at; };
+void bombParts(std::vector<BombPart>& out, const std::string& line, bool lit, bool lamp, int key = -1, float down = 0);

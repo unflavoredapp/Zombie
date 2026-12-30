@@ -1,6 +1,7 @@
 #include "../screens/lobby.h"
 #include "../base/files.h"
 #include "../base/json.h"
+#include "../base/version.h"
 #include "social.h"
 #include "app.h"
 #include "../screens/screens.h"
@@ -16,9 +17,9 @@ bool App::open(const Pack* a, const Pack* m) {
 #if defined(DEV)
   if (const char* e = getenv("OG_SIZE")) { sscanf(e, "%dx%d", &w, &h); settings.full = false; window.frameless = true; }
 #endif
-  if (!window.open("oneshotGG", w, h, settings.full ? Window::FULL : Window::WINDOWED)) return false;
+  if (!window.open(GAME_NAME, w, h, settings.full ? Window::FULL : Window::WINDOWED)) return false;
   renderer.q = settings.picture();
-  if (!renderer.open(window.wnd, window.w, window.h, *assets)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", L"oneshotGG", MB_ICONERROR); return false; }
+  if (!renderer.open(window.wnd, window.w, window.h, *assets)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", GAME_WIDE, MB_ICONERROR); return false; }
   // (a card that is part of the processor: begun on low, unless told otherwise)
   if (!settings.chosen && gpu.cardMemory < 600) { settings.quality = 0; renderer.q = settings.picture(); renderer.resize(window.w, window.h); }
   if (!ui.open(*assets) || !stage.open(*assets)) return false;
@@ -35,6 +36,7 @@ bool App::open(const Pack* a, const Pack* m) {
   last = now();
 #if defined(DEV)
   if (const char* e = getenv("OG_DT")) devDt = (float)atof(e), look = devDt <= 0;
+  if (getenv("OG_DO") && !getenv("OG_NAME")) screens_.nameT = 9;
   if (const char* e = getenv("OG_DO")) { std::string s = e; for (size_t p = 0; p < s.size();) { size_t q = s.find(';', p); if (q == std::string::npos) q = s.size(); std::string one = s.substr(p, q - p); size_t c = one.find(':'); if (c != std::string::npos) todo.push_back({atof(one.c_str()), one.substr(c + 1)}); p = q + 1; } }
 #endif
   return true;
@@ -255,7 +257,7 @@ void App::script() {
     else if (c == "quality") { settings.quality = atoi(w[1]); settings.scale = n > 2 ? atoi(w[2]) : 100; settings.chosen = true; apply(); }
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
-    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "bomb") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
     else if (c == "scene") pose(w[1]);
     else if (c == "rest") Sleep((DWORD)(atof(w[1]) * 1000));

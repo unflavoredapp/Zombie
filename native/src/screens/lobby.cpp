@@ -109,6 +109,7 @@ void Lobby::draw(float dt, bool& sets) {
       Box b{x + 324, 84, w - 324, ui.H - 140};
       static const char* T[3] = {"ROOM LIST", "CHOOSE MAP", "CREATE ROOM"};
       for (int i = 0; i < 3; i++) { bool on = tab == i; Box q{b.x + i * 202.0f, on ? b.y : b.y + 7, 200, on ? 41.0f : 34.0f}; if (button(q, T[i], on ? S_TABON : S_TAB, 17) && !on) tab = i, look_ = -1; }
+      logo({b.x + 622, b.y + 4, b.w - 624, 27}, RIGHT_);
       Box in_{b.x, b.y + 41, b.w, b.h - 41};
       plate(in_, 0.93f);
       if (tab == 0) list(in_); else if (tab == 1) choose(in_); else create(in_);

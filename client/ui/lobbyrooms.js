@@ -97,7 +97,7 @@ export class RoomList {
     this.page = Math.min(this.page, pages - 1);
     const now = list.slice(this.page * ROWS, (this.page + 1) * ROWS);
     if (this.on) this.look(now.find((g) => g.code && g.code === this.on.code) || null, this.onRow);
-    this.serv.textContent = this.offline ? 'Server not answering' : `oneshotGG Server${this.ping ? ` · ${this.ping} ms` : ''}`;
+    this.serv.textContent = this.offline ? 'Server not answering' : `ForceFire Server${this.ping ? ` · ${this.ping} ms` : ''}`;
     const key = JSON.stringify([this.offline, pages, this.page, this.by, this.down, now.map((g) => [g.code, g.name, g.players, g.max, g.full, g.phase, g.seed, g.mode, g.score, level(g)])]);
     if (key === this.key) return;
     this.key = key;

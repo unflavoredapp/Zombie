@@ -9,6 +9,7 @@ class Screens {
   void open();
   void draw(float dt);
   bool wantsMouse() const;
+  float nameT = 0;                       // how long the game's name has stood there when it began
   void dev(const std::string& c, const std::string& a, const std::string& b);
 
  private:
@@ -20,6 +21,7 @@ class Screens {
   Scroll flyScroll, setScroll;
   int listening = -1, listenSlot = 0;     // a key is being asked for
   void loading();
+  void name(float dt);
   void deploy(float dt);
   void pause();
   void settings_();
