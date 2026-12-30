@@ -1,0 +1,233 @@
+// What a body does in a sixtieth of a second: legs, breath, a slide, a jump, over a sill, through the world, and whatever its hands hold.
+#include "match.h"
+
+static constexpr float R = 0.35f, STEP_UP = 0.45f, GRAVITY = 16, JUMP = 5.4f, WALK = 4.6f, SPRINT = 7.5f, LOW = 2.8f, PRONE = 1.5f;
+static constexpr float DRAIN = 14, REGEN = 19, REGEN_WAIT = 0.9f, UNLOCK = 15, JUMP_COST = 9, SPRINT_OUT = 0.14f, DRAW = 0.42f;
+static constexpr float SL_TIME = 0.75f, SL_SPEED = 9.4f, SL_SLOW = 6.4f, SL_TURN = 7, SL_COST = 9, SL_WAIT = 0.55f, SL_FROM = 5.6f;
+static constexpr float V_LOW = 0.5f, V_HIGH = 1.4f, V_REACH = 0.4f, V_OVER = 0.14f, V_SPEED = 3.6f, V_COST = 5, SILL = 1.25f;
+static constexpr float HEAT_MAX = 10, HEAT_COOL = 9, BLOOM = 2.5f, CLIMB = 0.3f, CLIMB_FULL = 8, AIM_SPREAD = 0.35f, AIM_CLIMB = 0.5f, LOW_SPREAD = 0.7f, PRONE_SPREAD = 0.5f, AIR_SPREAD = 0.05f, SIDE = 0.3f;
+
+float Match::spreadOf(const Player& p, const GunDef& d, bool aim) const {
+  int parts = p.held().parts;
+  PartsFx f = guns.fx(parts, p.st == LIES_DOWN);
+  float sp = std::hypot(p.v.x, p.v.z), h = std::min(p.heat, HEAT_MAX) / HEAT_MAX;
+  float s = d.spread * (1 + BLOOM * h * std::sqrt(h)) + d.moveSpread * std::min(1.6f, sp / WALK) * f.move;
+  if (d.hipSpread > 0 && !aim) s += d.hipSpread;
+  s *= aim ? f.aim : f.hip;
+  if (!p.ground) s += AIR_SPREAD;
+  if (p.st != STANDS_UP) s *= p.st == LIES_DOWN ? PRONE_SPREAD : LOW_SPREAD;
+  if (aim) s *= AIM_SPREAD;
+  return s;
+}
+float Match::climbOf(const Player& p, const GunDef& d, bool aim) const {
+  float r = std::min(p.heat, CLIMB_FULL);
+  return d.recoil * CLIMB * r * std::sqrt(r / CLIMB_FULL) * (aim ? AIM_CLIMB : 1) * guns.fx(p.held().parts, p.st == LIES_DOWN).kick;
+}
+float Match::sideOf(const Player& p, const GunDef& d, bool aim) const {
+  if (p.heat <= 0) return 0;
+  float n = (float)(d.mag - p.held().mag);
+  return climbOf(p, d, aim) * SIDE * (std::sin(n * 0.52f + d.damage) + 0.45f * std::sin(n * 0.23f + d.damage * 2));
+}
+bool Match::aimable(const Player& p) {
+  const GunDef* d = guns.of(p.held().item);
+  return d && !d->melee && !d->thrown && p.reloadT <= 0 && p.switchT <= 0 && p.useT <= 0;
+}
+ItemKind Match::kindOf(int item) const {
+  if (!item) return IK_NONE;
+  if (item == guns.hp || item == guns.sp) return IK_SHOT;
+  const GunDef* d = guns.of(item);
+  return !d ? IK_NONE : d->melee ? IK_MELEE : d->thrown ? IK_THROW : IK_GUN;
+}
+
+void Match::simulate(Player& p, const Cmd& c) {
+  const float dt = TICK;
+  u32 b = c.b, pressed = b & ~p.was;
+  p.yaw = c.yaw; p.pitch = clampv(c.pitch, -1.5f, 1.5f);
+  // ---- what is asked for in the hands
+  if (c.slot >= 0 && c.slot < SLOTS && c.slot != p.cur && p.slot[c.slot].item && (kindOf(p.slot[c.slot].item) != IK_THROW || p.slot[c.slot].spare > 0) && (kindOf(p.slot[c.slot].item) != IK_SHOT || p.slot[c.slot].spare > 0)) {
+    p.back = p.cur; p.cur = c.slot;
+    p.switchT = DRAW; p.reloadT = 0; p.heat = 0; p.useT = 0; p.throwT = -1; p.meleeT = -1;
+    emit({Ev::SWITCH, p.id, NOONE, p.held().item});
+  }
+  bool busy = p.actT > 0;  // (at the bomb: both hands are on it)
+  if (busy) b &= ~(BT_FIRE | BT_AIM | BT_RELOAD | BT_JUMP | BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_SPRINT), pressed &= b;
+  float f = (b & BT_FWD ? 1.0f : 0) - (b & BT_BACK ? 1.0f : 0), r = (b & BT_RIGHT ? 1.0f : 0) - (b & BT_LEFT ? 1.0f : 0), sy = std::sin(p.yaw), cy = std::cos(p.yaw);
+  vec3 want{-sy * f + cy * r, 0, -cy * f - sy * r};
+  float wl = length(want);
+  if (wl > 0) want = want / wl;
+  if (c.free && !busy) { want = {-std::sin(c.way), 0, -std::cos(c.way)}; wl = 1; f = std::cos(c.way - p.yaw) > 0.45f ? 1.0f : 0.0f; }
+  // ---- how high they stand: not up where there is no room to
+  Stance was = p.st;
+  bool under = was != STANDS_UP && (!world.fits(p.p, R - 0.01f, 1.8f) || tucks(p));
+  p.st = b & BT_CROUCH || under ? CROUCHES : STANDS_UP;
+  if (under && was == LIES_DOWN && !world.fits(p.p, R - 0.01f, 1.2f)) p.st = LIES_DOWN;
+  if (b & BT_PRONE && p.ground && p.slideT <= 0 && !busy) p.st = LIES_DOWN;
+  p.aiming = (b & BT_AIM) && aimable(p);
+  const GunDef* d = guns.of(p.held().item);
+  // ---- breath, pace
+  bool moving = wl > 0, gun = d && !d->melee && !d->thrown;
+  bool sprint = (b & BT_SPRINT) && f > 0 && p.st == STANDS_UP && !p.tired && p.stamina > 0 && !p.aiming && !(gun && b & BT_FIRE) && moving && p.useT <= 0;
+  bool ran = p.sprinting;
+  if (sprint && gun) p.coolT = std::max(p.coolT, SPRINT_OUT);
+  auto spend = [&](float n) { p.stamina -= n; p.staminaWait = REGEN_WAIT; if (p.stamina <= 0) { p.stamina = 0; p.tired = true; } };
+  if (sprint) spend(DRAIN * dt);
+  else { if (p.staminaWait > 0) p.staminaWait -= dt; else p.stamina = std::min(100.0f, p.stamina + REGEN * dt); if (p.tired && p.stamina >= UNLOCK) p.tired = false; }
+  p.sprinting = sprint;
+  float speed = sprint ? SPRINT : p.st == LIES_DOWN ? PRONE : p.st == CROUCHES ? LOW : WALK;
+  if (p.aiming) speed *= 0.62f;
+  if (!moving) speed = 0;
+  // ---- a slide
+  if (p.slideT < 0) p.slideT = std::min(0.0f, p.slideT + dt);
+  else if (p.slideT > 0) { p.slideT -= dt; if (p.slideT <= 0 || !(b & BT_CROUCH) || !p.ground) p.slideT = -SL_WAIT; }
+  else if (pressed & BT_CROUCH && ran && p.ground && p.stamina >= SL_COST) {
+    float v = std::hypot(p.v.x, p.v.z);
+    if (v >= SL_FROM) { p.slideT = SL_TIME; float k = std::max(1.0f, SL_SPEED / v); p.v.x *= k; p.v.z *= k; spend(SL_COST); emit({Ev::SLIDE, p.id, NOONE, 0, 0, p.p}); }
+  }
+  if (p.slideT > 0 && p.ground) {
+    float v = std::hypot(p.v.x, p.v.z);
+    if (v > 0.1f) { float ns = std::max(2.0f, v - SL_SLOW * dt), x = p.v.x + want.x * SL_TURN * dt, z = p.v.z + want.z * SL_TURN * dt, l = std::max(1e-3f, std::hypot(x, z)); p.v.x = x / l * ns; p.v.z = z / l * ns; }
+  } else if (p.ground) {
+    float sp = std::hypot(p.v.x, p.v.z);
+    if (sp > 0) { float ns = std::max(0.0f, sp - std::max(sp, 1.6f) * 9 * dt); p.v.x *= ns / sp; p.v.z *= ns / sp; }
+    float add = speed - (p.v.x * want.x + p.v.z * want.z);
+    if (add > 0 && moving) { float a = std::min(15 * dt * speed, add); p.v.x += a * want.x; p.v.z += a * want.z; }
+  } else if (moving) {
+    float add = speed - (p.v.x * want.x + p.v.z * want.z);
+    if (add > 0) { float a = std::min(3 * dt * speed, add); p.v.x += a * want.x; p.v.z += a * want.z; }
+  }
+  // ---- off the ground
+  if (p.st != LIES_DOWN && !busy) {
+    bool over = f > 0;
+    if (over && sprint && p.ground && !(b & BT_JUMP)) vault(p, want, 1.05f);
+    if (!(over && b & BT_JUMP && (pressed & BT_JUMP || !p.ground) && vault(p, want, V_HIGH)) && p.ground && pressed & BT_JUMP && p.stamina >= JUMP_COST) { p.v.y = JUMP; spend(JUMP_COST); p.ground = false; emit({Ev::JUMP, p.id, NOONE, 0, 0, p.p}); }
+  }
+  moves(p, b, pressed, want, speed, f);
+  hands(p, b, pressed);
+  p.was = c.b;
+}
+
+bool Match::vault(Player& p, vec3 w, float high) {
+  float at = R + V_REACH, x = p.p.x + w.x * at, z = p.p.z + w.z * at, top = world.ground(x, z, p.p.y + std::max(high, V_HIGH) - STEP_UP, 0.05f), up = top - p.p.y;
+  if (up < V_LOW || up > high) return false;
+  float vy = std::sqrt(2 * GRAVITY * (up + V_OVER));
+  if (p.v.y >= vy - 0.4f) return false;
+  vec3 q{x, top + 0.02f, z};
+  world.push(q, R * 0.6f, 1.2f);
+  if (std::hypot(q.x - x, q.z - z) > 0.12f || p.stamina < V_COST) return false;
+  p.stamina -= V_COST; p.staminaWait = REGEN_WAIT;
+  p.v.y = vy;
+  float v = std::max(V_SPEED, std::min(SPRINT, std::hypot(p.v.x, p.v.z)));
+  p.v.x = w.x * v; p.v.z = w.z * v;
+  p.ground = false;
+  p.slideT = std::min(p.slideT, 0.0f);
+  emit({Ev::VAULT, p.id, NOONE, 0, 0, p.p});
+  return true;
+}
+// in the air, on the way through an opening only a crouched body gets through: the knees come up by themselves
+bool Match::tucks(const Player& p) const {
+  if (p.ground) return false;
+  for (float t : {0.017f, 0.07f, 0.14f}) {
+    vec3 q = p.p + vec3(p.v.x * t, 0, p.v.z * t);
+    if (!world.fits(q, R - 0.01f, 1.8f) && world.fits(q, R - 0.01f, 1.2f)) return true;
+  }
+  return false;
+}
+void Match::moves(Player& p, u32, u32, vec3, float, float) {
+  const float dt = TICK;
+  p.v.y -= GRAVITY * dt;
+  if (p.st == STANDS_UP && tucks(p)) p.st = CROUCHES;
+  float h = p.tall(), v0 = std::hypot(p.v.x, p.v.z);
+  vec3 q{p.p.x + p.v.x * dt, p.p.y, p.p.z + p.v.z * dt};
+  bool hit = world.push(q, R, h);
+  float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120);
+  q.x = clampv(q.x, -hx + 0.5f, hx - 0.5f); q.z = clampv(q.z, -hz + 0.5f, hz - 0.5f);
+  if (hit && p.ground) {
+    p.v.x = (q.x - p.p.x) / dt; p.v.z = (q.z - p.p.z) / dt;
+    float v1 = std::hypot(p.v.x, p.v.z);
+    if (v1 > v0 && v1 > 0) { p.v.x *= v0 / v1; p.v.z *= v0 / v1; }
+  }
+  float g = world.ground(q.x, q.z, p.p.y, R * 0.7f), ny = p.p.y + p.v.y * dt;
+  bool on = p.ground;
+  if (p.v.y > 0) { float top = world.ceiling(q.x, q.z, p.p.y + h - 0.05f, R * 0.7f) - 0.02f; if (ny + h > top) { ny = std::max(p.p.y, top - h); p.v.y = 0; } }
+  if (ny <= g) {
+    if (!on && p.v.y < -3) emit({Ev::LAND, p.id, NOONE, 0, 0, q, {}, {}, -p.v.y});
+    if (!on && p.v.y < -13.5f) hurt(p, (-p.v.y - 13.5f) * 9, NOONE, 0, false, {0, -1, 0}, q);
+    ny = g; p.v.y = 0; p.ground = true;
+  } else if (on && p.v.y <= 0 && ny - g < 0.4f) { ny = g; p.v.y = 0; p.ground = true; }
+  else p.ground = false;
+  // footsteps
+  if (p.ground && p.slideT <= 0) {
+    float sp = std::hypot(q.x - p.p.x, q.z - p.p.z);
+    p.stepT += sp;
+    if (p.stepT > (p.sprinting ? 1.35f : p.st == STANDS_UP ? 0.95f : 1.2f)) { p.stepT = 0; if (sp / dt > 0.8f) emit({Ev::STEP, p.id, NOONE, 0, 0, q, {}, {}, p.sprinting ? 1.0f : p.st == STANDS_UP ? 0.55f : 0.16f}); }
+  }
+  p.p = {q.x, ny, q.z};
+}
+
+// ---------------------------------------------------------------- the hands
+void Match::hands(Player& p, u32 b, u32 pressed) {
+  const float dt = TICK;
+  if (p.switchT > 0) p.switchT -= dt;
+  if (p.coolT > 0) p.coolT -= dt;
+  bool fire_ = b & BT_FIRE, click = pressed & BT_FIRE;
+  Carry& c = p.held();
+  const GunDef* d = guns.of(c.item);
+  ItemKind k = kindOf(c.item);
+  // a blow that is on its way lands
+  if (p.meleeT >= 0 && (p.meleeT -= dt) < 0) { const GunDef* m = d && d->melee ? d : guns.of(guns.fists); if (m) swing(p, *m, p.meleeHeavy); }
+  if (p.throwT >= 0 && (p.throwT -= dt) < 0) toss(p);
+  if (p.useT > 0) {
+    if ((p.useT -= dt) <= 0) {
+      // the shot has gone in
+      if (c.item == guns.hp) p.hp = 100; else { p.stamina = 100; p.tired = false; }
+      emit({Ev::HEAL, p.id, NOONE, c.item});
+      if (--c.spare <= 0) { c.item = 0; int to = p.slot[p.back].item ? p.back : 0; p.cur = to; }
+      p.switchT = DRAW;
+      emit({Ev::SWITCH, p.id, NOONE, p.held().item});
+    }
+    return;
+  }
+  // the butt of it, or whatever is held to strike with
+  if (pressed & BT_MELEE && p.coolT <= 0 && p.switchT <= 0 && k != IK_MELEE && p.meleeT < 0) {
+    p.reloadT = 0; p.coolT = 0.62f; p.meleeT = 0.16f; p.meleeHeavy = false;
+    emit({Ev::SWING, p.id, NOONE, c.item, 0});
+    return;
+  }
+  if (k == IK_SHOT) {
+    if (click && p.switchT <= 0) { if ((c.item == guns.hp && p.hp < 100) || (c.item == guns.sp && p.stamina < 95)) { p.useT = p.useAll = 1.6f; emit({Ev::HEAL, p.id, NOONE, c.item, 1}); } }
+  } else if (k == IK_THROW) {
+    if (click && p.coolT <= 0 && p.switchT <= 0 && c.spare > 0 && p.throwT < 0) { p.coolT = 1.1f; p.throwT = 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
+  } else if (k == IK_MELEE) {
+    bool alt = b & BT_AIM;
+    if ((fire_ || alt) && p.coolT <= 0 && p.switchT <= 0) {
+      bool heavy = !fire_ && alt;
+      p.coolT = heavy ? d->altRate : d->rate;
+      p.meleeT = d->swing * (heavy ? 1.6f : 1); p.meleeHeavy = heavy;
+      p.punch ^= 1;
+      emit({Ev::SWING, p.id, NOONE, c.item, heavy ? 2 : 1});
+    }
+  } else if (k == IK_GUN) {
+    PartsFx f = guns.fx(c.parts, false);
+    int full = guns.magOf(*d, c.parts);
+    if (p.reloadT > 0) {
+      if (d->each && click && c.mag > 0) { p.reloadT = 0; emit({Ev::LOADED, p.id, NOONE, c.item, 1}); }
+      else if ((p.reloadT -= dt) <= 0) {
+        p.reloadT = 0;
+        if (d->each) {
+          if (c.spare > 0 && c.mag < full) { c.mag++; c.spare--; emit({Ev::SHELL, p.id, NOONE, c.item}); }
+          if (c.mag < full && c.spare > 0) { p.reloadT = p.reloadAll = d->reload * f.reload; p.reloadFirst = false; emit({Ev::RELOAD, p.id, NOONE, c.item, 0, {}, {}, {}, p.reloadT, 1}); }
+          else emit({Ev::LOADED, p.id, NOONE, c.item, 0});
+        } else { int take = std::max(0, std::min(full - c.mag, c.spare)); c.mag += take; c.spare -= take; emit({Ev::LOADED, p.id, NOONE, c.item, 0}); }
+      }
+    }
+    bool want = pressed & BT_RELOAD || (c.mag == 0 && (click || (d->autoReload && p.coolT <= 0)));
+    if (want && p.reloadT <= 0 && p.switchT <= 0 && c.mag < full && c.spare > 0) {
+      p.reloadT = p.reloadAll = d->reload * f.reload; p.heat = 0; p.reloadFirst = true;
+      emit({Ev::RELOAD, p.id, NOONE, c.item, 1, {}, {}, {}, p.reloadT, d->each ? 1.0f : 0});
+    } else if ((d->auto_ ? fire_ : click) && p.coolT <= 0 && p.switchT <= 0 && p.reloadT <= 0 && p.meleeT < 0) {
+      if (c.mag > 0) fire(p, *d);
+      else if (click) { p.coolT = 0.25f; emit({Ev::DRY, p.id, NOONE, c.item}); }
+    }
+    if (!fire_ && p.heat > 0) p.heat = std::max(0.0f, p.heat - dt * HEAT_COOL);
+  }
+}

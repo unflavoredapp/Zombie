@@ -1,0 +1,166 @@
+// A match: who is in it, what they do sixty times a second, what is shot, thrown and blown up, and who wins.
+#pragma once
+#include "../phys/phys.h"
+#include "../base/rng.h"
+#include "guns.h"
+#include "nav.h"
+#include <memory>
+
+constexpr float TICK = 1.0f / 60;
+constexpr int NOONE = 255;
+enum Buttons : u32 {
+  BT_FWD = 1, BT_BACK = 2, BT_LEFT = 4, BT_RIGHT = 8, BT_JUMP = 16, BT_CROUCH = 32, BT_PRONE = 64, BT_SPRINT = 128, BT_FIRE = 256, BT_AIM = 512, BT_RELOAD = 1024, BT_USE = 2048, BT_MELEE = 4096, BT_DROP = 8192
+};
+struct Cmd { u32 b = 0; float yaw = 0, pitch = 0; int slot = -1; bool free = false; float way = 0; };  // free: they go that way in the world, wherever they look
+enum Stance : u8 { STANDS_UP, CROUCHES, LIES_DOWN };
+enum ItemKind : u8 { IK_NONE, IK_GUN, IK_MELEE, IK_THROW, IK_SHOT };
+struct Carry { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; };
+constexpr int SLOTS = 8;
+// what somebody goes in with
+struct Kit {
+  int klass = 0;                        // assault, scout, medic, sniper, heavy
+  int gun = 0, parts = 0, paint = 0, side = 0, sideParts = 0, sidePaint = 0, melee = 0;
+  bool medic = false;
+  struct Extra { int item = 0, n = 0, parts = 0, paint = 0; } extra[3];
+  float ammo = 1;
+};
+
+struct Player {
+  int id = 0;
+  bool used = false, bot = false, admin = false;
+  std::string name;
+  int team = 0, look = 0, level = 1, card = 0, pic = 0, border = 0, klass = 0;
+  u32 xpAll = 0;
+  // ---- the body
+  vec3 p, v;
+  float yaw = 0, pitch = 0;
+  bool ground = true, tired = false, sprinting = false, swim = false;
+  Stance st = STANDS_UP;
+  float slideT = 0, stamina = 100, staminaWait = 0, stepT = 0;
+  u32 was = 0;                          // the buttons of the last step
+  // ---- the hands
+  Kit kit;
+  Carry slot[SLOTS];
+  int cur = 0, back = 0;                // in the hands; what was before it
+  float switchT = 0, coolT = 0, reloadT = 0, reloadAll = 1, heat = 0, useT = 0, useAll = 1, meleeT = -1, throwT = -1;
+  bool meleeHeavy = false, aiming = false, reloadFirst = false;
+  int fired = 0, punch = 0;
+  // ---- the life
+  float hp = 0, hurtT = 99, respawnT = 0, guardT = 0, aliveT = 0, shotT = 99;
+  bool alive = false, ready = false;    // ready: has picked a class and wants in
+  int killer = NOONE, killedBy = 0, lastFoe = NOONE;
+  bool killedHead = false;
+  vec3 diedAt;
+  struct Hurt { int by = NOONE; float much = 0, at = -99; } hurts[4];
+  // ---- the count
+  int kills = 0, deaths = 0, assists = 0, revives = 0, score = 0, xp = 0, heads = 0, plants = 0, cuts = 0, best = 0, row = 0, multi = 0, ping = 20;
+  float multiT = -99;
+  bool out = false;                     // (in a round: until the next one)
+  int side = 0;                         // of the two ends of the map, the one they come in at
+  bool bomb = false;
+  float actT = 0;                       // arming, cutting
+  Cmd cmd;
+
+  float eye() const { return st == LIES_DOWN ? 0.4f : st == CROUCHES ? 1.05f : 1.62f; }
+  float tall() const { return st == LIES_DOWN ? 0.6f : st == CROUCHES ? 1.2f : 1.8f; }
+  vec3 eyeAt() const { return p + vec3(0, eye(), 0); }
+  const Carry& held() const { return slot[cur]; }
+  Carry& held() { return slot[cur]; }
+};
+
+struct Ev {
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH } k;
+  int who = NOONE, by = NOONE, item = 0, n = 0;
+  vec3 at, to, dir;
+  float a = 0, b = 0;
+  Stuff stuff = Stuff::EARTH;
+  std::string text;
+};
+enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK };
+
+struct Thrown { int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0; };
+struct Dropped { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; vec3 p; float yaw = 0, t = 0; bool live = false; u32 id = 0; };
+
+enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE };
+struct ModeInfo { const char *id, *name, *size, *goal; };
+extern const ModeInfo MODES[6];
+struct TeamInfo { const char* name; u32 color; };
+extern const TeamInfo TEAMS[2];
+
+struct BotMind;
+struct MatchDef { Mode mode = M_TDM; const MapData* map = nullptr; const std::vector<Model>* models = nullptr; int players = 16; u32 seed = 1; float skill = 0.5f; int human = 0; };
+
+class Match {
+ public:
+  Match();
+  ~Match();
+  MatchDef def;
+  PhysWorld world;
+  Nav nav;
+  std::vector<Player> pl;
+  std::vector<Thrown> thrown;
+  std::vector<Dropped> dropped;
+  std::vector<Ev> ev;                   // since they were last taken
+  void take(std::vector<Ev>& out) { out.clear(); out.swap(ev); heard = 0; }
+  double time = 0;
+  float clock = 0;                      // left of the match (or the round)
+  int score[2] = {0, 0}, goal = 75, winner = -1, round = 1, rounds[2] = {0, 0};
+  enum Phase : u8 { WARMUP, PLAY, ROUND_OVER, OVER } phase = WARMUP;
+  float phaseT = 0;
+  std::vector<std::string> botNames;
+  std::vector<std::pair<std::string, std::string>> lines;  // what bots say: when, what
+  // search and destroy
+  struct Bomb { enum S : u8 { CARRIED, LIES, ARMED, CUT, BLOWN } s = CARRIED; vec3 p; int site = -1, by = NOONE; float t = 0; } bomb;
+  int attackers = 0;
+  Rng rng{1};
+
+  void start(const MatchDef& d);
+  void step();                          // one sixtieth of a second
+  Player* add(const std::string& name, int team, bool bot);
+  void give(Player& p);                 // what their kit has
+  Kit kitFor(int klass, Rng& r) const;  // one a bot would pick
+  void spawn(Player& p, bool first = false);
+  void hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at);
+  void heal(Player& p, float much);
+  void pay(Player& p, PayWhy why, int n);
+  bool foes(const Player& a, const Player& b) const { return a.id != b.id && (def.mode == M_FFA || a.team != b.team); }
+  bool sees(const Player& a, const Player& b) const;   // is any of b to be seen from a's eyes
+  void say(Player& p, const std::string& t, bool team);
+  static bool aimable(const Player& p);
+  float spreadOf(const Player& p, const GunDef& d, bool aim) const;
+  float climbOf(const Player& p, const GunDef& d, bool aim) const;
+  float sideOf(const Player& p, const GunDef& d, bool aim) const;
+  ItemKind kindOf(int item) const;
+  bool rounds_() const { return def.mode == M_BOMB; }
+  const Json& arena() const { return def.map->meta["arena"]; }
+  float level() const { return arena()["level"].f(3); }
+  int placeOf(const Player& p) const;   // where they stand among all (0 the best)
+
+ private:
+  friend struct BotMind;
+  void simulate(Player& p, const Cmd& c);
+  void moves(Player& p, u32 b, u32 pressed, vec3 want, float speed, float fwd);
+  bool vault(Player& p, vec3 want, float high);
+  bool tucks(const Player& p) const;
+  void hands(Player& p, u32 b, u32 pressed);
+  void fire(Player& p, const GunDef& d);
+  void swing(Player& p, const GunDef& d, bool heavy);
+  void toss(Player& p);
+  void blast(vec3 at, float reach, float much, int by, int item);
+  void things();
+  void die(Player& p, int by, int item, bool head, vec3 dir);
+  void rules();
+  void bombRules();
+  void nextRound();
+  void finish(int team);
+  vec3 spawnPlace(const Player& p, float& yaw);
+  bool rayBody(const Player& q, vec3 o, vec3 d, float far, float& t, bool& head) const;
+  void drop(Player& p, int slot);
+  void emit(Ev e) { ev.push_back(std::move(e)); }
+  std::vector<std::unique_ptr<BotMind>> minds;
+  u32 ids = 1;
+  size_t heard = 0;
+  bool begun = false;                   // (rounds: the first of them has)
+  void bots();
+  float chatT = 0;
+};

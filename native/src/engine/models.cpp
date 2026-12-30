@@ -12,6 +12,7 @@ bool Models::loadSet(Blob b, Tex& col, Tex& way, std::vector<vec3>* means) {
   Reader r = b.reader();
   if (r.get<u32>() != 0x5854474f) return false;
   int n = (int)r.get<u32>(), mips = (int)r.get<u32>(), layers = (int)r.get<u32>();
+  r.get<u32>();  // (how many have holes: none of these)
   int skip = !renderer.q.sharpSurfaces && n > 1024 ? 1 : 0;
   std::vector<D3D11_SUBRESOURCE_DATA> a, c;
   for (int l = 0; l < layers; l++) for (int m = 0; m < mips; m++) {
@@ -20,7 +21,6 @@ bool Models::loadSet(Blob b, Tex& col, Tex& way, std::vector<vec3>* means) {
     if (m < skip) continue;
     a.push_back({p, (UINT)rows * 16, 0}); c.push_back({g, (UINT)rows * 16, 0});
   }
-  r.get<u32>();
   if (means) for (int l = 0; l < layers; l++) means->push_back(r.get<vec3>());
   if (r.bad) return false;
   col = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC7_UNORM_SRGB, TU_SHOW, layers, mips - skip, a.data());

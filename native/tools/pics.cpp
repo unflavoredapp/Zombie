@@ -14,7 +14,7 @@ static int set(int argc, char** argv) {
   int N = atoi(argv[3]), layers = argc - 4, mips = 0;
   for (int s = N; s >= 4; s /= 2) mips++;
   Writer w;
-  w.raw("OGTX", 4); w.put<u32>(N); w.put<u32>(mips); w.put<u32>(layers);
+  w.raw("OGTX", 4); w.put<u32>(N); w.put<u32>(mips); w.put<u32>(layers); w.put<u32>(0);
   std::vector<vec3> means(layers);
   for (int l = 0; l < layers; l++) {
     Bytes f;
@@ -65,7 +65,6 @@ static int set(int argc, char** argv) {
       t.swap(d);
     }
   }
-  w.put<u32>(0);
   for (auto& m : means) w.put(m);
   writeFile(argv[2], w.b.data(), w.b.size());
   std::printf("%d pictures of %d, %.1f MB\n", layers, N, w.b.size() / 1e6);

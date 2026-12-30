@@ -51,7 +51,9 @@ class Renderer {
   MeshOut loose[3];
   void world(const View& v);          // all of it, into the picture
   void finish(const View& v);         // ...and onto the screen: what is drawn after this lies over it (the game's own screens)
-  Tex& blurred() { return soft[0]; }  // the picture behind a panel
+  void soften();                      // ...what is on the screen, blurred: what a panel lets through (after finish)
+  void blank(vec3 c);                 // no world: one colour
+  Tex& blurred() { return soft[0]; }
   vec3 skyColor() const { return env.skyUp; }
   int draws = 0, tris = 0;
   float exposure = 1;

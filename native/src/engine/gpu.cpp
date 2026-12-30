@@ -64,6 +64,7 @@ void Gpu::makeBack() {
   ID3D11RenderTargetView* v = nullptr;
   TRY(dev->CreateRenderTargetView(t, nullptr, &v), "the screen's view");
   back.rtv.push_back(v);
+  if (FAILED(dev->CreateShaderResourceView(t, nullptr, &back.srv))) back.srv = nullptr;  // (it is read back for what lies blurred behind a panel)
 }
 void Gpu::resize(int w, int h) {
   if (!swap || w < 8 || h < 8 || (w == width && h == height)) return;

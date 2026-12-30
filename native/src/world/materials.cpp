@@ -193,6 +193,8 @@ static const MatDef DEFS[] = {
     {"stencil", "plain", 0, 1, 0, 0, 0, 1, Stuff::PAPER, MF_SKIP},
     {"blood_decal", "plain", 0, 1, 0, 0, 0, 1, Stuff::FLESH, MF_SKIP},
     {"acid_glow", "plain", 0, 1, 0, 0, 0, 1, Stuff::FLESH, MF_SKIP},
+    // ---- of the game's own (not in any map)
+    {"brass", "plain", 0xd9a548, 0.42f, 1, 0, 0, 1, Stuff::METAL, MF_NOWEAR | MF_TINTED},
 };
 #undef M
 const MatDef* matDefs() { return DEFS; }

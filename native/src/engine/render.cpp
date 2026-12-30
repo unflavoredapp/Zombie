@@ -35,7 +35,8 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   makeTargets();
   for (int i = 0; i < matCount() && i < 192; i++) {
     const MatDef& m = matDefs()[i];
-    vec3 c = i < (int)tints.size() ? tints[i] : vec3(1.0f);
+    auto lin = [](u32 h, int b) { float v = ((h >> b) & 255) / 255.0f; return v * v / 0.6f; };
+    vec3 c = i < (int)tints.size() ? tints[i] : vec3(lin(m.color, 16), lin(m.color, 8), lin(m.color, 0));
     int s = surfaceOf(m.surface);
     float w = m.glow > 0 ? m.glow : m.flags & MF_CUT ? -(float)(cutLayer[s] + 1) : 0;
     mats.v.tint[i] = {c, m.rough};
@@ -482,6 +483,24 @@ void Renderer::finish(const View& v) {
   gpu.timeMark("finish");
   gpu.clearTex(0, 4);
   frameNo++;
+}
+void Renderer::soften() {
+  if (!gpu.back.srv) return;
+  gpu.targets(nullptr, nullptr, 1, 1);
+  gpu.state(Gpu::SOLID, Gpu::D_OFF, Gpu::R_BOTH);
+  gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  gpu.bindSamplers();
+  pass("copy_ps", soft[0], 0, gpu.back.srv, gpu.width, gpu.height);
+  for (int i = 0; i < 2; i++) {
+    float k = 1.0f + i;
+    post.v.a = {k / soft[0].w, 0, 0, 0}; pass("blur_ps", soft[1], 0, soft[0].srv, soft[0].w, soft[0].h);
+    post.v.a = {0, k / soft[0].h, 0, 0}; pass("blur_ps", soft[0], 0, soft[1].srv, soft[0].w, soft[0].h);
+  }
+  gpu.clearTex(0, 2);
+}
+void Renderer::blank(vec3 c) {
+  float f[4] = {c.x, c.y, c.z, 1};
+  gpu.ctx->ClearRenderTargetView(gpu.back.rtv[0], f);
 }
 bool Renderer::snap(const char* path) {
   std::vector<u8> px;

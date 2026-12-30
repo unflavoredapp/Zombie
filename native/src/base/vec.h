@@ -60,6 +60,7 @@ inline vec3 vabs(vec3 a) { return {std::fabs(a.x), std::fabs(a.y), std::fabs(a.z
 inline float maxOf(vec3 a) { return std::max(a.x, std::max(a.y, a.z)); }
 inline float minOf(vec3 a) { return std::min(a.x, std::min(a.y, a.z)); }
 inline float luma(vec3 c) { return c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f; }
+inline vec3 reflectOff(vec3 d, vec3 n) { return d - n * (2 * dot(d, n)); }
 // two directions square to n (and to each other)
 inline void basisOf(vec3 n, vec3& t, vec3& b) {
   float s = n.z >= 0 ? 1.0f : -1.0f, a = -1.0f / (s + n.z), c = n.x * n.y * a;

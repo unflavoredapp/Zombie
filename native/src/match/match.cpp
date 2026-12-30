@@ -1,0 +1,341 @@
+#include "match.h"
+#include "bots.h"
+#include "../base/log.h"
+
+const ModeInfo MODES[6] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
+    {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"}};
+const TeamInfo TEAMS[2] = {{"Cutters", 0x3fd49a}, {"Salvors", 0xffc42e}};
+static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f;
+
+Match::Match() = default;
+Match::~Match() = default;
+
+void Match::start(const MatchDef& d) {
+  def = d;
+  rng = Rng(d.seed);
+  time = 0; phase = WARMUP; phaseT = 5; winner = -1; round = 1;
+  score[0] = score[1] = rounds[0] = rounds[1] = 0;
+  thrown.clear(); dropped.clear(); ev.clear(); pl.clear(); minds.clear();
+  pl.reserve(128);
+  world.build(*d.map, *d.models);
+  float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120), top = level() + 16;
+  nav.build(world, {-hx, level() - 3, -hz}, {hx, top, hz});
+  goal = d.mode == M_FFA ? 25 : d.mode == M_BOMB ? 5 : 75;
+  clock = d.mode == M_BOMB ? PREP : TDM_TIME;
+  attackers = 0;
+  bomb = {};
+  begun = false; heard = 0;
+}
+Player* Match::add(const std::string& name, int team, bool bot) {
+  Player p;
+  p.id = (int)pl.size(); p.used = true; p.bot = bot; p.name = name; p.look = (int)(hashStr(name) % 3);
+  if (team < 0) { int n[2] = {0, 0}; for (auto& q : pl) if (q.used) n[q.team]++; team = n[0] <= n[1] ? 0 : 1; }
+  p.team = p.side = team;
+  p.ping = bot ? rng.i(18, 66) : 0;
+  pl.push_back(p);
+  Player& q = pl.back();
+  if (bot) { minds.push_back(std::make_unique<BotMind>()); minds.back()->who = q.id; minds.back()->begin(*this, q); }
+  return &q;
+}
+
+// ---------------------------------------------------------------- what they carry
+static const char* CLASS_GUNS[5][3] = {{"AK47", "M4A1", "SAK21"}, {"MP5", "HONEY_BADGER", "MP5"}, {"MP5", "M4A1", "HONEY_BADGER"}, {"HUNTING_RIFLE", "H6", "HUNTING_RIFLE"}, {"SHOTGUN", "AA12", "DB_SHOTGUN"}};
+Kit Match::kitFor(int k, Rng& r) const {
+  Kit o;
+  o.klass = k;
+  o.gun = guns.id(CLASS_GUNS[k][r.i(0, 2)]);
+  static const char* SIDES[4] = {"PISTOL", "REVOLVER", "DEAGLE", "G34"};
+  static const char* BLADES[6] = {"FISTS", "BAT", "MACHETE", "KNIFE", "KNIFE", "SPIKED_BAT"};
+  o.side = guns.id(SIDES[r.i(0, 3)]); o.melee = guns.id(BLADES[r.i(0, 5)]);
+  auto fit = [&](int g) { int b = 0; for (int s = 0; s < 4; s++) { int n = r.i(0, 3); if (r.chance(s == 0 ? 0.75f : 0.45f) && n && guns.takes(g, s, n)) b |= n << (s * 2); } return b; };
+  o.parts = fit(o.gun); o.sideParts = fit(o.side);
+  o.paint = r.chance(0.72f) ? r.i(1, 17) : 0; o.sidePaint = r.chance(0.5f) ? r.i(1, 17) : 0;
+  o.medic = k == 2;
+  o.ammo = k == 0 ? 1.5f : 1;
+  if (r.chance(0.4f)) o.extra[0] = {guns.grenade, 2, 0, 0};
+  return o;
+}
+void Match::give(Player& p) {
+  const Kit& k = p.kit;
+  for (auto& s : p.slot) s = {};
+  auto gun = [&](int item, int parts, int paint, float mags) {
+    Carry c;
+    const GunDef* d = guns.of(item);
+    c.item = item; c.parts = parts; c.paint = paint;
+    if (d && !d->melee && !d->thrown) { c.mag = guns.magOf(*d, parts); c.spare = (int)std::lround(d->mag * mags * k.ammo); }
+    return c;
+  };
+  const GunDef* d = guns.of(k.gun);
+  p.slot[0] = gun(k.gun ? k.gun : guns.ak, k.parts, k.paint, d && d->mag <= 8 ? 6 : 5);
+  p.slot[1] = gun(k.side ? k.side : guns.id("PISTOL"), k.sideParts, k.sidePaint, 4);
+  p.slot[2] = gun(k.melee ? k.melee : guns.fists, 0, 0, 0);
+  p.slot[3].item = guns.grenade; p.slot[3].spare = 2;
+  if (k.medic) { p.slot[4].item = guns.hp; p.slot[4].spare = 2; }
+  int at = 5;
+  if (k.medic) { p.slot[at].item = guns.sp; p.slot[at].spare = 2; at++; }
+  for (auto& e : k.extra) if (e.item && at < SLOTS) {
+    if (e.item == guns.grenade) { p.slot[3].spare += e.n; continue; }
+    ItemKind kd = kindOf(e.item);
+    if (kd == IK_GUN) p.slot[at] = gun(e.item, e.parts, e.paint, 4); else { p.slot[at].item = e.item; p.slot[at].spare = e.n; }
+    at++;
+  }
+  p.klass = k.klass;
+}
+
+// ---------------------------------------------------------------- in and out of the world
+vec3 Match::spawnPlace(const Player& p, float& yaw) {
+  const Json& sp = arena()["spawns"];
+  int end = def.mode == M_BOMB ? (p.team == attackers ? 0 : 1) : p.side;
+  auto facing = [&](vec3 at) { vec3 c{0, 0, 0}; int n = 0; for (auto& e : pl) if (e.used && e.alive && foes(p, e)) c += e.p, n++; if (n) c = c / (float)n; vec3 d = c - at; return std::atan2(-d.x, -d.z); };
+  std::vector<std::pair<vec3, float>> can;
+  for (int s = 0; s < 2; s++) if (def.mode == M_FFA || s == end) for (auto& q : sp[s].list()) can.push_back({{q["x"].f(), q["y"].f(level()), q["z"].f()}, q["yaw"].f()});
+  if (rounds_() && !can.empty()) {
+    // one's own place among one's own
+    int k = 0;
+    for (auto& e : pl) { if (e.id == p.id) break; if (e.used && e.team == p.team) k++; }
+    auto& c = can[k % can.size()];
+    yaw = c.second;
+    return c.first;
+  }
+  vec3 own;
+  for (auto& c : can) own += c.first / (float)std::max<size_t>(1, can.size());
+  // (anywhere behind one's own side's lines, out of sight of the other)
+  size_t fixed = can.size();
+  float hx = arena()["hx"].f(48), hz = arena()["hz"].f(40);
+  for (int k = 0; k < 40; k++) { vec3 q; if (nav.random(rng, def.mode == M_FFA ? vec3(0, level() + 1, 0) : own, def.mode == M_FFA ? std::max(hx, hz) : 30, q)) can.push_back({q, 1e9f}); }
+  float best = -1e9f;
+  size_t pick = 0;
+  for (size_t k = 0; k < can.size(); k++) {
+    vec3 q = can[k].first;
+    float s = rng.f() * 6, nf = 1e9f, nm = 1e9f;
+    bool seen = false;
+    for (auto& e : pl) {
+      if (!e.used || !e.alive || e.id == p.id) continue;
+      float d = dist(e.p, q);
+      if (foes(p, e)) { nf = std::min(nf, d); if (d < 60 && !seen && world.clear(e.eyeAt(), q + vec3(0, 1.4f, 0))) seen = true; }
+      else nm = std::min(nm, d);
+    }
+    if (nf < 12) s -= 120;
+    s += std::min(nf, 45.0f) * 0.9f;
+    if (seen) s -= 60;
+    if (nm < 1.3f) s -= 200;
+    if (def.mode != M_FFA) s -= std::max(0.0f, dist(q, own) - 10) * 0.35f;
+    if (k < fixed) s += 6;
+    if (s > best) best = s, pick = k;
+  }
+  yaw = can[pick].second < 1e8f ? can[pick].second : facing(can[pick].first);
+  return can[pick].first;
+}
+void Match::spawn(Player& p, bool) {
+  float yaw = 0;
+  p.p = spawnPlace(p, yaw);
+  p.p.y = world.ground(p.p.x, p.p.z, p.p.y + 0.4f, 0.2f) + 0.01f;
+  p.v = {}; p.yaw = yaw; p.pitch = 0; p.cmd.yaw = yaw; p.cmd.pitch = 0; p.cmd.b = 0;
+  p.st = STANDS_UP; p.ground = true; p.slideT = 0; p.stamina = 100; p.tired = false; p.sprinting = false; p.was = 0;
+  p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = -1; p.coolT = 0; p.actT = 0; p.row = 0;
+  for (auto& h : p.hurts) h = {};
+  give(p);
+  p.cur = 0; p.back = 1; p.switchT = 0.42f;
+  emit({Ev::SPAWN, p.id, NOONE, p.slot[0].item, 0, p.p, {}, {}, yaw});
+}
+void Match::heal(Player& p, float n) { p.hp = std::min(100.0f, p.hp + n); }
+void Match::pay(Player& p, PayWhy why, int n) {
+  p.xp += n; p.xpAll += (u32)n; p.score += n / 10;
+  emit({Ev::PAY, p.id, NOONE, 0, n, {}, {}, {}, (float)why});
+}
+void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at) {
+  if (!p.alive || much <= 0 || phase == OVER || phase == WARMUP || p.guardT > 0) return;
+  if (rounds_() && phase == ROUND_OVER) return;
+  p.hp -= much;
+  p.hurtT = 0;
+  if (by != NOONE && by != p.id) {
+    p.lastFoe = by;
+    Player::Hurt* h = nullptr;
+    for (auto& q : p.hurts) if (q.by == by) h = &q;
+    if (!h) { h = &p.hurts[0]; for (auto& q : p.hurts) if (q.at < h->at) h = &q; *h = {by, 0, -99}; }
+    h->much += much; h->at = (float)time;
+    emit({Ev::MARK, by, p.id, item, p.hp <= 0 ? 2 : 1, at, {}, {}, head ? 1.0f : 0, much});
+  }
+  emit({Ev::HURT, p.id, by, item, 0, at, {}, dir, much});
+  if (p.hp <= 0) die(p, by, item, head, dir);
+}
+void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
+  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.respawnT = RESPAWN; p.actT = 0;
+  p.aiming = false;
+  if (rounds_()) p.out = true;
+  drop(p, p.cur < 2 ? p.cur : 0);
+  if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); }
+  nav.markDanger(p.p, 60);
+  Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
+  const GunDef* d = guns.of(item);
+  e.a = d ? d->power : 3;
+  if (item == guns.grenade || (d && d->rocketSpeed > 0)) e.a = 4;
+  emit(e);
+  if (by != NOONE && by != p.id) {
+    Player& k = pl[by];
+    k.kills++; k.row++; k.best = std::max(k.best, k.row);
+    if (head) k.heads++;
+    k.multi = time - k.multiT < 4 ? k.multi + 1 : 1; k.multiT = (float)time;
+    pay(k, PAY_KILL, 500);
+    if (head) pay(k, PAY_HEAD, 500);
+    if (k.multi > 1) pay(k, PAY_MULTI, 500 * std::min(6, k.multi));
+    if (def.mode == M_TDM) score[k.team]++;
+    for (auto& h : p.hurts) if (h.by != NOONE && h.by != by && h.much > 8 && time - h.at < 8) { pl[h.by].assists++; pay(pl[h.by], PAY_ASSIST, 250); }
+  } else if (def.mode == M_TDM && by == p.id) score[p.team ^ 1]++;
+  for (auto& m : minds) m->heardDeath(*this, p, by);
+}
+void Match::drop(Player& p, int s) {
+  Carry& c = p.slot[s];
+  if (!c.item || kindOf(c.item) != IK_GUN) return;
+  Dropped d;
+  d.item = c.item; d.parts = c.parts; d.paint = c.paint; d.mag = c.mag; d.spare = c.spare; d.p = p.p + vec3(0, 0.5f, 0); d.yaw = p.yaw + rng.f(-1, 1); d.live = true; d.id = ids++;
+  dropped.push_back(d);
+}
+bool Match::sees(const Player& a, const Player& b) const {
+  vec3 o = a.eyeAt();
+  if (world.clear(o, b.p + vec3(0, b.eye() + 0.02f, 0))) return true;
+  return world.clear(o, b.p + vec3(0, b.tall() * 0.55f, 0));
+}
+void Match::say(Player& p, const std::string& t, bool team) { Ev e{Ev::SAY, p.id, NOONE, 0, team}; e.text = t; emit(e); }
+int Match::placeOf(const Player& p) const { int k = 0; for (auto& q : pl) if (q.used && q.id != p.id && (q.score > p.score || (q.score == p.score && q.id < p.id))) k++; return k; }
+
+// ---------------------------------------------------------------- a sixtieth of a second
+void Match::step() {
+  time += TICK;
+  phaseT -= TICK;
+  if (phase == WARMUP) {
+    if (phaseT <= 0) { phase = PLAY; phaseT = 0; if (!rounds_()) clock = TDM_TIME; emit({Ev::GO}); if (rounds_()) { phase = WARMUP; nextRound(); } }
+  } else if (phase == PLAY) clock -= TICK;
+  bots();
+  bool hold = (rounds_() && phase == WARMUP) || phase == OVER;
+  for (auto& p : pl) {
+    if (!p.used) continue;
+    if (!p.alive) {
+      p.respawnT -= TICK;
+      if (phase != OVER && !rounds_() && p.respawnT <= 0 && (p.bot || p.ready)) { p.ready = p.bot; spawn(p); }
+      continue;
+    }
+    p.aliveT += TICK; p.hurtT += TICK; p.shotT += TICK;
+    if (p.guardT > 0) p.guardT -= TICK;
+    if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
+    Cmd c = p.cmd;
+    if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT);
+    simulate(p, c);
+    p.cmd.slot = -1;
+    u32 by = NOBODY;
+    float k = world.crushed(p.p, 0.32f, p.tall(), by);
+    if (k > 1.2f) hurt(p, (k - 1.2f) * 60, by < pl.size() ? (int)by : NOONE, 0, false, {0, -1, 0}, p.p + vec3(0, 1.2f, 0));
+  }
+  // nobody stands in anybody
+  for (size_t i = 0; i < pl.size(); i++) for (size_t j = i + 1; j < pl.size(); j++) {
+    Player &a = pl[i], &b = pl[j];
+    if (!a.alive || !b.alive || std::fabs(a.p.y - b.p.y) > 1.3f) continue;
+    float dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, d2 = dx * dx + dz * dz;
+    if (d2 > 0.36f || d2 < 1e-6f) continue;
+    float d = std::sqrt(d2), k = (0.6f - d) * 0.12f / d;
+    vec3 qa = a.p - vec3(dx * k, 0, dz * k), qb = b.p + vec3(dx * k, 0, dz * k);
+    if (world.fits(qa, 0.34f, a.tall())) a.p = qa;
+    if (world.fits(qb, 0.34f, b.tall())) b.p = qb;
+  }
+  things();
+  world.step(TICK);
+  rules();
+}
+void Match::finish(int team) {
+  if (phase == OVER) return;
+  phase = OVER; phaseT = 14; winner = team;
+  for (auto& p : pl) if (p.used) {
+    bool won = def.mode == M_FFA ? p.id == team : p.team == team;
+    if (won) pay(p, PAY_WIN, 5000);
+    pay(p, PAY_MATCH, 1500);
+    int place = placeOf(p), n = place == 0 ? 3000 : place == 1 ? 2000 : place == 2 ? 1000 : 0;
+    if (p.kills >= 5) n += std::min(2000, 500 * (p.kills / std::max(1, p.deaths)));
+    n += std::min(3000, 150 * p.assists);
+    if (n) pay(p, PAY_PLAYED, n);
+  }
+  emit({Ev::OVER, NOONE, NOONE, 0, team});
+}
+void Match::rules() {
+  if (phase == OVER) return;
+  if (rounds_()) { bombRules(); return; }
+  if (phase != PLAY) return;
+  if (def.mode == M_FFA) {
+    int best = -1, most = -1;
+    for (auto& p : pl) if (p.used && p.kills > most) most = p.kills, best = p.id;
+    if (most >= goal || clock <= 0) finish(best);
+    return;
+  }
+  if (score[0] >= goal || score[1] >= goal || clock <= 0) finish(score[0] == score[1] ? -1 : score[0] > score[1] ? 0 : 1);
+}
+
+// ---------------------------------------------------------------- search and destroy
+void Match::nextRound() {
+  attackers = ((round - 1) / 4) & 1;
+  begun = true;
+  bomb = {};
+  thrown.clear(); dropped.clear();
+  if (round > 1) { world.reset(); world.build(*def.map, *def.models); float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120); nav.build(world, {-hx, level() - 3, -hz}, {hx, level() + 16, hz}); std::fill(world.cellDirty.begin(), world.cellDirty.end(), 1); }
+  for (auto& p : pl) if (p.used) { p.alive = false; p.bomb = false; }
+  for (auto& p : pl) if (p.used) spawn(p);
+  std::vector<int> can;
+  for (auto& p : pl) if (p.used && p.team == attackers) can.push_back(p.id);
+  if (!can.empty()) { int k = can[rng.i(0, (int)can.size() - 1)]; pl[k].bomb = true; bomb.by = k; bomb.s = Bomb::CARRIED; }
+  phase = WARMUP; phaseT = PREP; clock = ROUND_TIME;
+  for (auto& m : minds) m->newRound(*this);
+  emit({Ev::ROUND, NOONE, NOONE, 0, round});
+}
+void Match::bombRules() {
+  if (!begun) return;
+  if (phase == WARMUP) { if (phaseT <= TICK) { phase = PLAY; clock = ROUND_TIME; emit({Ev::GO}); } return; }
+  auto endRound = [&](int team, int how) {
+    phase = ROUND_OVER; phaseT = 6; rounds[team]++; score[0] = rounds[0]; score[1] = rounds[1];
+    for (auto& p : pl) if (p.used && p.team == team) pay(p, PAY_ROUND, 600);
+    emit({Ev::ROUND, NOONE, NOONE, how, -1 - team});
+  };
+  if (phase == ROUND_OVER) {
+    if (bomb.s == Bomb::ARMED) bomb.s = Bomb::CUT;
+    if (phaseT <= 0) { if (rounds[0] >= goal || rounds[1] >= goal) finish(rounds[0] > rounds[1] ? 0 : 1); else { round++; nextRound(); } }
+    return;
+  }
+  const Json& sites = arena()["bomb"]["sites"];
+  auto siteAt = [&](vec3 p) { for (int k = 0; k < (int)sites.size(); k++) if (std::hypot(sites[k]["x"].f() - p.x, sites[k]["z"].f() - p.z) < SITE_R + 0.6f && std::fabs(p.y - level()) < 2) return k; return -1; };
+  int up[2] = {0, 0};
+  for (auto& p : pl) if (p.used && p.alive) up[p.team]++;
+  // picked up, armed, cut
+  for (auto& p : pl) {
+    if (!p.used || !p.alive) continue;
+    if (bomb.s == Bomb::LIES && p.team == attackers && dist(p.p, bomb.p) < 1.3f) { bomb.s = Bomb::CARRIED; bomb.by = p.id; p.bomb = true; emit({Ev::TAKEN, p.id, NOONE, 0, 1}); }
+    bool use = (p.cmd.b & BT_USE) && p.ground;
+    if (p.bomb && use && siteAt(p.p) >= 0) {
+      if (p.actT <= 0) emit({Ev::ARMED, p.id, NOONE, 0, 0, p.p});
+      p.actT += TICK;
+      if (p.actT >= ARM_T) {
+        p.actT = 0; p.bomb = false; p.plants++;
+        bomb.s = Bomb::ARMED; bomb.site = siteAt(p.p); bomb.by = p.id; bomb.t = FUSE; bomb.p = p.p + lookDir(p.yaw, 0) * 0.55f; bomb.p.y = world.ground(bomb.p.x, bomb.p.z, p.p.y + 0.2f, 0.1f);
+        pay(p, PAY_ARM, 2000);
+        emit({Ev::ARMED, p.id, NOONE, 0, 1, bomb.p});
+      }
+    } else if (bomb.s == Bomb::ARMED && p.team != attackers && use && dist(p.p, bomb.p) < REACH) {
+      if (p.actT <= 0) emit({Ev::CUT, p.id, NOONE, 0, 0, p.p});
+      p.actT += TICK;
+      if (p.actT >= CUT_T) { p.actT = 0; p.cuts++; bomb.s = Bomb::CUT; pay(p, PAY_CUT, 3000); emit({Ev::CUT, p.id, NOONE, 0, 1, bomb.p}); endRound(attackers ^ 1, 2); return; }
+    } else p.actT = 0;
+  }
+  if (bomb.s == Bomb::ARMED) {
+    bomb.t -= TICK;
+    if (bomb.t <= 0) {
+      bomb.s = Bomb::BLOWN;
+      emit({Ev::BLOWN, NOONE, bomb.by, 0, 0, bomb.p});
+      world.blast(bomb.p + vec3(0, 0.4f, 0), 5.5f, 3, (u32)bomb.by);
+      emit({Ev::BLAST, NOONE, bomb.by, 0, 1, bomb.p + vec3(0, 0.4f, 0), {}, {}, 11});
+      for (auto& p : pl) if (p.used && p.alive) { float d = dist(p.p, bomb.p); if (d < 11) hurt(p, 240 * (1 - d / 11), bomb.by, 0, false, normalize(p.p - bomb.p + vec3(0, 0.5f, 0)), p.p); }
+      endRound(attackers, 3);
+      return;
+    }
+    if (!up[attackers ^ 1]) endRound(attackers, 0);
+    return;
+  }
+  if (!up[attackers]) { endRound(attackers ^ 1, 0); return; }
+  if (!up[attackers ^ 1]) { endRound(attackers, 0); return; }
+  if (clock <= 0) endRound(attackers ^ 1, 1);
+}
