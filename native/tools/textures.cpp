@@ -1,5 +1,5 @@
 // The painted surfaces as the graphics card takes them: two pictures a surface, colour with roughness and the lie of it, down to a single dot.
-//   textures <sfc dir> <out file>
+//   textures <sfc dir> <out file> [--half name name ...]   (those named, half as large, instead of the world's)
 // out: 'OGTX' u32 size, mips, layers, cut layers; then for each layer, for each mip: BC7 colour, BC5 slope; then for each cut layer u32 layer, mips of BC4
 #include "bc.h"
 #include "../src/base/files.h"
@@ -13,13 +13,18 @@ static float toScr(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std
 int main(int argc, char** argv) {
   if (argc < 3) return 1;
   constexpr int N = 1024;
-  int mips = 11 - 2;  // (down to 4 x 4)
+  int mips = 11 - 2, skip = 0;  // (down to 4 x 4)
+  std::vector<std::string> names;
+  for (int i = 3; i < argc; i++) { if (std::string(argv[i]) == "--half") skip = 1; else names.push_back(argv[i]); }
+  if (names.empty()) for (int i = 0; i < SURFACE_COUNT; i++) names.push_back(SURFACES[i].name);
+  const int COUNT = (int)names.size();
   Writer w;
-  w.raw("OGTX", 4); w.put<u32>(N); w.put<u32>((u32)mips); w.put<u32>((u32)SURFACE_COUNT);
-  std::vector<Bytes> layer(SURFACE_COUNT), cuts(SURFACE_COUNT);
-  jobs().each(SURFACE_COUNT, [&](int s) {
+  w.raw("OGTX", 4); w.put<u32>(N >> skip); w.put<u32>((u32)(mips - skip)); w.put<u32>((u32)COUNT);
+  std::vector<Bytes> layer(COUNT), cuts(COUNT);
+  std::vector<vec3> means(COUNT);
+  jobs().each(COUNT, [&](int s) {
     Bytes f;
-    if (!readFile((std::string(argv[1]) + "/" + SURFACES[s].name + ".sfc").c_str(), f)) { std::printf("no %s\n", SURFACES[s].name); return; }
+    if (!readFile((std::string(argv[1]) + "/" + names[s] + ".sfc").c_str(), f)) { std::printf("no %s\n", names[s].c_str()); return; }
     float size;
     u32 cut;
     std::memcpy(&size, &f[4], 4); std::memcpy(&cut, &f[8], 4);
@@ -57,8 +62,9 @@ int main(int argc, char** argv) {
         bc4(sx, &b[k * 16]); bc4(sy, &b[k * 16 + 8]);
         if (cut) bc4(al, &c[k * 8]);
       }
-      o.raw(a.data(), a.size()); o.raw(b.data(), b.size());
-      if (cut) oc.raw(c.data(), c.size());
+      if (m >= skip) { o.raw(a.data(), a.size()); o.raw(b.data(), b.size()); }
+      if (cut && m >= skip) oc.raw(c.data(), c.size());
+      if (n == 4) { vec3 q; for (auto& e : t) q += e.c / 16.0f; means[s] = q; }
       std::vector<T> d((size_t)(n / 2) * (n / 2));
       for (int y = 0; y < n / 2; y++) for (int x = 0; x < n / 2; x++) {
         T q{};
@@ -76,7 +82,8 @@ int main(int argc, char** argv) {
   for (auto& c : cuts) nc += !c.empty();
   w.put(nc);
   for (auto& l : layer) w.raw(l.data(), l.size());
-  for (int s = 0; s < SURFACE_COUNT; s++) if (!cuts[s].empty()) { w.put<u32>(s); w.raw(cuts[s].data(), cuts[s].size()); }
+  for (int s = 0; s < COUNT; s++) if (!cuts[s].empty()) { w.put<u32>(s); w.raw(cuts[s].data(), cuts[s].size()); }
+  if (skip) for (auto& m : means) w.put(m);  // (what each comes to on the whole: they are tints of what they are laid on)
   writeFile(argv[2], w.b.data(), w.b.size());
-  std::printf("%d surfaces, %u with holes, %.1f MB\n", SURFACE_COUNT, nc, w.b.size() / 1e6);
+  std::printf("%d surfaces, %u with holes, %.1f MB\n", COUNT, nc, w.b.size() / 1e6);
 }

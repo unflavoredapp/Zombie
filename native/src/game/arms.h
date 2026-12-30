@@ -1,0 +1,75 @@
+// Our own hands and what is in them: how it is carried, raised to the eye, kicks, is loaded, swung and thrown.
+#pragma once
+#include "armory.h"
+#include "../engine/models.h"
+#include "../base/rng.h"
+
+// (stepped as if sixty times a second whatever the frame, or a slow one would throw it about)
+struct Spring {
+  float x = 0, v = 0, k, c;
+  Spring(float k_, float c_) : k(k_), c(c_) {}
+  void step(float dt) {
+    float n = dt * 240, h = 1 / 240.0f;
+    for (int i = 0; i < 40 && n > 0; i++, n -= 1) { float t = h * std::min(1.0f, n); v += (-k * x - c * v) * t; x += v * t; }
+  }
+};
+struct ArmsIn {
+  float speed = 0, moveF = 0, moveR = 0, moveY = 0;  // the body's own speed: ahead, to the right, up
+  float lookX = 0, lookY = 0;                        // how far the look turned this frame (rad; right, down)
+  bool ground = true, aim = false, sprint = false, crouch = false, prone = false, loaded = true;
+  float wall = 99;                                   // how near what is ahead is
+  int parts = 0;                                     // what is on it: two bits a slot (optic, muzzle, grip, magazine)
+  int paint = 0;
+  bool torch = false;
+};
+enum ArmsCue : u8 { CUE_NONE, CUE_CASE, CUE_VIAL, CUE_THROW };
+
+class Arms {
+ public:
+  void set(int item, bool atOnce = false);
+  int item() const { return want ? want : cur ? cur->id : 0; }
+  void fire(bool hushed);
+  void reload(float secs, bool each, bool first, bool empty);
+  void stopReload();
+  void melee(bool heavy);
+  void hit();                      // the blow landed
+  void toss();
+  void jolt(float power);
+  void vault() { vaultT = 0; }
+  void useShot(int which, float secs);   // the injector: 0 health, 1 wind
+  void holdShot(int which) { shotWant = which; }  // -1: put away
+  void update(float dt, const ArmsIn& in);
+  void draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve);
+  float fov = 1.187f;              // the lens it is seen through
+  float ads = 0;                   // how far up to the eye it is
+  bool scoped() const { return scope; }
+  bool busy() const { return act.kind != 0; }
+  vec3 muzzle(vec3 eye, quat cam) const;       // where shots leave it, in the world (seen through its own lens: for the flash)
+  vec3 ejectAt(vec3 eye, quat cam, vec3& way) const;
+  bool caseOut = false;            // a case is thrown out this frame
+  bool visible = true;
+  float viewDip = 0, viewRoll = 0;
+
+ private:
+  const Held* cur = nullptr;
+  int want = 0, itemNow = 0;
+  float awayT = -1, drawT = 1, adsRaw = 0, sprintT = 0, crouchT = 0, proneT = 0, crawlT = 0, crawlPh = 0, moveT = 0, bob = 0, fireT = 9, caseIn = -1, ride = 0, strafe = 0, rise = 0, mvF = 0, mvR = 0, tuckT = 0, vaultT = 9, time = 0, kickSide = 1, hitStop = 0;
+  bool wasGround = true, scope = false, loaded = true, punch = false, wantAds = false;
+  Spring land{120, 22}, recZ{260, 22}, recU{300, 24}, recX{210, 15}, recY{150, 13}, recR{170, 12}, dragF{90, 13}, dragR{90, 13}, swayX{160, 25}, swayY{160, 25};
+  struct Act { int kind = 0; float t = 0, dur = 1; std::string clip, then; float thenSecs = 0; bool heavy = false; int which = 0; } act;  // 1 reload, 2 blow, 3 throw, 4 use
+  int shotNow = -1, shotWant = -1;
+  float shotT = 0;
+  Rng rng{99};
+  ArmsIn in;
+  // where everything is, about the eye
+  vec3 swayP, rootP;
+  quat swayQ, rootQ;
+  std::vector<mat4> partAt;
+  std::vector<u8> partOn;
+  HandAt hands[2];
+  int poseB[2] = {-1, -1};
+  float poseMix[2] = {0, 0};
+  std::vector<mat4> lastBones;
+  void place(const HeldClip& c, float u, const HeldClip* idle, bool rootToo);
+};
+extern const float SHOULDERS[2][3];

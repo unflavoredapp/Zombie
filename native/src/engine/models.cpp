@@ -1,0 +1,195 @@
+#include "models.h"
+
+Models models;
+
+static const D3D11_INPUT_ELEMENT_DESC MODEL_IN[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R8G8B8A8_SNORM, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    {"UV", 0, DXGI_FORMAT_R16G16_UNORM, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},         {"BONE", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    {"WEIGHT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},   {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    {"IDS", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+
+bool Models::loadSet(Blob b, Tex& col, Tex& way, std::vector<vec3>* means) {
+  Reader r = b.reader();
+  if (r.get<u32>() != 0x5854474f) return false;
+  int n = (int)r.get<u32>(), mips = (int)r.get<u32>(), layers = (int)r.get<u32>();
+  int skip = !renderer.q.sharpSurfaces && n > 1024 ? 1 : 0;
+  std::vector<D3D11_SUBRESOURCE_DATA> a, c;
+  for (int l = 0; l < layers; l++) for (int m = 0; m < mips; m++) {
+    int rows = (n >> m) / 4;
+    const u8 *p = r.take((size_t)rows * rows * 16), *g = r.take((size_t)rows * rows * 16);
+    if (m < skip) continue;
+    a.push_back({p, (UINT)rows * 16, 0}); c.push_back({g, (UINT)rows * 16, 0});
+  }
+  r.get<u32>();
+  if (means) for (int l = 0; l < layers; l++) means->push_back(r.get<vec3>());
+  if (r.bad) return false;
+  col = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC7_UNORM_SRGB, TU_SHOW, layers, mips - skip, a.data());
+  way = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC5_UNORM, TU_SHOW, layers, mips - skip, c.data());
+  return true;
+}
+bool Models::open(const Pack& assets) {
+  std::vector<vec3> means;
+  if (!loadSet(assets.get("guns.tex"), gunCol, gunWay, &means)) { logf("models: no surfaces for the weapons"); return false; }
+  if (!loadSet(assets.get("soldiers.tex"), bodyCol, bodyWay, nullptr)) { logf("models: no pictures of the soldiers"); return false; }
+  in = gpu.layout("model_vs", MODEL_IN, countOf(MODEL_IN));
+  for (int k = 0; k < 2; k++) {
+    if (banks[k].v.empty()) continue;
+    vb[k] = gpu.buffer(banks[k].v.data(), (u32)(banks[k].v.size() * sizeof(SVert)), D3D11_BIND_VERTEX_BUFFER);
+    ib[k] = gpu.buffer(banks[k].i.data(), (u32)(banks[k].i.size() * 4), D3D11_BIND_INDEX_BUFFER);
+    banks[k].v = {}; banks[k].i = {};
+  }
+  pass.make(); cast.make(); data.make(); looks.make();
+  for (int m = 0; m < GM_COUNT; m++) {
+    const GunLook& l = GUN_LOOKS[m];
+    vec3 q = means[l.surface];
+    looks.v.a[m] = {l.r / q.x, l.g / q.y, l.b / q.z, (float)l.surface};
+    looks.v.b[m] = {l.f0, l.rough, l.bump, 0};
+  }
+  return true;
+}
+void Models::begin() { list.clear(); things.clear(); own.clear(); }
+u32 Models::bone(const mat4* m, int n) {
+  u32 at = (u32)list.size();
+  list.resize(at + n);
+  for (int k = 0; k < n; k++) { const float* q = m[k].m; list[at + k] = {{{q[0], q[4], q[8], q[12]}, {q[1], q[5], q[9], q[13]}, {q[2], q[6], q[10], q[14]}}}; }
+  return at;
+}
+void Models::put() {
+  if (list.empty()) return;
+  u32 need = (u32)(list.size() * sizeof(Row));
+  if (need > bones.bytes) { bones.free(); bones = gpu.buffer(nullptr, std::max(need * 3 / 2, 4096u * (u32)sizeof(Row)) / sizeof(Row) * sizeof(Row), D3D11_BIND_SHADER_RESOURCE, sizeof(Row), true); }
+  gpu.fill(bones, list.data(), need);
+}
+LitAt Models::litAt(vec3 p) const {
+  LitAt l{vec3(1.0f), {}, 1, 1};
+  if (!renderer.map || renderer.map->probes.v.empty()) return l;
+  float o[7];
+  renderer.map->openAt(p, o);
+  l.light = {o[0], o[1], o[2]}; l.way = {o[3], o[4], o[5]}; l.sun = sat(o[6]);
+  float k = sat(luma(l.light) / std::max(1e-3f, luma(renderer.env.skyUp) * 0.318f) * 1.1f);
+  l.open = k * k;
+  return l;
+}
+void Models::bind(int k) {
+  if (k == bound) return;
+  bound = k;
+  UINT st = sizeof(SVert), off = 0;
+  gpu.ctx->IASetVertexBuffers(0, 1, &vb[k].b, &st, &off);
+  gpu.ctx->IASetIndexBuffer(ib[k].b, DXGI_FORMAT_R32_UINT, 0);
+}
+void Models::draw(const Thing& t, bool full) {
+  if (t.mesh < 0) return;
+  bind(t.bank);
+  auto& d = data.v;
+  d.now = t.bones; d.was = t.was; d.flags = t.flags; d.layer = (u32)t.layer;
+  if (full) {
+    d.light = {t.light, t.sun}; d.way = {t.way, t.open}; d.tint = {t.tint, t.shine}; d.paintAt = {t.paintAt, (float)t.paint};
+    d.more = {t.bank == 1 || (t.flags & 1) ? 1.0f : 0.0f, 0, t.hurt, time};
+  }
+  data.put(3);
+  const SMesh& m = banks[t.bank].list[t.mesh];
+  gpu.ctx->DrawIndexed(m.indices, m.index, (INT)m.vert);
+  renderer.draws++; renderer.tris += m.indices / 3;
+}
+// (told from the eye on, not from the middle of the map: a long way out its corners would shiver)
+void Models::ownPass() {
+  auto& F = renderer.frame.v;
+  mat4 turn = F.view, proj = perspective(ownFov, (float)renderer.rw / renderer.rh, 0.012f), pj = proj;
+  turn.setPos({0, 0, 0});
+  pj.m[8] -= 2 * F.nudge.x / renderer.rw; pj.m[9] += 2 * F.nudge.y / renderer.rh;
+  ownNow = proj * turn;
+  pass.v.vp = pj * turn; pass.v.steady = ownNow; pass.v.last = ownOnce ? ownLast : ownNow;
+  ownOnce = true;
+  pass.put(1);
+}
+void Models::hook() {
+  renderer.moreShadows = [this](int c, const Frustum& s, const mat4&) {
+    if (things.empty()) return;
+    bound = -1;
+    gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOWBOTH);
+    gpu.use(gpu.vs("modelshadow_vs"), nullptr, in);
+    gpu.vsTex(12, bones.srv);
+    for (auto& t : things) if (t.shadow && t.kind == 0 && s.sees(t.at, t.radius) && !(c == 2 && t.bank == 0)) {
+      Thing q = t;
+      // (its shadow does with less of it)
+      if (t.bank == 1) q.mesh = t.mesh - t.mesh % 4 + (c == 0 ? std::max(1, t.mesh % 4) : c == 1 ? 2 : 3);
+      draw(q, false);
+    }
+  };
+  renderer.ownShadow = [this] {
+    ownIn = false;
+    auto& F = renderer.frame.v;
+    if (own.empty() || !renderer.shadowMap() || !renderer.q.rich) return;
+    int size = renderer.shadowMap().w;
+    vec3 L = renderer.env.sunDir, up = std::fabs(L.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0);
+    mat4 look = lookAt(ownMid + L * 2.0f, ownMid, up), all = orthographic(-ownReach, ownReach, -ownReach, ownReach, 0, 4) * look, toTex;
+    toTex.m[0] = 0.5f; toTex.m[5] = -0.5f; toTex.m[12] = 0.5f; toTex.m[13] = 0.5f;
+    F.sun[3] = toTex * all;
+    gpu.targets(nullptr, renderer.shadowMap().dsv[3], size, size);
+    gpu.ctx->ClearDepthStencilView(renderer.shadowMap().dsv[3], D3D11_CLEAR_DEPTH, 1, 0);
+    cast.v = all;
+    cast.put(2);
+    bound = -1;
+    gpu.state(Gpu::NOCOLOR, Gpu::D_SHADOW, Gpu::R_SHADOWBOTH);
+    gpu.use(gpu.vs("modelshadow_vs"), nullptr, in);
+    gpu.vsTex(12, bones.srv);
+    for (auto& t : own) if (t.kind == 0) draw(t, false);
+    ownIn = true;
+  };
+  renderer.moreDepth = [this] {
+    if (things.empty()) return;
+    bound = -1;
+    pass.v.vp = renderer.frame.v.viewProj; pass.v.steady = renderer.frame.v.steady; pass.v.last = renderer.frame.v.last;
+    pass.put(1);
+    gpu.state(Gpu::NOCOLOR, Gpu::D_WRITE, Gpu::R_BOTH);
+    gpu.use(gpu.vs("modeldepth_vs"), nullptr, in);
+    gpu.vsTex(12, bones.srv);
+    for (auto& t : things) if (t.kind == 0 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) draw(t, false);
+  };
+  renderer.moreSolid = [this] {
+    if (things.empty() && own.empty()) return;
+    bool low = !renderer.q.rich;
+    auto& F = renderer.frame.v;
+    bound = -1;
+    gpu.targets(renderer.color.rtv[0], renderer.depth.dsv[0], renderer.rw, renderer.rh, renderer.moved.rtv[0]);
+    gpu.vsTex(12, bones.srv);
+    gpu.psTex(0, gunCol.srv); gpu.psTex(1, gunWay.srv); gpu.psTex(2, bodyCol.srv); gpu.psTex(3, bodyWay.srv);
+    looks.put(4);
+    pass.v.vp = F.viewProj; pass.v.steady = F.steady; pass.v.last = F.last;
+    pass.put(1);
+    gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
+    for (int b = 1; b >= 0; b--) {
+      gpu.use(gpu.vs("model_vs"), gpu.ps(b ? low ? "body_ps:LOW=1" : "body_ps" : low ? "gun_ps:LOW=1" : "gun_ps"), in);
+      for (auto& t : things) if (t.bank == b && t.kind == 0 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) draw(t, true);
+    }
+    if (own.empty()) return;
+    // ---- our own hands, in front of everything
+    ownPass();
+    D3D11_VIEWPORT vp{0, 0, (float)renderer.rw, (float)renderer.rh, 0.75f, 1};
+    gpu.ctx->RSSetViewports(1, &vp);
+    gpu.use(gpu.vs("model_vs"), gpu.ps(low ? "gun_ps:LOW=1" : "gun_ps"), in);
+    for (auto& t : own) if (t.kind == 0) { Thing q = t; q.flags |= ownIn ? 6 : 4; draw(q, true); }
+    gpu.targets(renderer.color.rtv[0], renderer.depth.dsv[0], renderer.rw, renderer.rh);
+  };
+  renderer.moreClear = [this] {
+    bool any = false;
+    for (auto& t : own) any |= t.kind != 0;
+    if (any) {
+      bound = -1;
+      ownPass();
+      D3D11_VIEWPORT vp{0, 0, (float)renderer.rw, (float)renderer.rh, 0.75f, 1};
+      gpu.ctx->RSSetViewports(1, &vp);
+      gpu.vsTex(12, bones.srv);
+      gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
+      gpu.use(gpu.vs("model_vs"), gpu.ps("lens_ps"), in);
+      for (auto& t : own) if (t.kind == 1) { Thing q = t; q.flags |= 4; draw(q, true); }
+      gpu.state(Gpu::ADD, Gpu::D_TEST, Gpu::R_BOTH);
+      gpu.use(gpu.vs("model_vs"), gpu.ps("lit_ps"), in);
+      for (auto& t : own) if (t.kind == 2) { Thing q = t; q.flags |= 4; draw(q, true); }
+      vp.MinDepth = 0;
+      gpu.ctx->RSSetViewports(1, &vp);
+    }
+    if (renderer.effects) renderer.effects();
+    ownLast = ownNow;
+  };
+}

@@ -1,0 +1,70 @@
+// Every weapon there is: its meshes and how it moves in the hands (arms.bin), and what it does (its numbers, from the same file).
+#pragma once
+#include "../base/json.h"
+#include "../base/pack.h"
+#include "../engine/meshes.h"
+#include <map>
+#include <unordered_map>
+
+struct HeldPart { std::string name; vec3 base; int mesh = -1, cut = -1; bool loose = false; };  // cut: the same without its own sights
+struct FitPiece { u8 kind; int mesh; };
+struct Fitting { u8 slot = 0, k = 0; int part = -1; std::vector<FitPiece> pieces; };  // part: the one it is fixed to (-1: the whole)
+struct HandAt { int pose = -1; vec3 p; quat q; vec3 elbow; };
+// one move, frame by frame: where the weapon is, its parts, both hands
+struct HeldClip {
+  float secs = 0;
+  int frames = 0, parts = 0;
+  bool sized = false;
+  const float* d = nullptr;
+  int per() const { return 7 + parts * (sized ? 11 : 8) + 22; }
+  struct Part { bool on; vec3 p; quat q; vec3 s; };
+  // at u (0..1) of it
+  void root(float u, vec3& p, quat& q) const;
+  Part part(float u, int k) const;
+  HandAt hand(float u, int side, int* poseB = nullptr, float* mix = nullptr) const;
+
+ private:
+  void at(float u, const float*& a, const float*& b, float& t) const;
+};
+enum HoldKind : u8 { HK_RIFLE, HK_SHOTGUN, HK_PISTOL, HK_MELEE, HK_THROW, HK_FISTS, HK_OTHER };
+struct Held {
+  int id = 0;
+  std::string key, name;
+  HoldKind kind = HK_OTHER;
+  std::vector<HeldPart> parts;
+  std::vector<int> whole;            // as others see it
+  std::unordered_map<std::string, HeldClip> clips;
+  std::vector<Fitting> fits;
+  bool dot = false; float dotY = 0, dotZ = 0, dotView = 0.15f;
+  // how it is held
+  float hip[6] = {}, sprint[6] = {}, adsZ = -0.2f, adsPitch = 0, adsFov = 0;
+  float kickZ = 0, kickX = 0, kickY = 0;
+  vec3 muzzle, sight, eject, leftHand, magAt;
+  bool hasEject = false, bolt = false, scope = false, single = false, crossbow = false, rpg = false, slideLock = false, chargeFire = true, set = false, reloadEach = false;
+  std::string flash, casing;
+  float reach = 0.6f;
+  int partOf(std::string_view n) const { for (size_t i = 0; i < parts.size(); i++) if (parts[i].name == n) return (int)i; return -1; }
+  const HeldClip* clip(const char* n) const { auto it = clips.find(n); return it == clips.end() ? nullptr : &it->second; }
+  Box3 box;                          // of all of it, about its grip
+};
+struct Injector { std::vector<std::pair<int, bool>> meshes; HeldClip hold, use; };
+struct Shown { u8 slot, k; std::vector<FitPiece> pieces; };
+
+class Armory {
+ public:
+  bool load(Blob b, MeshBank& bank);
+  const Held* held(int id) const { auto it = at.find(id); return it == at.end() ? nullptr : &list[it->second]; }
+  int idOf(std::string_view key) const { for (auto& h : list) if (h.key == key) return h.id; return 0; }
+  std::vector<Held> list;
+  Injector shots[2];                 // health, wind
+  int upper[2], fore[2], hand = -1;  // right, left
+  std::vector<std::array<mat4, 25>> poses;
+  std::vector<Shown> shown;          // what goes on a weapon, by itself
+  Json info;                         // everything else it says of them
+
+ private:
+  std::unordered_map<int, int> at;
+  std::vector<float> moves;
+};
+extern Armory armory;
+int slotNamed(std::string_view s);   // optic muzzle grip mag light

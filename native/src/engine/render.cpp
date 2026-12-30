@@ -116,7 +116,7 @@ void Renderer::makeTargets() {
   for (auto& b : bloom) { w = std::max(1, w / 2); h = std::max(1, h / 2); b = gpu.texture(w, h, F, TU_TARGET); }
   for (auto& s : soft) s = gpu.texture(std::max(1, gpu.width / 8), std::max(1, gpu.height / 8), DXGI_FORMAT_R8G8B8A8_UNORM, TU_TARGET);
   int ss = q.shadows == 0 ? 0 : q.shadows == 1 ? 1024 : 1536;
-  if (ss) shadow = gpu.texture(ss, ss, DXGI_FORMAT_D16_UNORM, TU_DEPTH, 3);
+  if (ss) shadow = gpu.texture(ss, ss, DXGI_FORMAT_D16_UNORM, TU_DEPTH, 4);  // (the fourth: the weapon in our own hands)
   histOk = false;
 }
 void Renderer::resize(int w, int h) { gpu.resize(w, h); makeTargets(); }
@@ -314,6 +314,7 @@ void Renderer::shadows(const View& v) {
     if (moreShadows) moreShadows(c, s, all);
     from = reach[c] * 0.92f;
   }
+  if (ownShadow) ownShadow();
 }
 void Renderer::pass(const char* ps, Tex& to, int level, ID3D11ShaderResourceView* t0, int sw, int sh, ID3D11ShaderResourceView* t1) {
   gpu.clearTex(0, 4);
@@ -388,6 +389,7 @@ void Renderer::world(const View& v) {
   gpu.psTex(2, surfCut.srv);
   drawCells(1, eyeSees, 1, order);
   drawLoose(1, 1);
+  if (moreDepth) moreDepth();
   gpu.timeMark("depth");
   bool dark = q.ao && q.rich;
   if (dark) {
@@ -432,7 +434,7 @@ void Renderer::world(const View& v) {
   gpu.triangle();
   // ---- what is seen through, the furthest first
   mats.put(1);
-  gpu.psTex(0, surfCol.srv);
+  gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv);
   gpu.state(Gpu::ALPHA, Gpu::D_TEST, Gpu::R_BOTH);
   gpu.use(gpu.vs("world_vs"), gpu.ps("glass_ps"), inWorld);
   std::reverse(order.begin(), order.end());

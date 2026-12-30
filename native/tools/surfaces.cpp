@@ -791,6 +791,118 @@ static void define() {
   });
 }
 
+// ---------------------------------------------------------------- what weapons, gloves and sleeves are made of (src/engine/meshes.cpp): all of it pale, to be tinted
+static void defineGuns() {
+  // phosphated steel: a fine dull grain, faint lines from the mill, scratches gone bright, handled smooth in places
+  surface("g_metal", [](Surface& s) {
+    s.size = 0.14f;
+    Img scr = scratches(90, 0.02f, 0.16f, 0.8f, 0.1f, 0.9f, 2010), deep = scratches(9, 0.05f, 0.2f, 1.3f, 0.2f, 1.2f, 2011);
+    paint([&](int x, int y, float u, float v) {
+      float g = fbm(u, v, 190, 2, 0.6f, 2012), mill = fbm(u, v, 6, 210, 2, 0.6f, 2013), a = fbm(u, v, 4, 5, 0.6f, 2014), hand = smooth(0.0f, 0.5f, fbm(u, v, 3, 4, 0.55f, 2015));
+      float sc = scr.row(y)[x], dp = deep.row(y)[x];
+      s.h.row(y)[x] = g * 0.010f + mill * 0.004f + a * 0.01f - sc * 0.006f - dp * 0.015f;
+      s.set(x, y, rgb(0xa8a8a8) * (1 + 0.09f * g + 0.05f * mill + 0.08f * a) * (1 + 0.45f * sc + 0.9f * dp));
+      s.rough.row(y)[x] = sat(0.62f + 0.10f * g + 0.07f * a - 0.16f * hand - 0.08f * sc);
+    });
+  });
+  surface("g_steel", [](Surface& s) {
+    s.size = 0.16f;
+    Img scr = scratches(140, 0.03f, 0.3f, 0.8f, 0, 0.25f, 2020), cross_ = scratches(26, 0.02f, 0.1f, 0.9f, 1.2f, 0.7f, 2021);
+    paint([&](int x, int y, float u, float v) {
+      float b = fbm(u, v, 4, 300, 2, 0.7f, 2022), a = fbm(u, v, 4, 5, 0.6f, 2023), sm = smooth(0.05f, 0.5f, a), sc = std::max(scr.row(y)[x], cross_.row(y)[x]);
+      s.h.row(y)[x] = b * 0.004f + a * 0.008f - sc * 0.006f;
+      s.set(x, y, rgb(0xb4b4b4) * (1 + 0.06f * b - 0.10f * sm + 0.12f * sc));
+      s.rough.row(y)[x] = sat(0.55f + 0.08f * b + 0.14f * sm + 0.06f * sc);
+    });
+  });
+  // moulded polymer: a pebbled skin, rubbed flat and a little shiny where hands have been
+  surface("g_polymer", [](Surface& s) {
+    s.size = 0.07f;
+    Img scr = scratches(26, 0.03f, 0.16f, 0.9f, 0.4f, 1.5f, 2030);
+    paint([&](int x, int y, float u, float v) {
+      Cell c = cells(u, v, 78, 78, 2031);
+      float l = smooth(0.0f, 0.34f, c.edge), a = fbm(u, v, 4, 4, 0.55f, 2032), hand = smooth(0.12f, 0.5f, a);
+      s.h.row(y)[x] = l * mixf(0.05f, 0.02f, hand) + a * 0.02f - scr.row(y)[x] * 0.012f;
+      s.set(x, y, rgb(0xb0b0b0) * (0.90f + 0.10f * l) * (1 + 0.06f * a + 0.28f * scr.row(y)[x]));
+      s.rough.row(y)[x] = sat(0.78f - 0.14f * l * hand + 0.05f * a);
+    });
+  });
+  // oiled walnut: long grain, open pores, a figure in it, dents and a hand's dark
+  surface("g_walnut", [](Surface& s) {
+    s.size = 0.42f;
+    Img scr = scratches(34, 0.01f, 0.08f, 1.1f, 0.2f, 1.4f, 2040);
+    paint([&](int x, int y, float u, float v) {
+      float w = fbm(u, v, 2, 5, 3, 0.55f, 2041), line = 0.5f + 0.5f * std::sin((v * 34 + w * 2.6f) * TAU), fib = fbm(u, v, 9, 230, 3, 0.65f, 2042), pore = smooth(0.34f, 0.62f, fbm(u, v, 26, 300, 2, 0.6f, 2043)), fig = fbm(u, v, 26, 3, 2, 0.5f, 2044), b = fbm(u, v, 3, 4, 0.55f, 2045), sc = scr.row(y)[x];
+      s.h.row(y)[x] = -pore * 0.05f + fib * 0.012f - sc * 0.05f;
+      vec3 c = mix(rgb(0x7a7068), rgb(0xc9b9a8), sat(0.55f + 0.32f * line * (0.6f + 0.4f * b) + 0.22f * fib + 0.10f * fig));
+      s.set(x, y, c * (1 - 0.42f * pore) * (1 + 0.08f * b - 0.25f * sc));
+      s.rough.row(y)[x] = sat(0.72f + 0.16f * pore + 0.08f * b + 0.12f * sc);
+    });
+  });
+  surface("g_ash", [](Surface& s) {
+    s.size = 0.4f;
+    Img scr = scratches(60, 0.01f, 0.06f, 1.2f, 0.5f, 1.5f, 2050);
+    paint([&](int x, int y, float u, float v) {
+      float w = fbm(u, v, 2, 4, 3, 0.55f, 2051), line = std::pow(0.5f + 0.5f * std::sin((v * 16 + w * 1.9f) * TAU), 3.0f), fib = fbm(u, v, 8, 190, 3, 0.65f, 2052), pore = smooth(0.2f, 0.55f, fbm(u, v, 16, 240, 2, 0.6f, 2053)) * line, d = smooth(0.2f, 0.6f, fbm(u, v, 5, 5, 0.6f, 2054)), sc = scr.row(y)[x];
+      s.h.row(y)[x] = -pore * 0.06f + fib * 0.015f - sc * 0.05f;
+      s.set(x, y, mix(rgb(0xc4bcae), rgb(0x94887a), line * 0.55f) * (1 + 0.10f * fib) * (1 - 0.3f * pore) * (1 - 0.35f * d) * (1 - 0.3f * sc));
+      s.rough.row(y)[x] = sat(0.74f + 0.1f * pore + 0.1f * d);
+    });
+  });
+  // cloth tape wound round and round, its edges lifting
+  surface("g_tape", [](Surface& s) {
+    s.size = 0.09f;
+    paint([&](int x, int y, float u, float v) {
+      float turn = v * 4 + 0.08f * std::sin(u * TAU) + 0.02f * fbm(u, v, 8, 3, 0.5f, 2060), k = turn - std::floor(turn), lip = smooth(0.94f, 1.0f, k), under = 1 - smooth(0.0f, 0.05f, k);
+      float th = std::sin(u * 170 * PI) * std::sin(v * 170 * PI), a = fbm(u, v, 5, 5, 0.6f, 2061), cr = ridged(u, v, 7, 3, 0.5f, 2062);
+      s.h.row(y)[x] = k * 0.16f + th * 0.012f + lip * 0.04f + smooth(0.75f, 1.0f, cr) * 0.06f;
+      s.set(x, y, rgb(0xb8b8b8) * (1 + 0.05f * th + 0.10f * a) * (1 - 0.45f * under) * (1 - 0.18f * smooth(0.0f, 0.5f, a)));
+      s.rough.row(y)[x] = sat(0.82f + 0.08f * a);
+    });
+  });
+  surface("g_rag", [](Surface& s) {
+    s.size = 0.09f;
+    paint([&](int x, int y, float u, float v) {
+      float a = std::sin(u * 74 * PI), b = std::sin(v * 74 * PI), over = a * b > 0 ? std::fabs(a) : std::fabs(b), n = fbm(u, v, 5, 5, 0.6f, 2070), f = fbm(u, v, 120, 2, 0.6f, 2071);
+      s.h.row(y)[x] = over * 0.16f + n * 0.25f + f * 0.03f;
+      s.set(x, y, rgb(0xb4b0a8) * (0.72f + 0.28f * over) * (1 + 0.16f * n + 0.06f * f));
+      s.rough.row(y)[x] = 0.95f;
+    });
+  });
+  surface("g_leather", [](Surface& s) {
+    s.size = 0.1f;
+    paint([&](int x, int y, float u, float v) {
+      float w1 = u + 0.02f * fbm(u, v, 6, 3, 0.5f, 2080), w2 = v + 0.02f * fbm(u, v, 6, 3, 0.5f, 2081);
+      Cell c = cells(w1, w2, 46, 46, 2082), big = cells(w1, w2, 11, 13, 2083);
+      float l = smooth(0.0f, 0.3f, c.edge), cr = 1 - smooth(0.0f, 0.05f, big.edge), a = fbm(u, v, 4, 4, 0.55f, 2084);
+      s.h.row(y)[x] = l * 0.05f - cr * 0.07f + a * 0.05f;
+      s.set(x, y, rgb(0xb0b0b0) * (0.80f + 0.20f * l) * (1 - 0.30f * cr) * (1 + 0.14f * a));
+      s.rough.row(y)[x] = sat(0.80f - 0.16f * l + 0.1f * cr + 0.08f * a);
+    });
+  });
+  // a ripstop sleeve: a tight twill with a square of thicker threads, and its creases
+  surface("g_sleeve", [](Surface& s) {
+    s.size = 0.16f;
+    paint([&](int x, int y, float u, float v) {
+      float t = std::sin((u * 210 + v * 210) * PI), gx = std::fabs(std::fmod(u * 26, 1.0f) - 0.5f), gy = std::fabs(std::fmod(v * 26, 1.0f) - 0.5f), rip = std::max(smooth(0.44f, 0.5f, gx), smooth(0.44f, 0.5f, gy));
+      float a = fbm(u, v, 4, 5, 0.58f, 2090), fold = smooth(0.55f, 1.0f, ridged(u, v, 3, 3, 0.5f, 2091)), dirt = smooth(0.12f, 0.55f, fbm(u, v, 3, 5, 0.6f, 2092));
+      s.h.row(y)[x] = t * 0.02f + rip * 0.05f + a * 0.5f + fold * 0.7f;
+      s.set(x, y, rgb(0xb2b2b2) * (1 + 0.07f * t + 0.07f * rip + 0.12f * a + 0.08f * fold) * (1 - 0.2f * dirt));
+      s.rough.row(y)[x] = 0.92f;
+    });
+  });
+  surface("g_plain", [](Surface& s) {
+    s.size = 0.12f;
+    Img scr = scratches(16, 0.02f, 0.12f, 0.8f, 0.3f, 1.5f, 2100);
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 5, 4, 0.55f, 2101), g = fbm(u, v, 150, 2, 0.6f, 2102);
+      s.h.row(y)[x] = g * 0.004f + a * 0.006f - scr.row(y)[x] * 0.004f;
+      s.set(x, y, rgb(0xb4b4b4) * (1 + 0.05f * a + 0.03f * g + 0.10f * scr.row(y)[x]));
+      s.rough.row(y)[x] = sat(0.7f + 0.08f * a);
+    });
+  });
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) return 1;
   std::string out = argv[1], sheet;
@@ -799,6 +911,7 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--look") sheet = argv[++i]; else want.push_back(argv[i]);
   }
   define();
+  defineGuns();
   std::vector<std::vector<u8>> thumbs;
   const int T = 256;
   for (auto& [name, m] : all) {

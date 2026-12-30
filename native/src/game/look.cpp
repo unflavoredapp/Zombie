@@ -1,8 +1,14 @@
 // A window on a map for whoever builds this: draws it from a place and writes what it sees to a file.
 //   look.exe <pack> <map> <out prefix> <w> <h> x y z yaw pitch [x y z yaw pitch ...]
+//   LOOK_ARMS="M4A1,parts,paint,what,secs[,aim]": our own hands (what: idle, fire, reload, blow, throw, hp)
+//   LOOK_MEN="AK47,x,y,z,yaw,what,secs,speed;...": soldiers (what: stand, walk, run, low, lie, reload, dead...)
 #include "../engine/render.h"
+#include "../engine/models.h"
 #include "../phys/phys.h"
+#include "arms.h"
+#include "bodies.h"
 #include <cstdlib>
+static Models& models_() { return ::models; }  // (main has a list of that name)
 int main(int argc, char** argv) {
   if (argc < 11) return 1;
   Bytes file;
@@ -49,6 +55,51 @@ int main(int argc, char** argv) {
       }
     }
   }
+  armory.load(pack.get("arms.bin"), models_().banks[0]);
+  bodies.load(pack.get("bodies.bin"), models_().banks[1]);
+  bool moving = models_().open(pack);
+  if (moving) models_().hook();
+  auto split = [](std::string t, char c) { std::vector<std::string> o; size_t p = 0; while (p <= t.size()) { size_t q = t.find(c, p); if (q == std::string::npos) q = t.size(); o.push_back(t.substr(p, q - p)); p = q + 1; } return o; };
+  static Arms arms;
+  ArmsIn ai;
+  std::vector<std::string> aw;
+  if (const char* e = getenv("LOOK_ARMS")) {
+    aw = split(e, ',');
+    while (aw.size() < 6) aw.push_back("0");
+    arms.set(armory.idOf(aw[0]), true);
+    ai.parts = atoi(aw[1].c_str()); ai.paint = atoi(aw[2].c_str()); ai.aim = atoi(aw[5].c_str());
+    for (int i = 0; i < 90; i++) arms.update(1 / 60.0f, ai);
+    float secs = (float)atof(aw[4].c_str());
+    if (aw[3] == "fire") arms.fire(false);
+    if (aw[3] == "reload") arms.reload(2.3f, false, true, false);
+    if (aw[3] == "reload0") arms.reload(2.3f, false, true, true);
+    if (aw[3] == "shell") arms.reload(0.6f, true, true, false);
+    if (aw[3] == "blow") arms.melee(false);
+    if (aw[3] == "throw") arms.toss();
+    if (aw[3] == "hp") arms.holdShot(0);
+    if (aw[3] == "use") arms.holdShot(0), arms.useShot(0, 1.95f);
+    if (aw[3] == "run") ai.sprint = true, ai.speed = 7;
+    for (float t = 0; t < secs; t += 1 / 60.0f) arms.update(1 / 60.0f, ai);
+  }
+  static std::vector<Man> men;
+  if (const char* e = getenv("LOOK_MEN")) for (auto& q : split(e, ';')) {
+    auto f = split(q, ',');
+    if (f.size() < 8) continue;
+    Man b;
+    BodyIn in;
+    b.look = (int)men.size();
+    in.item = armory.idOf(f[0]); in.pos = {(float)atof(f[1].c_str()), (float)atof(f[2].c_str()), (float)atof(f[3].c_str())}; in.yaw = (float)atof(f[4].c_str()) * PI / 180;
+    float secs = (float)atof(f[6].c_str()), sp = (float)atof(f[7].c_str());
+    vec3 fw = lookDir(in.yaw, 0);
+    in.vel = fw * sp; in.sprint = f[5] == "run"; in.crouch = f[5] == "low"; in.prone = f[5] == "lie";
+    for (int i = 0; i < 90; i++) b.step(1 / 60.0f, in);
+    if (f[5] == "reload") b.reload(2.3f);
+    if (f[5] == "blow") b.blow();
+    if (f[5] == "fire") b.fire();
+    if (f[5] == "dead") { b.die(-fw, 1.6f, false); in.dead = true; }
+    for (float t = 0; t < secs; t += 1 / 60.0f) b.step(1 / 60.0f, in);
+    men.push_back(b);
+  }
   int k = 0;
   for (int a = 6; a + 4 < argc; a += 5, k++) {
     View v;
@@ -59,6 +110,11 @@ int main(int argc, char** argv) {
     double t0 = now();
     for (int i = 0; i < frames; i++) {
       v.cut = i < 2; v.dt = i < 5 ? 1.0f : 0.1f; v.time = i * 0.016f;
+      models_().begin();
+      models_().time = v.time;
+      for (auto& b : men) b.draw(v.cam.eye, 1);
+      if (!aw.empty()) { LitAt l = models_().litAt(v.cam.eye); arms.draw(v.cam.eye, v.cam.rot, l, 0, vec3(1.0f)); }
+      models_().put();
       renderer.world(v);
       renderer.finish(v);
       if (i == frames - 1) renderer.snap((std::string(argv[3]) + std::to_string(k) + ".ppm").c_str());

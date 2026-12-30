@@ -1,0 +1,65 @@
+// The soldiers: three men in one uniform, how they stand, walk, aim, load and fall (bodies.bin), and one of them at work (Man).
+#pragma once
+#include "../base/pack.h"
+#include "../engine/models.h"
+#include "armory.h"
+
+constexpr int BONES = 54;
+enum BoneId { B_ROOT = 1, B_HIPS, B_SPINE, B_CHEST, B_NECK, B_HEAD, B_JAW, B_CLAVL, B_UARML, B_FARML, B_HANDL, B_CLAVR, B_UARMR, B_FARMR, B_HANDR, B_THIGHL, B_SHINL, B_FOOTL, B_THIGHR, B_SHINR, B_FOOTR };
+struct Pose { vec3 root; quat q[BONES]; vec3 gunP; quat gunQ; };
+struct BodyClip { int item = 0; std::string name; float secs = 0; int frames = 0; const u8* d = nullptr; };
+
+class Bodies {
+ public:
+  bool load(Blob b, MeshBank& bank);
+  const BodyClip* clip(int item, std::string_view name) const;
+  void frame(const BodyClip& c, int k, Pose& p) const;
+  void at(const BodyClip& c, float u, bool round, Pose& p) const;  // u: 0..1 of it
+  int mesh[3][4];
+  int parent[BONES];
+  vec3 local[BONES], bind[BONES];
+  std::string names[BONES];
+
+ private:
+  std::vector<BodyClip> clips;
+  std::unordered_map<u64, int> find;
+  Bytes moves;
+};
+extern Bodies bodies;
+
+struct BodyIn {
+  vec3 pos;
+  float yaw = 0, pitch = 0;
+  vec3 vel;
+  bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false;
+  int item = 0, parts = 0, paint = 0;
+};
+class Man {
+ public:
+  int look = 0;                     // which of the three
+  void step(float dt, const BodyIn& in);
+  void fire() { fireT = 0; }
+  void reload(float secs) { act = 1; actT = 0; actDur = secs; }
+  void stop() { if (act == 1) act = 0; }
+  void blow() { act = 2; actT = 0; actDur = 0.66f; side ^= 1; }
+  void toss() { act = 3; actT = 0; actDur = 0.66f; }
+  void put() { act = 4; actT = 0; actDur = 1.2f; }
+  void struck(vec3 dir, float power, bool head);
+  void die(vec3 dir, float power, bool head);
+  // lod: how fine (0 the finest); onlyShadow: our own
+  void draw(vec3 eye, float zoom, float hurt = 0, bool onlyShadow = false);
+  vec3 headAt() const { return bone[B_HEAD].pos(); }
+  vec3 muzzleAt() const;
+  mat4 bone[BONES], gun;
+  bool hasGun = true;
+  BodyIn in;
+  void reset() { *this = Man(); }
+
+ private:
+  float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
+  int act = 0, side = 0;
+  std::string deadBy;
+  bool wasDead = false, first = true;
+  struct Shake { float f = 0, vf = 0, r = 0, vr = 0, t = 0, vt = 0, h = 0, vh = 0, k = 0; } jerk;
+  std::vector<mat4> last;
+};

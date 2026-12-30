@@ -15,6 +15,10 @@ const W = await import('../../client/render/models/weapons.js');
 const { VM } = await import('../../client/render/models/weapons/index.js');
 const { ITEM, WEAPONS } = await import('../../shared/defs.js');
 const { WEAPON_LIST } = await import('../../shared/weapons/index.js');
+const { fitView, loose } = await import('../../client/render/models/fittings.js');
+const { PARTS, PART_SLOTS, goesOn, packParts } = await import('../../shared/attach.js');
+const { SKINS } = await import('../../shared/defs/mods.js');
+const pvp = await import('../../shared/pvp.js');
 const out = process.argv[2];
 
 const REGION = ['gun_wood', 'gun_walnut', 'gun_metal', 'gun_steel', 'gun_polymer', 'gun_tape', 'gun_rust', 'gun_glass', 'gun_rag', 'gun_leather', 'gun_ash', 'gun_blood', 'gun_skin', 'gun_sleeve', 'gun_glove', 'gun_plain'];
@@ -22,7 +26,8 @@ const regionAt = (u, v) => Math.min(3, Math.max(0, Math.floor(u * 4))) + 4 * (3 
 const body = new Bin();
 let tris = 0;
 // a mesh: its corners with where, which way, what of, what colour; three at a time
-function mesh(g, move = null) {
+// (paint: what it is of and its colour, where its corners do not say)
+function mesh(g, move = null, paint = null) {
   const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, G = g.attributes.aGlow;
   const idx = g.index ? Array.from(g.index.array) : Array.from({ length: P.count }, (_, i) => i);
   const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = move && new THREE.Matrix3().getNormalMatrix(move);
@@ -30,7 +35,9 @@ function mesh(g, move = null) {
   for (let i = 0; i < P.count; i++) {
     p.fromBufferAttribute(P, i), q.fromBufferAttribute(N, i);
     if (move) p.applyMatrix4(move), q.applyMatrix3(nm).normalize();
-    body.f32(p.x, p.y, p.z, q.x, q.y, q.z).f32(C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1).f32(G ? G.getX(i) : 0).u32(U ? regionAt(U.getX(i), U.getY(i)) : 15);
+    body.f32(p.x, p.y, p.z, q.x, q.y, q.z);
+    if (paint) body.f32(...paint.color, paint.glow).u32(paint.region);
+    else body.f32(C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1).f32(G ? G.getX(i) : 0).u32(U ? regionAt(U.getX(i), U.getY(i)) : 15);
   }
   body.raw(Uint32Array.from(idx));
   tris += idx.length / 3;
@@ -215,8 +222,74 @@ for (const c of clips) {
   }
   frames += c.F.length;
 }
+// ---------------------------------------------------------------- what goes on the guns: sights, muzzles, grips, magazines, a torch
+// (kind 0 solid, 1 clear glass, 2 what shines in a sight while it is looked through)
+function paintOf(m) {
+  const c = m.color, basic = m.isMeshBasicMaterial, s = m.shininess || 0;
+  if (m.transparent && !basic) return { kind: 1, color: [1, 1, 1], glow: 0, region: 7 };
+  if (basic && c.r > 0.5 && c.g < 0.3) return { kind: 0, color: [c.r, c.g, c.b], glow: 6, region: 15 };
+  if (basic && c.r > 0.5) return { kind: 0, color: [c.r, c.g, c.b], glow: 0.4, region: 15 };
+  if (basic) return { kind: 0, color: [0.004, 0.004, 0.004], glow: 0, region: 15 };
+  if (s === 60) return { kind: 0, color: [0.9, 0.92, 0.95], glow: 0, region: 3 };
+  if (s === 46) return { kind: 0, color: [0.8, 0.82, 0.88], glow: 0, region: 2 };
+  if (s === 120) return { kind: 0, color: [0.05, 0.08, 0.13], glow: 0, region: 7 };
+  return { kind: 0, color: [0.55, 0.55, 0.57], glow: 0, region: 4 };
+}
+function group(g, lit) {
+  const all = [];
+  const keep = g.parent, was = g.matrix.clone();
+  g.updateMatrixWorld(true);
+  const base = new THREE.Matrix4().copy(keep ? keep.matrixWorld : new THREE.Matrix4()).invert();
+  const shines = (o) => { for (let q = o; q && q !== g; q = q.parent) if ((lit || []).includes(q)) return true; return false; };
+  g.traverse((o) => { if (o.isMesh) all.push([o, shines(o)]); });
+  body.u32(all.length);
+  for (const [o, on] of all) {
+    const p = on ? { kind: 2, color: [1, 0.07, 0.03], glow: o.material.opacity < 0.5 ? 3 : 14, region: 15 } : paintOf(o.material);
+    body.u8(p.kind);
+    mesh(o.geometry, m4.multiplyMatrices(base, o.matrixWorld).clone(), p);
+  }
+  void was;
+}
+{
+  const guns = all.filter((id) => ['rifle', 'shotgun', 'pistol'].includes(VM[id].kind));
+  body.u32(guns.length);
+  for (const id of guns) {
+    vm.setItem(id, { instant: true });
+    const v = vm.cur, on = [];
+    const partOf = (o) => Object.keys(v.parts).find((n) => v.parts[n] === o) || '';
+    v.root.updateMatrixWorld(true);
+    let at = null;
+    for (const slot of PART_SLOTS) for (let k = 1; k < PARTS[slot].length; k++) {
+      if (!goesOn(id, slot, k)) continue;
+      const bits = packParts({ optic: 0, muzzle: 0, grip: 0, mag: 0, [slot]: k });
+      const fit = (slot === 'optic' ? 1 : 0) | (slot === 'muzzle' && k === 1 ? 4 : 0) | (bits << 8);
+      const r = fitView(v, fit, 0);
+      if (r) at = r;
+      const f = v.fittings;
+      const g = slot === 'optic' ? (k === 1 ? f.dot : f.hung[`optic${k}`]) : slot === 'muzzle' && k === 1 ? f.can : f.hung[slot + k];
+      if (g) on.push([slot, k, g]);
+    }
+    if (v.meta.muzzle) { fitView(v, 8, 0); on.push(['light', 1, v.fittings.torch]); }
+    const f = v.fittings, cut = at ? Object.keys(f.cut).filter((n) => f.cut[n] !== f.plain[n]) : [];
+    body.u32(id).f32(at ? 1 : 0, at?.y || 0, at?.z || 0, at?.view || 0).u32(cut.length);
+    for (const n of cut) { body.str(n); mesh(f.cut[n]); }
+    body.u32(on.length);
+    for (const [slot, k, g] of on) { body.str(slot).u32(k).str(partOf(g.parent)); group(g, g.userData.lit); }
+    fitView(v, 0, 0);
+  }
+  // ...and each by itself, for the shop
+  const shown = [];
+  for (const slot of PART_SLOTS) for (let k = 1; k < PARTS[slot].length; k++) shown.push([slot, k]);
+  shown.push(['light', 1]);
+  body.u32(shown.length);
+  for (const [slot, k] of shown) { const h = new THREE.Group(); h.add(loose(slot, k)); body.str(slot).u32(k); group(h.children[0]); }
+}
 const b = new Bin();
-const json = JSON.stringify({ weapons: meta, stats: Object.fromEntries(all.map((id) => [id, WEAPONS[id] || null])), names: Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.def.name])), list: WEAPON_LIST.map((w) => ({ id: w.id, key: w.key, name: w.def.name, desc: w.def.desc, hole: w.hole, shotSound: w.shotSound })), region: REGION });
+const json = JSON.stringify({
+  parts: PARTS, takes: Object.fromEntries(all.map((id) => [id, Object.fromEntries(PART_SLOTS.map((s) => [s, PARTS[s].map((_, k) => k).filter((k) => goesOn(id, s, k))]))])),
+  skins: Object.entries(SKINS).map(([id, s]) => ({ id: +id, key: names[id], camo: s.camo, color: s.color })),
+  pvp: Object.fromEntries(Object.entries(pvp).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, v instanceof Set ? [...v] : v instanceof Map ? [...v] : v])),
+   weapons: meta, stats: Object.fromEntries(all.map((id) => [id, WEAPONS[id] || null])), names: Object.fromEntries(WEAPON_LIST.map((w) => [w.id, w.def.name])), list: WEAPON_LIST.map((w) => ({ id: w.id, key: w.key, name: w.def.name, desc: w.def.desc, hole: w.hole, shotSound: w.shotSound })), region: REGION });
 b.raw(Buffer.from('OGAR')).text(json).raw(body.done());
 writeFileSync(join(out, 'arms.raw'), b.done());
 console.log(all.length, 'things held,', tris, 'triangles,', clips.length, 'clips,', frames, 'frames,', poses.length, 'ways a hand is bent,', (b.n / 1e6).toFixed(2), 'MB');

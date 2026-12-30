@@ -81,7 +81,10 @@ class Renderer {
   MapData const* map = nullptr;
   Env env;
   std::function<void(int cascade, const Frustum&, const mat4&)> moreShadows;
-  std::function<void()> moreSolid, moreClear;  // what else is drawn among the solid things, and among what is seen through
+  std::function<void()> ownShadow;             // ...the weapon in our own hands, onto itself (the fourth picture)
+  std::function<void()> moreDepth, moreSolid, moreClear;  // what else is drawn among the solid things, and among what is seen through
+  std::function<void()> effects;               // smoke, sparks, streaks: after all of that
+  Tex& shadowMap() { return shadow; }
 
  private:
   struct Mats { vec4 tint[192], look[192]; };
