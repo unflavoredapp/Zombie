@@ -45,7 +45,7 @@ class Renderer {
   void close();
   void resize(int w, int h);
   void rescale(int hundredths);       // the world drawn smaller or larger than the screen, from the next frame on
-  void setMap(const MapData& m, const std::vector<Model>& models, Blob sky);
+  void setMap(const MapData& m, const std::vector<Model>& models, Blob sky, Blob rooms);
   // a square of the map drawn anew (its mesh is made elsewhere, on any thread)
   void setCell(int k, const MeshOut lists[3]);
   int cellOf(vec3 p) const;
@@ -91,8 +91,13 @@ class Renderer {
   Tex& shadowMap() { return shadow; }
 
  private:
-  struct Mats { vec4 tint[192], look[192], more[192]; };
+  struct Mats { vec4 tint[256], look[256], more[256]; };
   struct PostData { vec4 px, a, b, c, d; };
+  // the rooms of a place with a roof (common.hlsli): the grid that says which is where, how far each goes, where it was looked at from
+  static constexpr int ROOMS = 40;
+  struct RoomData { vec4 from, step, lo[ROOMS], hi[ROOMS], eye[ROOMS]; };
+  CBuf<RoomData> rooms;
+  Tex roomCube, roomGrid;
   CBuf<Mats> mats;
   CBuf<mat4> cast;
   CBuf<PostData> post;
@@ -115,9 +120,10 @@ class Renderer {
   void drawLoose(int list, int pass);
   void makeTargets();
   void makePictures();
-  void loadSurfaces(Blob b);
+  void loadSurfaces(Blob b, Blob more);
   void makeNoise();
   void makeSky(Blob b);
+  void makeRooms(Blob b);
   void shadows(const View& v);
   void drawCells(int list, const Frustum& f, int pass, const std::vector<int>& order);
   std::vector<int> nearFirst(vec3 eye, const Frustum& f);

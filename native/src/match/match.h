@@ -39,6 +39,7 @@ struct Player {
   bool ground = true, tired = false, sprinting = false, swim = false;
   Stance st = STANDS_UP;
   float slideT = 0, stamina = 100, staminaWait = 0, stepT = 0;
+  float duckT = 0, jamT = 0, freeT = 0, climbT = 0;   // head down under something that leans there; held up by what lies about, how long; ...so it does not, for a moment; on the way up over it
   u32 was = 0;                          // the buttons of the last step
   // ---- the hands
   Kit kit;
@@ -109,6 +110,7 @@ class Match {
   PhysWorld world;
   Nav nav;
   std::vector<Player> pl;
+  std::vector<vec3> places;             // worth a look, all over the map: where bots look for whoever is left
   std::vector<Thrown> thrown;
   std::vector<Dropped> dropped;
   std::vector<Ev> ev;                   // since they were last taken

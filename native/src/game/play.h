@@ -103,6 +103,7 @@ class Play {
   bool then() const { return show == REPLAY || show == FINAL || show == MVP; }
   bool leftEarly = false;
   void dev(const std::string& what, float x, float y, float z);
+  int tailOf = -1; float tailD = 3, tailA = 0;    // (DEV: somebody seen from outside, always from the same side)
 
  private:
   const Pack *assets = nullptr, *maps = nullptr;

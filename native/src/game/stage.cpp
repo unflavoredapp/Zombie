@@ -92,7 +92,7 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       else if (m) m->reload(e.b > 0 ? e.a : e.a);
       break;
     case Ev::LOADED: if (own) { if (e.n) arms.stopReload(); } else if (m && e.n) m->stop(); break;
-    case Ev::HEAL: if (own && e.n) arms.useShot(e.item == guns.sp ? 1 : 0, e.a > 0 ? e.a : 1.95f); else if (m && e.n) m->reload(1.8f); break;
+    case Ev::HEAL: if (own && e.n) arms.useShot(e.item == guns.sp ? 1 : 0, e.a > 0 ? e.a : 1.95f); else if (m && e.n) m->patch(e.a > 0 ? e.a : 1.6f); break;
     case Ev::THROW: if (e.n == 1) { if (own) arms.toss(); else if (m) { if (guns.sets(e.item)) m->put(); else m->toss(); } } break;
     case Ev::CHARGE: if (e.n == 2 && e.item == guns.betty) for (int k = 0; k < 3; k++) fx.impact(e.at + vec3((k - 1) * 0.1f, 0.04f, (k - 1) * 0.06f), {0, 1, 0}, {0, 1, 0}, Stuff::EARTH, 1.4f, 0, true); break;
     case Ev::SWING: if (own) arms.melee(e.n == 2); else if (m) m->blow(); break;

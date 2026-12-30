@@ -7,12 +7,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Bin, Names } from './bin.mjs';
 
+globalThis.FINE_MAPS = true; // (the maps then lay out what only the native game can show: prints, spotlights, rooms that mirror)
+
 const { worldFor } = await import('../../shared/worlds.js');
 const { mapOf, actOf, MODE, MAPS } = await import('../../shared/deathmatch.js');
 const THREE = await import('three');
 const { createProp, propVariant } = await import('../../client/render/models/props.js');
 const { windowTrim, DOOR_TRIM, DOOR_TRIM_ISLE } = await import('../../client/render/worldparts.js');
 const { collidersOf } = await import('../../shared/props.js');
+const { PRINTS } = await import('./prints.mjs');
+const printAt = new Map(PRINTS.map((p, i) => [p.name, i]));
 
 const out = process.argv[2];
 const only = process.argv.slice(3).map(Number);
@@ -118,7 +122,10 @@ for (const [mode, map, id] of want) {
   partBin.u32(parts.length);
   for (const p of parts) {
     Q.setFromEuler(new THREE.Euler(p.rx || 0, p.ry || 0, p.rz || 0, 'XYZ'));
-    partBin.u8(SHAPE[p.shape]).u8(p.flags | (p.bare ? FLAG.BARE : 0)).u16(names.of(p.mat)).i32(p.owner).u32(p.sides || 12).f32(p.x, p.y, p.z, p.sx, p.sy, p.sz, Q.x, Q.y, Q.z, Q.w);
+    // (a picture on it: which stands where a cylinder has its sides, and its sheet is what it is made of)
+    const pr = p.print ? printAt.get(p.print) : undefined;
+    if (p.print && pr === undefined) throw new Error(`no print ${p.print}`);
+    partBin.u8(SHAPE[p.shape]).u8(p.flags | (p.bare ? FLAG.BARE : 0)).u16(names.of(p.print ? `print${PRINTS[pr].sheet}` : p.mat)).i32(p.owner).u32(p.print ? 1000 + pr : p.sides || 12).f32(p.x, p.y, p.z, p.sx, p.sy, p.sz, Q.x, Q.y, Q.z, Q.w);
     if (p.shape === 'slice') { partBin.u32(p.pts.length); for (const L of [p.pts, p.top || p.pts]) for (const [x, z] of L) partBin.f32(x, z); }
   }
   // ---- the solids: which part or prop each is of
@@ -137,7 +144,7 @@ for (const [mode, map, id] of want) {
   b.raw(partBin.done()).raw(solidBin.done()).raw(propBin.done());
   // ---- the lights
   b.u32(W.lights.length);
-  for (const l of W.lights) b.str(l.kind || '').f32(l.x, l.y, l.z);
+  for (const l of W.lights) b.str(l.kind || '').f32(l.x, l.y, l.z, ...(l.color || [0, 0, 0]), ...(l.way || [0, 0, 0]), l.full ?? 1, l.ends ?? 0);
   // ---- what grows, and the rocks
   for (const k of ['trees', 'rocks', 'crags', 'bushes']) b.list(Float32Array.from(W[k] || []));
   writeFileSync(join(out, `${id}.raw`), b.done());

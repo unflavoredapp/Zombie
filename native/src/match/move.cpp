@@ -5,6 +5,8 @@ static constexpr float R = 0.35f, STEP_UP = 0.45f, GRAVITY = 16, JUMP = 5.4f, WA
 static constexpr float DRAIN = 14, REGEN = 19, REGEN_WAIT = 0.9f, UNLOCK = 15, JUMP_COST = 9, SPRINT_OUT = 0.14f, DRAW = 0.42f;
 static constexpr float SL_TIME = 0.75f, SL_SPEED = 9.4f, SL_SLOW = 6.4f, SL_TURN = 7, SL_COST = 9, SL_WAIT = 0.55f, SL_FROM = 5.6f;
 static constexpr float V_LOW = 0.5f, V_HIGH = 1.4f, V_REACH = 0.4f, V_OVER = 0.14f, V_SPEED = 3.6f, V_COST = 5, SILL = 1.25f;
+// over what lies about: how high one gets up it, and how fast
+static constexpr float UP_MOST = 2.3f, UP_SPEED = 3.3f;
 static constexpr float HEAT_MAX = 10, HEAT_COOL = 9, BLOOM = 2.5f, CLIMB = 0.3f, CLIMB_FULL = 8, AIM_SPREAD = 0.35f, AIM_CLIMB = 0.5f, LOW_SPREAD = 0.7f, PRONE_SPREAD = 0.5f, AIR_SPREAD = 0.05f, SIDE = 0.3f;
 
 float Match::spreadOf(const Player& p, const GunDef& d, bool aim) {
@@ -59,7 +61,7 @@ void Match::simulate(Player& p, const Cmd& c) {
   // ---- how high they stand: not up where there is no room to
   Stance was = p.st;
   bool under = was != STANDS_UP && (!world.fits(p.p, R - 0.01f, 1.8f) || tucks(p));
-  p.st = b & BT_CROUCH || under ? CROUCHES : STANDS_UP;
+  p.st = b & BT_CROUCH || under || p.duckT > 0 ? CROUCHES : STANDS_UP;
   if (under && was == LIES_DOWN && !world.fits(p.p, R - 0.01f, 1.2f)) p.st = LIES_DOWN;
   if (b & BT_PRONE && p.ground && p.slideT <= 0 && !busy) p.st = LIES_DOWN;
   p.aiming = (b & BT_AIM) && aimable(p);
@@ -132,13 +134,34 @@ bool Match::tucks(const Player& p) const {
   }
   return false;
 }
-void Match::moves(Player& p, u32, u32, vec3, float, float) {
+void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
   const float dt = TICK;
   p.v.y -= GRAVITY * dt;
   if (p.st == STANDS_UP && tucks(p)) p.st = CROUCHES;
   float h = p.tall(), v0 = std::hypot(p.v.x, p.v.z);
-  vec3 q{p.p.x + p.v.x * dt, p.p.y, p.p.z + p.v.z * dt};
-  bool hit = world.push(q, R, h);
+  vec3 q{p.p.x + p.v.x * dt, p.p.y, p.p.z + p.v.z * dt}, to = q;
+  PhysWorld::Way way;
+  way.from = &p.p; way.through = p.freeT > 0;
+  bool hit = world.push(q, R, h, way);
+  if (p.duckT > 0) p.duckT -= dt;
+  if (p.freeT > 0) p.freeT -= dt;
+  if (p.climbT > 0) p.climbT -= dt;
+  const bool goes = speed > 0 || p.slideT > 0;
+  if (way.loose && goes && p.st == STANDS_UP) {
+    // (something leans there he only gets under with his head down: he takes it down)
+    vec3 q2 = to;
+    PhysWorld::Way w2 = way;
+    w2.loose = w2.inside = false; w2.top = -1e9f;
+    if (!world.push(q2, R, 1.2f, w2) || !w2.loose) { if (std::hypot(q2.x - to.x, q2.z - to.z) < 0.01f) { p.st = CROUCHES; p.duckT = 0.25f; h = p.tall(); q = q2; hit = false; way = w2; } }
+  }
+  // up over what lies there, or up through what has come down on him, as long as there is room on top
+  bool climbs = false;
+  if ((way.inside || (way.loose && goes)) && way.top > p.p.y && way.top < p.p.y + UP_MOST) {
+    float room = world.ceiling(to.x, to.z, way.top + 0.35f, R * 0.6f) - way.top;
+    if (room > 1.25f) { climbs = true; p.climbT = 0.12f; if (room < 1.85f && p.st == STANDS_UP) p.st = CROUCHES, p.duckT = 0.4f; }
+  }
+  // (still held there: it gives way to him)
+  if (way.loose && goes && !climbs && std::hypot(q.x - p.p.x, q.z - p.p.z) < speed * dt * 0.25f) { if ((p.jamT += dt) > 0.45f) p.freeT = 0.7f, p.jamT = 0; } else p.jamT = std::max(0.0f, p.jamT - dt);
   float hx = arena()["hx"].f(120), hz = arena()["hz"].f(120);
   q.x = clampv(q.x, -hx + 0.5f, hx - 0.5f); q.z = clampv(q.z, -hz + 0.5f, hz - 0.5f);
   if (hit && p.ground) {
@@ -150,13 +173,15 @@ void Match::moves(Player& p, u32, u32, vec3, float, float) {
   float g = world.ground(q.x, q.z, p.p.y, R * 0.7f, &under), ny = p.p.y + p.v.y * dt;
   auto stuffUnder = [&] { return under < world.pieces.size() ? world.pieces[under].stuff : matDefs()[def.map->groundMat].stuff; };
   bool on = p.ground;
+  if (climbs) { p.v.y = std::max(p.v.y, UP_SPEED); ny = std::min(p.p.y + p.v.y * dt, std::max(way.top, p.p.y)); on = false; if (want.x || want.z) p.v.x = want.x * std::max(1.6f, std::hypot(p.v.x, p.v.z)), p.v.z = want.z * std::max(1.6f, std::hypot(p.v.x, p.v.z)); }
   if (p.v.y > 0) { float top = world.ceiling(q.x, q.z, p.p.y + h - 0.05f, R * 0.7f) - 0.02f; if (ny + h > top) { ny = std::max(p.p.y, top - h); p.v.y = 0; } }
   if (ny <= g) {
     if (!on && p.v.y < -3) emit({Ev::LAND, p.id, NOONE, 0, 0, q, {}, {}, -p.v.y, 0, stuffUnder()});
     if (!on && p.v.y < -13.5f) hurt(p, (-p.v.y - 13.5f) * 9, NOONE, 0, false, {0, -1, 0}, q);
     ny = g; p.v.y = 0; p.ground = true;
   } else if (on && p.v.y <= 0 && ny - g < 0.4f) { ny = g; p.v.y = 0; p.ground = true; }
-  else p.ground = false;
+  else p.ground = p.climbT > 0;   // (hands and feet on it)
+  if (!climbs && p.climbT > 0 && p.v.y > 0 && ny >= g) p.v.y = std::min(p.v.y, 1.2f);   // (up: he does not fly off the top of it)
   // footsteps
   if (p.ground && p.slideT <= 0) {
     float sp = std::hypot(q.x - p.p.x, q.z - p.p.z);

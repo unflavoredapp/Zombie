@@ -26,9 +26,26 @@ const OZ = -3, OA = 16, OV = OA * Math.tan(PI / 8); // the show floor: its middl
 // the lifts: x, z, which way out, half the car
 const LIFTS = [{ x: -18.5, z: -25.6, d: [1, 0], ry: Math.PI / 2, r: 1.1 }, { x: 18.5, z: -25.6, d: [-1, 0], ry: -Math.PI / 2, r: 1.1 }];
 
+// (fine: laid out for the native game, native/tools/maps.mjs, which has pictures for the screens and the walls, spotlights, and floors that mirror)
+const fine = globalThis.FINE_MAPS === true;
+const M = (a, b) => (fine ? b : a);
+
 export function meridian({ B, lights, LEVEL }) {
   const rng = mulberry32(0x3e71d1), R = (a = 1, b = 0) => b + rng() * (a - b), pick = (l) => l[Math.floor(rng() * l.length)];
   const lamp = (x, z, y) => lights.push({ x, y: LEVEL + y, z, kind: 'lamp' });
+  // a picture on a thin board, seen from both its sides; and a spotlight at (x, y, z) that throws its light at (tx, ty, tz): full within `full` degrees of
+  // that, gone at `ends`
+  const print = (s, x, y, z, w, h, d, name, o = {}) => fine && s.box(x, y, z, w, h, d, 'hall_blue', { collide: false, print: name, ...o });
+  const spot = (x, y, z, tx, ty, tz, power, tint = [1, 0.9, 0.76], full = 14, ends = 26, fixture = true) => {
+    if (!fine) return;
+    const L = hypot(tx - x, ty - y, tz - z), way = [(tx - x) / L, (ty - y) / L, (tz - z) / L];
+    lights.push({ x, y: LEVEL + y - 0.12, z, kind: 'spot', color: tint.map((c) => c * power), way, full: Math.cos((full * PI) / 180), ends: Math.cos((ends * PI) / 180) });
+    if (!fixture) return;
+    const s = B.sub(x, z, atan2(way[0], way[2]), y), tilt = -Math.asin(way[1]);
+    s.box(0, 0.02, -0.02, 0.14, 0.14, 0.26, 'hall_dark', { collide: false, rx: tilt });
+    s.box(0, 0.04 - Math.sin(tilt) * 0.14, Math.cos(tilt) * 0.14 - 0.02, 0.1, 0.1, 0.02, 'hall_warm', { collide: false, rx: tilt });
+    s.box(0, 0.12, 0, 0.03, 0.12, 0.03, 'hall_dark', seen);
+  };
   let seed = 400;
   const prop = (type, x, z, ry = 0) => B.prop(type, x, z, ry, { seed: seed++, ly: 0 });
   const slab = (x0, z0, x1, z1, y, h, mat, o = seen) => B.box((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, mat, o);
@@ -59,14 +76,16 @@ export function meridian({ B, lights, LEVEL }) {
     };
     for (const [side, m] of [[1, o.left], [-1, o.right]]) {
       if (m) face(side, 0, h, 0.02, m);
-      if (m === 'hall_panel') face(side, 0, 0.16, 0.05, 'hall_brown'), face(side, 1.1, 1.18, 0.05, 'hall_brown'), face(side, 2.9, 3.02, 0.06, 'hall_brown');
+      if (m === 'hall_panel') face(side, 0, 0.16, 0.05, M('hall_brown', 'hall_dark')), fine || (face(side, 1.1, 1.18, 0.05, 'hall_brown'), face(side, 2.9, 3.02, 0.06, 'hall_brown'));
       else face(side, 0, 0.14, 0.04, 'hall_dark');
     }
     for (const [at, w, y0, y1, kind] of ways) {
       const vent = kind === true;
-      const x = at - L / 2, f = (a, y, ww, hh, d, m) => s.box(x + a, y, 0, ww, hh, d, m, seen), m = vent ? 'duct' : o.frame || 'hall_dark', k = vent ? 0.09 : 0.13;
-      for (const q of [-1, 1]) f(q * (w / 2 + k / 2), y0, k, y1 - y0, t + 0.12, m);
-      f(0, y1, w + k * 2, k, t + 0.12, m);
+      const x = at - L / 2, f = (a, y, ww, hh, d, m) => s.box(x + a, y, 0, ww, hh, d, m, seen), m = vent ? 'duct' : M(o.frame || 'hall_dark', 'hall_dark'), k = vent ? 0.09 : 0.13;
+      // (a finger's breadth into the way, or its inner side and the wall's own would lie in one another)
+      const lap = M(0, 0.012);
+      for (const q of [-1, 1]) f(q * (w / 2 + k / 2 - lap), y0, k, y1 - y0, t + 0.12, m);
+      f(0, y1 - lap, w + k * 2 - lap * 2, k, t + 0.12, m);
       if (y0 > 0) f(0, y0 - 0.06, w + k * 2, 0.08, t + 0.3, m);
       // (the grille, off its hinges, against the wall beside it)
       if (vent) for (const q of [-1, 1]) {
@@ -86,7 +105,7 @@ export function meridian({ B, lights, LEVEL }) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x = x0 + ((i + 0.5) * (x1 - x0)) / nx, z = z0 + ((j + 0.5) * (z1 - z0)) / nz;
       if (o.none?.(x, z)) continue;
-      B.box(x, h - 0.05, z, 1.8, 0.06, 0.6, 'hall_lamp', seen);
+      B.box(x, h - 0.05, z, 1.8, 0.06, 0.6, fine ? o.lamp || 'hall_lamp' : 'hall_lamp', seen);
       B.box(x, h - 0.03, z, 1.94, 0.04, 0.74, 'hall_ceil', seen);
       if ((i + j) % 2 === 0) lamp(x, z, h - 0.5);
     }
@@ -128,16 +147,16 @@ export function meridian({ B, lights, LEVEL }) {
 
   // ---------------------------------------------------------------- what is underfoot
   slab(-75, -70, 75, 70, -0.3, 0.306, 'hall_night');
-  slab(-41, -33, 41, 33, -0.3, 0.312, 'concrete', {});
+  slab(-41, -33, 41, 33, -0.3, 0.312, M('concrete', 'hall_floor'), {});
   slab(-40, 13, 40, 32, 0, 0.024, 'hall_tile');
-  slab(-16, -19, 16, 13, 0, 0.02, 'hall_grey');
-  slab(-20, -6, -16, 0, 0, 0.024, 'hall_grey');
-  slab(16, -6, 20, 0, 0, 0.024, 'hall_grey');
+  slab(-16, -19, 16, 13, 0, 0.02, M('hall_grey', 'hall_gloss'));
+  slab(-20, -6, -16, 0, 0, 0.024, M('hall_grey', 'hall_gloss'));
+  slab(16, -6, 20, 0, 0, 0.024, M('hall_grey', 'hall_gloss'));
   slab(-40, -12, -20, 6, 0, 0.024, 'hall_parquet');
   slab(-40, 6, -20, 17, 0, 0.026, 'hall_green');
   slab(20, 4, 40, 17, 0, 0.026, 'hall_grey');
   slab(-20, -24, 20, -19, 0, 0.024, 'hall_lino');
-  slab(-40, -32, -20, -12, 0, 0.024, 'hall_lino');
+  slab(-40, -32, -20, -12, 0, 0.024, M('hall_lino', 'hall_floor'));
 
   // ---------------------------------------------------------------- the walls
   const T = 0.5;
@@ -176,7 +195,13 @@ export function meridian({ B, lights, LEVEL }) {
     // a band of colour under the roof, and between the doors a banner
     const s = B.sub((x + x1) / 2, (z + z1) / 2, atan2(-(z1 - z), x1 - x));
     if (!W2[k]) s.box(0, 5.2, 0.23, OV * 2 - 0.5, 0.9, 0.05, 'hall_blue', seen);
-    if (!W[k]) for (const a of [-3.6, 0, 3.6]) {
+    if (fine) for (const y of [5.17, 6.1]) if (!W2[k]) s.box(0, y, 0.25, OV * 2 - 0.5, 0.025, 0.04, 'hall_edge', seen);
+    if (!W[k] && fine) for (const [a, name] of [[-3.9, 'b_show'], [0, { 1: 'b_ostra', 3: 'b_tarn', 5: 'b_vespera', 7: 'b_korrin' }[k]], [3.9, 'b_night']]) {
+      s.box(a, 0.92, 0.215, 1.96, 3.98, 0.03, 'hall_dark', seen);
+      print(s, a, 1, 0.245, 1.85, 3.76, 0.03, name);
+      spot(s.wx(a, 2.6), 6, s.wz(a, 2.6), s.wx(a, 0), 2.4, s.wz(a, 0), 34, [1, 0.95, 0.86], 16, 30);
+    }
+    if (!W[k] && !fine) for (const a of [-3.6, 0, 3.6]) {
       const m = pick(['hall_red', 'hall_blue', 'hall_teal']);
       s.box(a, 1, 0.23, 1.8, 3.8, 0.04, m, seen);
       s.box(a, 3.7, 0.26, 1.3, 0.16, 0.02, 'hall_white', seen);
@@ -207,16 +232,16 @@ export function meridian({ B, lights, LEVEL }) {
 
   // ---------------------------------------------------------------- ceilings
   const STAIR = [-32.1, -31.75, -26.4, -30.1]; // (the well of the stair in the stores)
-  over(-40, -32, -20, -12, LOW, 5, { hole: STAIR, none: (x, z) => x > -33.5 && x < -25 && z < -29 }); over(20, -32, 40, -18, LOW);
-  over(-20, -32, 20, -24, LOW); over(-20, -24, 20, -19, LOW);
-  over(-40, -12, -20, 6, LOW); over(20, -18, 40, 4, LOW);
+  over(-40, -32, -20, -12, LOW, 5, { hole: STAIR, none: (x, z) => x > -33.5 && x < -25 && z < -29 }); over(20, -32, 40, -18, LOW, 5, { lamp: 'tube' });
+  over(-20, -32, 20, -24, LOW, 5, { lamp: 'tube' }); over(-20, -24, 20, -19, LOW);
+  over(-40, -12, -20, 6, LOW, M(5, 7)); over(20, -18, 40, 4, LOW, 5, { lamp: 'tube' });
   over(-40, 6, -20, 17, LOW); over(20, 4, 40, 17, LOW);
   over(-20, -6, -16, 0, LOW); over(16, -6, 20, 0, LOW);
   over(-40, 13, 40, 32, HIGH, 6.4, { none: (x, z) => z < 17.6 && abs(x) > 7 });
   over(-40, -32, -20, 17, HIGH, 6); over(20, -32, 40, 17, HIGH, 6); over(-20, -32, 20, -19, HIGH, 6);
   for (const s of [-1, 1]) over(min(s * 16, s * 20), -6, max(s * 16, s * 20), 0, HIGH);
   slab(-41, -33, 41, 33, HIGH + 0.32, 0.1, 'hall_night');
-  slab(-16.2, -19.2, 16.2, 13.2, HIGH, 0.3, 'hall_ceil', {});
+  slab(-16.2, -19.2, 16.2, 13.2, HIGH, 0.3, M('hall_ceil', 'hall_black'), {});
   B.roofSpan(0, OZ, 16, 16, HIGH, 0.3);
   // over the show floor: girders, with lamps hung from them, and a ring of light over the stage
   const girder = (x0, z0, x1, z1, y) => {
@@ -224,7 +249,7 @@ export function meridian({ B, lights, LEVEL }) {
     for (const [dy, dz] of [[0, -0.2], [0, 0.2], [0.42, -0.2], [0.42, 0.2]]) s.box(0, dy, dz, L, 0.06, 0.06, 'metal', seen);
     for (let a = -L / 2 + 0.4, k = 0; a < L / 2 - 0.2; a += 0.8, k++) {
       for (const dz of [-0.2, 0.2]) s.box(a, -0.02, dz, 0.9, 0.04, 0.04, 'metal', { collide: false, rz: k % 2 ? 0.48 : -0.48 });
-      if (k % 4 === 1) (s.box(a, -0.42, 0, 0.3, 0.36, 0.3, 'hall_dark', seen), s.box(a, -0.45, 0, 0.24, 0.04, 0.24, 'hall_lamp', seen));
+      if (k % 4 === 1 && !fine) (s.box(a, -0.42, 0, 0.3, 0.36, 0.3, 'hall_dark', seen), s.box(a, -0.45, 0, 0.24, 0.04, 0.24, 'hall_lamp', seen));
     }
   };
   for (const s of [-1, 1]) (girder(-14.4, OZ + s * 5.4, 14.4, OZ + s * 5.4, 5.9), girder(s * 5.4, OZ - 14.4, s * 5.4, OZ + 14.4, 6.4));
@@ -237,17 +262,29 @@ export function meridian({ B, lights, LEVEL }) {
   upstairs();
 
   // ---------------------------------------------------------------- the show floor
-  B.cyl(0, 0, OZ, 11.6, 0.028, 'hall_lawn', { sides: 40, collide: false });
-  B.cyl(0, 0, OZ, 7.4, 0.036, 'hall_block', { sides: 40, collide: false });
+  B.cyl(0, 0, OZ, 11.6, 0.028, M('hall_lawn', 'hall_navy'), { sides: 40, collide: false });
+  B.cyl(0, 0, OZ, 7.4, 0.036, M('hall_block', 'hall_tile'), { sides: 40, collide: false });
   // the stage, and what turns on it
   B.cyl(0, 0, OZ, 4.4, 0.34, 'hall_dark', { sides: 36 });
   B.cyl(0, 0.34, OZ, 4.1, 0.02, 'hall_white', { sides: 36, collide: false });
-  B.cyl(0, 0.36, OZ, 3.5, 0.012, 'hall_teal', { sides: 36, collide: false });
-  car('charger_ev', 0, OZ, 0.7, 'red', 0.36);
+  B.cyl(0, 0.36, OZ, 3.5, 0.012, M('hall_teal', 'hall_gloss'), { sides: 36, collide: false });
+  car(M('charger_ev', 'coupe'), 0, OZ, 0.7, 'red', 0.36);
+  if (fine) for (let k = 0; k < 36; k++) {
+    // (light under the stage's rim, and where the carpet ends)
+    const a = (k / 36) * PI * 2;
+    B.box(Math.sin(a) * 4.41, 0.24, OZ + Math.cos(a) * 4.41, 0.77, 0.03, 0.03, 'hall_edge', { collide: false, ry: a });
+    B.box(Math.sin(a) * 7.42, 0.01, OZ + Math.cos(a) * 7.42, 1.3, 0.036, 0.04, 'hall_edge', { collide: false, ry: a });
+  }
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * PI * 2 + 0.3; spot(Math.sin(a) * 5.2, 6.1, OZ + Math.cos(a) * 5.2, Math.sin(a) * 0.6, 0.9, OZ + Math.cos(a) * 0.6, 74, [1, 0.96, 0.9], 15, 27); }
   // the big screens behind it and before it
-  const screen = (x, z, ry, ww = 4.2, m = 'hall_blue') => {
+  const screen = (x, z, ry, ww = 4.2, m = 'hall_blue', name = 's_show', back = name) => {
     const s = B.sub(x, z, ry);
     s.box(0, 0, 0, ww, 3.3, 0.36, 'hall_dark');
+    if (fine) {
+      const w = ww - 0.14, h = w / 2.03;
+      for (const [q, n] of [[1, name], [-1, back]]) (print(s, 0, 3.22 - h, q * 0.187, w, h, 0.02, n), s.box(0, 0.3, q * 0.187, w, 0.03, 0.02, 'hall_edge', seen));
+      return;
+    }
     for (const q of [-1, 1]) {
       s.box(0, 0.7, q * 0.19, ww - 0.3, 2.4, 0.03, m, seen);
       s.box(-ww * 0.14, 1.2, q * 0.21, ww * 0.44, 0.24, 0.02, 'hall_white', seen);
@@ -255,16 +292,23 @@ export function meridian({ B, lights, LEVEL }) {
       s.box(ww * 0.22, 1.7, q * 0.21, ww * 0.3, 0.9, 0.02, 'hall_glow', seen);
     }
   };
-  screen(0, OZ - 8.4, 0, 5);
-  screen(-0.2, OZ + 8.8, 0, 4.4, 'hall_teal');
-  screen(-8.8, OZ + 0.6, PI / 2 + 0.2, 4, 'hall_red');
-  screen(8.8, OZ - 0.6, PI / 2 + 0.2, 4, 'hall_red');
+  screen(0, OZ - 8.4, 0, 5, undefined, 's_show', 's_gt');
+  screen(-0.2, OZ + 8.8, 0, 4.4, 'hall_teal', 's_show', 's_tarn');
+  screen(-8.8, OZ + 0.6, PI / 2 + 0.2, 4, 'hall_red', 's_ev', 's_gt');
+  screen(8.8, OZ - 0.6, PI / 2 + 0.2, 4, 'hall_red', 's_tarn', 's_ev');
   // four stands on the slanting sides, each with a car, a lit edge and a desk by it
-  for (const [sx, sz, model, paint] of [[-1, -1, 'saloon', 'black'], [1, -1, 'coupe', 'blue'], [1, 1, 'pickup', 'red'], [-1, 1, 'coupe', 'white']]) {
+  for (const [sx, sz, model, paint, make] of fine ? [[-1, -1, 'charger_ev', 'white', 'korrin'], [1, -1, 'coupe', 'black', 'ostra'], [1, 1, 'pickup', 'green', 'tarn'], [-1, 1, 'coupe', 'blue', 'vespera']] : [[-1, -1, 'saloon', 'black'], [1, -1, 'coupe', 'blue'], [1, 1, 'pickup', 'red'], [-1, 1, 'coupe', 'white']]) {
     const x = sx * 13 * SQRT1_2, z = OZ + sz * 13 * SQRT1_2, ry = atan2(sx, sz), s = B.sub(x, z, ry);
     s.box(0, 0, 0, 6.8, 0.2, 3.6, 'hall_white');
     s.box(0, 0.06, 0, 6.88, 0.07, 3.68, 'hall_glow', seen);
-    s.box(0, 0.2, 0, 6.4, 0.012, 3.2, 'hall_dark', seen);
+    s.box(0, 0.2, 0, 6.4, 0.012, 3.2, M('hall_dark', 'hall_gloss'), seen);
+    if (fine) {
+      // what it is, on a post at the corner, and the light on it: from before it, from either side and from behind
+      s.box(2.95, 0.2, -1.45, 0.05, 1.2, 0.05, 'hall_dark', seen);
+      s.box(2.95, 0.72, -1.48, 0.56, 1.06, 0.03, 'hall_dark', { collide: false, rx: 0.12 });
+      print(s, 2.95, 0.74, -1.505, 0.5, 1, 0.012, `n_${make}`, { rx: 0.12 });
+      for (const [a, b, y, p] of [[-2.6, -3.4, 6.1, 78], [2.6, -3.4, 6.1, 78], [0, 1.7, 6.3, 60], [0, -4.4, 5.9, 52]]) spot(s.wx(a, b), y, s.wz(a, b), s.wx(a * 0.35, 0), 0.8, s.wz(a * 0.35, 0), p, [1, 0.95, 0.88], 15, 28);
+    }
     car(model, x, z, ry + PI / 2 + (sx * sz > 0 ? 0.14 : -0.14), paint, 0.2);
   }
   const low = (x, z, ww, d, h = 1.12, m = 'hall_white') => (B.box(x, 0, z, ww, h, d, m), B.box(x, h, z, ww + 0.1, 0.07, d + 0.1, 'hall_dark', seen), B.box(x, 0, z, ww + 0.04, 0.12, d + 0.04, 'hall_dark', seen));
@@ -280,10 +324,19 @@ export function meridian({ B, lights, LEVEL }) {
     const s = B.sub(x, 22, 0), n = 10, D = 0.69, H = UP / n;
     for (let k = 0; k < n; k++) {
       s.solid(0, 0, (k + 0.5) * D, 4.1, (k + 1) * H, D, 'duct');
-      for (const q of [-0.95, 0.95]) s.box(q, k * H, (k + 0.5) * D, 1.3, H, D, k % 2 ? 'duct' : 'steel', seen);
-      for (const q of [-1, 1]) s.box(q * 2.02, 0, (k + 0.5) * D, 0.1, (k + 1) * H + 0.95, D, 'hall_white');
+      for (const q of [-0.95, 0.95]) s.box(q, k * H, (k + 0.5) * D, M(1.3, 1.24), H, D, k % 2 ? 'duct' : 'steel', seen);
+      // (its sides: what one cannot walk through is there in both, but the finer one draws them as one slanting piece)
+      if (!fine) { for (const q of [-1, 1]) s.box(q * 2.02, 0, (k + 0.5) * D, 0.1, (k + 1) * H + 0.95, D, 'hall_white'); continue; }
+      for (const q of [-1, 1]) { s.solid(q * 2.02, 0, (k + 0.5) * D, 0.1, (k + 1) * H + 0.95, D, 'steel'); s.box(q * 2.02, 0, (k + 0.5) * D, 0.1, (k + 1) * H + 0.02, D, 'hall_dark', seen); }
+      for (const q of [-0.95, 0.95]) { s.box(q, (k + 1) * H - 0.03, k * D + 0.02, 1.24, 0.034, 0.05, 'hazard', seen); for (let i = 0; i < 6; i++) s.box(q - 0.52 + i * 0.208, k * H + 0.02, k * D - 0.006, 0.09, H - 0.06, 0.02, 'hall_dark', seen); }
     }
-    for (const q of [-1.8, 0, 1.8]) {
+    if (fine) for (const q of [-1.86, -0.14, 0.14, 1.86]) {
+      // a skirt of steel, dark glass on it, a black rail with a thread of light under it
+      const lean = (y, sx, sy, m, o = {}) => s.box(q + (o.dx || 0), UP / 2 + y, (n * D) / 2, sx, sy, 7.95, m, { collide: false, rx: -0.5146 });
+      lean(-0.06, 0.2, 0.42, 'steel'); lean(0.34, 0.03, 0.62, 'hall_night'); lean(0.96, 0.085, 0.07, 'rubber'); lean(0.935, 0.035, 0.022, 'hall_edge');
+      s.box(q, 0, -0.32, 0.2, 0.34, 0.62, 'steel', seen); s.box(q, 0.34, -0.3, 0.03, 0.56, 0.6, 'hall_night', seen); s.box(q, 0.9, -0.28, 0.085, 0.07, 0.68, 'rubber', seen); s.cyl(q, 0.62, -0.62, 0.31, 0.085, 'rubber', { sides: 18, rz: PI / 2, collide: false });
+    }
+    else for (const q of [-1.8, 0, 1.8]) {
       s.box(q, UP / 2 - 0.1, (n * D) / 2, 0.42, 1, 8, 'hall_dark', { collide: false, rx: -0.5146 });
       s.box(q, UP / 2 + 0.56, (n * D) / 2, 0.2, 0.08, 8, 'hall_red', { collide: false, rx: -0.5146 });
     }
@@ -294,18 +347,20 @@ export function meridian({ B, lights, LEVEL }) {
     const s = B.sub(x, z, ry);
     s.box(0, 0, 0, ww, 0.62, d, 'hall_dark');
     s.box(0, 0.62, 0, ww - 0.24, 0.04, d - 0.24, 'dirt', seen);
+    if (fine) { for (let a = 0.45 - ww / 2; a < ww / 2 - 0.3; a += 0.62) leafy(s, a, 0.58, R(0.12, -0.12), 0.8, R(0.85, 0.5)); s.box(0, 0.6, d / 2 - 0.06, ww - 0.1, 0.025, 0.03, 'hall_edge', seen); s.box(0, 0.6, 0.06 - d / 2, ww - 0.1, 0.025, 0.03, 'hall_edge', seen); return; }
     for (let i = 0; i < ww * d * 2.4; i++) {
       const a = R(ww / 2 - 0.3, 0.3 - ww / 2), b = R(d / 2 - 0.25, 0.25 - d / 2), k = R(0.62, 0.28);
       s.box(a, 0.6, b, k, R(0.55, 0.2), k, 'leaf', { collide: false, ry: R(3) });
     }
   };
   bed(-18, 21, 4.4, 1.1, 0.5); bed(-10.2, 21, 4, 1.1, -0.5); bed(10.2, 21, 4, 1.1, 0.5); bed(18, 21, 4.4, 1.1, -0.5);
-  for (const x of [-35, -26, 26, 35]) (B.cyl(x, 0, 24.6, 0.55, HIGH, 'hall_white', { sides: 16 }), B.cyl(x, 0, 24.6, 0.66, 0.3, 'hall_dark', { sides: 16, collide: false }), B.cyl(x, 1.1, 24.6, 0.57, 0.1, 'hall_brown', { sides: 16, collide: false }));
+  for (const x of [-35, -26, 26, 35]) (B.cyl(x, 0, 24.6, 0.55, HIGH, 'hall_white', { sides: 16 }), B.cyl(x, 0, 24.6, 0.66, 0.3, 'hall_dark', { sides: 16, collide: false }), B.cyl(x, 1.1, 24.6, 0.57, 0.1, M('hall_brown', 'steel'), { sides: 16, collide: false }));
   // the ticket desk, in the way of whoever looks in from the doors
   low(0, 20.6, 5.4, 0.9, 1.1, 'hall_panel');
   B.box(0, 2.9, 20.6, 5.6, 0.8, 0.3, 'hall_blue', seen);
   for (const x of [-2.5, 2.5]) B.box(x, 1.1, 20.6, 0.12, 1.8, 0.12, 'hall_dark', seen);
-  for (const s of [-1, 1]) B.box(-0.6, 3.16, 20.6 + s * 0.16, 3, 0.26, 0.02, 'hall_white', seen);
+  for (const s of [-1, 1]) (fine ? print(B, 0, 2.92, 20.6 + s * 0.16, 5.5, 0.77, 0.02, 'g_tickets') : B.box(-0.6, 3.16, 20.6 + s * 0.16, 3, 0.26, 0.02, 'hall_white', seen));
+  if (fine) { for (const x of [-2, 0, 2]) spot(x, 5.4, 24.4, x * 0.7, 1.1, 20.6, 46, [1, 0.88, 0.7], 16, 30); print(B, 0, 1.28, 13.262, 2.3, 1.45, 0.03, 's_plan'); B.box(0, 1.22, 13.245, 2.42, 1.57, 0.03, 'hall_dark', seen); }
   // the south side: the glass it is closed by, black with the night, and the doors
   for (let x = -37; x <= 37; x += 4.1) {
     for (const [y, h] of [[0.3, 3.1], [UP + 0.5, 2.4]]) {
@@ -315,7 +370,7 @@ export function meridian({ B, lights, LEVEL }) {
     }
   }
   // the ends of it: seats, machines, a kiosk each
-  screen(-22.6, 24.4, PI / 2 - 0.15, 3.6, 'hall_teal'); screen(22.6, 24.4, PI / 2 + 0.15, 3.6, 'hall_red');
+  screen(-22.6, 24.4, PI / 2 - 0.15, 3.6, 'hall_teal', 's_ostra', 's_show'); screen(22.6, 24.4, PI / 2 + 0.15, 3.6, 'hall_red', 's_show', 's_ev');
   low(-30.6, 26.6, 3.4, 0.7, 1.12, 'hall_panel'); low(30.6, 26.6, 3.4, 0.7, 1.12, 'hall_panel');
   low(-24, 19.6, 0.7, 2.2, 1.12, 'hall_panel'); low(24, 19.8, 0.7, 2.2, 1.12, 'hall_panel');
   prop('waiting_chairs', -37.4, 21, PI / 2); prop('waiting_chairs', -37.4, 23.4, PI / 2); prop('waiting_chairs', 37.4, 21, -PI / 2); prop('waiting_chairs', 37.4, 23.4, -PI / 2);
@@ -324,14 +379,24 @@ export function meridian({ B, lights, LEVEL }) {
   prop('sofa', -8.4, 16.4, 0.3); prop('sofa', 8.4, 16.4, -0.3);
 
   // ---------------------------------------------------------------- A: the gallery
-  site(-30, -4);
+  const ART = [['p_road', 1.5, 0.99], ['p_coppa', 0.8, 1.21], ['p_lines', 1.5, 0.99], ['p_discs', 1.1, 0.88], ['p_moon', 0.8, 1.21], ['p_hills', 1.7, 0.81], ['p_sketch', 1.2, 0.84], ['p_grid', 1.7, 0.79], ['p_wheel', 1.7, 0.79]];
+  let artAt = 0;
+  site(-30, -4, 'A');
   const plinth = (x, z, m) => {
     B.box(x, 0, z, 0.95, 1.08, 0.95, 'hall_white');
     B.box(x, 0, z, 1, 0.1, 1, 'hall_dark', seen);
+    if (fine) {
+      // (bent plates stood in one another, and a ball of steel on a rod)
+      B.box(x, 1.08, z, 0.6, 0.03, 0.6, 'hall_black', seen);
+      for (let k = 0; k < 5; k++) B.box(x, 1.11, z, 0.52 - k * 0.07, 0.16 + k * 0.13, 0.025, m, { collide: false, ry: k * 0.62 + x });
+      B.cyl(x, 1.11, z, 0.012, 0.86, 'steel', { sides: 8, collide: false }); B.cyl(x, 1.9, z, 0.07, 0.14, 'chrome', { sides: 14, collide: false });
+      return;
+    }
     B.box(x, 1.08, z, 0.5, 0.42, 0.5, m, { collide: false, ry: 0.5 });
     B.box(x, 1.5, z, 0.3, 0.34, 0.3, m, { collide: false, ry: 1 });
   };
-  plinth(-33.4, -6.8, 'hall_teal'); plinth(-26.6, -1.4, 'hall_red'); plinth(-33.6, -0.6, 'hall_blue'); plinth(-26.4, -7.2, 'steel');
+  plinth(-33.4, -6.8, 'hall_teal'); plinth(-26.6, -1.4, 'hall_red'); plinth(-33.6, -0.6, M('hall_blue', 'hall_white')); plinth(-26.4, -7.2, M('steel', 'hall_red'));
+  if (fine) for (const [x, z] of [[-33.4, -6.8], [-26.6, -1.4], [-33.6, -0.6], [-26.4, -7.2]]) spot(x + 0.5, LOW - 0.12, z + 0.9, x, 1.2, z, 16, [1, 0.9, 0.74], 16, 32);
   const part = (x, z, ww, d) => {
     B.box(x, 0, z, ww, 2.8, d, 'hall_white');
     B.box(x, 0, z, ww + 0.04, 0.12, d + 0.04, 'hall_dark', seen);
@@ -345,7 +410,15 @@ export function meridian({ B, lights, LEVEL }) {
   };
   // a picture in its frame, on a wall that faces s along z (alongX) or along x
   function picture(x, y, z, alongX, s, ww = R(1.5, 0.9), h = R(1.1, 0.7)) {
-    const f = (o, a, b, d, m) => B.box(alongX ? x : x + s * o, y - b / 2, alongX ? z + s * o : z, alongX ? a : d, b, alongX ? d : a, m, seen);
+    const f = (o, a, b, d, m, name) => B.box(alongX ? x : x + s * o, y - b / 2, alongX ? z + s * o : z, alongX ? a : d, b, alongX ? d : a, m, name ? { collide: false, print: name } : seen);
+    if (fine) {
+      // (a real one: black frame, a white mount, a little light of its own from the ceiling)
+      const [name, w, t] = ART[artAt++ % ART.length];
+      f(0.025, w + 0.24, t + 0.24, 0.05, 'hall_dark'); f(0.054, w + 0.19, t + 0.19, 0.012, 'hall_white'); f(0.066, w, t, 0.014, 'hall_white', name);
+      const d = 1.25;
+      spot(alongX ? x : x + s * d, LOW - 0.1, alongX ? z + s * d : z, x, y, z, 15, [1, 0.9, 0.74], 17, 31);
+      return;
+    }
     f(0.03, ww, h, 0.06, 'hall_brown');
     f(0.065, ww - 0.16, h - 0.16, 0.02, pick(['hall_teal', 'hall_blue', 'hall_red', 'town_ochre', 'hall_green', 'town_pale']));
     f(0.078, (ww - 0.16) * R(0.7, 0.3), (h - 0.16) * R(0.6, 0.3), 0.014, pick(['hall_white', 'hall_dark', 'town_ochre', 'hall_teal']));
@@ -372,13 +445,13 @@ export function meridian({ B, lights, LEVEL }) {
   prop('armchair', -38.6, 14.6, PI / 2); prop('table', -38, 12.2, 0); prop('vending_machine', -39, 9.6, PI / 2); prop('trash_bin', -22, 15.8);
 
   // ---------------------------------------------------------------- B: the loading bay
-  site(30, -6);
+  site(30, -6, 'B');
   for (const z of [-12, -5, 1]) {
     B.box(39.66, 0, z, 0.1, 3.2, 4.4, 'tin', seen);
     for (const s of [-1, 1]) B.box(39.64, 0, z + s * 2.3, 0.16, 3.3, 0.2, 'hazard', seen);
   }
   prop('shipping_container', 36, -9.6, 0.04);
-  car('suv_a', 25.4, -11.4, 0.5, 'black');
+  car(M('suv_a', 'pickup'), 25.4, -11.4, 0.5, M('black', 'white'));
   for (const [x, z, a] of [[33.6, -3.6, 0.1], [33.7, -2.4, 0.2], [26.6, -3.8, 0.2], [26.4, -8.2, 0.05], [22, 2.6, 0.1], [23.2, 2.7, 0.2]]) prop('crate', x, z, a);
   prop('military_crate', 29.4, -1.6, 0); prop('military_crate', 30.4, -11.2, 0.2); prop('pallet', 38, 2, 0.1); prop('barrel', 21.2, -16.6); prop('barrel', 21.9, -17); prop('jersey_barrier', 24.4, -0.4, 0.1);
   low(32.6, 1.2, 2.6, 0.5, 1.2, 'hall_block');
@@ -402,7 +475,13 @@ export function meridian({ B, lights, LEVEL }) {
   for (const x of [-7, 0, 7]) (B.box(x, 0, -31.66, 4.6, 3.2, 0.1, 'tin', seen), B.box(x, 3.2, -31.62, 5, 0.2, 0.2, 'hazard', seen));
 
   // the ground a site is painted on: a square in yellow, its corners open
-  function site(x, z) {
+  function site(x, z, name) {
+    if (fine) {
+      // (its letter in the middle, as large as a man lies)
+      const s = B.sub(x, z, 0, 0.024), bar = (a, b, w, d, ry = 0) => s.box(a, 0, b, w, 0.014, d, 'hazard', { collide: false, ry });
+      if (name === 'A') bar(-0.42, 0, 0.26, 2.15, -0.375), bar(0.42, 0, 0.26, 2.15, 0.375), bar(0, 0.36, 0.9, 0.24);
+      else { bar(-0.55, 0, 0.26, 2); for (const q of [-0.87, 0, 0.87]) bar(-0.05, q, 0.95, 0.26); for (const q of [-0.44, 0.44]) bar(0.5, q, 0.26, 0.72); }
+    }
     for (const s of [-1, 1]) for (const e of [-1, 1]) {
       B.box(x + s * 1.75, 0.024, z + e * 2.6, 1.7, 0.014, 0.14, 'hazard', seen);
       B.box(x + s * 2.6, 0.024, z + e * 1.75, 0.14, 0.014, 1.7, 'hazard', seen);
@@ -488,14 +567,14 @@ export function meridian({ B, lights, LEVEL }) {
     for (const x of [-36.4, -33, -29.6]) for (const z of [-8.6, -5.4]) (pr('office_desk', x, z, 0), pr('office_chair', x + 0.2, z + 0.9, PI));
     lo(-24, -2.6, 0.5, 3.4); lo(-31, 0.6, 4.4, 0.5); lo(-37.4, -1.4, 0.5, 2.4);
     B.box(-24.4, UP, -8.6, 0.3, 2.7, 3.4, 'hall_white'); B.box(-34.6, UP, 1.6, 0.3, 2.7, 3, 'hall_white');
-    screenUp(-39.4, -6.6, PI / 2, 'hall_blue');
+    screenUp(-39.4, -6.6, PI / 2, 'hall_blue', 's_press');
     // over the stores: more of them
     for (const [x, z] of [[-36.6, -22], [-31.6, -22], [-26.6, -17.4]]) pr('shelf', x, z, PI / 2);
     for (const [x, z] of [[-34, -17], [-33, -17.2], [-23, -27], [-23.2, -25.8], [-38.6, -14], [-29, -26.4]]) pr('crate', x, z, R(0.4));
     lo(-24, -20.6, 3, 0.5); lo(-36, -27.4, 0.5, 2.6); pr('military_crate', -29.4, -15, 0.2);
     // the hall at the head of the lifts
     lo(-10, -26, 0.5, 3.2); lo(10, -26, 0.5, 3.2); lo(0, -28.6, 5, 0.5); lo(-4.4, -21.6, 2.6, 0.5); lo(4.4, -21.6, 2.6, 0.5);
-    for (const [x, a] of [[-13.4, 0.2], [13.4, -0.2]]) screenUp(x, -22.6, a + PI / 2, 'hall_teal');
+    for (const [x, a] of [[-13.4, 0.2], [13.4, -0.2]]) screenUp(x, -22.6, a + PI / 2, 'hall_teal', 's_times', 's_plan');
     pr('sofa', -6, -31, 0); pr('sofa', 6, -31, 0); pr('reception_desk', 0, -24.6, 0); pr('trash_bin', -15.6, -31.2); pr('vending_machine', 14, -31.3, 0); pr('vending_machine', 15.2, -31.3, 0);
     // over the plant room and the loading bay: the control room and its store
     for (const [x, z] of [[24, -29.6], [25.2, -29.8], [38.6, -30.6], [31, -16.4], [36.8, -17]]) pr('crate', x, z, R(0.4));
@@ -509,14 +588,22 @@ export function meridian({ B, lights, LEVEL }) {
     for (const [x, z] of [[25, 8.4], [31, 8], [36.4, 9]]) (pr('sofa', x, z, 0), pr('table', x, z + 1.7, 0));
     lo(28.2, 12.8, 0.5, 2.8); lo(33.8, 13.4, 3.4, 0.5, 1.1, 'hall_panel'); pr('bookshelf', 39.3, 11.4, -PI / 2); pr('bookshelf', 39.3, 6.6, -PI / 2); pr('trash_bin', 21, 16);
     dress();
+    exits();
   }
   // what makes rooms of them: pillars, pictures, plants, the pipes under the ceiling, rugs, signs over the ways
   function dress() {
     const F = HIGH - UP;
+    let artAt2 = 0;
     const pillar = (x, z) => (B.cyl(x, UP, z, 0.27, F, 'hall_white', { sides: 14 }), B.cyl(x, UP, z, 0.34, 0.22, 'hall_dark', { sides: 14, collide: false }), B.cyl(x, UP + F - 0.3, z, 0.36, 0.3, 'hall_dark', { sides: 14, collide: false }));
     for (const [x, z] of [[-34, 11], [-26.6, 12.6], [-33.4, -10.6], [-27, -1.2], [-34, -18.4], [26, 11.4], [34, 8.2], [27.8, -2], [34, -3.4], [26, -18.4], [33.6, -20.4], [-15, -28.6], [15, -28.6]]) pillar(x, z);
     // a picture in its frame on a wall: at (x, z), looking the way (nx, nz)
     const picture = (x, z, nx, nz, w = 1.7, h = 1.15, y = UP + 1.25) => {
+      if (fine) {
+        const s = B.sub(x, z, atan2(nx, nz)), [name, pw, ph] = (h > w ? [['p_coppa', 1.1, 1.66], ['p_moon', 1.1, 1.66]] : [['p_road', 1.7, 1.12], ['p_hills', 1.9, 0.9], ['p_lines', 1.7, 1.12], ['p_grid', 1.9, 0.88], ['p_sketch', 1.5, 1.05], ['p_wheel', 1.9, 0.88], ['p_discs', 1.35, 1.08]])[(artAt2++ * 3) % (h > w ? 2 : 7)], b = UP + 1.72 - ph / 2;
+        s.box(0, b - 0.11, 0.025, pw + 0.22, ph + 0.22, 0.05, 'hall_dark', seen); s.box(0, b - 0.085, 0.055, pw + 0.17, ph + 0.17, 0.012, 'hall_white', seen); print(s, 0, b, 0.068, pw, ph, 0.014, name);
+        s.box(0, b + ph + 0.16, 0.13, 0.62, 0.035, 0.05, 'hall_dark', seen); s.box(0, b + ph + 0.148, 0.13, 0.56, 0.012, 0.035, 'hall_warm', seen);
+        return;
+      }
       const s = B.sub(x, z, atan2(nx, nz)), [a, b] = pick([['hall_blue', 'hall_white'], ['hall_teal', 'hall_red'], ['hall_rose', 'hall_dark'], ['hall_red', 'hall_white'], ['hall_night', 'hall_glow'], ['hall_green', 'hall_blue']]);
       s.box(0, y, 0.03, w + 0.14, h + 0.14, 0.05, 'hall_brown', seen);
       s.box(0, y + 0.07, 0.06, w, h, 0.02, a, seen);
@@ -532,6 +619,7 @@ export function meridian({ B, lights, LEVEL }) {
     // plants in their boxes
     const plant = (x, z, w = 1.2) => {
       B.box(x, UP, z, w, 0.5, 0.5, 'hall_dark');
+      if (fine) { for (let a = 0.3 - w / 2; a < w / 2 - 0.1; a += 0.42) leafy(B, x + a, UP + 0.46, z, 0.62, R(0.95, 0.6), 6); return; }
       for (let k = 0; k < w * 5; k++) B.box(x + R(w / 2 - 0.1, 0.1 - w / 2), UP + 0.42, z + R(0.16, -0.16), R(0.34, 0.16), R(0.75, 0.25), R(0.34, 0.16), pick(['hall_lawn', 'hall_green', 'leaves']), { collide: false, ry: R(PI) });
     };
     for (const [x, z] of [[-38.6, 3.4], [-21, 3.4], [21, 3.4], [21, -13.2], [-21.2, 16.4], [38.6, 16.4], [-12, -19.8], [12, -19.8], [-31, 31.3], [31, 31.3], [-9.6, 31.3], [9.6, 31.3], [-17.6, -31.3], [17.4, -31.3]]) plant(x, z);
@@ -551,40 +639,70 @@ export function meridian({ B, lights, LEVEL }) {
       (B.box(x, UP + 0.014, z, w, 0.012, d, 'hall_dark', seen), B.box(x, UP + 0.018, z, w - 0.3, 0.014, d - 0.3, m, seen));
     // the cafe's board, its lamps over the bar, and cups on it
     B.box(-30.6, UP + 2.1, 16.72, 4.4, 0.95, 0.06, 'hall_dark', seen);
-    for (let k = 0; k < 9; k++) B.box(-32.2 + (k % 3) * 1.6, UP + 2.25 + floor3(k) * 0.24, 16.68, 1.1, 0.07, 0.02, k % 4 ? 'hall_white' : 'hall_glow', seen);
+    if (fine) print(B, -30.6, UP + 2.12, 16.68, 4.3, 0.92, 0.02, 'g_cafe');
+    else for (let k = 0; k < 9; k++) B.box(-32.2 + (k % 3) * 1.6, UP + 2.25 + floor3(k) * 0.24, 16.68, 1.1, 0.07, 0.02, k % 4 ? 'hall_white' : 'hall_glow', seen);
     for (const x of [-32.2, -30.6, -29]) (B.box(x, UP + 2.2, 13.6, 0.03, F - 2.2, 0.03, 'hall_dark', seen), B.cyl(x, UP + 2, 13.6, 0.24, 0.2, 'hall_red', { sides: 12, collide: false }), B.cyl(x, UP + 1.97, 13.6, 0.18, 0.04, 'hall_glow', { sides: 12, collide: false }));
     for (let k = 0; k < 6; k++) B.cyl(-32.4 + k * 0.7, UP + 1.17, 13.5 + (k % 2) * 0.2, 0.05, 0.1, k % 3 ? 'hall_white' : 'hall_teal', { sides: 8, collide: false });
     // the press room's row of clocks, and its screens
-    for (let k = 0; k < 4; k++) B.sub(-35 + k * 1.6, -11.8, 0).box(0, UP + 2.2, 0, 0.62, 0.62, 0.05, 'hall_dark', seen), B.box(-35 + k * 1.6, UP + 2.26, -11.76, 0.5, 0.5, 0.03, 'hall_glow', seen), B.box(-35 + k * 1.6, UP + 2.5, -11.73, 0.04, 0.2, 0.02, 'hall_dark', seen);
+    if (fine) for (let k = 0; k < 4; k++) (B.box(-35 + k * 1.6, UP + 2.17, -11.8, 0.66, 0.66, 0.05, 'hall_dark', seen), print(B, -35 + k * 1.6, UP + 2.21, -11.765, 0.58, 0.58, 0.02, ['c_10', 'c_7', 'c_1', 'c_10'][k]));
+    else for (let k = 0; k < 4; k++) B.sub(-35 + k * 1.6, -11.8, 0).box(0, UP + 2.2, 0, 0.62, 0.62, 0.05, 'hall_dark', seen), B.box(-35 + k * 1.6, UP + 2.26, -11.76, 0.5, 0.5, 0.03, 'hall_glow', seen), B.box(-35 + k * 1.6, UP + 2.5, -11.73, 0.04, 0.2, 0.02, 'hall_dark', seen);
     // the control room's wall of screens over the loading bay
-    for (let k = 0; k < 8; k++) (B.box(26 + (k % 4) * 1.5, UP + 1 + (k > 3 ? 0.95 : 0), -13.78, 1.4, 0.85, 0.06, 'hall_dark', seen), B.box(26 + (k % 4) * 1.5, UP + 1.06 + (k > 3 ? 0.95 : 0), -13.73, 1.26, 0.72, 0.02, k % 3 ? 'hall_blue' : 'hall_teal', seen), B.box(25.8 + (k % 4) * 1.5, UP + 1.2 + (k > 3 ? 0.95 : 0), -13.715, 0.5, 0.1, 0.01, 'hall_glow', seen));
+    if (fine) for (let k = 0; k < 8; k++) (B.box(26 + (k % 4) * 1.5, UP + 1 + (k > 3 ? 0.95 : 0), -13.78, 1.42, 0.89, 0.06, 'hall_dark', seen), print(B, 26 + (k % 4) * 1.5, UP + 1.03 + (k > 3 ? 0.95 : 0), -13.735, 1.35, 0.83, 0.02, `s_cam${((k * 3) % 4) + 1}`));
+    else for (let k = 0; k < 8; k++) (B.box(26 + (k % 4) * 1.5, UP + 1 + (k > 3 ? 0.95 : 0), -13.78, 1.4, 0.85, 0.06, 'hall_dark', seen), B.box(26 + (k % 4) * 1.5, UP + 1.06 + (k > 3 ? 0.95 : 0), -13.73, 1.26, 0.72, 0.02, k % 3 ? 'hall_blue' : 'hall_teal', seen), B.box(25.8 + (k % 4) * 1.5, UP + 1.2 + (k > 3 ? 0.95 : 0), -13.715, 0.5, 0.1, 0.01, 'hall_glow', seen));
     // which way to what, hung over the heads: a board in blue with an arrow
-    const sign = (x, y, z, ry, dir) => {
+    const sign = (x, y, z, ry, dir, name) => {
       const s = B.sub(x, z, ry);
       for (const q of [-1, 1]) s.box(q * 1.1, y + 0.5, 0, 0.03, 0.9, 0.03, 'hall_dark', seen);
       s.box(0, y, 0, 2.8, 0.52, 0.08, 'hall_blue', seen);
+      if (fine) { print(s, 0, y + 0.005, 0.047, 2.76, 0.51, 0.014, name); return; }
       for (const q of [-1, 1]) (s.box(-dir * 0.25, y + 0.2, q * 0.05, 1.5, 0.12, 0.02, 'hall_white', seen), s.box(dir * 0.95, y + 0.14, q * 0.05, 0.34, 0.08, 0.02, 'hall_white', { collide: false, rz: 0 }), s.box(dir * 1.08, y + 0.1, q * 0.05, 0.1, 0.32, 0.02, 'hall_glow', seen));
     };
-    sign(-18, 3.4, 20.6, 0, -1); sign(18, 3.4, 20.6, 0, 1); sign(-30, UP + 2.55, 29.9, PI / 2, 1); sign(30, UP + 2.55, 29.9, PI / 2, -1); sign(-6, UP + 2.4, -23.4, 0, -1); sign(6, UP + 2.4, -23.4, 0, 1);
+    sign(-18, 3.4, 20.6, 0, -1, 'g_gallery'); sign(18, 3.4, 20.6, 0, 1, 'g_bay'); sign(-30, UP + 2.55, 29.9, PI / 2, 1, 'g_hall'); sign(30, UP + 2.55, 29.9, PI / 2, -1, 'g_stairs'); sign(-6, UP + 2.4, -23.4, 0, -1, 'g_stairs'); sign(6, UP + 2.4, -23.4, 0, 1, 'g_hall');
     // banners down the height of the concourse
-    for (const [x, m] of [[-27, 'hall_red'], [-9.4, 'hall_teal'], [9.4, 'hall_blue'], [27, 'hall_red']]) {
+    for (const [x, m, name] of [[-27, 'hall_red', 'b_korrin'], [-9.4, 'hall_teal', 'b_show'], [9.4, 'hall_blue', 'b_vespera'], [27, 'hall_red', 'b_night']]) {
       B.box(x, HIGH - 0.12, 23.4, 1.8, 0.06, 0.06, 'hall_dark', seen);
+      if (fine) { print(B, x, 3.75, 23.4, 1.65, HIGH - 3.88, 0.03, name); spot(x - 0.6, HIGH - 0.2, 26, x, 5, 23.4, 26, [1, 0.95, 0.86], 17, 32, false); spot(x + 0.6, HIGH - 0.2, 20.8, x, 5, 23.4, 20, [1, 0.95, 0.86], 17, 32, false); continue; }
       B.box(x, 3.7, 23.4, 1.6, HIGH - 3.8, 0.03, m, seen);
       for (const q of [-1, 1]) (B.box(x, 5.6, 23.4 + q * 0.025, 1.1, 0.5, 0.01, 'hall_white', seen), B.box(x, 4.5, 23.4 + q * 0.025, 0.8, 0.1, 0.01, 'hall_white', seen), B.box(x, 4.25, 23.4 + q * 0.025, 0.8, 0.1, 0.01, 'hall_white', seen));
     }
   }
+  // something with leaves: sheets of them through one another, every way
+  function leafy(s, x, y, z, w, h, n = 7) {
+    for (let k = 0; k < n; k++) s.box(x + R(0.1, -0.1) * w, y + R(0.12, -0.02) * h, z + R(0.1, -0.1) * w, w * R(1.15, 0.8), h * R(1.1, 0.75), 0.012, 'leaves', { collide: false, ry: (k / n) * PI + R(0.3), rx: R(0.5, -0.5) });
+    for (let k = 0; k < 3; k++) s.box(x + R(0.1, -0.1) * w, y + h * R(0.75, 0.4), z + R(0.1, -0.1) * w, w * R(0.95, 0.7), 0.012, w * R(0.95, 0.7), 'leaves', { collide: false, ry: R(3), rx: R(0.35, -0.35), rz: R(0.35, -0.35) });
+  }
+  // over the ways out: a green box with a man who runs; and what a door says of itself
+  function exits() {
+    if (!fine) return;
+    const at = (x, y, z, ry, name) => { const s = B.sub(x, z, ry); s.box(0, y, 0, 0.78, 0.29, 0.09, 'hall_dark', seen); for (const q of [-1, 1]) print(s, 0, y + 0.015, q * 0.052, 0.75, 0.257, 0.014, name); s.box(0, y + 0.29, 0, 0.04, 0.14, 0.04, 'hall_dark', seen); };
+    at(0, 3.0, 30.6, 0, 'x_exit'); at(-12, 3.0, 30.6, 0, 'x_exit'); at(12, 3.0, 30.6, 0, 'x_exitl');
+    at(-30, 2.95, 17.6, 0, 'x_exit'); at(30, 2.95, 17.6, 0, 'x_exitl'); at(-3.6, 3.08, 12.5, 0, 'x_exit'); at(3.6, 3.08, 12.5, 0, 'x_exitl');
+    at(-15.4, 3.1, -3, PI / 2, 'x_exit'); at(15.4, 3.1, -3, PI / 2, 'x_exitl'); at(0, 3.1, -18.4, 0, 'x_exit');
+    at(-13, 2.9, -24.4, 0, 'x_exit'); at(13, 2.9, -24.4, 0, 'x_exitl'); at(-20.5, 2.62, -21.5, PI / 2, 'x_exit'); at(20.5, 2.62, -21.5, PI / 2, 'x_exitl'); at(-20.5, 2.62, -3, PI / 2, 'x_exit'); at(20.5, 2.62, -3, PI / 2, 'x_exitl');
+    at(-19.5, UP + 2.8, -1, PI / 2, 'x_exit'); at(19.5, UP + 2.8, -1, PI / 2, 'x_exitl'); at(-38.3, UP + 2.6, 16.5, 0, 'x_exit'); at(38.3, UP + 2.6, 16.5, 0, 'x_exitl');
+    const door = (x, z, ry, name, y = 1.45) => print(B.sub(x, z, ry), 0, y, 0, 0.26, 0.26, 0.016, name);
+    door(-34.6, -12.2, 0, 'd_staff'); door(-23.6, -12.2, 0, 'd_staff'); door(23.4, -17.82, 0, 'd_volt'); door(34.4, -17.82, 0, 'd_volt'); door(34.4, -18.18, PI, 'd_volt'); door(-14.6, -23.82, 0, 'd_staff'); door(14.6, -23.82, 0, 'd_staff'); door(-25.6, -29.4, 0, 'd_stairs', 1.6);
+  }
   function floor3(k) {
     return Math.floor(k / 3);
   }
-  function screenUp(x, z, ry, m) {
+  function screenUp(x, z, ry, m, name = 's_times', back = name) {
     const s = B.sub(x, z, ry, UP);
     s.box(0, 0, 0, 3, 2.4, 0.3, 'hall_dark');
+    if (fine) { for (const [q, n] of [[1, name], [-1, back]]) print(s, 0, 0.52, q * 0.157, 2.86, 1.8, 0.02, n); return; }
     for (const q of [-1, 1]) (s.box(0, 0.5, q * 0.16, 2.7, 1.7, 0.03, m, seen), s.box(0.4, 1.1, q * 0.18, 1.2, 0.7, 0.02, 'hall_glow', seen));
   }
 
   const row = (x0, step, z, yaw, d) => Array.from({ length: 8 }, (_, k) => ({ x: x0 + k * step, z: z + (k % 2 ? d : 0), y: LEVEL, yaw }));
   return {
     cars, sills: [],
+    // (the rooms, for what is polished in them to mirror: x, z, x, z, from, to; native/tools/cook.cpp)
+    ...(fine && { rooms: [
+      [-40, 13, 40, 32, 0, HIGH], [-16, -19, 16, 13, 0, HIGH], [-20, -6, -16, 0, 0, LOW + 0.15], [16, -6, 20, 0, 0, LOW + 0.15], [-40, -12, -20, 6, 0, LOW + 0.15], [-40, 6, -20, 17, 0, LOW + 0.15], [-40, -32, -20, -12, 0, LOW + 0.15],
+      [20, -18, 40, 4, 0, LOW + 0.15], [20, 4, 40, 17, 0, LOW + 0.15], [20, -32, 40, -18, 0, LOW + 0.15], [-20, -32, 20, -24, 0, LOW + 0.15], [-20, -24, 20, -19, 0, LOW + 0.15],
+      [-40, 4, -20, 17, UP - 0.15, HIGH], [-40, -12, -20, 4, UP - 0.15, HIGH], [-40, -32, -20, -12, UP - 0.15, HIGH], [-20, -32, 20, -19, UP - 0.15, HIGH], [20, -14, 40, 4, UP - 0.15, HIGH], [20, -32, 40, -14, UP - 0.15, HIGH], [20, 4, 40, 17, UP - 0.15, HIGH],
+      [-20, -6, -16, 0, UP - 0.15, HIGH], [16, -6, 20, 0, UP - 0.15, HIGH],
+    ] }),
     ducts, blind: [[-20, -19, -16, -6], [-20, 0, -16, 13], [16, -19, 20, -6], [16, 0, 20, 13]], // (the plan of it: client/ui/plan2d.js)
     labels: [[-30, -10.6, 'Gallery'], [30, -16.4, 'Loading bay'], [0, -12.6, 'Show floor'], [0, 24.4, 'Concourse'], [-30, 15, 'Cloakroom'], [30, 13, 'Offices'], [-30, -26, 'Stores'], [30, -26.6, 'Plant room'], [0, -26.4, 'Dock'], [0, -21.6, 'Corridor'], [-18, 6.6, 'Vent', 1], [18, 6.6, 'Vent', 1], [18, -12.6, 'Vent', 1]],
     // the second storey: its floor over the ground's, the flights (a: where one steps onto it, b: off it, hw: half its width), the lifts, and spots to hold up

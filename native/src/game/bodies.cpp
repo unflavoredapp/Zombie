@@ -1,4 +1,5 @@
 #include "bodies.h"
+#include "../match/guns.h"
 #include "../base/log.h"
 #include "../base/rng.h"
 
@@ -87,6 +88,17 @@ void Man::step(float dt, const BodyIn& s) {
   go(crouchW, s.crouch && !s.prone && !s.slide, 10); go(proneW, s.prone, 7); go(airW, !s.ground && !s.swim, 12); go(runW, s.sprint && speed > 4 && f > 1, 10); go(slideW, s.slide, 13); go(workW, s.work, 9); go(moveW, sat(speed / 0.9f), 12); go(swimW, s.swim, 5);
   for (auto [a, v] : {std::pair{&jerk.f, &jerk.vf}, std::pair{&jerk.r, &jerk.vr}, std::pair{&jerk.t, &jerk.vt}, std::pair{&jerk.h, &jerk.vh}}) { *v = (*v - *a * 120 * dt) * std::exp(-9 * dt); *a = clampv(*a + *v * dt, -0.5f, 0.5f); }
   jerk.k *= std::exp(-dt * 4);
+  // ---- the feet stay where they are while he turns on the spot, until his hips have to follow: a step round
+  float dyaw = std::remainder(s.yaw - yawWas, TAU);
+  yawWas = s.yaw;
+  if (first || speed > 0.4f || s.prone || s.slide || s.dead || s.work || !s.ground) { hip -= hip * (first ? 1 : ease(9, dt)); turnT = 0; }
+  else {
+    hip = clampv(std::remainder(hip - dyaw, TAU), -1.15f, 1.15f);
+    if (turnT <= 0 && std::fabs(hip) > 0.8f) turnT = 0.42f;
+    if (turnT > 0) { hip -= hip * ease(8, dt); turnT -= dt; phase += dt / 0.84f; }
+  }
+  stepW += ((turnT > 0 ? 0.55f : 0) - stepW) * ease(14, dt);
+  velS = first ? s.vel : mix(velS, s.vel, ease(5, dt));
   if (speed > 0.3f) { float want = std::atan2(r, f), d = std::remainder(want - dirNow, TAU); dirNow = std::remainder(dirNow + d * (first ? 1 : ease(12, dt)), TAU); }
 
   Pose L, U, q;
@@ -141,6 +153,7 @@ void Man::step(float dt, const BodyIn& s) {
         blend(L, w, moveW * sat(speed / 1.6f));
       }
     }
+    if (stepW > 0.01f && moveW < 0.5f) if (auto* c = get(0, hip > 0 ? "slow6" : "slow2")) { Pose w; bodies.at(*c, phase, true, w); blend(L, w, stepW * (1 - moveW)); }
     if (crouchW > 0.01f) {
       Pose k;
       still("kneel", k);
@@ -166,7 +179,8 @@ void Man::step(float dt, const BodyIn& s) {
     phase -= std::floor(phase);
 
     // ---- from the waist up: where they look, and what their hands do
-    int it = get(s.item, "aim") ? s.item : armory.idOf("AK47");
+    const bool shot = s.item == guns.hp || s.item == guns.sp;   // (the injector is held as a pistol is)
+    int it = shot ? armory.idOf("G34") : get(s.item, "aim") ? s.item : armory.idOf("AK47");
     auto aimed = [&](const char* n, float lo, float hi, Pose& p) {
       auto* c = get(it, n);
       if (!c) return false;
@@ -191,7 +205,7 @@ void Man::step(float dt, const BodyIn& s) {
       for (int k = B_SPINE; k < B_THIGHL; k++) U.q[k] = normalize(U.q[k] * (conj(b.q[k]) * a.q[k]));
     }
     static const u64 ARMS = armsMask();
-    if (act) {
+    if (act && act != 5) {
       const char* n = act == 1 ? "reload" : act == 2 ? (side ? "blow" : "blow2") : act == 3 ? "throw" : "set";
       if (auto* c = get(it, n)) {
         bodies.at(*c, actT / std::max(0.05f, actDur), false, q);
@@ -209,6 +223,13 @@ void Man::step(float dt, const BodyIn& s) {
       blend(U, q, workW); blend(L, q, workW, LEGS);
     }
     if (swimW > 0.01f) { still(speed > 0.5f ? "swim" : "tread", q, time / (speed > 0.5f ? 2.1f : 3.2f)); blend(L, q, swimW); blend(U, q, swimW); }
+    // (his weight goes with him: into a start, back at a stop, into a turn; and the hips lag behind where he looks)
+    {
+      vec3 a = s.vel - velS;
+      float af = clampv((-a.x * sy - a.z * cy) * 0.05f, -0.16f, 0.16f), ar = clampv((a.x * cy - a.z * sy) * 0.05f, -0.14f, 0.14f), on = s.ground ? 1 - proneW : 0;
+      quat h = axisAngle({0, 1, 0}, hip) * eulerXYZ(-af * on, 0, -ar * on);
+      L.root = rotate(h, L.root); L.q[B_ROOT] = h * L.q[B_ROOT];
+    }
     // the chest faces where they aim whatever the hips do under it
     quat hipL = L.q[B_ROOT] * L.q[B_HIPS], chestU = U.q[B_ROOT] * U.q[B_HIPS] * U.q[B_SPINE] * U.q[B_CHEST];
     quat all = normalize(conj(hipL) * chestU), half = slerp(quat(), all, 0.5f);
@@ -230,6 +251,38 @@ void Man::step(float dt, const BodyIn& s) {
     bone[b] = bodies.parent[b] < 0 ? at * m : bone[bodies.parent[b]] * m;
   }
   gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  // ---- the injector, into his own arm: the left one held across him, the right hand comes down on it
+  if (act == 5 && !s.dead) {
+    float u = actT / std::max(0.1f, actDur), w = smooth(0, 0.16f, u) * (1 - smooth(0.84f, 1, u)), in_ = smooth(0.2f, 0.32f, u) * (1 - smooth(0.7f, 0.8f, u));
+    const mat4 c = bone[B_CHEST];
+    vec3 arm = point(c, vec3(-0.03f, 0.0f, -0.33f)), hand = point(c, vec3(-0.13f + 0.05f, 0.02f, -0.36f));
+    reach(B_UARML, B_FARML, B_HANDL, mix(bone[B_HANDL].pos(), hand, w), point(c, vec3(-0.5f, -0.6f, -0.1f)));
+    vec3 to = point(c, vec3(0.13f, 0.15f, -0.34f) - vec3(0.035f, 0.045f, 0) * in_);
+    reach(B_UARMR, B_FARMR, B_HANDR, mix(bone[B_HANDR].pos(), to, w), point(c, vec3(0.6f, -0.3f, 0.0f)));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+    vec3 at_ = bone[B_HANDR].pos(), way = normalize(dirOf(gun, {0, 0, -1})), want = normalize(arm - at_);
+    turn(B_HANDR, at_, slerp(quat(), fromTo(way, want), w));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+    turn(B_HEAD, bone[B_HEAD].pos(), slerp(quat(), axisAngle(normalize(rotate(axisAngle({0, 1, 0}, s.yaw), {1, 0, 0})), -0.5f), w));
+  }
+}
+// everything from bone b on, about a place
+void Man::turn(int b, vec3 at, quat q) {
+  mat4 m = translation(at) * trs({}, q) * translation(-at);
+  bool with[BONES] = {};
+  with[b] = true;
+  for (int k = b; k < BONES; k++) { if (k > b && bodies.parent[k] >= 0) with[k] = with[bodies.parent[k]]; if (with[k]) bone[k] = m * bone[k]; }
+}
+// an arm so that its hand comes to a place, the elbow out towards `pole`
+void Man::reach(int up, int fore, int hand, vec3 to, vec3 pole) {
+  vec3 S = bone[up].pos(), E = bone[fore].pos(), H = bone[hand].pos(), d = to - S;
+  float a = dist(S, E), b = dist(E, H), l = clampv(length(d), 0.12f, (a + b) * 0.985f);
+  d = normalize(d);
+  float x = (a * a + l * l - b * b) / (2 * l), y = std::sqrt(std::max(0.0f, a * a - x * x));
+  vec3 p = pole - S, side = normalize(p - d * dot(p, d)), e = S + d * x + side * y;
+  turn(up, S, fromTo(normalize(E - S), normalize(e - S)));
+  H = bone[hand].pos();
+  turn(fore, bone[fore].pos(), fromTo(normalize(H - bone[fore].pos()), normalize(S + d * l - bone[fore].pos())));
 }
 vec3 Man::muzzleAt() const { const Held* h = armory.held(in.item); return h ? point(gun, h->muzzle) : bone[B_HANDR].pos(); }
 
@@ -246,6 +299,21 @@ void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
   t.bank = 1; t.mesh = bodies.mesh[look % 3][lod]; t.layer = look % 3; t.bones = now; t.was = was;
   t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = mid; t.radius = 1.3f; t.dist = d; t.hurt = hurt; t.seen = !onlyShadow;
   models.add(t);
+  // the injector: as our own hands have it, about the right wrist
+  if (hasGun && !in.swim && d < 40 && (in.item == guns.hp || in.item == guns.sp)) {
+    const Injector& j = armory.shots[in.item == guns.sp];
+    if (j.hold.frames) {
+      vec3 wrist = j.hold.hand(0, 0).p, here = point(rigidInverse(gun), bone[B_HANDR].pos());
+      mat4 g = gun * translation(here - wrist);
+      t.bank = 0; t.layer = 0; t.radius = 0.4f; t.hurt = 0; t.paint = 0;
+      for (int k = 0; k < j.hold.parts && k < (int)j.meshes.size(); k++) {
+        auto q = j.hold.part(0, k);
+        if (!q.on) continue;
+        mat4 at = g * trs(q.p, q.q, q.s);
+        t.bones = t.was = models.bone(&at, 1); t.mesh = j.meshes[k].first; models.add(t);
+      }
+    }
+  }
   const Held* h = in.swim || !hasGun ? nullptr : armory.held(in.item);
   if (h && h->kind != HK_FISTS && d < 90) {
     t.bank = 0; t.layer = 0; t.bones = now + BONES; t.was = was + BONES; t.radius = 0.8f; t.hurt = 0; t.paint = in.paint;

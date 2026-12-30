@@ -444,7 +444,7 @@ bool Play::frame(float dt, bool keys) {
   if (show == LOADING) {
     if (sim->busy()) return true;
     if (stageOfLoad < 0) { state(NONE); return false; }
-    renderer.setMap(*data, models_, maps->get(mapId + ".sky"));
+    renderer.setMap(*data, models_, maps->get(mapId + ".sky"), maps->get(mapId + ".rooms"));
     stage.match = &m;
     stage.fovBase = settings.fov;
     stage.begin(data.get(), &m.world);
@@ -483,6 +483,18 @@ bool Play::frame(float dt, bool keys) {
   bool ofThen = false;
   if (show == JOIN) { e.cam = overview(); }
   if (show == LIVE) { e.who = me; e.live = true; }
+#if defined(DEV)
+  if (show == LIVE && tailOf >= 0 && tailOf < (int)b.all.size()) {
+    m.pl[me].guardT = 3;
+    if (tailOf < (int)stage.now.size()) {
+      vec3 o = stage.now[tailOf].p + vec3(0, 1.05f, 0), d = normalize(vec3(std::sin(tailA), 0.22f, std::cos(tailA)));
+      RayHit h;
+      float l = m.world.ray(o, d, tailD + 0.2f, h) ? std::max(0.8f, h.t - 0.2f) : tailD;
+      e.who = NOONE; e.live = false;
+      e.cam.eye = o + d * l; e.cam.rot = lookQuat(std::atan2(d.x, d.z), std::asin(-d.y)); e.cam.fov = 55 * PI / 180;
+    }
+  }
+#endif
   if (show == FALLING) {
     // back from where one stood: one sees oneself go down
     float u = smooth(0, 0.5f, showT), back = 2.5f * u;
@@ -590,6 +602,7 @@ void Play::dev(const std::string& w, float x, float y, float z) {
     if (x < 1) { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team; p.bomb = true; m.bomb = {}; m.bomb.by = me; }
     else { for (auto& q : m.pl) q.bomb = false; m.attackers = p.team ^ (x < 2 ? 1 : 0); m.bomb.s = Match::Bomb::ARMED; m.bomb.site = 0; m.bomb.t = 40; m.bomb.yaw = p.yaw; m.bomb.p = p.p + lookDir(p.yaw, 0) * (x < 2 ? 0.6f : 1.8f); m.bomb.p.y = m.world.ground(m.bomb.p.x, m.bomb.p.z, p.p.y + 0.2f, 0.1f); m.bomb.by = me; }
   }
+  if (w == "tail") { tailOf = (int)x; tailD = y > 0 ? y : 3; tailA = z * PI / 180; }
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }
   if (w == "hit") { int k = (int)x; if (k < (int)m.pl.size()) m.hurt(m.pl[k], y, me, p.held().item, z > 0, lookDir(yaw, 0), m.pl[k].p + vec3(0, 1.5f, 0)); }

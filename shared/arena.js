@@ -58,7 +58,7 @@ export function createArena(seed, act = WORLD.ARENA) {
   return {
     seed, kind: act, size: ARENA_SIZE, half: HALF, gridN: N, posScale: POS_SCALE_WIDE,
     heights, roadDist: flat, roadKind: new Uint8Array(N * N), heightAt, floorAt, mine: null,
-    arena: { hx: SIZE.hx, hz: SIZE.hz, map, indoors, snow: !!at.snow, outline: at.outline, dry: at.dry, lowAt, ducts: at.ducts, up: at.up && { ...at.up, y: LEVEL + at.up.y, lifts: (at.up.lifts || []).map((l) => ({ ...l, low: LEVEL, top: LEVEL + at.up.y })) }, blind: at.blind, labels: at.labels, hot: at.hot, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
+    arena: { hx: SIZE.hx, hz: SIZE.hz, map, indoors, snow: !!at.snow, outline: at.outline, dry: at.dry, lowAt, ducts: at.ducts, up: at.up && { ...at.up, y: LEVEL + at.up.y, lifts: (at.up.lifts || []).map((l) => ({ ...l, low: LEVEL, top: LEVEL + at.up.y })) }, blind: at.blind, ...(at.rooms && { rooms: at.rooms }), labels: at.labels, hot: at.hot, name, spawns: ends, posts, level: LEVEL, sills: at.sills, ...(bomb && { bomb: { sites: at.sites, plan: at.plan, mid: at.mid } }) },
     clinic: null, darks: [], darkAt: () => 0, fair: null, rail: null,
     roadDistAt: () => 99, roadKindAt: () => 0, rayTerrain, isDeepWater: () => false,
     zoneAt: () => ZONE.YARD, zones: [zone], zoneById: { [ZONE.YARD]: zone }, roads: [road], highway: road,

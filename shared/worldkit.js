@@ -227,6 +227,7 @@ export function createKit({ rng, heightAt, half, whole = false }) {
       const y = this.y0 + ly;
       const ry = this.ry + (o.ry || 0), slant = !!(o.rx || o.rz), [ex, ey, ez] = whole && slant ? eulerOf(ry, o.rx || 0, o.rz || 0) : [o.rx || 0, ry, o.rz || 0];
       parts.push({ shape: 'box', x, y: y + sy / 2, z, sx, sy, sz, rx: ex, ry: ey, rz: ez, mat, skin: o.collide === false }); // (skin: drawn, and stops nothing)
+      if (o.print) parts.at(-1).print = o.print; // (a picture on it, in the native game: native/tools/prints.mjs)
       if (whole && slant && o.collide !== false) run(x, y + sy / 2, z, ry, o.rx || 0, o.rz || 0, [sx, sy, sz], mat, o.flags);
       else if (o.collide !== false && !slant) {
         const col = makeBox(x, z, y, y + sy, sx, sz, ry, o.flags || COL.STATIC);

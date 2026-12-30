@@ -20,11 +20,11 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   inWorld = gpu.layout("world_vs", WORLD_IN, countOf(WORLD_IN));
   inPos = gpu.layout("depth_vs", WORLD_IN, 1);
   inCut = gpu.layout("cutdepth_vs", CUT_IN, countOf(CUT_IN));
-  frame.make(); mats.make(); cast.make(); post.make();
+  frame.make(); mats.make(); cast.make(); post.make(); rooms.make();
   Reader t = assets.get("tints.bin").reader();
   tints.resize(t.get<u32>());
   for (auto& c : tints) c = t.get<vec3>();
-  loadSurfaces(assets.get("surfaces.tex"));
+  loadSurfaces(assets.get("surfaces.tex"), assets.get("more.tex"));
   makeNoise();
   u32 one = 0xffffffff, none = 0xff000000;
   D3D11_SUBRESOURCE_DATA d{&one, 4, 0}, e{&none, 4, 0};
@@ -33,7 +33,7 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   tiny = gpu.texture(1, 1, DXGI_FORMAT_R32_FLOAT, TU_TARGET);
   for (auto& r : tinyRead) { D3D11_TEXTURE2D_DESC s{}; s.Width = s.Height = 1; s.MipLevels = s.ArraySize = 1; s.Format = DXGI_FORMAT_R32_FLOAT; s.SampleDesc.Count = 1; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ; gpu.dev->CreateTexture2D(&s, nullptr, &r); }
   makeTargets();
-  for (int i = 0; i < matCount() && i < 192; i++) {
+  for (int i = 0; i < matCount() && i < 256; i++) {
     const MatDef& m = matDefs()[i];
     auto lin = [](u32 h, int b) { float v = ((h >> b) & 255) / 255.0f; return v * v / 0.6f; };
     vec3 c = i < (int)tints.size() ? tints[i] : vec3(lin(m.color, 16), lin(m.color, 8), lin(m.color, 0));
@@ -45,19 +45,30 @@ bool Renderer::open(HWND wnd, int w, int h, const Pack& assets) {
   }
   return true;
 }
-void Renderer::loadSurfaces(Blob b) {
-  Reader r = b.reader();
+void Renderer::loadSurfaces(Blob b, Blob more) {
+  Reader r = b.reader(), r2 = more.reader();
   cutLayer.assign(SURFACE_COUNT, 0);
   if (r.get<u32>() != 0x5854474f) { logf("render: no surfaces"); return; }
   int n = (int)r.get<u32>(), mips = (int)r.get<u32>(), layers = (int)r.get<u32>(), cuts = (int)r.get<u32>();
   int skip = q.sharpSurfaces ? 0 : 1;
   std::vector<D3D11_SUBRESOURCE_DATA> a, c, k;
-  for (int l = 0; l < layers; l++) for (int m = 0; m < mips; m++) {
-    int s = n >> m, rows = s / 4;
-    const u8 *p = r.take((size_t)rows * rows * 16), *g = r.take((size_t)rows * rows * 16);
-    if (m < skip) continue;
-    a.push_back({p, (UINT)rows * 16, 0}); c.push_back({g, (UINT)rows * 16, 0});
+  auto take = [&](Reader& f, int count) {
+    for (int l = 0; l < count; l++) for (int m = 0; m < mips; m++) {
+      int s = n >> m, rows = s / 4;
+      const u8 *p = f.take((size_t)rows * rows * 16), *g = f.take((size_t)rows * rows * 16);
+      if (m < skip) continue;
+      a.push_back({p, (UINT)rows * 16, 0}); c.push_back({g, (UINT)rows * 16, 0});
+    }
+  };
+  take(r, layers);
+  // (what has come since lies in a file of its own, after the others: SURFACES goes on with it)
+  if (more.n && r2.get<u32>() == 0x5854474f) {
+    int n2 = (int)r2.get<u32>(), m2 = (int)r2.get<u32>(), l2 = (int)r2.get<u32>();
+    r2.get<u32>();
+    if (n2 == n && m2 == mips) take(r2, l2), layers += l2;
+    if (r2.bad) { logf("render: more.tex is cut short"); return; }
   }
+  if (layers < SURFACE_COUNT) logf("render: %d surfaces of %d", layers, SURFACE_COUNT);
   for (int l = 0; l < cuts; l++) {
     u32 which = r.get<u32>();
     cutLayer[which] = l;
@@ -136,7 +147,7 @@ void Renderer::close() { gpu.close(); }
 
 // ---------------------------------------------------------------- the map
 int Renderer::cellOf(vec3 p) const { return clampv((int)((p.z - cellFrom) / cellSize), 0, nz - 1) * nx + clampv((int)((p.x - cellFrom) / cellSize), 0, nx - 1); }
-void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob sky) {
+void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob sky, Blob rooms_) {
   double t0 = now();
   for (auto& c : cells) for (auto& l : c.list) { l.pos.free(); l.rest.free(); l.index.free(); }
   map = &m;
@@ -169,6 +180,7 @@ void Renderer::setMap(const MapData& m, const std::vector<Model>& models, Blob s
     lightWays = gpu.texture(m.lightSize, m.lightSize, DXGI_FORMAT_R8G8B8A8_UNORM, TU_CHANGE, layers, 1, b.data());
   }
   makeSky(sky);
+  makeRooms(rooms_);
   histOk = false; shadowsOld = true;
   logf("render: %s, %zu corners, %zu triangles, %d squares, %.2f s", m.id.c_str(), verts, idx / 3, nx * nz, now() - t0);
 }
@@ -193,6 +205,34 @@ void Renderer::setCell(int k, const MeshOut lists[3]) {
     L.count = (u32)o.i.size();
     c.on = true;
   }
+}
+// each room as it looks from its middle (tools/cook.cpp): what is polished in it mirrors that
+void Renderer::makeRooms(Blob b) {
+  roomCube.free(); roomGrid.free();
+  rooms.v = RoomData();
+  Reader r = b.reader();
+  if (!b.n || r.get<u32>() != 0x4d52474f || gpu.dev->GetFeatureLevel() < D3D_FEATURE_LEVEL_10_1) return;
+  int n = (int)r.get<u32>(), s = (int)r.get<u32>(), mips = (int)r.get<u32>();
+  vec3 from = r.get<vec3>(), step = r.get<vec3>();
+  int gx = (int)r.get<u32>(), gy = (int)r.get<u32>(), gz = (int)r.get<u32>();
+  if (n < 1 || n > ROOMS || gy < 2) return;
+  size_t cells_ = (size_t)gx * gy * gz;
+  const u8* g = r.take(cells_);
+  size_t at = 4 + 12 + 24 + 12 + cells_;
+  r.take((4 - at % 4) % 4);
+  for (int k = 0; k < n; k++) { rooms.v.lo[k] = {r.get<vec3>(), 0}; rooms.v.hi[k] = {r.get<vec3>(), 0}; rooms.v.eye[k] = {r.get<vec3>(), 0}; }
+  std::vector<D3D11_SUBRESOURCE_DATA> d;
+  for (int i = 0; i < n * 6; i++) for (int m = 0; m < mips; m++) { int w = s >> m; d.push_back({r.take((size_t)w * w * 4), (UINT)w * 4, 0}); }
+  if (r.bad) { logf("render: the rooms are cut short"); rooms.v = RoomData(); return; }
+  // (one alone is given twice: an array it has to be)
+  if (n == 1) { auto e = d; d.insert(d.end(), e.begin(), e.end()); }
+  roomCube = gpu.texture(s, s, DXGI_FORMAT_R11G11B10_FLOAT, TU_CUBE, std::max(2, n) * 6, mips, d.data());
+  std::vector<D3D11_SUBRESOURCE_DATA> q;
+  for (int y = 0; y < gy; y++) q.push_back({g + (size_t)y * gx * gz, (UINT)gx, 0});
+  roomGrid = gpu.texture(gx, gz, DXGI_FORMAT_R8_UINT, TU_SHOW, gy, 1, q.data());
+  if (!roomCube.srv || !roomGrid.srv) return;
+  rooms.v.from = {from, 1}; rooms.v.step = {vec3(1 / step.x, 1 / step.y, 1 / step.z), 0};
+  logf("render: %d rooms that mirror", n);
 }
 void Renderer::makeSky(Blob b) {
   Reader r = b.reader();
@@ -433,6 +473,7 @@ void Renderer::world(const View& v) {
   gpu.ctx->ClearRenderTargetView(color.rtv[0], zero);
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
   gpu.psTex(0, surfCol.srv); gpu.psTex(1, surfWay.srv); gpu.psTex(2, surfCut.srv); gpu.psTex(3, lights.srv); gpu.psTex(4, lightWays.srv);
+  gpu.psTex(6, roomCube.srv); gpu.psTex(7, roomGrid.srv); rooms.put(5);
   gpu.psTex(8, shadow.srv); gpu.psTex(9, skyBox.srv); gpu.psTex(10, dark ? aoSoft.srv : white.srv); gpu.psTex(11, noise.srv);
   bool low = !q.rich;
   gpu.state(Gpu::SOLID, Gpu::D_EQUAL, Gpu::R_BACK);

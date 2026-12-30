@@ -33,6 +33,7 @@ void PhysWorld::unplace(u32 k) {
 static bool upright(const mat3& m) { return m.c[1].y > 0.9999f; }
 void PhysWorld::addCols(u32 k, const std::vector<Col>* own) {
   Piece& p = pieces[k];
+  changed.push_back(p.box);
   auto put = [&](Col c) {
     c.piece = k; c.gone = false;
     u32 i = (u32)cols.size();
@@ -61,6 +62,7 @@ void PhysWorld::addCols(u32 k, const std::vector<Col>* own) {
   put(c);
 }
 void PhysWorld::dropCols(u32 k) {
+  if (!pieces[k].cols.empty()) changed.push_back(pieces[k].box);
   for (u32 i : pieces[k].cols) {
     Col& c = cols[i];
     c.gone = true;
@@ -250,6 +252,7 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   support(true);
   shaken.clear();
   std::fill(cellDirty.begin(), cellDirty.end(), 0);
+  changed.clear();
   int hung = 0, fixed = 0, solid = 0;
   for (auto& p : pieces) { hung += !!(p.flags & P_HUNG); fixed += !!(p.flags & P_FIXED); solid += !p.cols.empty(); }
   logf("phys: %zu pieces (%d fixed, %d solid, %d hung), %zu bonds, %zu ghosts, %.2f s", pieces.size(), fixed, solid, hung, nb, ghosts.size(), now() - t0);
@@ -399,6 +402,72 @@ static bool pushBox(float cx, float cz, float hx, float hz, float c, float s, fl
   x = cx + c * nx + s * nz; z = cz - s * nx + c * nz;
   return true;
 }
+// out of this one: is he in its way, between his knees (lo) and his head (hi)
+bool PhysWorld::pushCol(const Col& c, vec3& p, float r, float lo, float hi) const {
+  if (c.kind == C_BOX) return pushBox(c.x, c.z, c.hx, c.hz, c.c, c.s, r, p.x, p.z);
+  if (c.kind == C_CYL) {
+    float dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz, rr = c.r + r;
+    if (d2 >= rr * rr) return false;
+    float d = std::sqrt(d2);
+    if (d < 1e-5f) { dx = 1; dz = 0; d = 1; }
+    p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr;
+    return true;
+  }
+  const Prism& s = pieces[c.piece].shape;
+  if (c.kind == C_SLAB) {
+    vec2 q = s.flat(p), n, e = nearOnPoly(s.pts, q, &n);
+    float d = length(q - e);
+    bool in = polyHolds(s.pts, q);
+    if (!in && d >= r) return false;
+    vec2 way = in || d < 1e-5f ? n : (q - e) / d, to = e + way * r;
+    vec3 w = s.at(to, 0);
+    p.x = w.x; p.z = w.z;
+    return true;
+  }
+  if (c.kind == C_WALL) {
+    // as wide as it is between his knees and his head
+    bool swap = (s.ax + 1) % 3 == 1;
+    std::vector<vec2> a = s.pts;
+    vec2 e = swap ? vec2(1, 0) : vec2(0, 1);
+    cutPoly(a, e, hi - s.pos.y);
+    if (a.size() > 2) cutPoly(a, -e, -(lo - s.pos.y));
+    if (a.size() < 3) return false;
+    float u0 = 1e9f, u1 = -1e9f;
+    for (vec2 v : a) { float u = swap ? v.y : v.x; u0 = std::min(u0, u); u1 = std::max(u1, u); }
+    int hor = s.ax == 0 ? 2 : 0;
+    vec3 l;
+    l[hor] = (u0 + u1) * 0.5f; l[s.ax] = (s.lo + s.hi) * 0.5f;
+    vec3 m = s.pos + s.m * l;
+    return pushBox(m.x, m.z, (u1 - u0) * 0.5f, (s.hi - s.lo) * 0.5f, s.m.c[hor].x, -s.m.c[hor].z, r, p.x, p.z);
+  }
+  // at a slant: the nearest of it to the line up the middle of him
+  Obb o = obbOf(s);
+  vec3 a{p.x, clampv(o.c.y, lo, hi), p.z}, q;
+  for (int k = 0; k < 4; k++) {
+    vec3 l = mulT(o.m, a - o.c);
+    q = o.c + o.m * vec3(clampv(l.x, -o.h.x, o.h.x), clampv(l.y, -o.h.y, o.h.y), clampv(l.z, -o.h.z, o.h.z));
+    a.y = clampv(q.y, lo, hi);
+  }
+  vec3 d = a - q;
+  float l = length(d);
+  if (l >= r) return false;
+  vec3 n;
+  if (l > 1e-4f) n = d / l; else { n = vec3(p.x - o.c.x, 0, p.z - o.c.z); n = length(n) > 1e-4f ? normalize(n) : vec3(1, 0, 0); }
+  float hl = std::sqrt(n.x * n.x + n.z * n.z);
+  if (hl <= 0.35f) return false;
+  float out = (r - l) / hl;
+  p.x += n.x / hl * out; p.z += n.z / hl * out;
+  return true;
+}
+float PhysWorld::topOf(const Col& c, float x, float z, float r) const {
+  if (c.kind == C_BOX || c.kind == C_CYL) return c.y1;
+  float a, t;
+  if (heightOf(pieces[c.piece].shape, c, x, z, r, a, t)) return t;
+  // (only its edge: as high as that is there)
+  Obb o = obbOf(pieces[c.piece].shape);
+  vec3 l = mulT(o.m, vec3(x, o.c.y, z) - o.c), q = o.c + o.m * vec3(clampv(l.x, -o.h.x, o.h.x), clampv(l.y, -o.h.y, o.h.y), clampv(l.z, -o.h.z, o.h.z));
+  return q.y + 0.1f;
+}
 bool PhysWorld::push(vec3& p, float r, float h, u32* who) const {
   bool hit = false;
   Seen& seen = SEEN;
@@ -416,58 +485,47 @@ bool PhysWorld::push(vec3& p, float r, float h, u32* who) const {
         colSeen[i] = st;
         const Col& c = cols[i];
         if (c.flags & (COL_NOBLOCK | COL_HUMANPASS) || c.y1 <= lo || c.y0 >= hi) continue;
-        bool did = false;
-        if (c.kind == C_BOX) did = pushBox(c.x, c.z, c.hx, c.hz, c.c, c.s, r, p.x, p.z);
-        else if (c.kind == C_CYL) {
-          float dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz, rr = c.r + r;
-          if (d2 < rr * rr) { float d = std::sqrt(d2); if (d < 1e-5f) { dx = 1; dz = 0; d = 1; } p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; did = true; }
-        } else {
-          const Prism& s = pieces[c.piece].shape;
-          if (c.kind == C_SLAB) {
-            vec2 q = s.flat(p), n, e = nearOnPoly(s.pts, q, &n);
-            float d = length(q - e);
-            bool in = polyHolds(s.pts, q);
-            if (in || d < r) {
-              vec2 way = in || d < 1e-5f ? n : (q - e) / d, to = e + way * r;
-              vec3 w = s.at(to, 0);
-              p.x = w.x; p.z = w.z;
-              did = true;
-            }
-          } else if (c.kind == C_WALL) {
-            // as wide as it is between his knees and his head
-            bool swap = (s.ax + 1) % 3 == 1;
-            std::vector<vec2> a = s.pts;
-            vec2 e = swap ? vec2(1, 0) : vec2(0, 1);
-            cutPoly(a, e, hi - s.pos.y);
-            if (a.size() > 2) cutPoly(a, -e, -(lo - s.pos.y));
-            if (a.size() < 3) continue;
-            float u0 = 1e9f, u1 = -1e9f;
-            for (vec2 v : a) { float u = swap ? v.y : v.x; u0 = std::min(u0, u); u1 = std::max(u1, u); }
-            int hor = s.ax == 0 ? 2 : 0;
-            vec3 l;
-            l[hor] = (u0 + u1) * 0.5f; l[s.ax] = (s.lo + s.hi) * 0.5f;
-            vec3 m = s.pos + s.m * l;
-            did = pushBox(m.x, m.z, (u1 - u0) * 0.5f, (s.hi - s.lo) * 0.5f, s.m.c[hor].x, -s.m.c[hor].z, r, p.x, p.z);
-          } else {
-            // at a slant: the nearest of it to the line up the middle of him
-            Obb o = obbOf(s);
-            vec3 a{p.x, clampv(o.c.y, lo, hi), p.z}, q;
-            for (int k = 0; k < 4; k++) {
-              vec3 l = mulT(o.m, a - o.c);
-              q = o.c + o.m * vec3(clampv(l.x, -o.h.x, o.h.x), clampv(l.y, -o.h.y, o.h.y), clampv(l.z, -o.h.z, o.h.z));
-              a.y = clampv(q.y, lo, hi);
-            }
-            vec3 d = a - q;
-            float l = length(d);
-            if (l < r) {
-              vec3 n;
-              if (l > 1e-4f) n = d / l; else { n = vec3(p.x - o.c.x, 0, p.z - o.c.z); n = length(n) > 1e-4f ? normalize(n) : vec3(1, 0, 0); }
-              float hl = std::sqrt(n.x * n.x + n.z * n.z);
-              if (hl > 0.35f) { float out = (r - l) / hl; p.x += n.x / hl * out; p.z += n.z / hl * out; did = true; }
-            }
-          }
+        if (pushCol(c, p, r, lo, hi)) { moved = hit = true; if (who) *who = c.piece; }
+      }
+    });
+    if (!moved) break;
+  }
+  return hit;
+}
+bool PhysWorld::push(vec3& p, float r, float h, Way& way) const {
+  bool hit = false;
+  Seen& seen = SEEN;
+  auto& colSeen = seen.cols;
+  const vec3 want = p;
+  for (int turn = 0; turn < 3; turn++) {
+    bool moved = false;
+    Box3 b;
+    b.lo = {p.x - r - 0.1f, 0, p.z - r - 0.1f}; b.hi = {p.x + r + 0.1f, 0, p.z + r + 0.1f};
+    float lo = p.y + STEP_UP, hi = p.y + h;
+    u32 st = ++seen.st;
+    if (colSeen.size() < cols.size()) colSeen.resize(cols.size() + 256, 0);
+    squares(b, [&](size_t sq) {
+      for (u32 i : grid[sq].cols) {
+        if (colSeen[i] == st) continue;
+        colSeen[i] = st;
+        const Col& c = cols[i];
+        if (c.flags & (COL_NOBLOCK | COL_HUMANPASS) || c.y1 <= lo || c.y0 >= hi) continue;
+        const Piece& q = pieces[c.piece];
+        bool lies = q.state == LIES, loose = lies || q.flags & P_SHARD;
+        if (loose && way.through) continue;
+        vec3 was = p;
+        if (!pushCol(c, p, r, lo, hi)) continue;
+        if (loose) {
+          // (in it already: it does not keep him)
+          vec3 f = way.from ? *way.from : want;
+          bool in = way.from && pushCol(c, f, r - 0.04f, lo, hi);
+          float t = topOf(c, want.x, want.z, r * 0.8f);
+          // (a wall that still stands is one to climb only as far as it is broken down)
+          if (lies || t < p.y + 1.35f) way.top = std::max(way.top, t); else way.top = 1e9f;
+          if (in) { way.inside = true; p = was; continue; }
+          way.loose = true;
         }
-        if (did) { moved = hit = true; if (who) *who = c.piece; }
+        moved = hit = true;
       }
     });
     if (!moved) break;

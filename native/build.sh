@@ -58,12 +58,12 @@ game)
   LIBS="-ld3d11 -ldxgi -luuid -lgdi32 -lole32 -ldwmapi -lavrt -lwinmm -lshell32"
   C=$COOKED
   # (what changes often lies apart from what is large)
-  data look news.json=data/news.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex
+  data look news.json=data/news.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/tints.bin
   data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
   data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex
   data sounds $C/sounds.bin
-  for m in $MAPS; do [ -f $C/$m.map ] && data map_$m $C/$m.map $C/$m.sky; done
+  for m in $MAPS; do [ -f $C/$m.map ] && data map_$m $C/$m.map $C/$m.sky $(ls $C/$m.rooms 2>/dev/null); done
   compile $CORE $PHYSICS $ENGINE $MATCH $GAME
   for n in core:"ForceFire core" physics:"ForceFire physics" engine:"ForceFire engine" match:"ForceFire match"; do resource ${n%%:*} "${n#*:}"; done
   resource game ForceFire "$here/data/icon.ico"; resource launcher "ForceFire launcher" "$here/data/icon.ico"

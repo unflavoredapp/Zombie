@@ -9,7 +9,7 @@ static constexpr float UP = 0.5f, OVER = 1.3f, DOWN = 3.4f;
 void Nav::column(const PhysWorld& w, int cx, int cz, std::vector<Node>& out) const {
   float x = x0 + (cx + 0.5f) * CELL, z = z0 + (cz + 0.5f) * CELL, y = top, last = 1e9f;
   for (int k = 0; k < 8; k++) {
-    float g = w.ground(x, z, y, 0.16f);
+    float g = w.ground(x, z, y, 0.24f);
     if (g < bottom || g > last - 0.3f) break;
     float over = last;
     last = g;
@@ -21,7 +21,7 @@ void Nav::column(const PhysWorld& w, int cx, int cz, std::vector<Node>& out) con
       float h = tall ? 1.8f : 1.2f;
       if (w.ceiling(x, z, g + 0.3f, 0.2f) <= g + h) continue;
       for (int i = 0; i < 9 && !ok; i++) {
-        float px = x + OX[i], pz = z + OZ[i], pg = i ? w.ground(px, pz, y, 0.16f) : g;
+        float px = x + OX[i], pz = z + OZ[i], pg = i ? w.ground(px, pz, y, 0.24f) : g;
         if (std::fabs(pg - g) < 0.2f && w.fits({px, std::max(pg, g) + 0.02f, pz}, 0.355f, h - 0.01f)) ok = tall ? 1 : 2, at = i;
       }
     }
@@ -37,8 +37,9 @@ void Nav::build(const PhysWorld& w, vec3 lo, vec3 hi) {
   nx = (int)std::ceil((hi.x - lo.x) / CELL); nz = (int)std::ceil((hi.z - lo.z) / CELL);
   std::vector<std::vector<Node>> rows(nz);
   jobs().each(nz, [&](int z) { for (int x = 0; x < nx; x++) column(w, x, z, rows[z]); }, 4);
-  nodes.clear();
+  nodes.clear(); spare.clear(); queue.clear(); next_ = 0;
   col.assign((size_t)nx * nz, -1);
+  old.assign(col.size(), 0);
   for (int z = 0; z < nz; z++) for (auto& n : rows[z]) {
     i32& c = col[(size_t)z * nx + n.cx];
     n.next = c;
@@ -106,27 +107,53 @@ void Nav::parts() {
   for (int k = 1; k <= id; k++) if (size[k] > size[big]) big = k;
   for (auto& n : nodes) n.part = n.part == big ? 1 : n.part == 1 ? big : n.part;
 }
-void Nav::refresh(const PhysWorld& w, const Box3& b) {
-  int ax = (int)std::floor((b.lo.x - x0) / CELL) - 1, bx = (int)std::floor((b.hi.x - x0) / CELL) + 1, az = (int)std::floor((b.lo.z - z0) / CELL) - 1, bz = (int)std::floor((b.hi.z - z0) / CELL) + 1;
-  ax = std::max(0, ax); az = std::max(0, az); bx = std::min(nx - 1, bx); bz = std::min(nz - 1, bz);
-  std::vector<Node> fresh;
-  for (int z = az; z <= bz; z++) for (int x = ax; x <= bx; x++) {
-    fresh.clear();
+void Nav::stale(const Box3& b) {
+  if (old.size() != col.size()) old.assign(col.size(), 0);
+  int ax = std::max(0, (int)std::floor((b.lo.x - x0) / CELL) - 1), bx = std::min(nx - 1, (int)std::floor((b.hi.x - x0) / CELL) + 1), az = std::max(0, (int)std::floor((b.lo.z - z0) / CELL) - 1), bz = std::min(nz - 1, (int)std::floor((b.hi.z - z0) / CELL) + 1);
+  for (int z = az; z <= bz; z++) for (int x = ax; x <= bx; x++) { size_t k = (size_t)z * nx + x; if (!old[k]) { old[k] = 1; queue.push_back((i32)k); } }
+}
+int Nav::mend(const PhysWorld& w, int most) {
+  static thread_local std::vector<Node> fresh;
+  static thread_local std::vector<i32> had;
+  size_t from = next_;
+  for (; next_ < queue.size() && most > 0; next_++, most--) {
+    size_t k = (size_t)queue[next_];
+    old[k] = 0;
+    int x = (int)(k % nx), z = (int)(k / nx);
+    fresh.clear(); had.clear();
     column(w, x, z, fresh);
-    i32& c = col[(size_t)z * nx + x];
-    // (the old ones' own places are taken again as far as they go)
-    std::vector<i32> had;
-    for (i32 n = c; n >= 0; n = nodes[n].next) had.push_back(n);
-    int part = had.empty() ? 1 : nodes[had[0]].part;
-    c = -1;
-    for (size_t k = 0; k < fresh.size(); k++) {
-      Node n = fresh[k];
-      n.part = part; n.next = c;
-      if (k < had.size()) { nodes[had[k]] = n; c = had[k]; } else { c = (i32)nodes.size(); nodes.push_back(n); }
+    // (the old ones' own places are taken again as far as they go, and what hung together before still does)
+    for (i32 n = col[k]; n >= 0; n = nodes[n].next) had.push_back(n);
+    i32 first = -1;
+    std::vector<i32> parts;
+    for (auto& n : fresh) {
+      int part = 0;
+      float bd = 0.6f;
+      for (i32 h : had) if (std::fabs(nodes[h].y - n.y) < bd) bd = std::fabs(nodes[h].y - n.y), part = nodes[h].part;
+      if (!part) {
+        // (new there: it belongs to what lies beside it)
+        static const int DX[4] = {1, 0, -1, 0}, DZ[4] = {0, 1, 0, -1};
+        for (int d = 0; d < 4 && part != 1; d++) {
+          int u = x + DX[d], v = z + DZ[d];
+          if (u < 0 || v < 0 || u >= nx || v >= nz) continue;
+          for (i32 m = col[(size_t)v * nx + u]; m >= 0; m = nodes[m].next) if (std::fabs(nodes[m].y - n.y) <= OVER && (!part || nodes[m].part == 1)) part = nodes[m].part;
+        }
+      }
+      parts.push_back(part);
     }
-    for (size_t k = fresh.size(); k < had.size(); k++) { nodes[had[k]].y = -1e9f; nodes[had[k]].next = -1; }
+    for (size_t i = 0; i < fresh.size(); i++) {
+      Node n = fresh[i];
+      n.part = parts[i]; n.next = first;
+      if (i < had.size()) { nodes[had[i]] = n; first = had[i]; }
+      else if (!spare.empty()) { first = spare.back(); spare.pop_back(); nodes[first] = n; }
+      else { first = (i32)nodes.size(); nodes.push_back(n); }
+    }
+    for (size_t i = fresh.size(); i < had.size(); i++) { nodes[had[i]].y = -1e9f; nodes[had[i]].next = -1; nodes[had[i]].part = 0; spare.push_back(had[i]); }
+    col[k] = first;
   }
-  walls(ax - 1, az - 1, bx + 1, bz + 1);
+  for (size_t i = from; i < next_; i++) { int x = queue[i] % nx, z = queue[i] / nx; walls(x, z, x, z); }
+  if (next_ >= queue.size()) { queue.clear(); next_ = 0; }
+  return (int)(queue.size() - next_);
 }
 vec3 Nav::place(int n) const { const Node& a = nodes[n]; return {x0 + (a.cx + 0.5f) * CELL + a.ox * 0.01f, a.y, z0 + (a.cz + 0.5f) * CELL + a.oz * 0.01f}; }
 int Nav::nodeAt(vec3 p, float up) const {
@@ -243,5 +270,10 @@ void Nav::markDanger(vec3 p, float much) {
     if (d > R) continue;
     for (i32 n = col[(size_t)z * nx + x]; n >= 0; n = nodes[n].next) if (std::fabs(nodes[n].y - p.y) < 2) nodes[n].danger = (u16)std::min(400.0f, nodes[n].danger + much * (1 - d / R));
   }
+}
+void Nav::shun(vec3 p) {
+  int n = nodeAt(p, 0.6f);
+  if (n < 0 || std::fabs(nodes[n].y - p.y) > 1) return;
+  nodes[n].danger = (u16)std::min(20000, nodes[n].danger + 4000);
 }
 void Nav::calm(float k) { for (auto& n : nodes) if (n.danger) n.danger = (u16)(n.danger * k); }

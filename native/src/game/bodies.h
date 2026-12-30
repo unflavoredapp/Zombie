@@ -44,6 +44,7 @@ class Man {
   void blow() { act = 2; actT = 0; actDur = 0.66f; side ^= 1; }
   void toss() { act = 3; actT = 0; actDur = 0.66f; }
   void put() { act = 4; actT = 0; actDur = 1.2f; }
+  void patch(float secs) { act = 5; actT = 0; actDur = secs; }   // the injector, into his own arm
   void struck(vec3 dir, float power, bool head);
   void die(vec3 dir, float power, bool head);
   // lod: how fine (0 the finest); onlyShadow: our own
@@ -56,10 +57,14 @@ class Man {
   void reset() { *this = Man(); }
 
  private:
+  float hip = 0, turnT = 0, yawWas = 0, stepW = 0;   // his feet stay where they are while he looks about: how far off his hips are, and the step that brings them round
+  vec3 velS;                        // (how he went a moment ago: he leans into a start and a stop)
   float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, workW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
   int act = 0, side = 0;
   std::string deadBy;
   bool wasDead = false, first = true;
   struct Shake { float f = 0, vf = 0, r = 0, vr = 0, t = 0, vt = 0, h = 0, vh = 0, k = 0; } jerk;
   std::vector<mat4> last;
+  void turn(int b, vec3 at, quat q);
+  void reach(int up, int fore, int hand, vec3 to, vec3 pole);
 };

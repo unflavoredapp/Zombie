@@ -7,38 +7,44 @@ void BotMind::begin(Match& m, Player& p) {
   rng = Rng((u64)p.id * 7717 + m.def.seed * 131 + 5);
   float r = rng.f();
   skill = sat(m.def.skill * 0.75f + r * 0.4f - 0.05f);
-  temper = rng.i(0, 3);
   p.kit = Match::kitOf(p.name);
-  if (p.kit.klass == 3) temper = 3; else if (temper == 3) temper = 0;   // (who carries a scope plays like it)
+  // (few sit and wait: some of those with a scope, and one in ten of the others)
+  camps = rng.chance(p.kit.klass == 3 ? 0.5f : 0.1f);
+  temper = p.kit.klass == 3 ? 3 : camps ? 1 : rng.chance(0.6f) ? 0 : 2;
+  nerve = rng.f(); grip = sat(mixf(0.30f, 0.80f, skill) + rng.f(-0.12f, 0.12f));
   p.card = rng.i(0, 9); p.pic = rng.i(0, 11); p.border = rng.i(0, 9);
 }
 void BotMind::newRound(Match& m) {
-  way.clear(); hasGoal = holding = hasWatch = false; target = NOONE; job = rng.i(0, 5);
+  way.clear(); hasGoal = holding = hasWatch = false; target = aimAt = NOONE; job = rng.i(0, 5);
   for (auto& f : foes) f = {};
-  heardT = -99;
-  (void)m;
+  heardT = -99; fleeT = 0;
+  been.assign(m.places.size(), -99.0f);
+  quietT = roundT = (float)m.time; hunchT = quietT + rng.f(6, 10);
 }
-void BotMind::heardShot(Match& m, const Player& by, vec3 at, float loud) {
+void BotMind::heardShot(Match& m, const Player& by, vec3 at_, float loud) {
   const Player& p = m.pl[who];
   if (!p.alive || !m.foes(p, by)) return;
-  float d = dist(p.p, at);
+  float d = dist(p.p, at_), t = (float)m.time;
   if (d > loud) return;
   // (the nearer, the better he knows where it came from)
   float err = 1 + d * 0.16f * (1.2f - skill);
-  heardAt = at + vec3(rng.gauss() * err, 0, rng.gauss() * err);
-  heardT = (float)m.time;
+  heardAt = at_ + vec3(rng.gauss() * err, 0, rng.gauss() * err);
+  heardT = t;
   Seen& f = foes[by.id];
-  if (!f.now && m.time - f.t > 1.0) { f.p = heardAt; f.v = {}; f.t = (float)m.time - 1.5f; }
-  if (d < 22 && !holding && rng.chance(0.4f)) hasGoal = false;
+  if (!f.now && t - f.t > 1.0f) { f.p = heardAt; f.v = {}; f.t = t - 1.5f; }
+  // (whoever is not at something already goes and sees what it is)
+  if (d < 40 && !camps && rng.chance(holding ? 0.25f : 0.08f)) hasGoal = holding = false, nextGoal = std::min(nextGoal, t + rng.f(0.1f, 0.5f));
 }
 void BotMind::heardDeath(Match& m, const Player& dead, int by) {
   if (dead.id < 128) foes[dead.id].now = false, foes[dead.id].t = -99;
   if (target == dead.id) target = NOONE;
   const Player& me = m.pl[who];
-  if (by == who && me.alive) { nextGoal = std::min(nextGoal, (float)m.time + rng.f(0.3f, 1.4f)); }
+  if (by == who && me.alive) { nextGoal = std::min(nextGoal, (float)m.time + rng.f(0.2f, 0.9f)); }
   // (a mate falls near by: whoever did it is over there)
   else if (by != NOONE && me.alive && !m.foes(me, dead) && dist(me.p, dead.p) < 25 && m.foes(me, m.pl[by])) { Seen& f = foes[by]; if (m.time - f.t > 1) { f.p = m.pl[by].p + vec3(rng.gauss(), 0, rng.gauss()) * 3.0f; f.t = (float)m.time - 1; } }
 }
+int BotMind::kit(const Player& p) const { for (int s = 0; s < SLOTS; s++) if (p.slot[s].item && p.slot[s].item == guns.hp && p.slot[s].spare > 0) return s; return -1; }
+
 // ---------------------------------------------------------------- what he sees
 void BotMind::look(Match& m, Player& p) {
   vec3 eye = p.eyeAt(), way_ = lookDir(yaw, pitch);
@@ -61,18 +67,31 @@ void BotMind::look(Match& m, Player& p) {
   }
   // whoever struck him: he knows whence
   if (p.hurtT < 0.2f && p.lastFoe != NOONE && !foes[p.lastFoe].now) { Seen& f = foes[p.lastFoe]; f.p = m.pl[p.lastFoe].p + vec3(rng.gauss(), 0, rng.gauss()) * 1.5f; f.t = t - 0.4f; hasGoal = hasGoal && !holding; }
+  if (pick != NOONE || p.hurtT < 0.3f) quietT = t;
   if (pick != target) {
     if (pick != NOONE) {
       float l = dist(p.p, m.pl[pick].p), c = dot(normalize(m.pl[pick].p + vec3(0, 1.2f, 0) - eye), way_);
       // (how long it takes him to know what he sees)
-      reactT = mixf(0.42f, 0.15f, skill) + l * 0.003f + (1 - sat(c)) * 0.28f + (m.pl[pick].st != STANDS_UP ? 0.12f : 0) + rng.f(0, 0.12f);
+      reactT = mixf(0.46f, 0.18f, skill) + l * 0.003f + (1 - sat(c)) * 0.28f + (m.pl[pick].st != STANDS_UP ? 0.12f : 0) + rng.f(0, 0.14f);
       if (foes[pick].t - lostT < 1.2f && lostT > 0) reactT *= 0.4f;
-      offX = rng.gauss() * (0.05f + 0.5f / std::max(6.0f, l)); offY = rng.gauss() * 0.03f;
       burst = 0; rest = 0;
     } else lostT = t;
     target = pick;
   }
 }
+// the places worth a look: he has been to one when he stands near it and sees it. His mates tell him of theirs
+void BotMind::sweep(Match& m, Player& p) {
+  float t = (float)m.time;
+  if (been.size() != m.places.size()) been.assign(m.places.size(), -99.0f);
+  for (size_t k = 0; k < m.places.size(); k++) {
+    vec3 q = m.places[k] + vec3(0, 1.1f, 0);
+    float d = dist(q, p.eyeAt());
+    if (d > 15 || t - been[k] < 1 || (d > 4 && dot(normalize(q - p.eyeAt()), lookDir(yaw, 0)) < 0.3f) || !m.world.clear(p.eyeAt(), q)) continue;
+    been[k] = t;
+    if (m.def.mode != M_FFA) for (auto& o : m.minds) if (o.get() != this && m.pl[o->who].team == p.team && o->been.size() == been.size()) o->been[k] = std::max(o->been[k], t - 3);
+  }
+}
+
 // ---------------------------------------------------------------- where he goes
 bool BotMind::go(Match& m, Player& p, vec3 to) {
   way.clear(); at = 0;
@@ -81,6 +100,17 @@ bool BotMind::go(Match& m, Player& p, vec3 to) {
   holding = false; stuckT = 0;
   return hasGoal;
 }
+// somewhere near where whoever is at `from` does not see him
+bool BotMind::cover(Match& m, Player& p, vec3 from) {
+  vec3 r, best;
+  float bs = 1e9f;
+  for (int i = 0; i < 12; i++) {
+    if (!m.nav.random(rng, p.p, 11, r) || dist(r, p.p) < 1.5f || m.world.clear(from, r + vec3(0, 1.3f, 0))) continue;
+    float s = dist(r, p.p) - 0.5f * dist(r, from);
+    if (s < bs) bs = s, best = r;
+  }
+  return bs < 1e8f && go(m, p, best);
+}
 // (of the side that has to undo it, whoever is nearest: he sees to it, the others see to those who would keep him from it)
 static bool undoes(const Match& m, const Player& p) {
   if (m.bomb.s != Match::Bomb::ARMED || p.team == m.attackers) return false;
@@ -88,35 +118,77 @@ static bool undoes(const Match& m, const Player& p) {
   for (auto& q : m.pl) if (q.used && q.alive && q.team == p.team && q.id != p.id) { float e = dist(q.p, m.bomb.p); if (e < d || (e == d && q.id < p.id)) return false; }
   return true;
 }
+// after them: where he last knew one to be, where it was loud, and else where nobody has looked for the longest. The longer it stays quiet, the surer he
+// gets where the last of them has to be
+bool BotMind::hunt(Match& m, Player& p) {
+  float t = (float)m.time;
+  int near_ = NOONE;
+  float bd = 1e9f;
+  for (auto& e : m.pl) if (e.used && e.alive && e.id < 128 && m.foes(p, e)) { Seen& f = foes[e.id]; if (t - f.t < 11 && dist(p.p, f.p) > 2.5f) { float d = dist(p.p, f.p) + (t - f.t) * 3; if (d < bd) bd = d, near_ = e.id; } }
+  if (near_ != NOONE && rng.chance(0.9f)) {
+    Seen& f = foes[near_];
+    vec3 q = f.p + f.v * std::min(1.2f, t - f.t);
+    // (straight at them, or round the side)
+    if (temper == 2 || temper == 3 || rng.chance(0.3f)) { vec3 d = normalize(vec3(q.x - p.p.x, 0, q.z - p.p.z)), sd = cross(d, vec3(0, 1, 0)) * (rng.chance(0.5f) ? 9.0f : -9.0f); vec3 r; if (m.nav.random(rng, q + sd, 5, r)) q = r; }
+    if (go(m, p, q)) { watch = f.p + vec3(0, 1.3f, 0); hasWatch = true; return true; }
+  }
+  if (t - heardT < 8 && dist(p.p, heardAt) > 4 && rng.chance(0.75f)) { vec3 r; if (m.nav.random(rng, heardAt, 5, r) && go(m, p, r)) return true; }
+  if (t > hunchT) {
+    hunchT = t + rng.f(5, 8.5f);
+    float quiet = t - quietT;
+    if (quiet > 9) {
+      int e_ = NOONE;
+      float d_ = 1e9f;
+      for (auto& e : m.pl) if (e.used && e.alive && m.foes(p, e)) { float d = dist(e.p, p.p) * rng.f(0.7f, 1.3f); if (d < d_) d_ = d, e_ = e.id; }
+      vec3 r;
+      if (e_ != NOONE && m.nav.random(rng, m.pl[e_].p, std::max(5.0f, 30 - quiet * 0.9f), r) && go(m, p, r)) return true;
+    }
+  }
+  int best = -1;
+  float bs = -1e9f;
+  for (size_t k = 0; k < m.places.size() && k < been.size(); k++) {
+    float d = dist(m.places[k], p.p), s = std::min(70.0f, t - been[k]) - d * 0.75f + rng.f(0, 14);
+    if (d < 5) continue;
+    if (m.def.mode != M_FFA) for (auto& o : m.minds) if (o.get() != this && o->hasGoal && m.pl[o->who].alive && m.pl[o->who].team == p.team && dist(o->goal, m.places[k]) < 8) s -= 16;
+    if (s > bs) bs = s, best = (int)k;
+  }
+  if (best >= 0) { been[best] = std::max(been[best], t - 40); if (go(m, p, m.places[best])) return true; }
+  vec3 r;
+  return m.nav.random(rng, p.p, 26, r) && go(m, p, r);
+}
 void BotMind::choose(Match& m, Player& p) {
   const Json& a = m.arena();
   float t = (float)m.time, lv = m.level();
   auto P = [&](const Json& q) { return vec3(q[0].f(), lv + 0.1f, q[1].f()); };
-  auto hold = [&](float secs, vec3 at_) { holdT = secs; watch = at_; hasWatch = true; };
+  // (how long he stays where he comes to: whoever camps, long; anybody else for a look round)
+  auto hold = [&](float secs, vec3 at_, bool see = true) { holdT = camps ? secs : std::min(secs, rng.f(0.3f, 1.8f)); watch = at_; hasWatch = see; };
   hasWatch = false;
+  holdT = camps ? rng.f(3, 8) : rng.f(0, 0.9f);
   if (m.rounds_()) {
     const Json& b = a["bomb"];
     const auto& B = m.bomb;
-    int side = p.team == m.attackers ? 0 : 1;
-    int mates = 0, mine = 0;
-    for (auto& q : m.pl) if (q.used && q.team == p.team) { if (q.id < p.id) mine++; mates++; }
+    int side = p.team == m.attackers ? 0 : 1, mates = 0, mine = 0, theirs = 0;
+    for (auto& q : m.pl) if (q.used && q.alive) { if (q.team != p.team) theirs++; else { if (q.id < p.id) mine++; mates++; } }
+    // (one left of either side: that is what there is to do now)
+    bool last = mates == 1 || theirs <= 1;
     if (side == 0) {
-      if (B.s == Match::Bomb::LIES && (mine % 3 == 0 || dist(p.p, B.p) < 18)) { if (go(m, p, B.p)) return; }
+      if (B.s == Match::Bomb::LIES && (last || mine % 3 == 0 || dist(p.p, B.p) < 18)) { if (go(m, p, B.p)) return; }
       if (B.s == Match::Bomb::ARMED) {
         const Json& keep = b["plan"][B.site]["keep"];
         const Json& k = keep[(size_t)rng.i(0, std::max(0, (int)keep.size() - 1))];
         vec3 q{k[0].f(), k[4].f() > 0 ? a["up"]["y"].f(lv) : lv, k[1].f()};
-        if (go(m, p, q)) { hold(rng.f(8, 20), {k[2].f(), lv + 1.2f, k[3].f()}); return; }
+        if (go(m, p, q)) { hold(rng.f(8, 20), {k[2].f(), lv + 1.2f, k[3].f()}); if (!camps) holdT = rng.f(1.5f, 4.5f); return; }
       }
       int s = (int)((m.def.seed + m.round) % 2);
       if (!p.bomb && mine % 4 == 3) s ^= 1;
       const Json& site = b["sites"][s];
       vec3 to{site["x"].f(), lv, site["z"].f()};
       if (p.bomb && dist(p.p, to) < 2.4f) return;
+      if (!p.bomb && (last || t - roundT > 45 || (mine % 4 == 2 && t - roundT > 14)) && hunt(m, p)) return;
       if (!p.bomb) to += vec3(rng.f(-6, 6), 0, rng.f(-6, 6));
       // by one of the ways there is, the first time
       const Json& ways = b["plan"][s]["ways"];
-      if (!p.bomb && ways.size() && dist(p.p, to) > 30 && rng.chance(0.7f)) { const Json& w = ways[(size_t)(job % (int)ways.size())]; const Json& last = w[w.size() - 1]; if (go(m, p, P(last))) { hold(rng.f(1, 5), to + vec3(0, 1.2f, 0)); return; } }
+      if (!p.bomb && ways.size() && dist(p.p, to) > 30 && rng.chance(0.7f)) { const Json& w = ways[(size_t)(job % (int)ways.size())]; const Json& last_ = w[w.size() - 1]; if (go(m, p, P(last_))) { hold(rng.f(1, 5), to + vec3(0, 1.2f, 0)); return; } }
       go(m, p, to);
       hold(rng.f(2, 6), to + vec3(0, 1.2f, 0));
       return;
@@ -127,40 +199,29 @@ void BotMind::choose(Match& m, Player& p) {
       for (int i = 0; i < 8; i++) if (m.nav.random(rng, B.p, 9, r) && dist(r, B.p) > 2.5f && m.world.clear(r + vec3(0, 1.4f, 0), B.p + vec3(0, 0.8f, 0)) && go(m, p, r)) { hold(rng.f(3, 8), r + (r - B.p) * 3 + vec3(0, 1.3f, 0)); return; }
       if (go(m, p, B.p)) return;
     }
+    // (some go out from the first on, the others when nothing has come for a while)
+    if ((last || (!camps && (mine % 3 == 2 || t - roundT > 26 + 7 * (mine % 4)))) && hunt(m, p)) return;
     int s = mine % 2;
     if (heardT > t - 8 && rng.chance(0.4f)) { if (go(m, p, heardAt)) { hold(rng.f(2, 5), heardAt); return; } }
     const Json& hs = b["plan"][s]["hold"];
-    const Json& k = hs[(size_t)((mine / 2 + job) % std::max(1, (int)hs.size()))];
+    // (each time another of them: he goes his rounds)
+    const Json& k = hs[(size_t)((mine / 2 + job++) % std::max(1, (int)hs.size()))];
     vec3 q{k[0].f(), k[4].f() > 0 ? a["up"]["y"].f(lv) : lv, k[1].f()};
-    if (go(m, p, q)) hold(rng.f(14, 34), {k[2].f(), lv + 1.3f, k[3].f()});
+    if (go(m, p, q)) { hold(rng.f(12, 26), {k[2].f(), lv + 1.3f, k[3].f()}); if (!camps) holdT = rng.f(1.5f, 5); }
     return;
-  }
-  // ---- whoever he saw or heard last
-  int near_ = NOONE;
-  float bd = 1e9f;
-  for (auto& e : m.pl) if (e.used && e.alive && e.id < 128 && m.foes(p, e)) { Seen& f = foes[e.id]; if (t - f.t < 9) { float d = dist(p.p, f.p) + (t - f.t) * 4; if (d < bd) bd = d, near_ = e.id; } }
-  if (near_ != NOONE && temper != 3 && rng.chance(temper == 1 ? 0.35f : 0.8f)) {
-    vec3 q = foes[near_].p;
-    if (temper == 2 || rng.chance(0.35f)) { vec3 d = normalize(vec3(q.x - p.p.x, 0, q.z - p.p.z)), sd = cross(d, vec3(0, 1, 0)) * (rng.chance(0.5f) ? 9.0f : -9.0f); vec3 r; if (m.nav.random(rng, q + sd, 5, r)) q = r; }
-    if (go(m, p, q)) { hold(rng.f(0.6f, 2.5f), foes[near_].p + vec3(0, 1.3f, 0)); return; }
   }
   // ---- a place to shoot from, up high
   const Json& up = a["up"]["spots"];
-  if (up.size() && rng.chance(temper == 3 ? 0.6f : temper == 1 ? 0.45f : 0.14f)) {
+  if (up.size() && rng.chance(temper == 3 ? 0.4f : camps ? 0.45f : 0.06f)) {
     const Json& k = up[(size_t)rng.i(0, (int)up.size() - 1)];
-    if (go(m, p, {k[0].f(), a["up"]["y"].f(lv), k[1].f()})) { hold(rng.f(8, 26), {k[2].f(), lv + 1.3f, k[3].f()}); return; }
+    if (go(m, p, {k[0].f(), a["up"]["y"].f(lv), k[1].f()})) { hold(rng.f(8, 24), {k[2].f(), lv + 1.3f, k[3].f()}); return; }
   }
-  const Json &posts = a["posts"], &hot = a["hot"], &labels = a["labels"];
-  for (int k = 0; k < 4; k++) {
-    float r = rng.f();
-    vec3 q;
-    if (r < 0.45f && posts.size()) { const Json& j = posts[(size_t)rng.i(0, (int)posts.size() - 1)]; q = {j["x"].f(), j["y"].f(lv), j["z"].f()}; }
-    else if (r < 0.8f && hot.size()) q = P(hot[(size_t)rng.i(0, (int)hot.size() - 1)]) + vec3(rng.f(-4, 4), 0, rng.f(-4, 4));
-    else if (labels.size()) q = P(labels[(size_t)rng.i(0, (int)labels.size() - 1)]);
-    else if (!m.nav.random(rng, p.p, 30, q)) continue;
-    if (dist(p.p, q) < 8) continue;
-    if (go(m, p, q)) { hold(temper == 1 ? rng.f(5, 16) : rng.f(0.4f, 3.5f), {}); hasWatch = false; return; }
+  if (camps && a["posts"].size() && rng.chance(0.7f)) {
+    const Json& posts = a["posts"];
+    const Json& j = posts[(size_t)rng.i(0, (int)posts.size() - 1)];
+    if (go(m, p, {j["x"].f(), j["y"].f(lv), j["z"].f()})) { hold(rng.f(6, 18), {}, false); return; }
   }
+  hunt(m, p);
 }
 void BotMind::walk(Match& m, Player& p, Cmd& c, bool fight) {
   float t = (float)m.time;
@@ -171,6 +232,14 @@ void BotMind::walk(Match& m, Player& p, Cmd& c, bool fight) {
     if (l < (at + 1 < way.size() ? 0.42f : 0.55f) && std::fabs(d.y) < 1.3f) at++; else break;
   }
   if (at >= way.size()) { holding = true; hasGoal = false; holdT += t; return; }
+  // (the way goes on over his head: he has come down off it. Another one, from where he is now)
+  if (p.ground && way[at].p.y - p.p.y > 1.5f && std::hypot(way[at].p.x - p.p.x, way[at].p.z - p.p.z) < (way[at].p.y - p.p.y) * 0.7f && t > againT) {
+    againT = t + 0.7f;
+    float until = holdT;
+    bool see = hasWatch;
+    if (!go(m, p, vec3(goal)) || at >= way.size()) { hasGoal = false; nextGoal = 0; return; }
+    holdT = until; hasWatch = see;
+  }
   const WayPoint& w = way[at];
   vec3 d = w.p - p.p;
   float l = std::hypot(d.x, d.z);
@@ -181,79 +250,151 @@ void BotMind::walk(Match& m, Player& p, Cmd& c, bool fight) {
     if (length2(e) > 0.01f) d = w.p + normalize(e) * 1.2f - p.p;
   }
   c.free = true; c.way = std::atan2(-d.x, -d.z);
+  const float s_ = t - stuckT;
+  // (on top of something no way leads over: straight off it, one way, until he is down)
+  if (t < offT) { c.way = offWay; l = 9; if (!m.world.fits(p.p + lookDir(offWay, 0) * 0.3f, 0.3f, 1.75f)) c.b |= BT_CROUCH; if (p.p.y < offY - 0.5f) offT = 0; }
+  else if (p.ground && t > nextOff) {
+    nextOff = t + 0.4f;
+    int n = m.nav.nodeAt(p.p, 0.6f);
+    if (n < 0 || p.p.y - m.nav.place(n).y > 0.75f) {
+      // (the way there is least to go, of eight: to where one comes down)
+      float bl = 1e9f, a0 = rng.f() * TAU;
+      for (int k = 0; k < 8; k++) {
+        float a = a0 + k * TAU / 8;
+        for (float q = 0.4f; q < 5; q += 0.4f) {
+          vec3 e = p.p + lookDir(a, 0) * q;
+          if (!m.world.fits(e + vec3(0, 0.05f, 0), 0.3f, 1.15f)) break;
+          if (m.world.ground(e.x, e.z, p.p.y, 0.25f) < p.p.y - 0.6f) { if (q < bl) bl = q, offWay = a; break; }
+        }
+      }
+      if (bl < 99) { offT = t + 0.35f + bl / 3.0f; offY = p.p.y; c.way = offWay; l = 9; }
+    }
+  }
+  // (not in one another's shadow: a step aside from whoever goes there too, and he does not tread on the heels of the one before him)
+  if (l > 0.5f && !(w.how & 3)) {
+    vec3 off, dir = lookDir(c.way, 0);
+    bool behind = false;
+    for (auto& q : m.pl) {
+      if (!q.used || !q.alive || q.id == p.id || std::fabs(q.p.y - p.p.y) > 1.2f) continue;
+      vec3 e = p.p - q.p;
+      e.y = 0;
+      float g_ = length(e);
+      if (g_ > 1.9f || g_ < 1e-3f) continue;
+      off += e / g_ * ((1.9f - g_) / 1.9f);
+      if (g_ < 1.5f && dot(e, dir) < -0.6f * g_ && dot(q.v, dir) > 1 && !fight) behind = true;
+    }
+    off -= dir * dot(off, dir);
+    if (length2(off) > 0.01f) { vec3 to = normalize(dir + off * 0.9f); if (m.nav.line(p.p, p.p + to * 0.9f)) c.way = std::atan2(-to.x, -to.z); }
+    if (behind && s_ < 0.4f) { c.free = false; return; }
+  }
   if (w.how & 2 || (at + 1 < way.size() && way[at + 1].how & 2 && l < 1)) c.b |= BT_CROUCH;
   if (w.how & 1 && l < 1.15f && p.ground && !(p.was & BT_JUMP)) c.b |= BT_JUMP;
   if (w.how & 1 && !p.ground) c.b |= BT_JUMP;
-  bool calm = !fight && t - heardT > 2.5f && p.hurtT > 3;
-  if (!fight && (calm || temper == 0) && p.stamina > 12 && l > 1.6f && !(w.how & 3) && !low) c.b |= BT_SPRINT;
+  // (he runs unless somebody may be just round there; whoever runs from something runs anyway)
+  bool calm = !fight && t - heardT > 1.6f && p.hurtT > 2, near_ = false;
+  if (!fight) for (auto& f : foes) if (t - f.t < 6 && dist(f.p, p.p) < 13) { near_ = true; break; }
+  if (((calm && !near_) || (temper == 0 && !fight && !near_) || t < fleeT) && p.stamina > 12 && l > 1.4f && !(w.how & 3) && !low && p.useT <= 0) c.b |= BT_SPRINT;
   // (nothing doing: over it, round it, another way)
   if (dist(vec3(p.p.x, 0, p.p.z), vec3(lastPos.x, 0, lastPos.z)) > 0.4f) { lastPos = p.p; stuckT = t; }
   if (stuckT == 0) stuckT = t;
   float s = t - stuckT;
   if (s > 0.45f && !(p.was & BT_JUMP) && p.ground) c.b |= BT_JUMP;
   if (s > 0.9f) c.way += std::sin(t * 3 + who) * 1.2f;
-  if (s > 2.2f) { hasGoal = false; way.clear(); stuckT = t; nextGoal = 0; }
+  if (s > 2.2f) { m.nav.shun(w.p); hasGoal = false; way.clear(); stuckT = t; nextGoal = 0; }   // (it does not go there, whatever the map says: round it, for a while)
+}
+
+// ---------------------------------------------------------------- his aim
+// where he means to point it. What he sees is a moment old; he puts the sight there, off by more the further it had to go, sees that it is off and does
+// it again a few times a second. Between that his hand goes on the way they were going. The gun climbs, and he holds some of it down, late
+void BotMind::sight(Match& m, Player& p, vec3 foe, vec3 v, float h, bool anew) {
+  if (anew) { for (auto& q : trail) q = foe - v * 0.1f; aimT = 0; holdYaw = holdPitch = 0; }
+  trail[trailAt++ & 31] = foe;
+  int late = (int)(mixf(17, 8, skill));
+  auto was = [&](int k) { return trail[(trailAt - 1 - std::min(k, 31)) & 31]; };
+  vec3 eye = p.eyeAt(), old = was(late), goes = (old - was(std::min(31, late + 8))) * (60.0f / 8);
+  if (late + 8 > 31) goes = v;
+  float l = std::max(1.0f, dist(old, p.p));
+  const GunDef* d = guns.of(p.held().item);
+  if ((aimT -= TICK) <= 0) {
+    aimT = mixf(0.34f, 0.17f, skill) * rng.f(0.7f, 1.4f);
+    float ahead = late * TICK * rng.f(0.5f, 1.15f) + (d && d->speed < 200 ? l / d->speed : 0);
+    vec3 q = old + goes * ahead + vec3(0, h, 0) - eye;
+    float y = std::atan2(-q.x, -q.z), x = std::atan2(q.y, std::hypot(q.x, q.z)), far = std::min(1.2f, std::hypot(wrapA(y - yaw), x - pitch));
+    float wild = (mixf(0.030f, 0.010f, skill) + mixf(0.16f, 0.07f, skill) * far + mixf(0.22f, 0.11f, skill) / std::max(3.0f, l))
+               * (1 + std::min(1.2f, length(goes) * 0.10f) + std::min(0.9f, length(p.v) * 0.07f)) * (p.hurtT < 0.4f ? 1.5f : 1) * (p.aiming ? 0.85f : 1.1f);
+    baseYaw = y + rng.gauss() * wild; basePitch = x + rng.gauss() * wild * 0.55f;
+    vec3 f = normalize(vec3(q.x, 0, q.z)), side{-f.z, 0, f.x};
+    swingYaw = -dot(goes, side) / l * rng.f(0.45f, 1.1f); swingPitch = goes.y / l * 0.5f;
+  } else baseYaw += swingYaw * TICK, basePitch += swingPitch * TICK;
+  // (a hand is never still)
+  float th = ease(2.4f, TICK), kick = std::sqrt(2 * 2.4f * TICK), shake = mixf(0.013f, 0.004f, skill) * (1 + std::min(1.0f, length(p.v) * 0.12f));
+  driftYaw += -driftYaw * th + rng.gauss() * kick * shake; driftPitch += -driftPitch * th + rng.gauss() * kick * shake * 0.7f;
+  if (d && !d->melee && !d->thrown) {
+    float up = m.climbOf(p, *d, p.aiming) * grip, on = m.sideOf(p, *d, p.aiming) * grip * 0.55f, k = ease(mixf(4.5f, 10, skill), TICK);
+    holdPitch += (up - holdPitch) * k; holdYaw += (on - holdYaw) * k;
+  } else holdPitch = holdYaw = 0;
+  wantYaw = baseYaw + driftYaw - holdYaw; wantPitch = basePitch + driftPitch - holdPitch;
+}
+// ...and when he pulls: as soon as it is about there, and then he lets it run, on them or beside them
+void BotMind::trigger(Match& m, Player& p, Cmd& c, vec3 foe, float h, bool sees) {
+  const GunDef* d = guns.of(p.held().item);
+  if (!d || m.kindOf(p.held().item) != IK_GUN) { burst = 0; return; }
+  vec3 q = foe + vec3(0, h, 0) - p.eyeAt();
+  float l = length(q), y = std::atan2(-q.x, -q.z), x = std::atan2(q.y, std::hypot(q.x, q.z)), climb = m.climbOf(p, *d, p.aiming), side = m.sideOf(p, *d, p.aiming);
+  float err = std::hypot(wrapA(yaw + side - y), pitch + climb - x), size = 0.30f / std::max(1.0f, l);
+  bool scoped = d->hipSpread > 0, reaches = l < d->range * (d->pellets > 1 ? 0.62f : 0.95f);
+  if (rest > 0) { rest -= TICK; return; }
+  if (burst > 0) {
+    burst -= TICK;
+    // (it runs on past them; only when it points somewhere else altogether he lets go)
+    if (err < 0.45f || !sees) { if (d->auto_ || !(p.was & BT_FIRE)) c.b |= BT_FIRE; }
+    if (burst <= 0) rest = scoped ? rng.f(0.25f, 0.8f) : !d->auto_ ? rng.f(0.05f, 0.25f) : (l < 12 ? rng.f(0.05f, 0.22f) : rng.f(0.14f, 0.5f)) * mixf(1.5f, 0.85f, skill);
+    return;
+  }
+  if (!sees || !reaches || reactT > 0) return;
+  float close = scoped ? std::max(0.010f, size * 0.9f) : d->pellets > 1 ? std::max(0.05f, size * 1.4f) : std::max(mixf(0.075f, 0.035f, skill), size * 1.7f);
+  if (err > close || (scoped && !p.aiming)) return;
+  // how long: near by till it is empty, further off in bursts
+  float run = l < 10 ? rng.f(0.7f, 2.0f) : l < 22 ? rng.f(0.40f, 1.2f) : l < 40 ? rng.f(0.22f, 0.65f) : rng.f(0.12f, 0.35f);
+  burst = scoped ? 0.05f : d->pellets > 1 ? 0.05f : run * mixf(0.75f, 1.45f, nerve);
 }
 void BotMind::fightOn(Match& m, Player& p, Cmd& c, Player& foe) {
   float t = (float)m.time, l = dist(p.p, foe.p);
-  Seen& f = foes[target];
   const GunDef* d = guns.of(p.held().item);
   ItemKind k = m.kindOf(p.held().item);
-  vec3 eye = p.eyeAt();
-  // where to: the chest, and for a good one at a distance he can manage, the head
-  bool head = skill > 0.62f && l < 40 && (offT > 0.35f || l < 8);
-  float hy = foe.st == LIES_DOWN ? 0.3f : foe.st == CROUCHES ? (head ? 1.25f : 0.8f) : (head ? 1.58f : 1.18f);
-  vec3 to = foe.p + vec3(0, hy, 0);
-  if (!m.world.clear(eye, to)) to = foe.p + vec3(0, foe.eye(), 0);
-  float lead = d && d->speed < 200 ? l / d->speed : 0.02f;
-  to += foe.v * lead * mixf(0.5f, 1.0f, skill);
-  offT += TICK;
-  // (his hand is never quite where he looks: off by more at first, by more while either moves)
-  float wild = mixf(0.055f, 0.013f, skill) * (1 + std::min(2.0f, length(foe.v) * 0.12f) + std::min(1.2f, length(p.v) * 0.09f)) * (1 + 1.6f * std::exp(-offT * mixf(1.1f, 3.0f, skill))) * (p.hurtT < 0.35f ? 1.6f : 1);
-  float th = ease(3.2f, TICK), kick = std::sqrt(2 * 3.2f * TICK);
-  offX += -offX * th + rng.gauss() * kick * wild; offY += -offY * th + rng.gauss() * kick * wild * 0.7f;
-  vec3 q = to - eye;
-  wantYaw = std::atan2(-q.x, -q.z) + offX;
-  wantPitch = std::atan2(q.y, std::hypot(q.x, q.z)) + offY;
-  if (k == IK_GUN) wantPitch -= m.climbOf(p, *d, p.aiming) * mixf(0.55f, 0.95f, skill), wantYaw -= m.sideOf(p, *d, p.aiming) * mixf(0.3f, 0.9f, skill);
-  float size = 0.34f / std::max(1.0f, l), err = std::hypot(wrapA(yaw - (std::atan2(-q.x, -q.z))), pitch - std::atan2(q.y, std::hypot(q.x, q.z)));
+  bool scoped = d && d->hipSpread > 0;
+  // where to: the chest, and for a good one near enough now and then the head
+  float h = foe.st == LIES_DOWN ? 0.3f : foe.st == CROUCHES ? 0.8f : skill > 0.7f && l < 25 && nerve > 0.5f ? 1.42f : 1.12f;
+  if (!m.world.clear(p.eyeAt(), foe.p + vec3(0, h, 0))) h = foe.eye();
+  sight(m, p, foe.p, foe.v, h, aimAt != foe.id);
+  aimAt = foe.id;
   reactT -= TICK;
   // ---- the weapon for it
-  if (k != IK_GUN && k != IK_MELEE && t > wantSlotT) { c.slot = 0; wantSlotT = t + 0.6f; }
+  if (k != IK_GUN && k != IK_MELEE && t > wantSlotT && p.useT <= 0) { c.slot = 0; wantSlotT = t + 0.6f; }
   if (k == IK_MELEE && l > 3 && t > wantSlotT) { c.slot = p.slot[0].mag > 0 || p.slot[0].spare > 0 ? 0 : 1; wantSlotT = t + 0.6f; }
   if (k == IK_GUN && p.held().mag == 0 && l < 18 && p.cur == 0 && p.slot[1].mag > 0 && t > wantSlotT) { c.slot = 1; wantSlotT = t + 1.2f; }
   if (l < 1.9f && p.coolT <= 0 && reactT <= 0 && rng.chance(0.1f)) c.b |= BT_MELEE;
-  bool scoped = d && d->hipSpread > 0;
-  if (k == IK_GUN && (l > 7 || scoped) && p.reloadT <= 0) c.b |= BT_AIM;
-  if (k == IK_GUN && reactT <= 0) {
-    float cone = size + m.spreadOf(p, *d, p.aiming) * 0.7f;
-    bool on = err < std::max(0.012f, cone) * (d->pellets > 1 ? 1.5f : 1.15f) && (!scoped || p.aiming), inReach = l < d->range * (d->pellets > 1 ? 0.62f : 0.95f);
-    if (rest > 0) rest -= TICK;
-    else if (on && inReach) {
-      if (burst <= 0) burst = l < 14 ? rng.f(0.5f, 1.4f) : l < 35 ? rng.f(0.25f, 0.6f) : rng.f(0.1f, 0.32f);
-      if (d->auto_) c.b |= BT_FIRE; else if (!(p.was & BT_FIRE)) c.b |= BT_FIRE;
-    }
-    if (burst > 0 && (burst -= TICK) <= 0) rest = d->auto_ ? (l < 14 ? rng.f(0.05f, 0.16f) : rng.f(0.14f, 0.42f)) * mixf(1.4f, 0.8f, skill) : rng.f(0.02f, 0.18f);
-  }
+  if (k == IK_GUN && (l > 9 || scoped) && p.reloadT <= 0) c.b |= BT_AIM;
+  trigger(m, p, c, foe.p, h, true);
   if (k == IK_MELEE && l < 2.2f && reactT <= 0 && p.coolT <= 0) c.b |= BT_FIRE;
-  // ---- his feet: from side to side, down now and then, off when it goes badly
-  if ((dodgeT -= TICK) <= 0) {
-    dodgeT = rng.f(0.25f, 0.95f) * mixf(1.5f, 0.85f, skill);
-    dodge = rng.chance(0.18f) ? 0 : rng.chance(0.5f) ? 1.0f : -1.0f;
-    low = l > 12 && rng.chance(0.22f) && !scoped;
-    if (scoped && p.aiming) dodge = rng.chance(0.6f) ? 0 : dodge;
-  }
-  bool bad = (p.hp < 38 && skill > 0.3f) || p.reloadT > 0;
-  if (bad && t > peekT) {
-    // somewhere he cannot be seen from there
-    peekT = t + 1.6f;
-    vec3 r;
-    for (int i = 0; i < 10; i++) if (m.nav.random(rng, p.p, 9, r) && !m.world.clear(foe.eyeAt(), r + vec3(0, 1.2f, 0))) { go(m, p, r); holdT = rng.f(1, 3); break; }
+  // ---- badly hurt, or nothing in it: out of their sight, and see to that there
+  int med = kit(p);
+  bool hurt = p.hp < (med >= 0 ? 46 : 26) && skill > 0.12f, bad = hurt || p.reloadT > 0.3f || (d && !d->melee && p.held().mag == 0);
+  if (bad && l > 4 && t > peekT) {
+    peekT = t + rng.f(1.3f, 2.2f);
+    if (cover(m, p, foe.eyeAt())) { holdT = hurt && med >= 0 ? rng.f(2, 2.8f) : rng.f(0.4f, 1.4f); if (hurt && l > 9 && rng.chance(0.75f)) fleeT = t + rng.f(0.9f, 1.8f); }
   }
   if (bad && hasGoal) { walk(m, p, c, true); return; }
+  // ---- his feet: from side to side, down now and then
+  if ((dodgeT -= TICK) <= 0) {
+    dodgeT = rng.f(0.22f, 0.85f) * mixf(1.5f, 0.85f, skill);
+    dodge = rng.chance(0.12f) ? 0 : rng.chance(0.5f) ? 1.0f : -1.0f;
+    low = l > 12 && rng.chance(0.2f) && !scoped;
+    if (scoped && p.aiming) dodge = rng.chance(0.6f) ? 0 : dodge;
+  }
   // (a long way off, and it goes on: he does not stand there for it, he goes where he was going and shoots on the way)
-  if (l > 24 && !scoped && offT > (l > 40 ? 1.2f : 2.6f) + 1.5f * temper) {
-    if (!hasGoal && t > nextGoal) { nextGoal = t + rng.f(0.7f, 1.4f); choose(m, p); }
+  if (l > 22 && !scoped && t - foes[foe.id].since > (l > 40 ? 0.9f : 2.0f) && !camps) {
+    if (!hasGoal && t > nextGoal) { nextGoal = t + rng.f(0.7f, 1.4f); hunt(m, p); }
     if (hasGoal) { walk(m, p, c, true); return; }
   }
   // (what he holds does not reach that far: nearer, by a way there is)
@@ -262,8 +403,8 @@ void BotMind::fightOn(Match& m, Player& p, Cmd& c, Player& foe) {
     if (hasGoal) { walk(m, p, c, true); return; }
   }
   vec3 fw = normalize(vec3(foe.p.x - p.p.x, 0, foe.p.z - p.p.z)), sd = cross(fw, vec3(0, 1, 0));
-  float push_ = (k == IK_MELEE || (d && d->pellets > 1 && l > 9)) ? 1.0f : temper == 0 && l > 16 ? 0.55f : l < 5 ? -0.35f : 0;
-  if (holding && temper != 0 && l > 10) push_ = 0;
+  float push_ = (k == IK_MELEE || (d && d->pellets > 1 && l > 7)) ? 1.0f : temper == 0 && l > 14 ? 0.7f : temper == 2 && l > 18 ? 0.35f : l < 5 ? -0.35f : 0;
+  if (camps && l > 10) push_ = 0;
   vec3 mv = sd * dodge + fw * push_;
   if (length2(mv) > 0.01f) {
     // (not off an edge, not into a wall)
@@ -271,15 +412,16 @@ void BotMind::fightOn(Match& m, Player& p, Cmd& c, Player& foe) {
     if (m.nav.line(p.p, q2)) { c.free = true; c.way = std::atan2(-n.x, -n.z); } else dodge = -dodge;
   }
   if (low) c.b |= BT_CROUCH;
-  (void)f;
 }
+
 void BotMind::think(Match& m, Player& p) {
   Cmd& c = p.cmd;
   float t = (float)m.time;
   c.b = 0; c.free = false;
-  if (!p.alive) { way.clear(); hasGoal = holding = false; target = NOONE; yaw = p.yaw; pitch = 0; vy = vp = 0; if (rng.chance(0.002f)) p.kit = m.kitFor(p.kit.klass, rng); return; }
-  if (p.aliveT < 0.05f) { yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = t; }
+  if (!p.alive) { way.clear(); hasGoal = holding = false; target = aimAt = NOONE; yaw = p.yaw; pitch = 0; vy = vp = 0; quietT = t; if (rng.chance(0.002f)) p.kit = m.kitFor(p.kit.klass, rng); return; }
+  if (p.aliveT < 0.05f) { yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = quietT = t; fleeT = 0; }
   if (t > nextLook) { nextLook = t + rng.f(0.08f, 0.14f); look(m, p); }
+  if (t > nextSweep) { nextSweep = t + rng.f(0.4f, 0.6f); sweep(m, p); }
   Player* foe = target != NOONE ? &m.pl[target] : nullptr;
   bool fight = foe && foe->alive && foes[target].now;
   const Carry& h = p.held();
@@ -293,9 +435,12 @@ void BotMind::think(Match& m, Player& p) {
     // (with a few seconds left he lets them shoot)
     if (fight && lit && m.bomb.t < 9 && p.actT > 0 && p.doing == 2) fight = false;
   }
+  int med = kit(p);
+  // (he runs for it: his back to them, till he is round a corner)
+  if (fight && t < fleeT && hasGoal) { fight = false; low = false; }
   if (fight) fightOn(m, p, c, *foe);
   else {
-    offT = 0; low = false;
+    low = false; aimAt = NOONE;
     // ---- at the bomb
     bool work = false;
     if (m.rounds_() && m.phase == Match::PLAY) {
@@ -306,31 +451,45 @@ void BotMind::think(Match& m, Player& p) {
     }
     if (!work) {
       if (holding && (t > holdT || p.hurtT < 0.3f)) { holding = false; nextGoal = 0; }
-      if (!hasGoal && !holding && t > nextGoal) { nextGoal = t + rng.f(0.35f, 0.8f); choose(m, p); }
+      if (!hasGoal && !holding && t > nextGoal) { nextGoal = t + rng.f(0.25f, 0.6f); choose(m, p); }
       walk(m, p, c, false);
       // where he looks: at what he last saw, at what he watches, or the way he goes
       float bd = 6;
       int k = NOONE;
       for (auto& e : m.pl) if (e.used && e.alive && e.id < 128 && m.foes(p, e) && t - foes[e.id].t < bd && dist(foes[e.id].p, p.p) < 60) bd = t - foes[e.id].t, k = e.id;
-      if (k != NOONE && bd < 3.5f) { vec3 q = foes[k].p + foes[k].v * std::min(0.5f, bd) + vec3(0, 1.3f, 0) - p.eyeAt(); wantYaw = std::atan2(-q.x, -q.z); wantPitch = std::atan2(q.y, std::hypot(q.x, q.z)); if (d && !d->melee && dist(foes[k].p, p.p) > 9 && holding) c.b |= BT_AIM; }
+      if (t < fleeT && hasGoal && at < way.size()) { vec3 q = way[at].p + vec3(0, 1.4f, 0) - p.eyeAt(); wantYaw = std::atan2(-q.x, -q.z); wantPitch = 0; }
+      else if (k != NOONE && bd < 3.5f) {
+        vec3 to = foes[k].p + foes[k].v * std::min(0.5f, bd) + vec3(0, 1.3f, 0), q = to - p.eyeAt();
+        wantYaw = std::atan2(-q.x, -q.z); wantPitch = std::atan2(q.y, std::hypot(q.x, q.z));
+        // (gone behind something: he goes on at the place for a moment, and some a little longer)
+        if (bd < mixf(0.25f, 0.9f, nerve) && burst > 0) trigger(m, p, c, foes[k].p, 1.2f, false); else burst = 0;
+        if (d && !d->melee && !d->thrown && dist(foes[k].p, p.p) > 11 && bd < 1.6f && !(c.b & BT_SPRINT) && p.reloadT <= 0) c.b |= BT_AIM;
+      }
       else if (holding && hasWatch) { vec3 q = watch - p.eyeAt(); wantYaw = std::atan2(-q.x, -q.z) + 0.35f * std::sin(t * 0.7f + who); wantPitch = std::atan2(q.y, std::hypot(q.x, q.z)) * 0.8f; if (crouchT > 0) c.b |= BT_CROUCH; }
-      else if (holding) { wantYaw = yaw + 0.012f * std::sin(t * 0.6f + who * 2.1f) * 1.6f; wantPitch = 0; }
+      else if (holding) { wantYaw = yaw + 0.035f * std::sin(t * 1.3f + who * 2.1f) * 1.6f; wantPitch = 0; }
       else if (at < way.size()) {
         size_t j = std::min(way.size() - 1, at + (dist(way[at].p, p.p) < 2.4f ? 1 : 0));
         vec3 q = way[j].p + vec3(0, 1.4f, 0) - p.eyeAt();
-        wantYaw = std::atan2(-q.x, -q.z) + 0.22f * std::sin(t * 1.1f + who * 1.7f); wantPitch = clampv(std::atan2(q.y, std::max(1.0f, std::hypot(q.x, q.z))), -0.5f, 0.5f) * 0.7f;
-        if (c.b & BT_SPRINT) wantYaw -= 0.22f * std::sin(t * 1.1f + who * 1.7f) * 0.8f;
+        wantYaw = std::atan2(-q.x, -q.z); wantPitch = clampv(std::atan2(q.y, std::max(1.0f, std::hypot(q.x, q.z))), -0.5f, 0.5f) * 0.7f;
+        // (he looks to the sides as he goes, where somebody could be; not while he runs)
+        if (t > glanceT) { glanceT = t + rng.f(0.5f, 1.3f); glance = rng.chance(0.45f) ? rng.f(0.5f, 1.15f) * (rng.chance(0.5f) ? 1 : -1) : 0; }
+        if (!(c.b & BT_SPRINT)) wantYaw += glance + 0.12f * std::sin(t * 1.1f + who * 1.7f);
       }
-      crouchT = holding && temper != 0 && std::sin(t * 0.13f + who) > 0.2f ? 1 : 0;
+      crouchT = holding && camps && std::sin(t * 0.13f + who) > 0.2f ? 1 : 0;
       // ---- a moment to load, to change back, to take a shot, to throw something
-      if (d && !d->melee && !d->thrown && h.mag < d->mag * 0.55f && h.spare > 0 && p.reloadT <= 0 && bd > 1.5f && !(p.was & BT_RELOAD)) c.b |= BT_RELOAD;
-      if (t > wantSlotT) {
-        int want = p.slot[0].mag + p.slot[0].spare > 0 ? 0 : p.slot[1].mag + p.slot[1].spare > 0 ? 1 : 2;
-        if (p.kit.medic && p.hp < 45 && p.slot[4].spare > 0 && bd > 2) want = 4;
-        if (p.cur != want && p.useT <= 0 && p.throwT < 0) { c.slot = want; wantSlotT = t + 1.0f; }
-        else if (p.cur == 4 && p.switchT <= 0 && p.useT <= 0 && !(p.was & BT_FIRE)) c.b |= BT_FIRE;
+      if (d && !d->melee && !d->thrown && h.mag < d->mag * 0.55f && h.spare > 0 && p.reloadT <= 0 && bd > 0.9f && burst <= 0 && !(p.was & BT_RELOAD)) c.b |= BT_RELOAD;
+      // (patched up as soon as nobody has him in sight: he does not stop for it, unless he is round a corner already)
+      bool ill = med >= 0 && p.hp < 58 && (bd > 0.8f || dist(foes[k].p, p.p) > 30);
+      if (p.useT > 0) { fleeT = std::max(fleeT, t); }
+      else if (ill) {
+        if (p.cur != med) { if (t > wantSlotT && p.throwT < 0) { c.slot = med; wantSlotT = t + 0.5f; } }
+        else if (p.switchT <= 0 && !(p.was & BT_FIRE)) c.b |= BT_FIRE;
       }
-      if (k != NOONE && t > nextNade && p.slot[3].spare > 0 && bd > 0.5f && bd < 3) {
+      else if (t > wantSlotT) {
+        int want = p.slot[0].mag + p.slot[0].spare > 0 ? 0 : p.slot[1].mag + p.slot[1].spare > 0 ? 1 : 2;
+        if (p.cur != want && p.useT <= 0 && p.throwT < 0) { c.slot = want; wantSlotT = t + 1.0f; }
+      }
+      if (!ill && k != NOONE && t > nextNade && p.slot[3].spare > 0 && bd > 0.5f && bd < 3) {
         float l = dist(foes[k].p, p.p);
         if (l > 8 && l < 27 && rng.chance(0.012f + 0.01f * skill)) {
           nextNade = t + rng.f(9, 26);
@@ -355,9 +514,9 @@ void BotMind::think(Match& m, Player& p) {
     }
   }
   // ---- his hand on the mouse
-  float K = fight ? mixf(130, 330, skill) : 42, C = 2 * std::sqrt(K) * (fight ? mixf(0.78f, 0.95f, skill) : 1.05f), ey = wrapA(wantYaw - yaw), ep = wantPitch - pitch;
+  float K = fight ? mixf(110, 260, skill) : 46, C = 2 * std::sqrt(K) * (fight ? mixf(0.70f, 0.90f, skill) : 1.05f), ey = wrapA(wantYaw - yaw), ep = wantPitch - pitch;
   vy += (K * ey - C * vy) * TICK; vp += (K * ep - C * vp) * TICK;
-  float most = fight ? mixf(7, 13, skill) : 5;
+  float most = fight ? mixf(6.5f, 12, skill) : t < fleeT ? 9 : 5.5f;
   vy = clampv(vy, -most, most); vp = clampv(vp, -most, most);
   yaw = wrapA(yaw + vy * TICK); pitch = clampv(pitch + vp * TICK, -1.4f, 1.4f);
   c.yaw = yaw; c.pitch = pitch;

@@ -91,7 +91,10 @@ static bool readModels(const std::string& path) {
 }
 
 // ---------------------------------------------------------------- a map as it was written down
+struct Beam { vec3 d; float full, ends; };
+static std::vector<Beam> beams;  // (of each of a map's lamps; d nothing: all round)
 static bool readRaw(const std::string& path, MapData& m) {
+  beams.clear();
   Bytes b;
   if (!readFile(path.c_str(), b)) return false;
   Reader r(b.data(), b.size());
@@ -127,7 +130,14 @@ static bool readRaw(const std::string& path, MapData& m) {
   m.props.resize(r.get<u32>());
   for (auto& p : m.props) { p.model = r.get<u32>(); p.seed = r.get<u32>(); p.pos = r.get<vec3>(); p.ry = r.get<float>(); p.light = 0; }
   m.lamps.resize(r.get<u32>());
-  for (auto& l : m.lamps) { r.str(); l.pos = r.get<vec3>(); l.reach = 8; l.color = vec3(1, 0.86f, 0.66f) * 4.2f; l.part = ~0u; }
+  for (auto& l : m.lamps) {
+    r.str(); l.pos = r.get<vec3>(); l.reach = 8; l.color = vec3(1, 0.86f, 0.66f) * 4.2f; l.part = ~0u;
+    // (its own colour and strength, if it has them, and which way it throws its light: how far from there it is full, where it ends, as cosines)
+    vec3 c = r.get<vec3>(), d = r.get<vec3>();
+    float full = r.get<float>(), ends = r.get<float>();
+    if (c.x + c.y + c.z > 0) l.color = c;
+    beams.push_back({d, full, ends});
+  }
   r.list(m.trees); r.list(m.rocks); r.list(m.crags); r.list(m.bushes);
   return !r.bad;
 }
@@ -139,7 +149,7 @@ struct Curve { u32 face; vec2 st[3]; u16 mat; };        // a triangle of a part 
 struct ModelTri { u32 a, b, c; u16 mat; vec3 col; };    // ...of a prop: its corners' places in propLight
 
 struct Area { vec3 o, u, v, n; vec3 L; float area; u32 part; };
-struct Bulb { vec3 at, I; };
+struct Bulb { vec3 at, I; Beam beam; };
 
 struct Cook {
   MapData& m;
@@ -404,17 +414,18 @@ struct Cook {
       for (int f = 0; f < 6; f++) {
         if (m.faces[p.face + f].bits & FB_HID) continue;
         FaceFrame r = boxFace(p, f);
-        Area a{r.o, r.u, r.v, r.n, hexLin(d.color) * d.glow * place.lampPower, length(r.u) * length(r.v), i};
-        if (a.area > 0.002f) areas.push_back(a);
+        Area a{r.o, r.u, r.v, r.n, matAlbedo[p.mat] * d.glow * place.lampPower, length(r.u) * length(r.v), i};
+        if (a.area > (d.flags & MF_PRINT ? 0.05f : 0.002f)) areas.push_back(a);
       }
     }
     std::vector<Lamp> keep;
-    for (auto& l : m.lamps) {
-      bool has = false;
-      for (auto& a : areas) if (dist(a.o + a.u * 0.5f + a.v * 0.5f, l.pos) < 1.6f) { has = true; l.part = a.part; break; }
+    for (size_t k = 0; k < m.lamps.size(); k++) {
+      Lamp& l = m.lamps[k];
+      bool has = false, beam = length2(beams[k].d) > 0.1f;
+      if (!beam) for (auto& a : areas) if (dist(a.o + a.u * 0.5f + a.v * 0.5f, l.pos) < 1.6f) { has = true; l.part = a.part; break; }
       l.color *= place.lampPower;
-      if (!has) bulbs.push_back({l.pos, l.color});
-      keep.push_back(l);
+      if (!has) bulbs.push_back({l.pos, l.color, beams[k]});
+      if (!beam) keep.push_back(l);
     }
     m.lamps = keep;
     std::printf("  lamps %zu, shining faces %zu, solids traced %zu\n", bulbs.size(), areas.size(), T.size());
@@ -475,14 +486,17 @@ struct Cook {
     for (auto& b : bulbs) {
       vec3 to = b.at - p;
       float d2 = length2(to), peak = maxOf(b.I) / std::max(0.05f, d2);
+      bool beam = length2(b.beam.d) > 0.1f;
+      if (beam) peak *= smooth(b.beam.ends, b.beam.full, -dot(to, b.beam.d) / std::sqrt(d2));
       if (peak < 0.006f) continue;
       vec3 got, gd;
       int k = std::max(1, spp / 2);
       for (int i = 0; i < k; i++) {
-        vec3 q = b.at + r.inBall() * 0.12f - p;
+        vec3 q = b.at + r.inBall() * (beam ? 0.07f : 0.12f) - p;
         float l = length(q);
         vec3 d = q / l;
         float cs = open ? 1.0f : dot(n, d);
+        if (beam) cs *= smooth(b.beam.ends, b.beam.full, -dot(d, b.beam.d));
         if (cs <= 0 || T.blocked(p, d, l - 0.15f, &r)) continue;
         vec3 e = b.I * (cs / std::max(0.05f, l * l));
         got += e; gd += d * luma(e);
@@ -704,6 +718,126 @@ struct Cook {
     m.propSun.assign((vE.size() + 3) / 4, 0);
     for (size_t k = 0; k < vE.size(); k++) { m.propLight[k] = packLight(vE[k]); m.propSun[k >> 2] |= (u32)std::lround(sat(vV[k]) * 255) << ((k & 3) * 8); }
   }
+  // ---- the rooms of a place with a roof: each seen from its middle, all the way round, for what is polished in it to mirror
+  std::vector<std::vector<u8>> sheets;   // (the prints themselves: a screen is seen in the floor before it)
+  vec3 shines(const Hit& h) const {
+    u32 ref = T.prim(h.prim).ref;
+    if (ref & (MODEL | CURVE | GROUND | CAR)) return {};
+    const Part& p = m.parts[ref];
+    const MatDef& d = matDefs()[p.mat];
+    if (!(d.glow > 0)) return {};
+    if (d.flags & MF_PRINT && p.shape == BOX) {
+      FaceFrame f = boxFace(p, h.face);
+      Lay l = layOf(p, f, true);
+      vec3 at = f.o + f.u * h.s + f.v * h.r;
+      int s = d.surface[5] - '0', x = clampv((int)((dot(at, l.au) + l.ou) * 1024), 0, 1023), y = clampv((int)((dot(at, l.av) + l.ov) * 1024), 0, 1023);
+      if (s < (int)sheets.size() && !sheets[s].empty()) { const u8* q = &sheets[s][((size_t)y * 1024 + x) * 3]; return vec3(toLin(q[0] / 255.0f), toLin(q[1] / 255.0f), toLin(q[2] / 255.0f)) * d.glow * place.lampPower * 0.55f; }
+    }
+    return matAlbedo[p.mat] * d.glow * place.lampPower * 0.55f;   // (as the shader has it)
+  }
+  void rooms(const std::string& out, const std::string& sfc) {
+    const Json& R = m.meta["arena"]["rooms"];
+    std::string file = out + "/" + m.id + ".rooms";
+    if (!R.size()) { std::remove(file.c_str()); return; }
+    for (int k = 0; k < 3; k++) {
+      Bytes b;
+      sheets.emplace_back();
+      if (!readFile((sfc + "/print" + std::to_string(k) + ".sfc").c_str(), b)) continue;
+      sheets[k].resize(1024 * 1024 * 3);
+      for (size_t i = 0; i < 1024 * 1024; i++) for (int c = 0; c < 3; c++) sheets[k][i * 3 + c] = b[12 + i * 6 + c];
+    }
+    double t0 = now();
+    float level = m.meta["arena"]["level"].f(0);
+    struct Room { vec3 lo, hi, eye; };
+    std::vector<Room> L;
+    for (auto& q : R.list()) {
+      Room o{{q[0].f(), level + q[4].f(), q[1].f()}, {q[2].f(), level + q[5].f(), q[3].f()}, {}};
+      // (from its middle, a little over a head; where something stands there, beside it)
+      vec3 mid = (o.lo + o.hi) * 0.5f;
+      mid.y = std::min(o.lo.y + 2.1f, o.hi.y - 0.6f);
+      Rng r(77);
+      o.eye = mid;
+      for (int k = 0; k < 60; k++) {
+        float near = 1e9f;
+        for (int i = 0; i < 40; i++) { Hit h; vec3 d = r.onBall(); if (T.hit(o.eye, d, 20, h, &r)) near = h.back ? 0 : std::min(near, h.t); }
+        if (near > 0.6f) break;
+        float w = 0.03f * k;
+        o.eye = mid + vec3((o.hi.x - o.lo.x) * r.f(-w, w), r.f(-0.4f, 0.4f), (o.hi.z - o.lo.z) * r.f(-w, w)) * 0.5f;
+      }
+      L.push_back(o);
+    }
+    Writer w;
+    w.raw("OGRM", 4);
+    const int N = 128, M = 6;
+    w.put<u32>((u32)L.size()); w.put<u32>(N); w.put<u32>(M);
+    // which is which: a grid over them, in each square the smallest that holds its middle
+    Box3 b;
+    for (auto& o : L) b.add(o.lo), b.add(o.hi);
+    vec3 step{1, 0.65f, 1};
+    u32 gx = (u32)std::ceil(b.hi.x - b.lo.x), gy = (u32)std::ceil((b.hi.y - b.lo.y) / step.y), gz = (u32)std::ceil(b.hi.z - b.lo.z);
+    w.put(b.lo); w.put(step); w.put(gx); w.put(gy); w.put(gz);
+    for (u32 y = 0; y < gy; y++) for (u32 z = 0; z < gz; z++) for (u32 x = 0; x < gx; x++) {
+      vec3 p = b.lo + vec3(x + 0.5f, y + 0.5f, z + 0.5f) * step;
+      int best = 0;
+      float small = 1e9f;
+      for (size_t k = 0; k < L.size(); k++) { vec3 s = L[k].hi - L[k].lo; float v = s.x * s.y * s.z; if (p.x > L[k].lo.x && p.x < L[k].hi.x && p.y > L[k].lo.y && p.y < L[k].hi.y && p.z > L[k].lo.z && p.z < L[k].hi.z && v < small) small = v, best = (int)k + 1; }
+      w.put<u8>((u8)best);
+    }
+    while (w.b.size() & 3) w.put<u8>(0);
+    for (auto& o : L) { w.put(o.lo); w.put(o.hi); w.put(o.eye); }
+    // (the faces as Direct3D has them: which way each looks, what lies across and down it)
+    static const vec3 F[6][3] = {{{0, 0, -1}, {0, -1, 0}, {1, 0, 0}}, {{0, 0, 1}, {0, -1, 0}, {-1, 0, 0}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, -1, 0}}, {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, {{-1, 0, 0}, {0, -1, 0}, {0, 0, -1}}};
+    auto dirOf = [&](int f, float u, float v) { return normalize(F[f][0] * (u * 2 - 1) + F[f][1] * (v * 2 - 1) + F[f][2]); };
+    for (auto& o : L) {
+      std::vector<std::vector<vec3>> lv(M);
+      for (int k = 0; k < M; k++) lv[k].resize((size_t)(N >> k) * (N >> k) * 6);
+      jobs().each(6 * N, [&](int row) {
+        Rng r(row * 131 + 7);
+        int f = row / N, y = row % N;
+        for (int x = 0; x < N; x++) {
+          vec3 c;
+          int k = quick ? 2 : 6;
+          for (int i = 0; i < k; i++) {
+            vec3 d = dirOf(f, (x + r.f()) / N, (y + r.f()) / N);
+            Hit h;
+            if (!T.hit(o.eye, d, 400, h, &r)) { c += skyIn(d); continue; }
+            if (h.back) continue;
+            vec3 q = handed(h);
+            c += vmin((q.x < 0 ? ground * 0.2f : q) + shines(h), vec3(14.0f));
+          }
+          lv[0][((size_t)f * N + y) * N + x] = c / (float)k;
+        }
+      }, 4);
+      auto look = [&](int k, vec3 d) {
+        int s = N >> k, f = 0;
+        vec3 a{std::fabs(d.x), std::fabs(d.y), std::fabs(d.z)};
+        f = a.x >= a.y && a.x >= a.z ? (d.x > 0 ? 0 : 1) : a.y >= a.z ? (d.y > 0 ? 2 : 3) : d.z > 0 ? 4 : 5;
+        float m1 = dot(d, F[f][2]);
+        int x = clampv((int)((dot(d, F[f][0]) / m1 * 0.5f + 0.5f) * s), 0, s - 1), y = clampv((int)((dot(d, F[f][1]) / m1 * 0.5f + 0.5f) * s), 0, s - 1);
+        return lv[k][((size_t)f * s + y) * s + x];
+      };
+      for (int k = 1; k < M; k++) {
+        int s = N >> k;
+        jobs().each(6 * s, [&](int row) {
+          Rng r(row * 17 + k);
+          int f = row / s, y = row % s;
+          for (int x = 0; x < s; x++) {
+            vec3 d = dirOf(f, (x + 0.5f) / s, (y + 0.5f) / s), t1, t2, c;
+            basisOf(d, t1, t2);
+            float wide = 1.5f / s, sum = 0;
+            for (int i = 0; i < 40; i++) {
+              float a = i * 2.399963f, q = std::sqrt((i + 0.5f) / 40) * wide, g = 1 - 0.7f * (i + 0.5f) / 40;
+              c += look(k - 1, normalize(d + t1 * (std::cos(a) * q) + t2 * (std::sin(a) * q))) * g; sum += g;
+            }
+            lv[k][((size_t)f * s + y) * s + x] = c / sum;
+          }
+        }, 4);
+      }
+      for (int f = 0; f < 6; f++) for (int k = 0; k < M; k++) { int s = N >> k; for (int i = 0; i < s * s; i++) w.put<u32>(packLight(lv[k][(size_t)f * s * s + i])); }
+    }
+    writeFile(file.c_str(), w.b.data(), w.b.size());
+    std::printf("  %zu rooms, %.1f MB, %.1f s\n", L.size(), w.b.size() / 1e6, now() - t0);
+  }
   // the sky as the game draws it: the upper half of it, all the way round
   void picture(const std::string& out) {
     const int W = quick ? 512 : 2048, H = W / 4;
@@ -764,6 +898,7 @@ int main(int argc, char** argv) {
     m.save(w);
     writeFile((out + "/" + p.id + ".map").c_str(), w.b.data(), w.b.size());
     c.picture(out + "/" + p.id + ".sky");
+    c.rooms(out, sfc);
     std::printf("  sun %.2f %.2f %.2f  sky %.2f %.2f %.2f  fog %.2f %.2f %.2f  %.1f MB\n", m.env.sun.x, m.env.sun.y, m.env.sun.z, m.env.skyUp.x, m.env.skyUp.y, m.env.skyUp.z, m.env.fog.x, m.env.fog.y, m.env.fog.z, w.b.size() / 1e6);
   }
 }

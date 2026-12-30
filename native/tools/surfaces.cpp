@@ -789,6 +789,99 @@ static void define() {
       }
     }
   });
+  // ---------------------------------------------------------------- the motor show's: new, clean, looked after
+  // a ceiling of white panels in a grid of thin rails
+  surface("acoustic", [](Surface& s) {
+    s.size = 2.4f;
+    paint([&](int x, int y, float u, float v) {
+      const int K = 4;
+      float X = u * K, Y = v * K;
+      int c = (int)std::floor(X), r = (int)std::floor(Y);
+      u32 id = mix32(wrap(c, K), wrap(r, K), 1660);
+      float e = std::min(std::min(X - c, c + 1 - X), std::min(Y - r, r + 1 - Y)) * 600, g = fbm(u, v, 220, 2, 0.6f, 1662);
+      Cell q = cells(u, v, 240, 240, 1661);
+      float hole = idf(q.id) < 0.55f ? sat(1 - q.d / (0.14f + 0.2f * idf(q.id, 1))) : 0;
+      bool bar = e < 11;
+      s.h.row(y)[x] = bar ? 3.5f : e < 17 ? -3 : 0.2f * g - hole * 1.2f;
+      vec3 k = rgb(0xe6e5e0) * (1 + 0.015f * g) * (1 - hole * 0.2f) * (0.985f + 0.025f * idf(id, 2));
+      s.set(x, y, bar ? rgb(0xeeeeec) : e < 15 ? k * 0.55f : k);
+      s.rough.row(y)[x] = bar ? 0.4f : 0.93f;
+    });
+  });
+  // concrete blocks under two coats of paint
+  surface("blockwork", [](Surface& s) {
+    s.size = 1.6f;
+    paint([&](int x, int y, float u, float v) {
+      Brick b = brickAt(u, v, 1600, 4, 8, 9, 1680);
+      float pit = fbm(u, v, 120, 3, 0.6f, 1681), lump = fbm(u, v, 26, 3, 0.55f, 1682), in = smooth(-2.0f, 3.5f, b.edge + lump * 0.8f);
+      Cell q = cells(u, v, 95, 95, 1683);
+      float hole = idf(q.id) < 0.16f ? sat(1 - q.d / (0.1f + 0.2f * idf(q.id, 1))) * in : 0;
+      s.h.row(y)[x] = mixf(-3.0f, (idf(b.id, 1) - 0.5f) * 0.5f + pit * 0.28f + lump * 0.2f, in) - hole * 1.1f;
+      vec3 k = rgb(0xdcdcd6) * (0.975f + 0.045f * idf(b.id, 2)) * (1 + 0.012f * pit);
+      s.set(x, y, k * mixf(0.86f, 1, in) * (1 - hole * 0.25f));
+      s.rough.row(y)[x] = 0.52f + 0.05f * pit;
+    });
+  });
+  // a smooth wall as the roller leaves it
+  surface("wallpaint", [](Surface& s) {
+    s.size = 2;
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 3, 4, 0.55f, 1700), g = fbm(u, v, 170, 2, 0.6f, 1701), o = fbm(u, v, 70, 2, 0.5f, 1702);
+      s.h.row(y)[x] = g * 0.07f + o * 0.07f + a * 0.25f;
+      s.set(x, y, rgb(0xd8d8d8) * (1 + 0.014f * a + 0.008f * g));
+      s.rough.row(y)[x] = 0.66f + 0.05f * a;
+    });
+  });
+  // polished stoneware, a metre and a fifth a slab
+  surface("porcelain", [](Surface& s) {
+    s.size = 2.4f;
+    paint([&](int x, int y, float u, float v) {
+      const int K = 2;
+      float X = u * K, Y = v * K;
+      int c = (int)std::floor(X), r = (int)std::floor(Y);
+      u32 id = mix32(wrap(c, K), wrap(r, K), 1720);
+      float e = std::min(std::min(X - c, c + 1 - X), std::min(Y - r, r + 1 - Y)) * 1200;
+      float ox = idf(id, 1), oy = idf(id, 2), w = fbm(u + ox, v + oy, 3, 5, 0.55f, 1721), g = fbm(u, v, 220, 2, 0.6f, 1723);
+      float vein = std::pow(sat(1 - std::fabs(fbm(u + ox + 0.08f * w, v * 0.9f + oy, 3, 5, 0.52f, 1722)) * 9), 4.0f);
+      vec3 k = mix(rgb(0xbcb8b0), rgb(0xd2cec6), 0.5f + 0.5f * w) * (0.985f + 0.03f * idf(id, 3)) * (1 + 0.012f * g);
+      k = mix(k, rgb(0xa39c90), vein * 0.2f);
+      float joint = sat(1.5f - e / 1.3f), smear = smooth(-0.15f, 0.5f, fbm(u, v, 5, 5, 0.6f, 1725));
+      s.h.row(y)[x] = (idf(id, 4) - 0.5f) * 0.12f - joint * 0.9f;
+      s.set(x, y, mix(k, rgb(0x7d776d), joint));
+      s.rough.row(y)[x] = mixf(0.12f + 0.09f * smear, 0.8f, joint);
+    });
+  });
+  // a floor of concrete, ground and sealed: where goods are moved
+  surface("epoxy", [](Surface& s) {
+    s.size = 3;
+    Img tyres = scratches(9, 0.3f, 0.9f, 7, 0.2f, 0.7f, 1740, 1.2f), fine = scratches(90, 0.03f, 0.2f, 0.8f, 0.6f, 1.5f, 1741);
+    paint([&](int x, int y, float u, float v) {
+      float a = fbm(u, v, 3, 5, 0.55f, 1742), g = fbm(u, v, 200, 2, 0.6f, 1743), e = std::min(std::min(u, 1 - u), std::min(v, 1 - v)) * 3000, saw = sat(1.8f - e / 2.2f);
+      Cell q = cells(u, v, 150, 150, 1744);
+      float fleck = idf(q.id) < 0.35f ? sat(1 - q.d / (0.2f + 0.25f * idf(q.id, 1))) : 0, t = tyres.row(y)[x] * (0.6f + 0.4f * g);
+      vec3 k = rgb(0x9ea19e) * (1 + 0.055f * a + 0.02f * g);
+      k = mix(k, idf(q.id, 2) < 0.5f ? rgb(0x7b7e7d) : rgb(0xb9bab4), fleck * 0.45f);
+      k = mix(k, rgb(0x4a4a49), t * 0.22f);
+      s.h.row(y)[x] = a * 0.25f - saw * 1.6f - fine.row(y)[x] * 0.12f;
+      s.set(x, y, mix(k, rgb(0x55585a), saw));
+      s.rough.row(y)[x] = mixf(0.23f + 0.14f * smooth(-0.2f, 0.5f, fbm(u, v, 6, 5, 0.6f, 1745)) + t * 0.2f + fine.row(y)[x] * 0.15f, 0.85f, saw);
+    });
+  });
+  // battens of oak on black felt, upright
+  surface("battens", [=](Surface& s) {
+    s.size = 1.2f;
+    paint([&](int x, int y, float u, float v) {
+      const int K = 24;
+      float q = u * K;
+      int c = (int)std::floor(q);
+      float dx = std::min(q - c, c + 1 - q) * 50, ring, fib = grainAt(u, v, 70, mix32(c, 0, 1760), 1761 + c, ring), in = smooth(6.6f, 8.0f, dx);
+      float round = 1 - sat((11.5f - dx) / 4);
+      s.h.row(y)[x] = mixf(-14, -sat(1 - round) * 0.9f + fib * 0.05f, in);
+      vec3 w = mix(rgb(0x8a6844), rgb(0xb18a5e), 0.5f + 0.35f * fbm(u, v, 24, 2, 3, 0.5f, 1765) + 0.25f * (ring - 0.5f)) * (0.88f + 0.22f * idf(mix32(c, 1, 1760))) * (1 + 0.08f * fib);
+      s.set(x, y, mix(rgb(0x100f0e), w, in));
+      s.rough.row(y)[x] = mixf(0.97f, 0.42f + 0.05f * fib, in);
+    });
+  });
 }
 
 // ---------------------------------------------------------------- what weapons, gloves and sleeves are made of (src/engine/meshes.cpp): all of it pale, to be tinted

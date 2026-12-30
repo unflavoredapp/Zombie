@@ -12,7 +12,7 @@
 //! vs_5_0 cutshadow_vs
 #include "common.hlsli"
 
-cbuffer Mats : register(b1) { float4 matTint[192]; float4 matLook[192]; float4 matMore[192]; };  // tint, roughness | layer, bare metal, relief, glow (above 0) / flags (below) | what it is most of the way (a layer, or -1)
+cbuffer Mats : register(b1) { float4 matTint[256]; float4 matLook[256]; float4 matMore[256]; };  // tint, roughness | layer, bare metal, relief, glow (above 0) / flags (below) | what it is most of the way (a layer, or -1)
 cbuffer Cascade : register(b2) { float4x4 castMat; };
 
 Texture2DArray<float4> surfCol : register(t0);
@@ -158,6 +158,8 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
 #endif
   env = lerp(base * (0.7 + 0.6 * saturate(dot(way.xyz, r) + 0.3)), env, open * open);
+  float3 room;
+  [branch] if (s.rough < 0.62 && roomAt(i.wp, ng, r, s.rough, room)) env = lerp(room, env, smoothstep(0.5, 0.62, s.rough));
   c += env * mirrored(s.f0, s.rough, nv) * lerp(s.ao, 1, 0.3);
   if (look.w > 0) c += a.rgb * tint.rgb * look.w * 0.55;
   return float4(fogged(c, i.wp) * expose, 1);

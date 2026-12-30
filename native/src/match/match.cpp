@@ -26,6 +26,26 @@ void Match::start(const MatchDef& d) {
   attackers = 0;
   bomb = {};
   begun = false; heard = 0;
+  // ---- the places worth a look: posts, rooms, what is upstairs, where the bomb goes. None twice, and only what one can walk to
+  places.clear();
+  auto spot = [&](float x, float y, float z) {
+    int n = nav.nodeAt({x, y + 0.2f, z});
+    if (n < 0 || nav.reachable(n) != 1) return;
+    vec3 p = nav.place(n);
+    if (std::hypot(p.x - x, p.z - z) > 2.5f || std::fabs(p.y - y) > 1.5f) return;
+    for (vec3 q : places) if (dist(p, q) < 5) return;
+    places.push_back(p);
+  };
+  const Json& a = arena();
+  float lv = level(), uy = a["up"]["y"].f(lv);
+  for (auto& q : a["bomb"]["sites"].list()) spot(q["x"].f(), lv, q["z"].f());
+  for (auto& q : a["labels"].list()) spot(q[0].f(), lv, q[1].f());
+  for (auto& q : a["up"]["spots"].list()) spot(q[0].f(), uy, q[1].f());
+  for (auto& s : a["bomb"]["plan"].list()) for (const char* k : {"hold", "keep"}) for (auto& q : s[k].list()) spot(q[0].f(), q[4].f() > 0 ? uy : lv, q[1].f());
+  for (auto& q : a["hot"].list()) spot(q[0].f(), lv, q[1].f());
+  for (auto& q : a["posts"].list()) spot(q["x"].f(), q["y"].f(lv), q["z"].f());
+  // (and where all that leaves a gap, a square of the floor itself)
+  for (float y : {lv, uy}) for (float x = -hx + 6; x < hx - 4; x += 9) for (float z = -hz + 6; z < hz - 4; z += 9) spot(x, y, z);
   chat.begin(this);
 }
 int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }
@@ -61,6 +81,7 @@ Kit Match::kitFor(int k, Rng& r) {
   o.medic = k == 2;
   o.ammo = k == 0 ? 1.5f : 1;
   if (r.chance(0.4f)) o.extra[0] = {guns.grenade, 2, 0, 0};
+  o.extra[2] = {guns.hp, r.chance(0.4f) ? 2 : 1, 0, 0};
   if (r.chance(k == 3 ? 0.6f : 0.35f)) o.extra[1] = {k == 3 || r.chance(0.45f) ? guns.claymore : guns.betty, 2, 0, 0};
   return o;
 }
@@ -256,6 +277,10 @@ void Match::step() {
   things();
   chat.tick();
   world.step(TICK);
+  // (what has changed of it: the ways bots know, a little of it at a time)
+  for (auto& b : world.changed) nav.stale(b);
+  world.changed.clear();
+  nav.mend(world, 26);
   rules();
 }
 void Match::finish(int team) {

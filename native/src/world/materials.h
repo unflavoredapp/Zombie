@@ -17,7 +17,7 @@ struct StuffDef {
 };
 const StuffDef& stuffDef(Stuff s);
 
-enum MatFlag : u16 { MF_CUT = 1, MF_GLASS = 2, MF_GLOW = 4, MF_GRAIN = 8, MF_SKIP = 16, MF_TINTED = 32 /* its colour is the vertices' */, MF_THIN = 64 /* both its sides are seen */, MF_NOWEAR = 128 };
+enum MatFlag : u16 { MF_CUT = 1, MF_GLASS = 2, MF_GLOW = 4, MF_GRAIN = 8, MF_SKIP = 16, MF_TINTED = 32 /* its colour is the vertices' */, MF_THIN = 64 /* both its sides are seen */, MF_NOWEAR = 128, MF_PRINT = 256 /* a picture off a sheet (prints.inc): which, stands in the part's `sides` */ };
 
 struct MatDef {
   const char* name;

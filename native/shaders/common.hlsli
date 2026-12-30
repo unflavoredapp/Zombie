@@ -39,6 +39,11 @@ TextureCube<float4> skyCube : register(t9);
 Texture2D<float> aoTex : register(t10);
 Texture2D<float4> noiseTex : register(t11);
 
+// the rooms of a place with a roof, each as it looks from its middle: what is polished in one mirrors that. A grid says which room is where (0: none)
+cbuffer Rooms : register(b5) { float4 roomFrom; float4 roomStep; float4 roomLo[40]; float4 roomHi[40]; float4 roomEye[40]; };  // roomFrom.w: 1 if there are any
+TextureCubeArray<float4> roomCube : register(t6);
+Texture2DArray<uint> roomGrid : register(t7);
+
 float sq(float x) { return x * x; }
 float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 toLin(float3 c) { return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4); }
@@ -80,6 +85,22 @@ float sunAt(float3 wp, float3 n, float2 px, float far) {
   return lerp(sum, far, saturate((d - sunSplit.z * 0.8) / (sunSplit.z * 0.2)));
 }
 
+// what is seen in it at wp, that faces n, looking the way r: put right for the room being a box and wp not its middle. Dull things see it blurred, more so the
+// further off what they mirror is. False: it stands in no room
+bool roomAt(float3 wp, float3 n, float3 r, float rough, out float3 c) {
+  c = 0;
+  if (roomFrom.w < 0.5) return false;
+  float3 q = (wp + n * 0.22 - roomFrom.xyz) * roomStep.xyz;
+  uint k = roomGrid.Load(int4(q.x, q.z, q.y, 0));
+  if (!k || any(q < 0)) return false;
+  k--;
+  float3 w = 1 / (abs(r) < 1e-4 ? 1e-4 : r), a = (roomLo[k].xyz - wp) * w, b = (roomHi[k].xyz - wp) * w, m = max(a, b);
+  float t = max(0.05, min(m.x, min(m.y, m.z)));
+  float3 d = wp + r * t - roomEye[k].xyz;
+  float wide = 2.6 * rough * rough * t / max(0.3, length(d));
+  c = roomCube.SampleLevel(smpLinear, float4(d, k), log2(max(1, wide * 81.5))).rgb;
+  return true;
+}
 struct Skin { float3 albedo; float rough; float3 n; float metal; float3 f0; float ao; };
 
 float3 fresnel(float3 f0, float c) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }

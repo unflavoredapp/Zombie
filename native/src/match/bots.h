@@ -5,18 +5,25 @@
 struct BotMind {
   int who = 0;
   float skill = 0.5f;                   // 0 slow and wild, 1 hard to beat
-  int temper = 0;                       // 0 goes forward, 1 holds a place, 2 goes round, 3 keeps his distance
+  int temper = 0;                       // 0 goes forward, 1 camps, 2 goes round, 3 keeps his distance
+  bool camps = false;                   // the only ones who sit and wait
+  float nerve = 0.5f, grip = 0.5f;      // how long he keeps the trigger down; how much of the climb he holds
   Rng rng{1};
   // ---- what he knows
   struct Seen { float t = -99, since = -99; vec3 p, v; bool now = false; } foes[128];
+  std::vector<float> been;              // of the places worth a look (Match::places): when he, or one of his, last looked there
   int target = NOONE;
   float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;
+  float quietT = 0, hunchT = 0, nextSweep = 0, glanceT = 0, glance = 0, fleeT = 0, roundT = 0, againT = 0, offT = 0, nextOff = 0, offWay = 0, offY = 0;
   vec3 heardAt, goal, watch, lastPos;
   bool hasGoal = false, hasWatch = false, holding = false, low = false, litWas = false;
   std::vector<WayPoint> way;
   size_t at = 0;
-  // ---- his aim: where the gun points, and how it gets to where it should
-  float yaw = 0, pitch = 0, vy = 0, vp = 0, offX = 0, offY = 0, offT = 0, wantYaw = 0, wantPitch = 0;
+  // ---- his aim: he sees where they were a moment ago, puts the sight about there, a little off, and again, and again
+  vec3 trail[32];
+  int trailAt = 0, aimAt = NOONE;
+  float aimT = 0, baseYaw = 0, basePitch = 0, swingYaw = 0, swingPitch = 0, holdYaw = 0, holdPitch = 0, driftYaw = 0, driftPitch = 0;
+  float yaw = 0, pitch = 0, vy = 0, vp = 0, wantYaw = 0, wantPitch = 0;   // where the gun points, and how it gets to where it should
   int job = 0;                          // in a round: which site, which way
   void begin(Match& m, Player& p);
   void newRound(Match& m);
@@ -26,8 +33,14 @@ struct BotMind {
 
  private:
   void look(Match& m, Player& p);
+  void sweep(Match& m, Player& p);      // which of the places he has looked at by now
   void choose(Match& m, Player& p);     // where to go
+  bool hunt(Match& m, Player& p);       // ...after whoever is left
   void walk(Match& m, Player& p, Cmd& c, bool fight);
+  void sight(Match& m, Player& p, vec3 at, vec3 v, float h, bool anew);
+  void trigger(Match& m, Player& p, Cmd& c, vec3 at, float h, bool sees);
   void fightOn(Match& m, Player& p, Cmd& c, Player& foe);
   bool go(Match& m, Player& p, vec3 to);
+  bool cover(Match& m, Player& p, vec3 from);
+  int kit(const Player& p) const;       // the slot with something to patch him up (-1: none)
 };

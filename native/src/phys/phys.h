@@ -76,6 +76,7 @@ class PhysWorld {
   std::vector<u32> freshBodies;    // bodies there have been since
   std::vector<u32> endedBodies;
   std::vector<u8> cellDirty;       // squares of the map that look different now
+  std::vector<Box3> changed;       // where something solid went, or came to lie, since it was last asked (the ways bots know)
   const MapData* map = nullptr;
   const std::vector<Model>* models = nullptr;
   int cellsX = 0;
@@ -87,6 +88,10 @@ class PhysWorld {
   // ---- standing on it, walking into it
   float ground(float x, float z, float y, float r, u32* who = nullptr) const;      // the highest thing no more than a step over y
   bool push(vec3& p, float r, float h, u32* who = nullptr) const;                  // out of whatever a body of radius r, h tall at p stands in
+  // ...the same for somebody on his feet. What has fallen, and what is left of what was broken, is something else to him than a wall: he climbs it (top:
+  // how high it is where he means to go), and it never holds him: what came to lie on top of him, or he got into, does not stop him getting out
+  struct Way { const vec3* from = nullptr; bool through = false; /* out: */ bool loose = false, inside = false; float top = -1e9f; };
+  bool push(vec3& p, float r, float h, Way& way) const;
   float ceiling(float x, float z, float from, float r) const;
   bool fits(vec3 p, float r, float h) const { vec3 q = p; push(q, r, h); return std::fabs(q.x - p.x) + std::fabs(q.z - p.z) < 1e-5f; }
   // ---- shooting at it, seeing through it
@@ -141,6 +146,8 @@ class PhysWorld {
   void shake(u32 k) { shaken.push_back(k); }
   void dirty(const Box3& b);
   float bearing(const Bond& b) const;
+  bool pushCol(const Col& c, vec3& p, float r, float lo, float hi) const;
+  float topOf(const Col& c, float x, float z, float r) const;
   void breakAt(u32 k, vec3 at, float r, vec3 from, float speed, u32 by);
   void breakUp(u32 k, vec3 at, float speed, u32 by);   // all of it
   void propHit(u32 k, vec3 at, float power, u32 by);

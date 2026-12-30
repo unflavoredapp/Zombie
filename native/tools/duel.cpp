@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
   std::vector<Ev> ev;
   std::vector<vec3> was(bots);
   std::vector<float> idle(bots), moved(bots);
+  int healed = 0; float lastT = 0, lastN = 0, lastBegan = -1;
   int armed = 0, begun = 0, cut = 0, steps = (int)(secs * 60), hits = 0, shots = 0, stuck = 0;
   std::map<std::string, int> by;
   std::map<std::array<int, 3>, int> stuckAt;
@@ -47,10 +48,18 @@ int main(int argc, char** argv) {
     cost.push_back(t);
     worst = std::max(worst, t);
     M.take(ev);
+    if (d.mode == M_BOMB) {
+      int up_[2] = {0, 0};
+      for (auto& p : M.pl) up_[p.team] += p.alive;
+      bool one = M.phase == Match::PLAY && M.bomb.s != Match::Bomb::ARMED && (up_[0] == 1 || up_[1] == 1);
+      if (one && lastBegan < 0) lastBegan = (float)M.time;
+      if (!one && lastBegan >= 0) lastT += (float)M.time - lastBegan, lastN++, lastBegan = -1;
+    }
     for (auto& e : ev) {
       count[e.k]++;
       if (e.k == Ev::SAY && talk-- > 0) std::printf("  %5.0f %s%s: %s\n", M.time, M.pl[e.who].name.c_str(), e.n ? " (team)" : "", e.text.c_str());
       if (e.k == Ev::SHOT) shots++;
+      if (e.k == Ev::HEAL && !e.n) healed++;
       if (e.k == Ev::MARK) hits++;
       if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : "?"]++; lives.push_back(M.pl[e.who].aliveT); }
       if (e.k == Ev::ROUND) std::printf("  round %d at %.0f s, %d:%d\n", e.n, M.time, M.rounds[0], M.rounds[1]);
@@ -90,6 +99,8 @@ int main(int argc, char** argv) {
   for (double x : cost) sum += x;
   std::printf("%.0f s of it in %.1f s: a step %.2f ms, 99%% under %.2f, worst %.2f\n", M.time, now() - t0, sum / cost.size() * 1000, cost[cost.size() * 99 / 100] * 1000, worst * 1000);
   std::printf("score %d:%d, winner %d, phase %d, shots %d, struck %d (%.0f%%), inside something %d\n", M.score[0], M.score[1], M.winner, M.phase, shots, hits, 100.0 * hits / std::max(1, shots), stuck);
+  std::printf("healed %d, places %zu\n", healed, M.places.size());
+  if (lastN > 0) std::printf("one left: %.0f times, over after %.0f s\n", lastN, lastT / lastN);
   if (d.mode == M_BOMB) std::printf("armed %d, undoing begun %d, cut %d, rounds %d:%d\n", armed, begun, cut, M.rounds[0], M.rounds[1]);
   for (auto& [k, v] : by) std::printf("  %s %d", k.c_str(), v);
   std::printf("\n");

@@ -40,6 +40,7 @@ class App {
   bool look = true;
   std::string snap;
   int snapWait = 0;
+  std::string strip; int stripLeft = 0, stripEvery = 3, stripAt = 0, stripN = 0;   // (DEV: a picture every so many frames)
   double apeTill = 0; Rng ape{1}; bool apeHome = false;
   // a picture put together by hand: who stands where, what goes off when, from where it is seen
   struct Scene { bool on = false; Moment at; Eyes eyes; Look look; double t0 = 0; std::vector<std::pair<float, Ev>> then; std::vector<Flash> lamps; float exposure = 0; } scene;

@@ -220,6 +220,8 @@ float3 shaded(Skin s, float3 ng, float3 V, float3 rel, float2 px) {
   float3 env = skyCube.SampleLevel(smpLinear, r, s.rough * 6).rgb;
   // (under a roof there is no sky to mirror: the light of the room, more of it from above)
   env = lerp(L0 * (0.75 + 0.55 * saturate(r.y * 0.6 + 0.4)) * (0.6 + 0.8 * saturate(dot(thingWay.xyz, r) + 0.4)), env, open);
+  float3 room;
+  [branch] if (s.rough < 0.66 && roomAt(wp, 0, r, s.rough, room)) env = lerp(room, env, smoothstep(0.54, 0.66, s.rough));
   float occ = saturate(pow(nv + s.ao, exp2(-16 * s.rough - 1)) - 1 + s.ao);
   c += env * mirrored(s.f0, s.rough, nv) * occ;
   // (a little of the light comes round the edge of cloth and skin)

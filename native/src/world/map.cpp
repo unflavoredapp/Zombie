@@ -148,8 +148,21 @@ FaceFrame boxFace(const Part& p, int f) {
 }
 static float partHash(const Part& p) { return std::fabs(std::fmod(std::sin(p.pos.x * 12.9898f + p.pos.z * 78.233f + p.pos.y * 37.719f) * 43758.5453f, 1.0f)); }
 
+static const struct { u16 sheet, x, y, w, h; } PRINTS[] = {
+#include "prints.inc"
+};
 Lay layOf(const Part& p, const FaceFrame& f, bool upright) {
   const MatDef& m = matDefs()[p.mat];
+  if (m.flags & MF_PRINT && p.shape == BOX && p.sides >= 1000 && p.sides < 1000 + countOf(PRINTS)) {
+    // (its two broad sides have the picture, upright and the right way round; its edges what is at the picture's own edge)
+    auto& q = PRINTS[p.sides - 1000];
+    float a = length2(f.u), b = length2(f.v), thin = std::min(p.half.x, std::min(p.half.y, p.half.z)) * 2.2f;
+    bool broad = a > thin * thin && b > thin * thin;
+    Lay o;
+    o.au = f.u * ((broad ? q.w : 0.5f) / 1024.0f / a); o.av = f.v * -((broad ? q.h : 0.5f) / 1024.0f / b);
+    o.ou = q.x / 1024.0f - dot(f.o, o.au); o.ov = (q.y + (broad ? q.h : 0.5f)) / 1024.0f - dot(f.o, o.av);
+    return o;
+  }
   float size = surfaceSize(m.surface) * m.scale, lu = length(f.u), lv = length(f.v);
   vec3 au = f.u / std::max(lu, 1e-6f), av = f.v / std::max(lv, 1e-6f);
   bool flat = std::fabs(f.n.y) > 0.7f;
