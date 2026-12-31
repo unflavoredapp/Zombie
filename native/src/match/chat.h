@@ -10,6 +10,10 @@
 
 class Match;
 struct Player;
+// what somebody is like when they write: always the same for their name
+enum Nature : u8 { GLAZES, TRASHES, BAITS, CHALLENGES, PICKS, CHILLS, NATURES };
+Nature natureOf(const std::string& name);
+bool isGM(const std::string& name);                         // has the tag of a game master
 class Chat {
  public:
   void load(const Json& words, const std::string& map);
@@ -23,6 +27,7 @@ class Chat {
   void alone(int team, int left);
   void over();
   void hear(Player& from, const std::string& text);         // a person has written something
+  void watched(int who);                                    // a game master who only looks on has turned to him
   std::string place(vec3 p) const;                          // what that is called here ("": nothing)
   bool on = true;
 
@@ -43,6 +48,9 @@ class Chat {
   std::vector<Of> of;
   std::unordered_map<u32, int> nemesis;
   double said = 0, seenT[2] = {-9, -9};
+  double calmT = -9, eyesT = -99;                           // until when nobody dares; when he was last remarked on
+  bool met = false;                                         // they know that a game master plays
+  std::string of_(const char* what, const Player& p) const; // (that list, as somebody of his nature has it)
   Match* m = nullptr;
   Rng rng{7};
   int ticks = 0;

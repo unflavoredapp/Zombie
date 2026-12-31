@@ -3,8 +3,15 @@
 #pragma once
 #include "people.h"
 #include "../base/rng.h"
+#include "../match/chat.h"
 #include <deque>
 #include <map>
+
+std::string lowered(std::string s);
+std::string called(const std::string& name);               // what somebody is called when one writes to them: without the tag in front of it
+
+bool named(const std::string& low, const std::string& name);   // is this one meant by it
+std::string spoken(const std::string& name);               // ...and as they write it: a game master with his tag, which is red wherever it stands
 
 struct Letter { bool mine = false; double at = 0; std::string text; };
 enum Tie : u8 { NOTHING, ASKED, ASKS, FRIENDS };       // we asked them, they ask us
@@ -21,6 +28,7 @@ class Social {
   void drop(const std::string& n);                         // takes a request back, turns one down, ends it
   void write(const std::string& n, const std::string& text);
   void say(const std::string& text);                       // out loud
+  void saw(const std::vector<std::string>& who, int kills, int deaths);   // they have watched us play
   void read(const std::string& n);
   void played(const std::vector<std::string>& ours, const std::vector<std::string>& theirs, bool won);   // after a match with them
   // ---- what there is
@@ -37,6 +45,7 @@ class Social {
   std::deque<Said> channel;
   std::deque<std::string> news;                            // what somebody ought to hear of at once, taken by whoever shows it
   bool dirty = false;
+  bool out = false;                                        // we are in a match: nobody talks to us in the lobby
 
  private:
   struct Due { double at; int what; std::string who, text; };   // 0 a letter of theirs, 1 their answer to a request, 2 a line in the channel, 3 a request of theirs
@@ -55,6 +64,22 @@ class Social {
   std::string manner(const std::string& who, std::string s) const;
   void letter(const std::string& who, const std::string& text, double in);
   void think();
+  void single();                                           // one of them says one thing
+  // ---- (banter.cpp) several of them, with one another and with us
+  struct Part { std::string who[4], won, lost; int points = 0, x = 0, y = 0; };
+  static std::string words(const std::string& l, const Part& c);
+  const char* fresh(const std::vector<const char*>& bank);
+  void later(const std::string& who, const std::string& text, double in);
+  std::string somebody(int nature, const std::vector<std::string>& but);
+  double scene(bool past = false);
+  void heardUs(const std::string& text);
+  void greet();
+  void poke();
+  std::deque<int> lately;
+  std::deque<const char*> heardLately;
+  double calmT = -1, pokeT = -99, nextPoke = 70;           // until when nobody dares; when somebody last asked something of us
+  std::string poker;                                       // ...and who
+  bool greeted = false;
 };
 extern Social social;
 // what somebody looks like to the others: always the same for their name, out of what is open to them at their level

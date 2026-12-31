@@ -16,6 +16,8 @@ class People {
   u32 xpOf(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 0 : it->second.xp; }
   std::vector<std::pair<std::string, Soul>> best(size_t n) const;
   std::vector<std::string> names;                     // everybody there is
+  void open(std::vector<std::string> old);            // (as words.json has them: most are called something else by now, and what they had earned goes with them)
+  std::string now(const std::string& n) const { auto it = renamed.find(n); return it == renamed.end() ? n : it->second; }
   std::function<bool(const std::string&)> taken;      // is somebody in a room already
   std::vector<std::string> liked;                     // (our friends are about a little more than others)
   // what is worth a word: somebody has come up a level, won, lost, or cannot be stopped
@@ -27,6 +29,7 @@ class People {
 
  private:
   std::unordered_map<std::string, Soul> all;
+  std::unordered_map<std::string, std::string> renamed;
   std::string file;
   bool dirty = false;
 };

@@ -169,12 +169,22 @@ void Screens::loading() {
   // ---- what one goes in with
   const Kit kit = profile.kitOf(profile.klass);
   Box c{m.x - 10 - 246, top, 246, side};
+  if (play.spect) {
+    pane(c);
+    const int lv = people.level(play.follow);
+    ui.text(c.x + 14, c.y + 24, "YOU WATCH", F_SAIRA_BOLD, 11.5f, Ink(DIM), LEFT_, 0.05f);
+    ui.text(c.x + 14, c.y + 54, ui.cut(play.follow, F_OSWALD, 23, c.w - 28), F_OSWALD, 23, Ink(0xffffff), LEFT_, 0.01f);
+    Hud::rank(c.x + 14, c.y + 74, 46, lv, 1, dashesOf(people.xpOf(play.follow)));
+    ui.text(c.x + 74, c.y + 94, rankName(lv), F_SAIRA_BOLD, 14, Ink(0xffffff)); ui.text(c.x + 74, c.y + 114, "Level " + std::to_string(lv), F_SAIRA, 13.5f, Ink(0xd3e1e9));
+    ui.text(c.x + 14, c.y + c.h - 14, "Click through all the others too", F_SAIRA, 13, Ink(DIM));
+  } else {
   pane(c);
   ui.text(c.x + 14, c.y + 24, "YOUR CLASS", F_SAIRA_BOLD, 11.5f, Ink(DIM), LEFT_, 0.05f);
   ui.text(c.x + 14, c.y + 50, upper(CLASSES_[clampv(profile.klass, 0, 4)].name), F_OSWALD, 23, Ink(0xffffff), LEFT_, 0.01f);
   { const float gw = 200, gh = gw * Gallery::GH / Gallery::GW; if (const Tex* t = gallery.weapon(kit.gun, kit.parts, kit.paint)) ui.tex({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, t->srv); else Hud::gunPic({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, kit.gun); }
   auto named = [](int item) { const GunDef* d = guns.of(item); return d ? std::string(d->name) : std::string(); };
   ui.text(c.x + 14, c.y + c.h - 14, ui.cut(named(kit.gun) + (kit.side ? "  +  " + named(kit.side) : ""), F_SAIRA, 13.5f, c.w - 28), F_SAIRA, 13.5f, Ink(0xd3e1e9));
+  }
   // ---- who is in it
   if (!play.line.empty()) {
     const bool ffa = play.mode == M_FFA;
@@ -191,14 +201,14 @@ void Screens::loading() {
       Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
       pane(b, a);
       ui.rect({b.x, b.y, b.w, 2.4f}, tone.fade(a));
-      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : k ? "ENEMY TEAM" : "YOUR TEAM", F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
+      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(TEAMS[k].name) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
       if (!ffa) ui.text(b.x + b.w - 12, b.y + 23, std::to_string(s[k].size()), F_SAIRA_BOLD, 12, Ink(DIM, a), RIGHT_);
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
         const float y = b.y + 34 + i * rh;
         if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
         Hud::rank(b.x + 10, y + 3, 19, q.level, a);
-        ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
+        ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
         ui.textIn({b.x, y, b.w - 12, rh}, std::to_string(q.level), F_SAIRA, 12.5f, Ink(DIM, a), RIGHT_);
       }
     }
@@ -221,10 +231,10 @@ void Screens::loading() {
   float sayW = 0;
   if (ready) {
     const std::string s = "Starts by itself in " + std::to_string((int)std::ceil(play.startsIn()));
-    const float kw = 74, tw = ui.width("TO PLAY", F_OSWALD, 21, 0.02f), beat = 0.80f + 0.20f * std::sin(L.t * 6);
+    const float kw = 74, tw = ui.width(play.spect ? "TO WATCH" : "TO PLAY", F_OSWALD, 21, 0.02f), beat = 0.80f + 0.20f * std::sin(L.t * 6);
     const float left = x + bw - tw - 10 - kw;
     ui.panel({left, y - 21, kw, 27}, {Ink(0xffd98a, beat), Ink(0xe08f12, beat), 3}); ui.textIn({left, y - 21, kw, 27}, "SPACE", F_SAIRA_BOLD, 14, Ink(0x1c1203), MID_, 0.03f);
-    ui.text(x + bw, y, "TO PLAY", F_OSWALD, 21, Ink(0xffffff), RIGHT_, 0.02f, 1.2f);
+    ui.text(x + bw, y, play.spect ? "TO WATCH" : "TO PLAY", F_OSWALD, 21, Ink(0xffffff), RIGHT_, 0.02f, 1.2f);
     ui.text(x + bw, y + 24, s, F_SAIRA, 12.5f, Ink(DIM), RIGHT_);
     sayW = tw + kw + 40;
   } else {
@@ -406,7 +416,7 @@ void Screens::deploy(float dt) {
 // ---------------------------------------------------------------- Esc
 void Screens::pause() {
   ui.rect({0, 0, ui.W, ui.H}, Ink(0x03070a, 0.55f));
-  float w = 300, x = ui.W / 2 - w / 2, h = 256, y = ui.H / 2 - h / 2 - 20;
+  float w = 300, x = ui.W / 2 - w / 2, h = play.spect ? 214 : 256, y = ui.H / 2 - h / 2 - 20;
   Box b{x, y, w, h};
   ui.glow(b, Ink(0, 0, 0, 0.6f), 24);
   plate(b, 0.97f);
@@ -415,10 +425,10 @@ void Screens::pause() {
   y += 52;
   auto one = [&](const char* t, const char* ico, Style s) { bool r = button({x + 14, y, w - 28, 36}, t, s, 14, true, ico); y += 42; return r; };
   if (one("Back to the match", "ico-arrowRight", S_MAIN)) menu = false;
-  if (one("Change class", "ico-person", S_PLAIN)) { menu = false; play.change(); }
+  if (!play.spect && one("Change class", "ico-person", S_PLAIN)) { menu = false; play.change(); }
   if (one("Settings", "ico-gear", S_PLAIN)) sets = true;
   y += 6;
-  if (one("Leave the match", "ico-exit", S_RED)) leaveMatch();
+  if (one(play.spect ? "Stop watching" : "Leave the match", "ico-exit", S_RED)) leaveMatch();
 }
 void Screens::leaveMatch() { menu = sets = false; hud.typing = false; play.leave(); lobby.back(); }
 
@@ -437,13 +447,15 @@ void Screens::ended(float dt) {
   bool ffa = play.mode == M_FFA, won = ffa ? play.board.winner == play.me : play.board.winner == play.mine.team;
   ui.rect({0, 0, W, ui.H}, Ink(0x04080c, 0.62f * sat(t * 3)));
   std::string title = play.board.winner < 0 ? "DRAW" : won ? "VICTORY" : "DEFEAT";
-  Ink c = play.board.winner < 0 ? Ink(0xdfe7ea) : won ? Ink(0x7fe8ff) : Ink(0xff7a5c);
+  if (play.spect && play.board.winner >= 0) title = (ffa ? play.board.winner < (int)play.pl.size() ? upper(play.pl[play.board.winner].name) : std::string("SOMEBODY") : upper(TEAMS[play.board.winner & 1].name)) + (ffa ? " WINS" : " WIN");
+  Ink c = play.spect ? Ink(0xffd97a) : play.board.winner < 0 ? Ink(0xdfe7ea) : won ? Ink(0x7fe8ff) : Ink(0xff7a5c);
   float a = sat(t * 4);
   ui.text(W / 2, 62, title, F_OSWALD, 48, c.fade(a), MID_, 0.05f, 2);
   const Player* best = play.bestId >= 0 && play.bestId < (int)play.pl.size() ? &play.pl[play.bestId] : nullptr;
   if (best) ui.text(W / 2, 82, "Best of the match: " + best->name + "  \xC2\xB7  " + std::to_string(best->kills) + " kills", F_SAIRA, 13.5f, Ink(0xcfe0e8, a), MID_, 0, 1);
   hud.scoreboard(play, sat(t * 3 - 0.3f));
   // what it brought
+  if (!play.spect) {
   LevelAt l = levelAt(profile.xp);
   float w = 420, x = W / 2 - w / 2, y = ui.H - 118;
   plate({x, y, w, 56}, 0.94f * a);
@@ -451,10 +463,12 @@ void Screens::ended(float dt) {
   ui.text(x + 58, y + 22, rankName(l.level), F_SAIRA_BOLD, 14, Ink(0xffffff, a));
   ui.text(x + w - 14, y + 22, "+" + thousands(play.mine.xp) + " XP    +" + thousands(play.mine.xp / 10) + " dinar", F_SAIRA_BOLD, 13, Ink(GOLD, a), RIGHT_);
   ui.rect({x + 58, y + 34, w - 72, 5}, Ink(0x22313c)); ui.rect({x + 58, y + 34, (w - 72) * l.frac() * smooth(0.4f, 1.8f, t), 5}, Ink(CYAN));
-  bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
+  }
+  bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, play.spect ? "Watch the next one" : "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
   float left = 25 - t;
   if (play.bestReel()) { float rx = W / 2 - 414; rx += keyCap(rx, ui.H - 42, "R", 10.5f) + 7; ui.text(rx, ui.H - 29, "Watch the best play", F_SAIRA, 13, Ink(0x9fb6c2), LEFT_, 0, 1); }
   if (left < 10 && left > 0) ui.text(W / 2 + 222, ui.H - 29, "Lobby in " + std::to_string((int)std::ceil(left)), F_SAIRA, 12, Ink(0x9fb6c2), LEFT_, 0, 1);
+  if (next && play.spect) { play.again_(); return; }
   if (next) { Mode m = play.mode; std::string id = play.mapId; int n = (int)play.pl.size(); play.start(m, id, n, 0.5f); return; }
   if (out || left <= 0) leaveMatch();
   (void)dt;

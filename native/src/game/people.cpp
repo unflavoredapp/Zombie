@@ -1,6 +1,8 @@
 #include "people.h"
 #include "../base/files.h"
 #include "../base/log.h"
+#include "names.h"
+#include <sstream>
 
 People people;
 void People::load(const std::string& path) {
@@ -13,6 +15,24 @@ void People::load(const std::string& path) {
     s = {(u32)p[1].n, p[2].i(), p[3].i(), p[4].i(), p[5].i(), p[6].i()};
     if (p.size() < 7) s.heads = s.kills / 6, s.matches = std::max(s.wins, s.kills / 12);   // (of before these were counted)
   }
+}
+void People::open(std::vector<std::string> l) {
+  std::istringstream in(FRESH_NAMES);
+  size_t at = 0;
+  while (at < l.size() && l[at] != "Casper") at++;
+  for (std::string n; ++at < l.size() && in >> n;) { renamed[l[at]] = n; l[at] = n; }
+  names = std::move(l);
+  int moved = 0;
+  for (auto& [was, is] : renamed) {
+    auto it = all.find(was);
+    if (it == all.end()) continue;
+    const Soul s = it->second;
+    all.erase(it);
+    Soul& q = all[is];
+    q.xp += s.xp; q.kills += s.kills; q.deaths += s.deaths; q.wins += s.wins; q.heads += s.heads; q.matches += s.matches;
+    moved++; dirty = true;
+  }
+  if (moved) logf("people: %d of them go by a new name", moved);
 }
 void People::save() {
   if (file.empty() || !dirty) return;

@@ -21,6 +21,7 @@ void Lobby::join(const std::string& n) {
 }
 // what goes on whether we look or not; what is new is said where we are: here, or in the match's own chat
 void Lobby::live(float dt) {
+  social.out = play.show != Play::NONE;
   if (play.show == Play::NONE) for (auto& r : rooms) r.step(std::min(dt, 0.2f), rng);
   social.tick(dt, rooms);
   static size_t many = 0;
@@ -95,20 +96,36 @@ void Lobby::foot(float x, float w, float dt) {
     Box q = b.in(12);
     if (g == 0 && upWas[0] == 0) {          // what is said out loud
       Box v{q.x, q.y, q.w, q.h - 42};
-      float all = social.channel.size() * 19.0f + 4;
-      if (channelN != social.channel.size() || (!social.channel.empty() && channelLast != social.channel.back().text)) { if (channelScroll.to > all - v.h - 60 || channelN == 0) channelScroll.to = 1e9f; channelN = social.channel.size(); channelLast = social.channel.empty() ? "" : social.channel.back().text; }
+      const float SZ = 13.5f, RH = 19, PAD = 5, NAME = 25;
+      if (channelN != social.channel.size() || (!social.channel.empty() && channelLast != social.channel.back().text) || channelRows.size() != social.channel.size()) {
+        channelRows.clear();
+        for (auto& s : social.channel) channelRows.push_back(ui.wrap(s.text, F_SAIRA, SZ, v.w - NAME - 24 - ui.width(s.name, F_SAIRA_BOLD, SZ)));
+      }
+      float all = 4;
+      for (auto& r : channelRows) all += std::max<size_t>(1, r.size()) * RH + PAD;
+      if (channelN != social.channel.size() || (!social.channel.empty() && channelLast != social.channel.back().text)) { if (channelScroll.to > all - v.h - 90 || channelN == 0) channelScroll.to = 1e9f; channelN = social.channel.size(); channelLast = social.channel.empty() ? "" : social.channel.back().text; }
       scrolled(v, channelScroll, all);
-      float ly = v.y + 14 - channelScroll.at + std::max(0.0f, v.h - all);
-      for (auto& s : social.channel) {
-        if (ly > v.y - 6 && ly < v.y + v.h + 14) {
-          float nw = ui.width(s.name, F_SAIRA_BOLD, 13);
-          Box nb{v.x, ly - 13, nw + 4, 18};
+      float ly = v.y + 2 - channelScroll.at + std::max(0.0f, v.h - all);
+      const std::string us = called(profile.name);
+      for (size_t i = 0; i < social.channel.size(); i++) {
+        auto& s = social.channel[i];
+        const auto& rows = channelRows[i];
+        const float h = std::max<size_t>(1, rows.size()) * RH + PAD;
+        if (ly + h > v.y - 6 && ly < v.y + v.h + 6) {
+          float nw = ui.width(s.name, F_SAIRA_BOLD, SZ);
+          Box nb{v.x, ly, nw + NAME + 4, RH + 2};
           bool hot = !s.mine && ui.hot(nb);
-          ui.text(v.x + 2, ly, s.name, F_SAIRA_BOLD, 13, Ink(s.mine ? 0xffffff : hot ? 0xd9f1ff : BRIGHT)); if (hot) ui.rect({v.x + 2, ly + 2.5f, nw, 1}, Ink(BRIGHT));
-          ui.text(v.x + nw + 11, ly, ui.cut(s.text, F_SAIRA, 13, v.w - nw - 20), F_SAIRA, 13, Ink(0xd6e3ea));
+          // (what is said to us stands out)
+          if (s.mine) ui.rect({v.x - 4, ly - 1, v.w - 4, h}, Ink(0x2f7ba6, 0.22f));
+          else if (us.size() > 2 && lowered(s.text).find(us) != std::string::npos) { ui.rect({v.x - 4, ly - 1, v.w - 4, h}, Ink(0xffb02e, 0.13f)); ui.rect({v.x - 4, ly - 1, 2, h}, Ink(GOLD)); }
+          const u32 xp = s.mine ? profile.xp : people.xpOf(s.name);
+          Hud::rank(v.x + 2, ly + 0.5f, 17, levelAt(xp).level, 1, dashesOf(xp));
+          ui.text(v.x + NAME, ly + 14.5f, s.name, F_SAIRA_BOLD, SZ, Ink(s.mine ? 0xffffff : hot ? 0xd9f1ff : BRIGHT)); if (hot) ui.rect({v.x + NAME, ly + 17, nw, 1}, Ink(BRIGHT));
+          for (size_t k = 0; k < rows.size(); k++) ui.text(v.x + NAME + nw + 9, ly + 14.5f + k * RH, rows[k], F_SAIRA, SZ, Ink(0xdce8ee));
           if (!s.mine && clicked(nb)) meet(s.name);
+          if (hot) { const std::string lv = "Level " + std::to_string(levelAt(xp).level); const float tw = ui.width(lv, F_SAIRA_BOLD, 11.5f) + 14; ui.panel({v.x + NAME + nw + 6, ly, tw, 18}, {Ink(0x1d4a66), Ink(0x12324a), 2, 1, Ink(CYAN)}); ui.textIn({v.x + NAME + nw + 6, ly, tw, 18}, lv, F_SAIRA_BOLD, 11.5f, Ink(0xffffff)); }
         }
-        ly += 19;
+        ly += h;
       }
       ui.unclip();
       scrollBar({v.x, v.y, v.w + 6, v.h}, channelScroll, all);
@@ -162,6 +179,7 @@ void Lobby::foot(float x, float w, float dt) {
           if (b_(w_ && w_->unread ? "New message" : "Message", w_ && w_->unread ? S_GOLD : S_PLAIN, w_ && w_->unread ? 104 : 86)) { up[1] = 1; with = n; talkText.clear(); talkFocus = true; }
           const RoomOf* k = roomOf(n);
           if (k && k->players() < k->most && b_("Join", S_MAIN, 66)) { join(n); return; }
+          if (k && b_("Watch", S_PLAIN, 66)) { watch(*k, n); return; }
         }
         if (clicked(nb)) meet(n);
       };
@@ -235,6 +253,9 @@ void Lobby::foot(float x, float w, float dt) {
   if (!social.channel.empty()) {
     auto& s = social.channel.back();
     Box b{x + 266, y + 4, rx - 260 - x - 266 - 12, 27};
+    const u32 xp = s.mine ? profile.xp : people.xpOf(s.name);
+    Hud::rank(b.x + 6, b.y + 4.5f, 16, levelAt(xp).level, 1, dashesOf(xp));
+    b.x += 20; b.w -= 20;
     float nw = ui.width(s.name, F_SAIRA_BOLD, 12.5f);
     bool hot = ui.hot(b);
     ui.text(b.x + 8, b.y + 18, s.name, F_SAIRA_BOLD, 12.5f, Ink(hot ? 0xbfe8ff : BRIGHT)); ui.text(b.x + 16 + nw, b.y + 18, ui.cut(s.text, F_SAIRA, 12.5f, b.w - nw - 24), F_SAIRA, 12.5f, Ink(0xc4d5de));
@@ -312,7 +333,12 @@ void Lobby::person(float dt) {
   bx += bw + 10;
   const RoomOf* r = roomOf(n);
   bool same = page == ROOM && in >= 0 && in < (int)rooms.size() && r == &rooms[(size_t)in];
-  if (r && !same && button({bx, by, bw, bh}, r->players() < r->most ? "Go to their room" : "Their room is full", S_PLAIN, 15, r->players() < r->most)) { join(n); return; }
+  if (r) {
+    // (full or not, one may always look on)
+    const float half = bw / 2 - 3;
+    if (!same && button({bx, by, half, bh}, "Room", S_PLAIN, 15)) { join(n); return; }
+    if (button({same ? bx : bx + half + 6, by, same ? bw : half, bh}, "Watch", S_MAIN, 15)) { watch(*r, n); return; }
+  }
     // ---- and what has been written
   if (talkA > 0.02f) {
     ui.clip({x + pw, y + 1, tw, H - 2});

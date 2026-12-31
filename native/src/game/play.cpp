@@ -1,6 +1,7 @@
 #include "play.h"
 #include "settings.h"
 #include "social.h"
+#include "crowd.h"
 #include "../base/jobs.h"
 #include <ctime>
 #include <set>
@@ -19,14 +20,18 @@ void Play::open(const Pack* a, const Pack* m_) {
   assets = a; maps = m_;
   Blob w = a->get("words.json");
   WORDS = Json::parse(std::string_view((const char*)w.p, w.n));
-  for (auto& n : WORDS["names"].list()) people.names.push_back(n.str());
+  std::vector<std::string> l;
+  for (auto& n : WORDS["names"].list()) l.push_back(n.str());
+  people.open(std::move(l));
 }
 
 // ---------------------------------------------------------------- in, out
-void Play::start(Mode md, const std::string& map_, int players, float skill, const RoomOf* into) {
+void Play::start(Mode md, const std::string& map_, int players, float skill, const RoomOf* into, bool look, const std::string& whom) {
   leave();
+  spect = look; follow = whom; lostT = 0; faultT = 25;
   mode = md; mapId = map_; mapName = mapTitle(map_);
   into_ = into ? *into : RoomOf{};
+  crowd.begin(isGM(profile.name) && !spect);
   if (!sim) sim = std::make_unique<Worker>();
   loading = 0.03f; stageOfLoad = 0; warm = 0; cellT.clear(); cellWas.clear();
   goIn = false; readyT = 0; line.clear();
@@ -65,12 +70,12 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     bool on = !into_.who.empty(), ffa = def.mode == M_FFA;
     Rng r(def.seed);
     RoomOf room = into_;
-    if (on) while ((int)room.who.size() >= players) room.who.pop_back();
-    else room.fill(r, players - 1);
+    if (on) while ((int)room.who.size() >= players + spect) room.who.pop_back();
+    else room.fill(r, players - 1 + spect);
     int n[2] = {0, 0};
     // (on the side our friends are on: if that one is full, one who is no friend goes over to the other)
     int side = 0, with[2] = {0, 0};
-    if (!ffa) {
+    if (!ffa && !spect) {
       for (auto& s : room.who) if (friends.count(s.name)) with[s.team & 1]++;
       side = with[0] != with[1] ? with[1] > with[0] : 0;
     }
@@ -79,7 +84,9 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     else side = n[0] <= n[1] ? 0 : 1;
     Player* p = m.add(name, ffa ? 0 : side, false);
     me = p->id;
-    p->picked = on;                      // (what is on already waits for nobody)
+    p->picked = on || spect;             // (what is on already waits for nobody)
+    p->admin = isGM(name);
+    p->used = !spect;                    // (whoever only looks on is not in it: nobody counts him, nothing comes in for him)
     p->xpAll = xp; p->level = levelAt(xp).level; p->pic = profile.pic; p->border = profile.border; p->card = profile.card; p->kit = kit; p->klass = kit.klass; p->ping = 0;
     for (auto& s : room.who) {
       Player* q = m.add(s.name, ffa ? 0 : s.team, true);
@@ -105,18 +112,20 @@ void Play::leave() {
   if (sim) sim->wait();
   if (show != NONE && show != LOADING) {
     if (!awarded && recLives > 0) keep(MatchRec::LEFT);
-    profile.st.secs += matchTime; matchTime = 0; profile.save();
+    if (!spect) { profile.st.secs += matchTime; if (recLives > 0) social.saw(crowd.were(), rec.k, rec.d); }
+    matchTime = 0; profile.save();
     // (what the others earned here is theirs)
     for (auto& p : m.pl) if (p.used && p.bot) { Soul& s = people.of(p.name); s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.matches += m.phase == Match::OVER; if (p.xpAll > s.xp) s.xp = p.xpAll; if (m.phase == Match::OVER && (m.def.mode == M_FFA ? p.id == m.winner : p.team == m.winner)) s.wins++; }
     for (auto& s : into_.who) { Soul& q = people.of(s.name); q.kills -= s.kills; q.deaths -= s.deaths; }
     people.save();
     // (whoever was in it with us)
-    if (m.phase == Match::OVER && me < (int)m.pl.size()) {
+    if (!spect && m.phase == Match::OVER && me < (int)m.pl.size()) {
       std::vector<std::string> ours, theirs;
       for (auto& p : m.pl) if (p.used && p.bot) (m.def.mode != M_FFA && p.team == m.pl[me].team ? ours : theirs).push_back(p.name);
       social.played(m.def.mode == M_FFA ? theirs : ours, theirs, m.def.mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team);
     }
   }
+  crowd.begin(false);
   stage.leave();
   sound.quiet();
   show = NONE;
@@ -268,6 +277,9 @@ void Play::happened(double t, const Ev& e) {
     case Ev::SHOT: if (e.who < (int)shotAt.size() && !e.n) shotAt[e.who] = 0;
       if (const GunDef* d = guns.of(e.item); e.who == me && d && !d->melee && d->rocketSpeed <= 0 && m.phase != Match::ROUND_OVER) rec.guns[e.item].shots++;
       break;
+    case Ev::RELOAD:
+      if (e.who == me) if (const GunDef* d = guns.of(m.pl[me].held().item)) { const int full = guns.magOf(*d, m.pl[me].held().parts), left = m.pl[me].held().mag; if (full > 6 && left * 2 > full && left < full) crowd.sees(Crowd::RELOAD, left); }
+      break;
     case Ev::DEAD: {
       const Player& d = m.pl[e.who];
       FeedLine f;
@@ -284,9 +296,10 @@ void Play::happened(double t, const Ev& e) {
         diedT = t; deadAt = d.p; deadYaw = yaw; myEnd = {e.item, d.diedOf, d.p, yaw};
         wantIn = false; watching = NOONE; bigMap = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
         profile.st.deaths++; rec.d++; recRow = 0;
+        if (killer != NOONE) crowd.sees(Crowd::DOWN, 0, m.pl[killer].name);
         if (!over()) state(FALLING);
       }
-      if (e.by == me && e.who != me) { profile.st.kills++; if (e.n) profile.st.heads++; profile.gunKills[e.item]++; profile.st.best = std::max(profile.st.best, m.pl[me].row); GunUse& u = rec.guns[e.item]; u.kills++; u.heads += e.n != 0; rec.k++; rec.heads += e.n != 0; rec.streak = std::max(rec.streak, ++recRow); }
+      if (e.by == me && e.who != me) { profile.st.kills++; if (e.n) profile.st.heads++; profile.gunKills[e.item]++; profile.st.best = std::max(profile.st.best, m.pl[me].row); GunUse& u = rec.guns[e.item]; u.kills++; u.heads += e.n != 0; rec.k++; rec.heads += e.n != 0; rec.streak = std::max(rec.streak, ++recRow); if (recRow == 3 || recRow == 5 || (recRow > 5 && recRow % 4 == 0)) crowd.sees(Crowd::ROW, recRow); else crowd.sees(e.n ? Crowd::HEAD : Crowd::KILL); }
       break;
     }
     case Ev::SPAWN:
@@ -330,7 +343,7 @@ void Play::happened(double t, const Ev& e) {
       }
       break;
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
-    case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); if (chat.size() > 40) chat.pop_front(); break;
+    case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); chat.back().level = m.pl[e.who].level; chat.back().xp = e.who == me ? profile.xp : m.pl[e.who].xpAll; chat.back().watcher = !m.pl[e.who].used; if (chat.size() > 40) chat.pop_front(); break;
     case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Pick up the bomb and arm it at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
     case Ev::POWER: if (!e.n) banner = {"Lights out", e.who == me ? "You have cut the power" : name(e.who) + " has cut the power", -1, 0, 3.2f}; break;
     case Ev::ROUND:
@@ -348,6 +361,7 @@ void Play::happened(double t, const Ev& e) {
   }
 }
 void Play::award() {
+  if (spect) { bestId = m.best; sound.here("win", {.vol = 0.6f, .delay = 0.4f, .bus = BUS_MUSIC}); return; }
   profile.st.matches++;
   bool won = mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team;
   if (won) profile.st.wins++; else if (m.winner >= 0) profile.st.losses++;
@@ -369,6 +383,15 @@ void Play::keep(MatchRec::Result r) {
   career.add(rec);
 }
 
+void Play::again_() {
+  RoomOf r;
+  tell(r);
+  r.mode = mode; r.map = mapId; r.score[0] = r.score[1] = 0; r.over = 0; r.clock = 480;
+  for (auto& s : r.who) s.kills = s.deaths = 0;
+  const std::string whom = watching != NOONE && watching < (int)pl.size() ? pl[watching].name : follow;
+  start((Mode)r.mode, r.map, r.players(), def.skill, &r, true, whom);
+}
+
 // ---------------------------------------------------------------- what the keys ask for
 void Play::tell(RoomOf& r) const {
   r.who.clear();
@@ -382,10 +405,10 @@ void Play::deploy(int k) {
   classScreen = false;
   sound.here("ui_click", {.vol = 0.7f, .bus = BUS_SCREEN});
 }
-void Play::change() { if (show == LIVE || show == WATCH) classScreen = !classScreen; }
+void Play::change() { if (spect) return; if (show == LIVE || show == WATCH) classScreen = !classScreen; }
 void Play::skip() { if (show == FALLING) { state(WATCH); stage.cut(); watching = killer; classScreen = !m.rounds_(); } else if (then()) afterReplay(); }
 void Play::again() { if (show == WATCH && killer != NOONE && toReplay(killer, myEnd)) state(REPLAY); else if (show == ENDED && bestReel()) { reel = bests[bestId].reel; if (toReplay(bestId, Left{})) state(MVP); } }
-void Play::send(const std::string& t, bool team) { if (!t.empty() && sim) { sim->wait(); m.say(m.pl[me], t, team); m.chat.hear(m.pl[me], t); } }
+void Play::send(const std::string& t, bool team) { if (!t.empty() && sim) { sim->wait(); m.say(m.pl[me], t, team && !spect); m.chat.hear(m.pl[me], t); crowd.hears(t); } }
 void Play::input(float dt, bool keys) {
   const Window& w = window;
   const Settings& s = settings;
@@ -603,7 +626,11 @@ bool Play::frame(float dt, bool keys) {
     loading = 1;
     state(JOIN);
     classScreen = !m.rounds_() || m.phase == Match::WARMUP;
-    logf("match: %s on %s, %zu in it", MODES[mode].id, mapId.c_str(), m.pl.size());
+    if (spect) {
+      state(WATCH); classScreen = false;
+      for (auto& p : pl) if (p.used && p.name == follow) watching = p.id;
+    }
+    logf("match: %s on %s, %zu in it%s", MODES[mode].id, mapId.c_str(), m.pl.size() - spect, spect ? ", we watch" : "");
   }
   sim->wait();
   matchTime += dt;
@@ -612,6 +639,14 @@ bool Play::frame(float dt, bool keys) {
   stage.fovBase = settings.fov;
   // ---- the last seconds before it begins are counted aloud
   if (show == LIVE && board.phase == Match::WARMUP && !board.waits) { int n = (int)std::ceil(board.phaseT); if (n != counted && n > 0 && n <= 5) sound.here("ui_click", {.vol = 0.5f, .rate = 0.72f, .echo = 0, .bus = BUS_SCREEN}); counted = n; } else counted = 0;
+  // ---- those who watch us
+  crowd.tick(dt, pl, chat);
+  if (show == LIVE && board.phase == Match::PLAY && (faultT -= dt) <= 0) {
+    faultT = 30;
+    int shots = 0, hits = 0;
+    for (auto& [id, u] : rec.guns) shots += u.shots, hits += u.hits;
+    if (shots > 40 && hits * 4 < shots) crowd.sees(Crowd::MISSES, 100 * hits / shots);
+  }
   // ---- time goes by for what is on the screen
   for (auto& f : feed) f.t += dt;
   while (!feed.empty() && feed.front().t > 6) feed.pop_front();
@@ -667,7 +702,26 @@ bool Play::frame(float dt, bool keys) {
   }
   if (then() && rt >= rt1) afterReplay();
   ofThen = then();
-  if (show == WATCH) {
+  if (show == WATCH && spect) {
+    auto up = [&](int k) { return k != NOONE && k < (int)pl.size() && pl[k].used && pl[k].alive; };
+    // (he is down: one stays where he fell for a moment, he may be back. In a round he is not)
+    const int was = watching;
+    lostT = up(watching) ? 0 : lostT + dt;
+    if (!up(watching) && (watching == NOONE || lostT > (m.rounds_() ? 2.2f : 4.5f))) {
+      int to = NOONE;
+      for (auto& p : pl) if (up(p.id) && (to == NOONE || p.kills > pl[to].kills)) to = p.id;
+      if (to != NOONE) watching = to;
+    }
+    if (keys && board.phase != Match::OVER) { int d = window.was(K_MOUSE1) ? 1 : window.was(K_MOUSE2) ? -1 : 0; if (d) for (int i = 0, k = watching == NOONE ? 0 : watching; i < (int)pl.size(); i++) { k = (k + d + (int)pl.size()) % (int)pl.size(); if (up(k)) { watching = k; break; } } }
+    if (watching != was) { stage.cut(); lostT = 0; }
+    if (up(watching)) {
+      e.who = watching;
+      // (we stand where he stands, on his side: what is near is made anew first, and the score is his)
+      Player& u = m.pl[me];
+      u.p = m.pl[watching].p; u.team = u.side = pl[watching].team; mine.team = u.team; stage.teamOf = u.team;
+      if (u.admin && showT > 4) { if (heldEye != watching) heldEye = watching, heldT = 0; if ((heldT += dt) > 5 && heldT < 90) { m.chat.watched(watching); heldT = 100; } }
+    } else { e.who = NOONE; e.cam = watching == NOONE ? overview() : stage.cam; }
+  } else if (show == WATCH) {
     if (watching == NOONE || watching >= (int)pl.size() || !pl[watching].alive) {
       // (whoever it was is down too: one of ours, or anybody)
       int to = NOONE;

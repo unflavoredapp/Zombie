@@ -48,6 +48,7 @@ class Lobby {
   void shop(Box b, bool own, float dt);
   void page_(int which) { page = which == 0 ? SHOP : which == 1 ? STORE : ROOMS; if (which < 2) shopPick = -1; }  // out of the window, or to its other half
   void go(const RoomOf& r);
+  void watch(const RoomOf& r, std::string whom = "");   // only to look on: whom first (nobody: whoever does best)
   void quick();
   void fresh();
   int shopTab = 0, shopClass = 0, shopPick = -1, storeSlot = 0;
@@ -62,6 +63,7 @@ class Lobby {
   float upA[2] = {0, 0};
   std::string with, threadOf;        // whose letters are open
   size_t threadN = 0, channelN = 0;
+  std::vector<std::vector<std::string>> channelRows;   // what is said out loud, as wide as there is room for
   std::string channelLast, sayText, addText, talkText;
   bool sayFocus = false, addFocus = false, talkFocus = false;
   Scroll channelScroll, playScroll, hereScroll, friendScroll, talkScroll, threadScroll;

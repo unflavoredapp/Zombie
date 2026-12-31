@@ -2,6 +2,7 @@
 #include "../game/app.h"
 #include "../game/gallery.h"
 #include "../game/social.h"
+#include "../base/log.h"
 #include <ctime>
 using namespace look;
 
@@ -59,6 +60,10 @@ void Lobby::dev(const std::string& c, const std::string& a, const std::string& b
   if (c == "tab") tab = atoi(a.c_str());
   if (c == "self") page = SELF, selfTab = atoi(a.c_str()), selfAt = b == "open" && !career.matches.empty() ? career.matches[0].id : "";
   if (c == "look") look_ = atoi(a.c_str());
+  if (c == "watch" && atoi(a.c_str()) < (int)rooms.size()) { RoomOf& r = rooms[(size_t)atoi(a.c_str())]; if (b == "full") r.fill(rng, r.most); logf("dev: watch %s, %d of %d in it", r.name.c_str(), r.players(), r.most); watch(r); }
+  if (c == "say") { std::string s = a; for (auto& q : s) if (q == '_') q = ' '; if (play.show == Play::NONE) social.say(s); else play.send(s, false); }
+  if (c == "hear") for (auto& s : social.channel) logf("channel: %s (%d): %s", s.name.c_str(), people.level(s.name), s.text.c_str());
+  if (c == "heard") for (auto& s : play.chat) logf("match chat: %s (%d)%s%s: %s", s.name.c_str(), s.level, s.watcher ? " [watching]" : "", s.side ? " [team]" : "", s.text.c_str());
   if (c == "room") in = atoi(a.c_str()), page = ROOM;
   if (c == "shop") shopTab = atoi(a.c_str()), shopPick = -1, page = b == "own" ? STORE : SHOP;
   if (c == "dinar") profile.extraDinar = atoi(a.c_str());
@@ -69,6 +74,16 @@ void Lobby::go(const RoomOf& r) {
   in = -1;
   for (int i = 0; i < (int)rooms.size(); i++) if (&rooms[i] == &r) in = i;
   play.start((Mode)r.mode, r.map, r.mine ? r.most : r.players() + 1, r.skill, r.mine || r.over > 0 ? nullptr : &r);
+}
+void Lobby::watch(const RoomOf& r, std::string whom) {
+  if (r.who.empty()) return;
+  in = -1;
+  for (int i = 0; i < (int)rooms.size(); i++) if (&rooms[i] == &r) in = i;
+  RoomOf q = r;
+  if (q.over > 0) q.begin(rng);             // (that one is just over: the next)
+  if (whom.empty()) { const Seat* b = &q.who[0]; for (auto& s : q.who) if (s.kills > b->kills) b = &s; whom = b->name; }
+  who.clear(); up[0] = up[1] = -1; look_ = -1;
+  play.start((Mode)q.mode, q.map, q.players(), q.skill, &q, true, whom);
 }
 void Lobby::quick() {
   std::vector<int> l;
@@ -236,7 +251,7 @@ void Lobby::list(Box b) {
     int lv = levelOf(o);
     hud.rank(b.x + (C[8] + 24) * k, r.y + rh / 2 - 7, 14, lv); ui.text(b.x + (C[8] + 24) * k + 20, ty, std::to_string(lv), F_SAIRA, 13.5f, Ink(TEXT));
     if (over) continue;
-    if (doubled(r)) { if (full) note = "That room is full", noteT = 0; else { in = i; page = ROOM; look_ = -1; return; } }
+    if (doubled(r)) { in = i; page = ROOM; look_ = -1; return; }
     if (clicked(r)) look_ = on ? -1 : i;
   }
   if (!card || look_ < 0) return;            // (a second click on its row has just shut it)
@@ -268,7 +283,9 @@ void Lobby::list(Box b) {
     ui.text(cx + 181, cy, std::to_string(s.kills) + "/" + std::to_string(s.deaths), F_SAIRA, 12, Ink(0xa9c0cd), RIGHT_);
   }
   bool full = o.players() >= o.most;
-  if (button({x + 10, py + h - 40, w - 20, 31}, full ? "Full" : "Join", S_MAIN, 15, !full)) { in = look_; page = ROOM; look_ = -1; }
+  const float half = (w - 26) / 2;
+  if (button({x + 10, py + h - 40, half, 31}, full ? "Full" : "Join", S_MAIN, 15, !full)) { in = look_; page = ROOM; look_ = -1; }
+  else if (button({x + 16 + half, py + h - 40, half, 31}, "Watch", full ? S_MAIN : S_PLAIN, 15, true, "ico-eye")) { watch(o); return; }
   else if (ui.pressed && over) ui.pressed = false;
 }
 void Lobby::room(Box b) {
@@ -312,7 +329,10 @@ void Lobby::room(Box b) {
   }
   Box m{b.x + 12 + side, b.y + 6, mid, b.h - 12};
   ui.panel(m, {Ink(0x070d13, 0.92f), Ink(0x070d13, 0.92f), 0, 1, Ink(LINE, 0.7f)});
-  if (button({m.x, m.y, m.w, 62}, full ? "FULL" : "JOIN MATCH", S_MAIN, 25, !full)) { go(o); return; }
+  // (there is always room for one more who only looks on)
+  const float ww = full ? m.w - 88 : 88;
+  if (button({m.x, m.y, m.w - ww - 3, 62}, full ? "FULL" : "JOIN", S_MAIN, full ? 17 : 25, !full)) { go(o); return; }
+  if (button({m.x + m.w - ww, m.y, ww, 62}, "WATCH", full ? S_MAIN : S_PLAIN, full ? 25 : 17)) { watch(o); return; }
   { std::string pal; int many_ = 0; for (auto& s : o.who) if (social.bond(s.name) == FRIENDS) { if (!many_++) pal = s.name; }
     if (many_) { ui.rect({m.x + 1, m.y + 62, m.w - 2, 34}, Ink(0x0c4428)); ui.text(m.x + m.w / 2, m.y + 76, many_ > 1 ? std::to_string(many_) + " friends are in it" : ui.cut(pal, F_SAIRA_BOLD, 12.5f, 150) + " is in it", F_SAIRA_BOLD, 12.5f, Ink(0xc6ffdd), MID_); ui.text(m.x + m.w / 2, m.y + 91, "Double XP and Dinar", F_SAIRA_BOLD, 13.5f, Ink(0x5dff9f), MID_); }
     else ui.text(m.x + m.w / 2, m.y + 84, MODES[o.mode].name, F_SAIRA_BOLD, 16, Ink(BRIGHT), MID_); }

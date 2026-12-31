@@ -7,11 +7,14 @@ Social social;
 double Social::clock() { return (double)std::time(nullptr); }
 static std::string small(std::string s) { for (auto& c : s) if ((u8)c < 128) c = (char)tolower((u8)c); return s; }
 // (what a person is called when somebody writes to them: without what stands in front of it)
-static std::string called(const std::string& n) { size_t i = n.rfind("[GM]", 0) == 0 ? 4 : 0; while (i < n.size() && n[i] == ' ') i++; return small(n.substr(i)); }
+std::string lowered(std::string s) { return small(std::move(s)); }
+std::string called(const std::string& n) { size_t i = n.rfind("[GM]", 0) == 0 ? 4 : 0; while (i < n.size() && n[i] == ' ') i++; return small(n.substr(i)); }
+std::string spoken(const std::string& n) { return isGM(n) ? n : called(n); }
 static bool says(const std::string& low, std::initializer_list<const char*> l) {
   for (const char* w : l) for (size_t n = std::strlen(w), i = low.find(w); i != std::string::npos; i = low.find(w, i + 1)) if ((i == 0 || !isalnum((u8)low[i - 1])) && (i + n >= low.size() || !isalnum((u8)low[i + n]))) return true;
   return false;
 }
+bool named(const std::string& low, const std::string& name) { const std::string q = called(name); return q.size() > 2 && says(low, {q.c_str()}); }
 static const char* shortMode(int m) { return m == M_BOMB ? "snd" : m == M_FFA ? "ffa" : "tdm"; }
 
 Looks looksOf(const std::string& n) {
@@ -34,7 +37,9 @@ void Social::load(const std::string& path, const Json& words) {
   if (readFile(path.c_str(), b) && !b.empty()) {
     Json j = Json::parse(std::string_view((const char*)b.data(), b.size()));
     for (auto& p : j["with"].list()) {
-      With& w = all[p["n"].str()];
+      const std::string was = p["n"].str();
+      dirty |= people.now(was) != was;
+      With& w = all[people.now(was)];
       w.bond = (Tie)clampv(p["b"].i(), 0, 3); w.since = p["s"].n; w.due = p["d"].n; w.unread = p["u"].i();
       for (auto& q : p["t"].list()) w.talk.push_back({q[0].i() != 0, q[1].n, q[2].str()});
     }
@@ -72,7 +77,7 @@ std::string Social::line(const char* kind, const std::string& who, const std::st
       if (l[i] != '{' || i + 2 >= l.size() || l[i + 2] != '}') { o += l[i]; continue; }
       char c = l[i + 1];
       i += 2;
-      if (c == 'n') o += called(whom);
+      if (c == 'n') o += spoken(whom);
       else if (c == 'k') o += std::to_string(k);
       else if (c == 'g') { const GunDef* d = guns.of(Match::kitOf(who).gun); std::string n = d ? d->name : "ak"; bool keep = false; for (size_t q = 0; q < n.size(); q++) if (std::isdigit((u8)n[q])) keep = true; o += keep ? n : small(n); }
       else if (!r) { ok = false; break; }
@@ -154,8 +159,7 @@ void Social::write(const std::string& n, const std::string& text) {
 void Social::say(const std::string& text) {
   if (text.empty()) return;
   channel.push_back({profile.name, text, true, false});
-  if (here.empty()) return;
-  for (int i = 0, n = rng.chance(0.3f) ? 2 : rng.chance(0.88f) ? 1 : 0; i < n; i++) { const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)]; dues.push_back({clock() + rng.f(2.5f, 7) + i * 3, 2, who, answer(who, text)}); }
+  heardUs(text);
 }
 void Social::read(const std::string& n) { auto it = all.find(n); if (it != all.end() && it->second.unread) it->second.unread = 0, dirty = true; }
 void Social::played(const std::vector<std::string>& ours, const std::vector<std::string>& theirs, bool won) {
@@ -213,7 +217,7 @@ void Social::tick(float dt, const std::vector<RoomOf>& r) {
   bool begins = here.empty();
   while (here.size() < 17) comes();
   // (it was going on before we came)
-  if (begins) for (int i = 0; i < 7; i++) nextLine = 0, think();
+  if (begins) { for (int i = 0; i < 3; i++) scene(true), single(); nextLine = t + rng.f(3, 7); }
   if (t > nextMove) { nextMove = t + rng.f(9, 26); if (here.size() > 26 || rng.chance(0.45f)) here.erase(here.begin() + rng.i(0, (int)here.size() - 1)); else comes(); }
   // whoever was asked answers
   double now_ = clock();
@@ -251,9 +255,17 @@ void Social::think() {
     if (e.kind == People::STREAK && !here.empty() && rng.chance(0.3f)) { const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)]; dues.push_back({clock() + rng.f(2, 8), 2, who, line("streak", who, e.who, r)}); }
   }
   people.heard.clear();
-  if (t < nextLine || here.empty() || !rooms) return;
-  nextLine = t + rng.f(9, 30);
-  const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)];
+  if (here.empty() || !rooms) return;
+  if (!out && !greeted && t > 7 && isGM(profile.name)) { greeted = true; greet(); return; }
+  if (!out && t > nextPoke) { nextPoke = t + rng.f(110, 230); if (!isGM(profile.name) || t > 40) poke(); nextLine = std::max(nextLine, t + 6); return; }
+  if (t < nextLine) return;
+  // (one of them says something, or several of them have something going)
+  if (rng.chance(0.62f)) if (double l = scene(); l > 0) { nextLine = t + l + rng.f(5, 13); return; }
+  nextLine = t + rng.f(6, 17);
+  single();
+}
+void Social::single() {
+  if (here.empty() || !rooms) return;  const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)];
   std::vector<const RoomOf*> open;
   for (auto& q : *rooms) if (q.players() < q.most && !q.over) open.push_back(&q);
   const RoomOf* r = open.empty() || rng.chance(0.55f) ? nullptr : open[(size_t)rng.i(0, (int)open.size() - 1)];
