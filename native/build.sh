@@ -12,7 +12,7 @@ CORE="base/base world/map world/materials world/surfaces"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
 ENGINE="engine/gpu engine/render engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
 MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat"
-GAME="game/armory game/arms game/bodies game/profile game/people game/social game/stage game/storm game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/people screens/shop"
+GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/stage game/storm game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/self screens/people screens/shop"
 LAUNCHER="launcher/main"
 MAPS="harrow meridian kestrel frostpeak pelican"
 

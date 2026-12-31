@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "social.h"
 #include "../base/jobs.h"
+#include <ctime>
 #include <set>
 #include "../match/bots.h"
 
@@ -28,10 +29,12 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   into_ = into ? *into : RoomOf{};
   if (!sim) sim = std::make_unique<Worker>();
   loading = 0.03f; stageOfLoad = 0; warm = 0; cellT.clear(); cellWas.clear();
-  loadingWhat = "Reading the map";
+  goIn = false; readyT = 0; line.clear();
   feed.clear(); gains.clear(); chat.clear(); hurts.clear(); tape.clear(); said.clear(); reel = {}; runs.clear(); bests.clear();
   gainT = markT = listT = 99; gainSum = gainShown = gainKills = 0; banner = {}; killer = watching = NOONE; bigMap = boardUp = false; wantIn = false; classScreen = false; awarded = false; acc = shownK = 0; a = b = {};
   xpWas = xpNow = profile.xp;
+  rec = {}; recRow = recLives = 0; recHit = -1;
+  rec.map = map_; rec.mode = MODES[md].id; rec.level0 = profile.level();
   klass = profile.klass;
   clearOut();
   def = {};
@@ -101,6 +104,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
 void Play::leave() {
   if (sim) sim->wait();
   if (show != NONE && show != LOADING) {
+    if (!awarded && recLives > 0) keep(MatchRec::LEFT);
     profile.st.secs += matchTime; matchTime = 0; profile.save();
     // (what the others earned here is theirs)
     for (auto& p : m.pl) if (p.used && p.bot) { Soul& s = people.of(p.name); s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.matches += m.phase == Match::OVER; if (p.xpAll > s.xp) s.xp = p.xpAll; if (m.phase == Match::OVER && (m.def.mode == M_FFA ? p.id == m.winner : p.team == m.winner)) s.wins++; }
@@ -261,7 +265,9 @@ void Play::collect() {
 void Play::happened(double t, const Ev& e) {
   auto name = [&](int k) { return k >= 0 && k < (int)m.pl.size() ? m.pl[k].name : std::string(); };
   switch (e.k) {
-    case Ev::SHOT: if (e.who < (int)shotAt.size() && !e.n) shotAt[e.who] = 0; break;
+    case Ev::SHOT: if (e.who < (int)shotAt.size() && !e.n) shotAt[e.who] = 0;
+      if (const GunDef* d = guns.of(e.item); e.who == me && d && !d->melee && d->rocketSpeed <= 0 && m.phase != Match::ROUND_OVER) rec.guns[e.item].shots++;
+      break;
     case Ev::DEAD: {
       const Player& d = m.pl[e.who];
       FeedLine f;
@@ -277,14 +283,14 @@ void Play::happened(double t, const Ev& e) {
         for (auto& [at, q] : said) if (q.k == Ev::MARK && q.who == e.by && q.by == me && at > cameT) killedHits++;
         diedT = t; deadAt = d.p; deadYaw = yaw; myEnd = {e.item, d.diedOf, d.p, yaw};
         wantIn = false; watching = NOONE; bigMap = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
-        profile.st.deaths++;
+        profile.st.deaths++; rec.d++; recRow = 0;
         if (!over()) state(FALLING);
       }
-      if (e.by == me && e.who != me) { profile.st.kills++; if (e.n) profile.st.heads++; profile.gunKills[e.item]++; profile.st.best = std::max(profile.st.best, m.pl[me].row); }
+      if (e.by == me && e.who != me) { profile.st.kills++; if (e.n) profile.st.heads++; profile.gunKills[e.item]++; profile.st.best = std::max(profile.st.best, m.pl[me].row); GunUse& u = rec.guns[e.item]; u.kills++; u.heads += e.n != 0; rec.k++; rec.heads += e.n != 0; rec.streak = std::max(rec.streak, ++recRow); }
       break;
     }
     case Ev::SPAWN:
-      if (e.who == me) cameT = t;
+      if (e.who == me) cameT = t, recRow = 0, recLives++;
       if (e.who == me) { yaw = e.a; pitch = 0; prone = crouchOn = aimOn = false; wantSlot = -1; wantIn = false; classScreen = false; stick = 0; hurts.clear(); if (!over()) { state(LIVE); stage.cut(); } }
       break;
     case Ev::PAY:
@@ -292,6 +298,14 @@ void Play::happened(double t, const Ev& e) {
       if ((int)e.a == PAY_ARM || (int)e.a == PAY_CUT) did(e.who, 1.2f, t);
       if (e.who == me) {
         int why = (int)e.a;
+        rec.xp += e.n;
+        if (why == PAY_ASSIST) rec.a++, profile.st.assists++;
+        if (why == PAY_ARM) rec.plants++, profile.st.plants++;
+        if (why == PAY_CUT) rec.cuts++, profile.st.cuts++;
+        if (why == PAY_REVIVE) rec.revives++, profile.st.revives++;
+        if (why == PAY_MVP) rec.mvp = true;
+        // (a third kill makes a triple out of the double: each of them stands only under the most it came to)
+        if (why == PAY_MULTI) { const int k = e.n / (500 * std::max(1, m.pl[me].gain)); if (k >= 2 && k <= 5) { rec.multi[k - 2]++; if (k > 2 && rec.multi[k - 3] > 0) rec.multi[k - 3]--; } }
         static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down"};
         static const char* ROW[] = {"", "", "Double kill", "Triple kill", "Quad kill", "Penta kill", "Killing spree"};
         ScoreLine l;
@@ -311,6 +325,7 @@ void Play::happened(double t, const Ev& e) {
     case Ev::MARK:
       if (e.who == me) {
         markT = 0; markKind = e.n; markHead = e.a > 0;
+        if (auto u = rec.guns.find(e.item); u != rec.guns.end() && u->second.hits < u->second.shots && t != recHit) u->second.hits++, recHit = t;
         if (e.n == 2) sound.here("mark_kill", {.vol = 0.8f, .echo = 0, .bus = BUS_SCREEN}); else sound.here(e.a > 0 ? "mark_head" : "mark", {.vol = 0.7f, .rate = rng.f(0.96f, 1.04f), .echo = 0, .bus = BUS_SCREEN});
       }
       break;
@@ -337,8 +352,21 @@ void Play::award() {
   bool won = mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team;
   if (won) profile.st.wins++; else if (m.winner >= 0) profile.st.losses++;
   bestId = m.best;
+  keep(won ? MatchRec::WON : m.winner >= 0 ? MatchRec::LOST : MatchRec::DRAWN);
   sound.here(won ? "win" : "lose", {.vol = 0.8f, .delay = 0.4f, .bus = BUS_MUSIC});
   profile.save();
+}
+
+void Play::keep(MatchRec::Result r) {
+  const Player& p = m.pl[me];
+  rec.result = r; rec.at = (double)std::time(nullptr); rec.secs = matchTime;
+  rec.id = std::to_string((long long)rec.at) + "-" + std::to_string(def.seed);
+  if (mode == M_FFA) { rec.us = p.kills; for (auto& q : m.pl) if (q.used && q.id != me) rec.them = std::max(rec.them, q.kills); }
+  else rec.us = m.score[p.team & 1], rec.them = m.score[(p.team & 1) ^ 1];
+  rec.place = m.placeOf(p) + 1;
+  for (auto& q : m.pl) rec.of += q.used;
+  rec.level1 = profile.level(); rec.dinar = (int)(profile.xp / 10 - (profile.xp - (u32)rec.xp) / 10);
+  career.add(rec);
 }
 
 // ---------------------------------------------------------------- what the keys ask for
@@ -496,6 +524,7 @@ Camera Play::overview() const {
 static constexpr int WARM = 34;
 static constexpr float LOOKS = 5.5f;
 bool Play::warmLeft() const { return warm < WARM; }
+float Play::startsIn() const { return std::max(0.0f, LOOKS - showT); }
 bool Play::warmUp() {
   if (warm >= WARM) return false;
   const int k = warm++ - 1;
@@ -538,7 +567,7 @@ bool Play::warmUp() {
   if (k >= 24 && k < 27 && m.world.flood.any) { FloodNow w; w.take(m.world.flood); w.loose = true; w.since = 1; w.left = 0.5f; const size_t c = (size_t)w.nx * w.nz; w.h.assign(c, 0.2f); w.u.assign(c, 1.5f); w.v.assign(c, 0.5f); w.foam.assign(c, 0.4f); reef.show(std::move(w)); e.cam.eye = m.world.flood.tank.mid() + vec3(3, 0.6f, 9); e.cam.rot = lookQuat(0.3f, -0.15f); }
   stage.show(q, q, 1, 1 / 60.0f, e);
   fx.step(1 / 60.0f, &m.world);
-  loading = 0.85f + 0.09f * k / WARM;
+  loading = 0.85f + 0.15f * k / WARM;
   return true;
 }
 
@@ -554,12 +583,14 @@ bool Play::frame(float dt, bool keys) {
       stage.fovBase = settings.fov;
       stage.begin(data.get(), &m.world, def.seed);
       moment(b);
+      for (auto& q : m.pl) if (q.used) line.push_back({q.name, q.level, q.team == m.pl[me].team, q.id == me, q.bot && social.bond(q.name) == FRIENDS});
       warm = 1;
       return true;
     }
     if (warmUp()) return true;
-    // (time to read what stands there, however fast the machine is)
-    if (showT < LOOKS) { warm = WARM; loading = 0.94f + 0.06f * sat(showT / LOOKS); return true; }
+    // (time to read what stands there, however fast the machine is - unless they would rather go in)
+    loading = 1; readyT += dt;
+    if (showT < LOOKS && !(goIn && readyT > 0.25f)) { warm = WARM; return true; }
     warm = 0;
     stage.begin(data.get(), &m.world, def.seed);
     stage.cam = overview();

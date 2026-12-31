@@ -5,6 +5,7 @@
 #include "reef.h"
 #include "stage.h"
 #include "people.h"
+#include "career.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -60,7 +61,11 @@ class Play {
   bool warming() const { return show == LOADING && warm > 0; }   // everything is drawn once behind the loading screen
   bool warmLeft() const;                                          // ...it is not through with that yet
   bool warmPlain() const { return warm > 1 && (warm <= 7 || warm > 28); }   // ...and just now it is the place alone that is looked at
-  std::string loadingWhat;
+  bool ready() const { return warming() && !warmLeft(); }         // all of it is there: in as soon as they want, or by itself after a while
+  float startsIn() const;                                         // ...so long until then
+  void enter() { goIn = true; }
+  struct Mate { std::string name; int level = 1; bool us = false, me = false, pal = false; };
+  std::vector<Mate> line;                                         // who is in it, for the loading screen (empty: not known yet)
 
   // ---- what the screens over it read
   void clearOut();
@@ -184,8 +189,15 @@ class Play {
   float deadYaw = 0;
   Camera overview() const;
   bool restart = false;
+  bool goIn = false;                       // the loading screen has been told to go
+  float readyT = 0;
   void award();
   bool awarded = false;
+  // what we do in it, for the list of matches
+  MatchRec rec;
+  int recRow = 0, recLives = 0;
+  double recHit = -1;                      // when a round of ours last struck: what one pull of the trigger does counts once
+  void keep(MatchRec::Result r);
   Rng rng{17};
   float seeT = 0;
 };

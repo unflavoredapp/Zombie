@@ -57,6 +57,7 @@ void Lobby::dev(const std::string& c, const std::string& a, const std::string& b
   if (c == "ask") social.ask(who.empty() ? a : who);
   if (c == "asked") social.played({a}, {}, true);
   if (c == "tab") tab = atoi(a.c_str());
+  if (c == "self") page = SELF, selfTab = atoi(a.c_str()), selfAt = b == "open" && !career.matches.empty() ? career.matches[0].id : "";
   if (c == "look") look_ = atoi(a.c_str());
   if (c == "room") in = atoi(a.c_str()), page = ROOM;
   if (c == "shop") shopTab = atoi(a.c_str()), shopPick = -1, page = b == "own" ? STORE : SHOP;
@@ -403,47 +404,6 @@ void Lobby::naming() {
   if ((button({x + 24, y + h - 62, w - 48, 40}, "Go in", S_MAIN, 17, ok) || enter) && ok) { profile.name = name; profile.fresh = false; profile.save(); newName = name + "'s room"; page = ROOMS; }
 }
 
-// ---------------------------------------------------------------- oneself
-void Lobby::self(Box b) {
-  plate(b, 0.95f);
-  LevelAt l = levelAt(profile.xp);
-  // the card others see
-  Box c{b.x + 24, b.y + 24, 470, 112};
-  sweep(c, ("strip-" + std::to_string(clampv(profile.card, 0, 9))).c_str(), 0, Ink(0.8f, 0.8f, 0.8f)); ui.shade(c, Ink(0x05090d, 0.72f), Ink(0x05090d, 0.1f)); ui.panel(c, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, 1, Ink(LINE)});
-  Box q{c.x + 10, c.y + 10, 92, 92};
-  ui.pic(q, "pic-" + std::to_string(clampv(profile.pic, 0, 11))); ui.pic(q, "border-" + std::to_string(clampv(profile.border, 0, 9)));
-  ui.text(c.x + 118, c.y + 44, profile.name, F_SAIRA_BOLD, 26, Ink(0xffffff), LEFT_, 0, 1.4f);
-  hud.rank(c.x + 118, c.y + 56, 34, l.level, 1, dashesOf(profile.xp));
-  ui.text(c.x + 164, c.y + 74, rankName(l.level), F_SAIRA_BOLD, 15, Ink(0xffffff), LEFT_, 0, 1.2f); ui.text(c.x + 164, c.y + 92, "Level " + std::to_string(l.level) + "   " + thousands(l.into) + " / " + thousands(l.need) + " XP", F_SAIRA, 13, Ink(0xdbe7ee), LEFT_, 0, 1.2f);
-  if (button({c.x, c.y + c.h + 8, 230, 32}, "Picture, border, card", S_PLAIN, 13)) { page = STORE; shopTab = 4; shopPick = -1; return; }
-  // what they have done
-  auto& s = profile.st;
-  auto stat = [&](float x, float y, const char* k, const std::string& v) { ui.panel({x, y, 146, 62}, {Ink(0x142534, 0.9f), Ink(0x0c1720, 0.9f), 0, 1, Ink(LINE, 0.5f)}); ui.text(x + 12, y + 20, k, F_SAIRA, 12, Ink(DIM)); ui.text(x + 12, y + 47, v, F_SAIRA_BOLD, 21, Ink(0xffffff)); };
-  char kd[16];
-  std::snprintf(kd, sizeof kd, "%.2f", s.kills / (float)std::max(1, s.deaths));
-  int hrs = (int)(s.secs / 3600), min = (int)(s.secs / 60) % 60;
-  const std::pair<const char*, std::string> S[12] = {{"Kills", thousands(s.kills)}, {"Deaths", thousands(s.deaths)}, {"K/D", kd}, {"Headshots", thousands(s.heads)}, {"Best streak", std::to_string(s.best)}, {"Assists", thousands(s.assists)}, {"Matches", std::to_string(s.matches)}, {"Won", std::to_string(s.wins)}, {"Lost", std::to_string(s.losses)}, {"Bombs armed", std::to_string(s.plants)}, {"Bombs defused", std::to_string(s.cuts)}, {"Time played", std::to_string(hrs) + " h " + std::to_string(min) + " min"}};
-  for (int i = 0; i < 12; i++) stat(b.x + 24 + (i % 3) * 155.0f, b.y + 200 + (i / 3) * 71.0f, S[i].first, S[i].second);
-  // the weapons, by what was done with them
-  float x = b.x + 528, y = b.y + 24, w = b.w - 552;
-  ui.text(x, y + 14, "Weapons", F_OSWALD, 19, Ink(BRIGHT));
-  std::vector<std::pair<int, int>> g;
-  for (auto& [k, n] : profile.gunKills) if (guns.of(k) || k == guns.grenade) g.push_back({n, k});
-  std::sort(g.rbegin(), g.rend());
-  y += 28;
-  if (g.empty()) ui.text(x, y + 20, "Nothing yet. Play a match.", F_SAIRA, 14, Ink(DIM));
-  for (size_t i = 0; i < g.size() && i < 9; i++) {
-    Box r{x, y + i * 46.0f, w, 42};
-    ui.panel(r, {Ink(0x142534, 0.8f), Ink(0x0c1720, 0.8f)});
-    const Tex* t2 = gallery.weapon(g[i].second, profile.partsOf(g[i].second), profile.paintOf(g[i].second));
-    if (t2) ui.tex({r.x + 8, r.y + 1, 88, 40}, t2->srv); else Hud::gunPic({r.x + 8, r.y + 3, 88, 36}, g[i].second);
-    const GunDef* d = guns.of(g[i].second);
-    ui.text(r.x + 110, r.y + 27, d ? d->name : "Grenade", F_SAIRA_BOLD, 14.5f, Ink(0xffffff));
-    float k = (float)g[i].first / std::max(1, g[0].first);
-    ui.rect({r.x + 250, r.y + 19, w - 340, 4}, Ink(0x22313c)); ui.rect({r.x + 250, r.y + 19, (w - 340) * k, 4}, Ink(CYAN));
-    ui.text(r.x + w - 14, r.y + 27, thousands(g[i].first) + " kills", F_SAIRA_BOLD, 13.5f, Ink(0xd6e3ea), RIGHT_);
-  }
-}
 void Lobby::ranks(Box b) {
   static const char* T[2] = {"TOP PLAYERS", "RANKS"};
   for (int i = 0; i < 2; i++) { bool on = rankTab == i; Box q{b.x + i * 202.0f, on ? b.y : b.y + 7, 200, on ? 41.0f : 34.0f}; if (button(q, T[i], on ? S_TABON : S_TAB, 17) && !on) rankTab = i, rankScroll = {}; }

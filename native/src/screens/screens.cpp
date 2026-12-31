@@ -111,9 +111,10 @@ void Screens::intro(float dt) {
   ui.rect({0, H - 3, W, 3}, Ink(0xffffff, 0.10f * bar)); ui.rect({0, H - 3, W * sat(nameT / NAME_STAYS), 3}, Ink(CYAN, bar));
 }
 
-// ---------------------------------------------------------------- while a map is read: the map as one will find it, what is worth knowing about it, how far it is
+// ---------------------------------------------------------------- while a map is read: the place as one will find it, who is in it, what one carries, how far it is.
+// When all of it is there it says so, and a key takes one in
 void Screens::loading() {
-  const float W = ui.W, H = ui.H, STAYS = 4.4f, x = 64;
+  const float W = ui.W, H = ui.H, STAYS = 4.4f, x = 56;
   auto& L = load;
   if (!L.on) {
     L.on = true; L.t = L.shown = 0; L.seed = (u32)(now() * 1000);
@@ -130,53 +131,113 @@ void Screens::loading() {
     for (size_t i = 0, k = 0; i < a.size() || k < b.size();) { for (int n = 0; n < 2 && i < a.size(); n++) L.say.push_back(a[i++]); if (k < b.size()) L.say.push_back(b[k++]); }
   }
   L.t += std::min(ui.dt, 0.1f);
-  // ---- the place itself: one picture over the other
-  auto show = [&](int k, float a) {
-    const std::string n = L.pics ? "load-" + play.mapId + "-" + std::to_string((L.seed + k) % L.pics) : "map-" + play.mapId;
-    if (const Pic* p = ui.picture(n)) { const float s = std::max(W / p->w, H / p->h); ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(0.86f, 0.88f, 0.90f, a)); }
-  };
+  const bool ready = play.ready();
+  if (ready) { if (ui.pressed) play.enter(); for (int k : ui.keys) if (k == VK_SPACE || k == VK_RETURN) play.enter(); }
+  // ---- the place itself: one picture over the other, each comes slowly nearer
   const int at = (int)(L.t / STAYS);
   const float over = smooth(STAYS - 0.7f, STAYS, L.t - at * STAYS);
+  auto show = [&](int k, float a) {
+    const std::string n = L.pics ? "load-" + play.mapId + "-" + std::to_string((L.seed + k) % L.pics) : "map-" + play.mapId;
+    if (const Pic* p = ui.picture(n)) { const float s = std::max(W / p->w, H / p->h) * (1.01f + 0.009f * std::max(0.0f, L.t - k * STAYS + 0.7f)); ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(1, 1, 1, a)); }
+  };
   ui.rect({0, 0, W, H}, Ink(0x05090d));
   show(at, 1);
   if (over > 0) show(at + 1, over);
-  ui.panel({0, H - 330, W, 330}, {Ink(0x04080c, 0), Ink(0x04080c, 0.97f)}); ui.panel({0, 0, W, 130}, {Ink(0x04080c, 0.72f), Ink(0x04080c, 0)});
-  ui.glow({-140, H - 190, 560, 260}, Ink(0x04080c, 0.55f), 130, 60);
-  logo({W - 64 - 220, 32, 220, 30}, RIGHT_);
-  // ---- what it is called, what is played there
-  const float foot = H - 92;
-  ui.rect({x, foot - 118, 40, 3}, Ink(CYAN));
-  ui.text(x, foot - 60, upper(play.mapName), F_OSWALD, 54, Ink(0xffffff), LEFT_, 0.015f, 2);
-  ui.text(x, foot - 26, std::string(MODES[play.mode].name) + "   \xC2\xB7   " + MODES[play.mode].goal, F_SAIRA, 17, Ink(0xc6d8e2), LEFT_, 0.01f, 1);
-  // ---- ...and from above
-  const float side = 186;
-  Box m{W - 64 - side, foot - 22 - side, side, side};
+  ui.panel({0, H - 300, W, 300}, {Ink(0x04080c, 0), Ink(0x04080c, 0.96f)}); ui.panel({0, 0, W, 110}, {Ink(0x04080c, 0.75f), Ink(0x04080c, 0)});
+  // ---- along the top: what is played, and whose game it is
+  { const std::string n = upper(MODES[play.mode].name); const float w = ui.width(n, F_OSWALD, 17, 0.03f) + 32; ui.rect({x, 30, 4, 32}, Ink(0xffb02e)); ui.panel({x + 4, 30, w, 32}, {Ink(0x0a141d, 0.85f), Ink(0x0a141d, 0.85f)}); ui.textIn({x + 4, 30, w, 32}, n, F_OSWALD, 17, Ink(0xffc542), MID_, 0.03f); }
+  logo({W - x - 220, 31, 220, 30}, RIGHT_);
+  // ---- what it is called, and what it takes to win
+  const float foot = H - 84, side = 176, top = foot - 26 - side;
+  ui.text(x, foot - 58, upper(play.mapName), F_OSWALD, 62, Ink(0xffffff), LEFT_, 0.015f, 2.4f);
+  ui.text(x + 2, foot - 25, MODES[play.mode].goal, F_SAIRA, 17, Ink(0xd3e1e9), LEFT_, 0.01f, 1.2f);
+  auto pane = [&](Box b, float a = 1) { ui.panel(b, {Ink(0x0b1822, 0.82f * a), Ink(0x070f16, 0.88f * a), 0, 1, Ink(LINE, 0.75f * a)}); };
+  // ---- ...from above
+  Box m{W - x - side, top, side, side};
   if (ui.picture("plan-" + play.mapId)) {
-    ui.panel({m.x - 1, m.y - 1, side + 2, side + 2}, {Ink(0x08131b, 0.90f), Ink(0x08131b, 0.90f), 0, 1, Ink(0x6fa7c4, 0.55f)});
-    ui.pic(m, "plan-" + play.mapId, Ink(0.60f, 0.76f, 0.88f, 0.95f), 0, 0.85f);
+    pane(m);
+    ui.pic(m.in(4), "plan-" + play.mapId, Ink(0.66f, 0.82f, 0.94f, 0.95f), 0, 0.85f);
     if (play.mode == M_BOMB && play.warming()) if (const MapData* map = play.map()) {
       const Json &A = map->meta["arena"], &sites = A["bomb"]["sites"];
       const float half = std::max(A["hx"].f(60), A["hz"].f(60)) + 6;
       for (int k = 0; k < (int)sites.size(); k++) {
-        const float px = m.x + (sites[k]["x"].f() / half * 0.5f + 0.5f) * side, py = m.y + (sites[k]["z"].f() / half * 0.5f + 0.5f) * side;
+        const float px = m.x + 4 + (sites[k]["x"].f() / half * 0.5f + 0.5f) * (side - 8), py = m.y + 4 + (sites[k]["z"].f() / half * 0.5f + 0.5f) * (side - 8);
         ui.panel({px - 9, py - 9, 18, 18}, {Ink(0x101a20, 0.94f), Ink(0x101a20, 0.94f), 1, 1.4f, Ink(0xffb02e)}); ui.textIn({px - 9, py - 9, 18, 18}, k ? "B" : "A", F_SAIRA_BOLD, 13, Ink(0xffffff));
       }
     }
   }
-  // ---- how far it is
-  const float k = play.loaded(), bw = W - 2 * x;
-  if (k < L.shown) L.shown = k;
-  L.shown += (k - L.shown) * ease(9, ui.dt);
-  ui.rect({x, foot, bw, 5}, Ink(0xffffff, 0.15f)); ui.rect({x, foot, bw * L.shown, 5}, Ink(CYAN)); ui.glow({x, foot, bw * L.shown, 5}, Ink(CYAN, 0.30f), 9);
-  // ---- and something worth knowing, under it
-  if (!L.say.empty()) {
-    const float u = L.t - at * STAYS, a = std::min(sat(u * 3), 1 - over), y = foot + 38;
-    float tx = x;
-    ui.panel({tx, y - 16, 38, 21}, {Ink(CYAN, a), Ink(CYAN, a), 2}); ui.textIn({tx, y - 16, 38, 21}, "TIP", F_SAIRA_BOLD, 13, Ink(0x04121b, a), MID_, 0.04f);
-    tx += 50;
-    ui.text(tx, y, ui.cut(L.say[at % L.say.size()], F_SAIRA, 18, bw - 130), F_SAIRA, 18, Ink(0xeef5f8, a), LEFT_, 0, 1);
+  // ---- what one goes in with
+  const Kit kit = profile.kitOf(profile.klass);
+  Box c{m.x - 10 - 246, top, 246, side};
+  pane(c);
+  ui.text(c.x + 14, c.y + 24, "YOUR CLASS", F_SAIRA_BOLD, 11.5f, Ink(DIM), LEFT_, 0.05f);
+  ui.text(c.x + 14, c.y + 50, upper(CLASSES_[clampv(profile.klass, 0, 4)].name), F_OSWALD, 23, Ink(0xffffff), LEFT_, 0.01f);
+  { const float gw = 200, gh = gw * Gallery::GH / Gallery::GW; if (const Tex* t = gallery.weapon(kit.gun, kit.parts, kit.paint)) ui.tex({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, t->srv); else Hud::gunPic({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, kit.gun); }
+  auto named = [](int item) { const GunDef* d = guns.of(item); return d ? std::string(d->name) : std::string(); };
+  ui.text(c.x + 14, c.y + c.h - 14, ui.cut(named(kit.gun) + (kit.side ? "  +  " + named(kit.side) : ""), F_SAIRA, 13.5f, c.w - 28), F_SAIRA, 13.5f, Ink(0xd3e1e9));
+  // ---- who is in it
+  if (!play.line.empty()) {
+    const bool ffa = play.mode == M_FFA;
+    std::vector<const Play::Mate*> s[2];
+    // (oneself first, then one's friends)
+    for (int turn = 0; turn < 3; turn++) for (auto& q : play.line) if ((q.me ? 0 : q.pal ? 1 : 2) == turn) s[ffa ? (s[0].size() > (play.line.size() - 1) / 2) : !q.us].push_back(&q);
+    const float cw = 216, rh = 25, y0 = 92, room = top - 12 - y0 - 34;
+    const size_t most = (size_t)std::max(1.0f, room / rh);
+    const float a = sat(play.showT * 2);
+    for (int k = 0; k < 2; k++) {
+      if (s[k].empty()) continue;
+      const size_t n = std::min(most, s[k].size());
+      const Ink tone(ffa ? 0xffc542 : k ? 0xff7a66 : BRIGHT);
+      Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
+      pane(b, a);
+      ui.rect({b.x, b.y, b.w, 2.4f}, tone.fade(a));
+      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : k ? "ENEMY TEAM" : "YOUR TEAM", F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
+      if (!ffa) ui.text(b.x + b.w - 12, b.y + 23, std::to_string(s[k].size()), F_SAIRA_BOLD, 12, Ink(DIM, a), RIGHT_);
+      for (size_t i = 0; i < n; i++) {
+        const auto& q = *s[k][i];
+        const float y = b.y + 34 + i * rh;
+        if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
+        Hud::rank(b.x + 10, y + 3, 19, q.level, a);
+        ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
+        ui.textIn({b.x, y, b.w - 12, rh}, std::to_string(q.level), F_SAIRA, 12.5f, Ink(DIM, a), RIGHT_);
+      }
+    }
   }
-  ui.text(x + bw, foot + 38, std::to_string((int)(L.shown * 100)) + "%", F_SAIRA_BOLD, 16, Ink(0xdfeaf0), RIGHT_, 0, 1);
+  // ---- how far it is: a piece for each thing that has to be done
+  static const struct { const char* what; float till; } STEPS[4] = {{"Reading the map", 0.35f}, {"Putting it together", 0.70f}, {"Bringing everybody in", 0.85f}, {"Warming up the graphics", 1.0f}};
+  const float k = play.loaded(), bw = W - 2 * x, gap = 5, sw = (bw - 3 * gap) / 4;
+  if (k < L.shown) L.shown = k;
+  L.shown += (k - L.shown) * ease(ready ? 16 : 9, ui.dt);
+  int step = 0;
+  for (int i = 0; i < 4; i++) {
+    const float from = i ? STEPS[i - 1].till : 0, full = sat((L.shown - from) / (STEPS[i].till - from));
+    if (k >= STEPS[i].till && i < 3) step = i + 1;
+    Box b{x + i * (sw + gap), foot, sw, 5};
+    ui.rect(b, Ink(0xffffff, 0.16f));
+    if (full > 0.002f) { const Ink c_(ready ? 0xffb02e : CYAN); ui.glow({b.x, b.y, b.w * full, b.h}, c_.fade(0.28f), 8); ui.rect({b.x, b.y, b.w * full, b.h}, c_); }
+  }
+  // ---- under it: something worth knowing, and what goes on
+  const float y = foot + 40;
+  float sayW = 0;
+  if (ready) {
+    const std::string s = "Starts by itself in " + std::to_string((int)std::ceil(play.startsIn()));
+    const float kw = 74, tw = ui.width("TO PLAY", F_OSWALD, 21, 0.02f), beat = 0.80f + 0.20f * std::sin(L.t * 6);
+    const float left = x + bw - tw - 10 - kw;
+    ui.panel({left, y - 21, kw, 27}, {Ink(0xffd98a, beat), Ink(0xe08f12, beat), 3}); ui.textIn({left, y - 21, kw, 27}, "SPACE", F_SAIRA_BOLD, 14, Ink(0x1c1203), MID_, 0.03f);
+    ui.text(x + bw, y, "TO PLAY", F_OSWALD, 21, Ink(0xffffff), RIGHT_, 0.02f, 1.2f);
+    ui.text(x + bw, y + 24, s, F_SAIRA, 12.5f, Ink(DIM), RIGHT_);
+    sayW = tw + kw + 40;
+  } else {
+    const std::string s = std::string(STEPS[step].what), n = std::to_string((int)(L.shown * 100)) + "%";
+    const float nw = ui.text(x + bw, y, n, F_SAIRA_BOLD, 16, Ink(0xffffff), RIGHT_, 0, 1);
+    sayW = 52 + ui.text(x + bw - std::max(46.0f, nw + 12), y, s, F_SAIRA, 15, Ink(0xb9ccd8), RIGHT_, 0, 1) + 30;
+  }
+  if (!L.say.empty()) {
+    const float u = L.t - at * STAYS, a = std::min(sat(u * 3), 1 - over);
+    ui.panel({x, y - 16, 38, 21}, {Ink(CYAN, a), Ink(CYAN, a), 2}); ui.textIn({x, y - 16, 38, 21}, "TIP", F_SAIRA_BOLD, 13, Ink(0x04121b, a), MID_, 0.04f);
+    const auto rows = ui.wrap(L.say[at % L.say.size()], F_SAIRA, 17, bw - 50 - sayW);
+    for (size_t i = 0; i < rows.size() && i < 2; i++) ui.text(x + 50, y + i * 22, rows[i], F_SAIRA, 17, Ink(0xeef5f8, a), LEFT_, 0, 1);
+  }
 }
 
 // ---------------------------------------------------------------- who one goes in as, and where

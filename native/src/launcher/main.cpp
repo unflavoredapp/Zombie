@@ -6,6 +6,7 @@
 #include "../engine/ui.h"
 #include "../engine/window.h"
 #include "../game/settings.h"
+#include "../match/level.h"
 #include "../screens/parts.h"
 #include <atomic>
 #include <mutex>
@@ -15,16 +16,34 @@
 using namespace look;
 
 static const wchar_t* GAME = L"Game.exe";
-struct News { std::string date, kind, title, text; float open = 0; bool on = false; };
-struct Offer { const char *map, *mode, *place, *text; bool fresh; };
+struct News { std::string date, kind, title, text; };
+struct Offer { const char *map, *mode, *place, *text; int pic; bool fresh; };   // pic: which of the map's large pictures
 static const Offer OFFERS[] = {
-    {"harrow", "Team Deathmatch", "Harrow Cross", "8 v 8. Everybody comes back. The first team to 75 kills has it.", true},
-    {"harrow", "Search and Destroy", "Harrow Cross", "8 v 8. One life a round. Arm the bomb at A or B, or stop them.", false},
-    {"harrow", "Free-for-all", "Harrow Cross", "Sixteen of you, everybody against everybody. The first to 25 kills.", false},
-    {"meridian", "Search and Destroy", "Meridian Hall", "8 v 8. Close corners, lifts, and ducts behind the walls.", false},
-    {"kestrel", "Demolition", "Kestrel Depot", "8 v 8. Two missiles to blow up, or to keep standing. Everybody comes back.", false},
-    {"frostpeak", "Kill Confirmed", "Frostpeak Station", "8 v 8. Whoever goes down drops their tags. Pick them up to score.", false},
-    {"pelican", "Lockdown", "Pelican Rock", "Squads of four drop onto a prison island. Be the last one standing.", false}};
+    {"harrow", "Team Deathmatch", "Harrow Cross", "8 v 8. Everybody comes back. The first team to 75 kills has it.", 1, true},
+    {"harrow", "Search and Destroy", "Harrow Cross", "8 v 8. One life a round. Arm the bomb at A or B, or stop them.", 0, false},
+    {"harrow", "Free-for-all", "Harrow Cross", "Sixteen of you, everybody against everybody. The first to 25 kills.", 2, false},
+    {"meridian", "Search and Destroy", "Meridian Hall", "8 v 8. Close corners, lifts, and ducts behind the walls.", 2, false},
+    {"kestrel", "Demolition", "Kestrel Depot", "8 v 8. Two missiles to blow up, or to keep standing. Everybody comes back.", 0, false},
+    {"frostpeak", "Kill Confirmed", "Frostpeak Station", "8 v 8. Whoever goes down drops their tags. Pick them up to score.", 0, false},
+    {"pelican", "Lockdown", "Pelican Rock", "Squads of four drop onto a prison island. Be the last one standing.", 0, false}};
+static std::string pictureOf(const Offer& o) { const std::string n = "load-" + std::string(o.map) + "-" + std::to_string(o.pic); return ui.picture(n) ? n : "map-" + std::string(o.map); }
+// (what is newer than the news in look.dll)
+static const News FRESH[] = {
+    {"30.12.2026", "Game", "A new launcher and loading screen", "The launcher shows the maps in full and who you are, and its options have picture and sound in them. The loading screen shows both teams, what you carry and what is being loaded. When the map is ready, press SPACE and you are in."},
+    {"30.12.2026", "Profile", "Your record, match by match", "Your profile in the lobby has more of your numbers now, and a page with every match you play from here on: the score, your kills, how well you shot and what each weapon did."}};
+// who plays here: out of their own file, only to be shown
+struct Me { bool is = false; std::string name; u32 xp = 0; int pic = 0, border = 0, kills = 0, deaths = 0, wins = 0, matches = 0; };
+static Me whoIsIt() {
+  Me o;
+  Bytes b;
+  if (!readFile(besideExe("data\\profile.json").c_str(), b)) return o;
+  const Json j = Json::parse(std::string_view((const char*)b.data(), b.size()));
+  const Json& s = j["stats"];
+  o.name = j["name"].str(); o.is = !o.name.empty(); o.xp = (u32)std::max(0, j["xp"].i());
+  o.pic = clampv(j["pic"].i(), 0, 11); o.border = clampv(j["border"].i(), 0, 9);
+  o.kills = s["kills"].i(); o.deaths = s["deaths"].i(); o.wins = s["wins"].i(); o.matches = s["matches"].i();
+  return o;
+}
 
 // ---------------------------------------------------------------- the files
 static u32 crcOf(u32 c, const u8* p, size_t n) {
@@ -68,7 +87,7 @@ static void lookThrough() {
     if (!h || n != f.size || c != f.crc) { gone++; if (bad.empty()) bad = f.name; logf("launcher: %s is %s", f.name, !h ? "not there" : n != f.size ? "of another length" : "not as it was made"); }
     done += (double)f.size;
   }
-  if (gone) { check.tell(bad + (gone > 1 ? " and " + std::to_string(gone - 1) + " more are" : " is") + " missing or damaged. Put the game's files back, then try again.", "Log file, above, says more"); check.state = 2; return; }
+  if (gone) { check.tell(bad + (gone > 1 ? " and " + std::to_string(gone - 1) + " more are" : " is") + " missing or damaged. Put the game's files back, then try again.", "The log file, under Options, says more"); check.state = 2; return; }
   // (Windows goes through a new file the first time it is opened as a program: better here, where one sees something happen, than in the dark)
   double t0 = now();
   for (auto& f : FILES) if (f.size > 4000000) { check.tell(std::string("Windows is looking through ") + f.name); if (HMODULE m = LoadLibraryW(wide(besideExe(f.name)).c_str())) FreeLibrary(m); }
@@ -175,16 +194,18 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
   if (!gpu.open(window.wnd, window.w, window.h) || !gpu.shaders(pack.get("shaders.bin")) || !ui.open(pack)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", GAME_WIDE, MB_ICONERROR); return 1; }
   std::vector<News> news;
   { Blob b = pack.get("news.json"); Json j = Json::parse(std::string_view((const char*)b.p, b.n)); for (auto& n : j.list()) news.push_back({n[0].str(), n[1].str(), n[2].str(), n[3].str()}); }
-  if (!news.empty()) news[0].on = true;
+  news.insert(news.begin(), std::begin(FRESH), std::end(FRESH));
+  const Me me = whoIsIt();
   std::vector<const Offer*> offers;
   for (auto& o : OFFERS) if (GetFileAttributesW(wide(besideExe(("map_" + std::string(o.map) + ".dll").c_str())).c_str()) != INVALID_FILE_ATTRIBUTES) offers.push_back(&o);
-  int page = 0, shown = 0;
-  float shownT = 0, all = 0, one = 0;
-  bool turned = false;                                  // (they have looked at one themselves: it stays)
+  int page = 0, shown = 0, read = 0, there = -1, before = -1;   // there: the picture that stands behind it all, before: the one it comes over
+  float shownT = 0, all = 0, over = 1, tabs0 = 0, tabs1 = 0;
+  std::vector<float> age(offers.size());
+  bool turned = false, unsaved = false;                 // (turned: they have looked at one themselves, it stays)
   Scroll scroll;
   begin();
-  window.barHeight = (int)(56 * std::min(window.h / 720.0f, window.w / 1180.0f));
-  window.onBar = [&](int x, int) { return x > window.w - (int)(110 * ui.U); };
+  window.barHeight = (int)(64 * std::min(window.h / 720.0f, window.w / 1180.0f));
+  window.onBar = [&](int x, int) { return x > window.w - (int)(110 * ui.U) || (x > tabs0 * ui.U && x < tabs1 * ui.U); };
   double last = now();
 #if defined(DEV)
   float devT = 0; std::string snap; int snapWait = 0;
@@ -201,117 +222,213 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
     shownT += dt;
     if (!turned && offers.size() > 1 && shownT > 7) { shown = (shown + 1) % (int)offers.size(); shownT = 0; }
     int st = check.state;
-    all += (check.all - all) * ease(14, dt); one += (check.now - one) * ease(22, dt);
+    all += (check.all - all) * ease(14, dt);
 
-    // ---- behind it all, and the bar at the top
-    sweep({0, 0, w, h}, "front-back", Ink(0.42f, 0.46f, 0.52f)); ui.rect({0, 0, w, h}, Ink(0x060b11, 0.55f));
-    ui.panel({0, 0, w, 56}, {Ink(0x2a3e50, 0.98f), Ink(0x0a121a, 0.98f)}); ui.rect({0, 55.4f, w, 1.2f}, Ink(0x3f5a70));
-    ui.pic({16, 10, 36, 36}, "emblem");
-    float x = 60 + logo({60, 15.5f, 200, 25}, LEFT_) + 16;
-    ui.panel({x, 20, 86, 19}, {Ink(0x145c68), Ink(0x0a2832), 0, 1, Ink(0x2fa3b4)}); ui.textIn({x, 20, 86, 19}, "CLOSED BETA", F_SAIRA_BOLD, 11, Ink(0xa8ecf8));
-    ui.text(x + 98, 34, "version " OG_VERSION, F_SAIRA, 13, Ink(0x7f98ab));
-    if (iconButton({w - 92, 13, 34, 30}, "ico-arrowRight", false, 60)) ShowWindow(window.wnd, SW_MINIMIZE);
-    ui.rect({w - 81, 31, 12, 1.8f}, Ink(0xdfe7ec));
-    if (iconButton({w - 50, 13, 34, 30}, "ico-xmark", false, 9)) break;
-    // ---- the pages
-    static const char* P[3] = {"News", "Controls", "Options"};
-    for (int i = 0; i < 3; i++) { bool on = page == i; Box b{20 + i * 146.0f, on ? 66.0f : 71.0f, 144, on ? 40.0f : 35.0f}; if (button(b, P[i], on ? S_TABON : S_TAB, 15) && !on) page = i, scroll = {}; }
-    if (button({w - 130, 71, 110, 35}, "Log file", S_TAB, 14)) ShellExecuteW(window.wnd, L"open", wide(besideExe("data\\log.txt")).c_str(), nullptr, nullptr, SW_SHOW);
-    Box m{20, 106, w - 40, h - 106 - 124};
-    plate(m, 0.95f);
-    // ---- what there is to play
-    float aw = 640;
-    if (!offers.empty()) {
-      shown = clampv(shown, 0, (int)offers.size() - 1);
-      const Offer& o = *offers[shown];
-      Box a{m.x + 4, m.y + 4, aw - 4, m.h - 8 - 88};
-      ui.clip(a);
-      std::string pic = "launch-" + std::string(o.map) + (ui.picture("launch-" + std::string(o.map) + "-" + std::to_string(shown)) ? "-" + std::to_string(shown) : "");
-      float grow = 1.02f + std::min(shownT, 9.0f) * 0.004f;
-      Box z{a.x - a.w * (grow - 1) / 2, a.y - a.h * (grow - 1) / 2, a.w * grow, a.h * grow};
-      sweep(z, ui.picture(pic) ? pic : "map-" + std::string(o.map));
-      ui.unclip();
-      ui.panel({a.x, a.y + a.h * 0.45f, a.w, a.h * 0.55f}, {Ink(0x040a10, 0), Ink(0x040a10, 0.92f)});
-      if (o.fresh) { ui.rect({a.x + 20, a.y + 18, 58, 25}, Ink(0xffb02e)); ui.textIn({a.x + 20, a.y + 18, 58, 25}, "NEW", F_OSWALD, 15, Ink(0x1c1203)); }
-      ui.text(a.x + 22, a.y + a.h - 86, o.mode, F_OSWALD, 20, Ink(0xffc542), LEFT_, 0, 1.4f);
-      ui.text(a.x + 21, a.y + a.h - 38, o.place, F_OSWALD, 46, Ink(0xffffff), LEFT_, 0, 1.8f);
-      ui.text(a.x + 22, a.y + a.h - 15, o.text, F_SAIRA, 14.5f, Ink(0xdbe6ee), LEFT_, 0, 1.2f);
-      float tw = (aw - 4 - 3 * (offers.size() - 1)) / offers.size();
-      tw = std::min(tw, 209.0f);
-      for (size_t i = 0; i < offers.size(); i++) {
-        Box b{m.x + 4 + i * (tw + 3), a.y + a.h + 4, tw, 84};
-        bool on = (int)i == shown, hot = ui.hot(b);
-        static const char* C[] = {"card-tdm", "card-snd", "card-ffa"};
-        sweep(b, std::string(offers[i]->map) == "harrow" ? C[std::min<size_t>(i, 2)] : "map-" + std::string(offers[i]->map), on ? Ink(1, 1, 1) : hot ? Ink(0.95f, 0.95f, 0.95f) : Ink(0.62f, 0.62f, 0.62f));
-        ui.panel({b.x, b.y + 30, b.w, 54}, {Ink(0x040a10, 0), Ink(0x040a10, 0.85f)});
-        ui.panel(b, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, on ? 2.0f : 1.0f, on ? Ink(CYAN) : Ink(hot ? 0x4fc3f2 : 0x1c2c3a)});
-        ui.text(b.x + 9, b.y + 60, ui.cut(offers[i]->mode, F_OSWALD_LIGHT, 15, tw - 14), F_OSWALD_LIGHT, 15, Ink(0xffffff), LEFT_, 0, 1.2f); ui.text(b.x + 9, b.y + 76, offers[i]->place, F_SAIRA, 12, Ink(0xc3d3df), LEFT_, 0, 1);
-        if (clicked(b)) shown = (int)i, shownT = 0, turned = true;
-      }
+    // ---- the place behind it all: one goes over into the next, and each comes slowly nearer
+    const float edge = 36, foot = h - 92;                 // where the bar along the foot begins
+    ui.rect({0, 0, w, h}, Ink(0x060b11));
+    if (offers.empty()) sweep({0, 0, w, h}, "front-back");
+    else {
+      if (shown != there) { before = there; there = shown; over = 0; age[(size_t)shown] = 0; }
+      over = std::min(1.0f, over + dt / 0.8f);
+      auto behind = [&](int i, float a) { if (i < 0) return; float& g_ = age[(size_t)i]; g_ += dt; const float g = 1.02f + std::min(g_, 14.0f) * 0.004f; sweep({w * (1 - g) / 2, h * (1 - g) / 2, w * g, h * g}, pictureOf(*offers[(size_t)i]), Ink(1, 1, 1, a)); };
+      if (over < 1) behind(before, 1);
+      behind(there, before < 0 ? 1 : smooth(0, 1, over));
     }
-    // ---- beside it: one of the pages
-    ui.rect({m.x + aw + 4, m.y + 1, 1, m.h - 2}, Ink(0x35526b));
-    Box s{m.x + aw + 24, m.y + 18, m.w - aw - 40, m.h - 30};
+    if (page == 0) { ui.shade({0, 0, w * 0.62f, h}, Ink(0x05090e, 0.72f), Ink(0x05090e, 0)); ui.panel({0, h - 420, w, 420}, {Ink(0x05090e, 0), Ink(0x05090e, 0.94f)}); } else ui.rect({0, 0, w, h}, Ink(0x05090e, 0.78f));
+    ui.panel({0, 0, w, 120}, {Ink(0x05090e, 0.90f), Ink(0x05090e, 0)});
+    auto pane = [&](Box b, float a = 0.86f) { ui.panel(b, {Ink(0x0d1b27, a), Ink(0x080f16, a), 0, 1, Ink(LINE, 0.7f)}); };
+    auto title = [&](float x, float y, const char* s) { ui.rect({x, y - 13, 3, 14}, Ink(0xffb02e)); ui.text(x + 11, y, s, F_OSWALD, 16, Ink(0xffffff), LEFT_, 0.03f); };
+
+    // ---- the bar at the top: the name, the pages, the window's own buttons
+    float x = edge + logo({edge, 18, 200, 27}, LEFT_) + 34;
+    static const char* P[4] = {"PLAY", "NEWS", "CONTROLS", "OPTIONS"};
+    tabs0 = x;
+    for (int i = 0; i < 4; i++) {
+      const float tw = ui.width(P[i], F_OSWALD, 17, 0.04f) + 34;
+      Box b{x, 10, tw, 46};
+      const bool on = page == i, hot = ui.hot(b);
+      ui.textIn(b, P[i], F_OSWALD, 17, Ink(on ? 0xffffff : hot ? 0xdfeaf1 : 0x93a9b7), MID_, 0.04f, 1);
+      if (on || hot) ui.rect({x + 15, 53, tw - 30, 3}, Ink(on ? 0xffb02e : 0x5f7f94, on ? 1 : 0.8f));
+      if (clicked(b) && !on) page = i, scroll = {};
+      x += tw;
+    }
+    tabs1 = x;
+    ui.text(w - 110, 38, "Closed beta " OG_VERSION, F_SAIRA, 12.5f, Ink(0x93a9b7), RIGHT_);
+    if (iconButton({w - 92, 17, 34, 30}, "ico-arrowRight", false, 60)) ShowWindow(window.wnd, SW_MINIMIZE);
+    ui.rect({w - 81, 35, 12, 1.8f}, Ink(0xdfe7ec));
+    if (iconButton({w - 50, 17, 34, 30}, "ico-xmark", false, 9)) break;
+
     if (page == 0) {
-      ui.text(s.x, s.y + 14, "Latest news and updates", F_OSWALD, 18, Ink(CYAN));
-      Box l{s.x, s.y + 28, s.w, s.h - 28};
-      float tall = 0;
-      for (auto& n : news) { n.open += ((n.on ? 1.0f : 0.0f) - n.open) * ease(16, dt); tall += 40 + n.open * (ui.wrap(n.text, F_SAIRA, 13.5f, l.w - 18).size() * 18 + 8); }
-      scrolled(l, scroll, tall);
-      float y = l.y - scroll.at;
-      for (auto& n : news) {
-        auto lines = ui.wrap(n.text, F_SAIRA, 13.5f, l.w - 18);
-        float hh = 40 + n.open * (lines.size() * 18 + 8);
-        Box r{l.x, y, l.w - 10, hh};
-        if (y + hh > l.y && y < l.y + l.h) {
-          bool hot = ui.hot(r);
-          float dx = ui.text(l.x, y + 25, n.date, F_SAIRA, 13, Ink(0x7f98ab)) + 8;
-          dx += ui.text(l.x + dx, y + 25, "[" + n.kind + "]", F_SAIRA, 13, Ink(0xffc542)) + 7;
-          ui.text(l.x + dx, y + 25, ui.cut(n.title, F_SAIRA_BOLD, 13.5f, l.w - 16 - dx), F_SAIRA_BOLD, 13.5f, Ink(hot || n.on ? 0xffffff : 0xdde8ef));
-          if (n.open > 0.02f) { ui.clip({l.x, y + 34, l.w, hh - 38}); for (size_t i = 0; i < lines.size(); i++) ui.text(l.x, y + 48 + i * 18.0f, lines[i], F_SAIRA, 13.5f, Ink(0xa5b8c6, n.open)); ui.unclip(); }
-          ui.rect({l.x, y + hh - 1, l.w - 12, 1}, Ink(0x1a2a37));
-          if (clicked(r)) { bool on = !n.on; for (auto& q : news) q.on = false; n.on = on; }
+      // ---- what there is to play
+      const float rw = 330, rx = w - edge - rw, ch = 84, cy = foot - 22 - ch;
+      if (!offers.empty()) {
+        const Offer& o = *offers[(size_t)shown];
+        const float in = sat(over * 1.6f), y = cy - 30;
+        float tx = edge + 2;
+        if (o.fresh) { ui.rect({tx, y - 113, 44, 22}, Ink(0xffb02e, in)); ui.textIn({tx, y - 113, 44, 22}, "NEW", F_OSWALD, 14, Ink(0x1c1203, in)); tx += 56; }
+        ui.text(tx, y - 95, upper(o.mode), F_OSWALD, 20, Ink(0xffc542, in), LEFT_, 0.03f, 1.4f);
+        ui.text(edge, y - 28, upper(o.place), F_OSWALD, 64, Ink(0xffffff, in), LEFT_, 0.01f, 2.4f);
+        ui.text(edge + 2, y, ui.cut(o.text, F_SAIRA, 16, rx - edge - 40), F_SAIRA, 16, Ink(0xdbe6ee, in), LEFT_, 0, 1.2f);
+        const float gap = 8, tw = std::min(174.0f, (rx - 28 - edge - gap * (offers.size() - 1)) / offers.size());
+        for (size_t i = 0; i < offers.size(); i++) {
+          Box b{edge + i * (tw + gap), cy, tw, ch};
+          const bool on = (int)i == shown, hot = ui.hot(b);
+          const float lit = on ? 1.0f : hot ? 0.92f : 0.55f;
+          sweep(b, pictureOf(*offers[i]), Ink(lit, lit, lit));
+          ui.panel({b.x, b.y + 22, b.w, ch - 22}, {Ink(0x040a10, 0), Ink(0x040a10, 0.92f)});
+          ui.text(b.x + 10, b.y + ch - 26, ui.cut(offers[i]->mode, F_OSWALD_LIGHT, 15, tw - 18), F_OSWALD_LIGHT, 15, Ink(0xffffff), LEFT_, 0, 1.2f); ui.text(b.x + 10, b.y + ch - 10, offers[i]->place, F_SAIRA, 12, Ink(0xb9cbd7), LEFT_, 0, 1);
+          ui.panel(b, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, on ? 1.8f : 1.0f, on ? Ink(0xffb02e) : Ink(hot ? 0x9fc3d8 : 0x2b4152)});
+          if (on && !turned && offers.size() > 1) ui.rect({b.x, b.y + ch - 3, b.w * sat(shownT / 7), 3}, Ink(0xffb02e));   // (how long until the next)
+          if (clicked(b)) shown = (int)i, shownT = 0, turned = true;
         }
-        y += hh;
       }
-      ui.unclip();
-      scrollBar(l, scroll, tall);
-    } else if (page == 1) {
-      ui.text(s.x, s.y + 14, "Controls", F_OSWALD, 18, Ink(CYAN));
-      static const Act A[] = {A_FWD, A_SPRINT, A_JUMP, A_CROUCH, A_PRONE, A_FIRE, A_AIM, A_RELOAD, A_USE, A_MELEE, A_LAST, A_DROP, A_BOARD, A_MAP, A_CHAT};
-      float y = s.y + 44;
-      for (Act a : A) { std::string k = a == A_FWD ? settings.label(A_FWD) + " " + settings.label(A_LEFT) + " " + settings.label(A_BACK) + " " + settings.label(A_RIGHT) : settings.label(a); ui.text(s.x, y, k, F_SAIRA_BOLD, 14, Ink(0xffc542)); ui.text(s.x + 130, y, a == A_FWD ? "Move" : ACTS[a].label, F_SAIRA, 14, Ink(0xdde8ef)); y += 23; }
-      ui.text(s.x, y + 6, "Change any of them in the game, under Settings.", F_SAIRA, 13, Ink(0xa5b8c6));
+      // ---- who plays here
+      Box c{rx, 84, rw, 176};
+      pane(c);
+      if (me.is) {
+        const LevelAt l = levelAt(me.xp);
+        Box q{c.x + 14, c.y + 14, 68, 68};
+        ui.pic(q, "pic-" + std::to_string(me.pic)); ui.pic(q, "border-" + std::to_string(me.border));
+        const float tx = c.x + 96;
+        ui.text(tx, c.y + 34, ui.cut(me.name, F_SAIRA_BOLD, 19, c.w - 110), F_SAIRA_BOLD, 19, Ink(0xffffff), LEFT_, 0, 1);
+        ui.pic({tx, c.y + 44, 28, 28}, "rank-" + std::to_string(clampv(l.level, 1, 119)));
+        ui.text(tx + 36, c.y + 63, "Level " + std::to_string(l.level), F_SAIRA_BOLD, 14, Ink(0xdbe7ee));
+        ui.rect({tx, c.y + 78, c.w - 112, 4}, Ink(0x263743)); ui.rect({tx, c.y + 78, (c.w - 112) * l.frac(), 4}, Ink(CYAN));
+        ui.rect({c.x + 14, c.y + 104, c.w - 28, 1}, Ink(LINE, 0.5f));
+        char kd[16]; std::snprintf(kd, sizeof kd, "%.2f", me.kills / (double)std::max(1, me.deaths));
+        const std::pair<const char*, std::string> S[4] = {{"K/D", kd}, {"Kills", thousands(me.kills)}, {"Wins", thousands(me.wins)}, {"Matches", thousands(me.matches)}};
+        for (int i = 0; i < 4; i++) { const float fx = c.x + 14 + (i + 0.5f) * (c.w - 28) / 4; ui.text(fx, c.y + 138, S[i].second, F_SAIRA_BOLD, 20, Ink(0xffffff), MID_); ui.text(fx, c.y + 158, S[i].first, F_SAIRA, 12.5f, Ink(DIM), MID_); }
+      } else {
+        title(c.x + 16, c.y + 34, "WELCOME");
+        float y = c.y + 64;
+        for (auto& s : ui.wrap("You pick your name when the game opens. After that your level and your numbers stand here.", F_SAIRA, 14.5f, c.w - 32)) { ui.text(c.x + 16, y, s, F_SAIRA, 14.5f, Ink(0xc3d3df)); y += 21; }
+      }
+      // ---- and what is new
+      Box n{rx, c.y + c.h + 12, rw, cy + ch - c.y - c.h - 12};
+      pane(n);
+      title(n.x + 16, n.y + 31, "WHAT IS NEW");
+      const float rh = 47;
+      const int most = std::min((int)news.size(), (int)((n.h - 46 - 40) / rh));
+      for (int i = 0; i < most; i++) {
+        Box r{n.x + 1, n.y + 46 + i * rh, n.w - 2, rh};
+        const bool hot = ui.hot(r);
+        if (hot) ui.rect(r, Ink(0x2f6f97, 0.35f));
+        ui.rect({r.x + 15, r.y, r.w - 30, 1}, Ink(LINE, 0.35f));
+        ui.text(r.x + 15, r.y + 19, news[(size_t)i].kind, F_SAIRA_BOLD, 11.5f, Ink(0xffc542)); ui.text(r.x + r.w - 15, r.y + 19, news[(size_t)i].date, F_SAIRA, 11.5f, Ink(DIM), RIGHT_);
+        ui.text(r.x + 15, r.y + 37, ui.cut(news[(size_t)i].title, F_SAIRA_BOLD, 14, r.w - 30), F_SAIRA_BOLD, 14, Ink(hot ? 0xffffff : 0xe1ebf1));
+        if (clicked(r)) page = 1, read = i, scroll = {};
+      }
+      if (button({n.x + 1, n.y + n.h - 35, n.w - 2, 34}, "All news", S_FLAT, 13)) page = 1, scroll = {};
     } else {
-      ui.text(s.x, s.y + 14, "Options", F_OSWALD, 18, Ink(CYAN));
-      if (tick(s.x, s.y + 50, "Play on the whole screen", settings.full, 15)) settings.save();
-      float y = s.y + 84;
-      for (const char* l : {"Off, the game opens in a window.", "Picture, sound and keys are in the game, under Settings."}) { ui.text(s.x, y, l, F_SAIRA, 13.5f, Ink(0xa5b8c6)); y += 20; }
+      Box m{edge, 84, w - 2 * edge, foot - 22 - 84};
+      pane(m, 0.90f);
+      if (page == 1 && !news.empty()) {
+        // ---- the news: all of it to the left, what is being read to the right
+        read = clampv(read, 0, (int)news.size() - 1);
+        Box l{m.x + 1, m.y + 1, 430, m.h - 2};
+        const float rh = 52, tall = news.size() * rh;
+        scrolled(l, scroll, tall);
+        for (size_t i = 0; i < news.size(); i++) {
+          Box r{l.x, l.y - scroll.at + i * rh, l.w, rh};
+          if (r.y + rh < l.y || r.y > l.y + l.h) continue;
+          const bool on = (int)i == read, hot = ui.hot(r);
+          if (on) { ui.rect(r, Ink(0x1f4a68, 0.75f)); ui.rect({r.x, r.y, 3, rh}, Ink(0xffb02e)); } else if (hot) ui.rect(r, Ink(0x2f6f97, 0.28f));
+          ui.text(r.x + 18, r.y + 21, news[i].kind, F_SAIRA_BOLD, 11.5f, Ink(0xffc542)); ui.text(r.x + r.w - 20, r.y + 21, news[i].date, F_SAIRA, 11.5f, Ink(DIM), RIGHT_);
+          ui.text(r.x + 18, r.y + 40, ui.cut(news[i].title, F_SAIRA_BOLD, 14.5f, r.w - 40), F_SAIRA_BOLD, 14.5f, Ink(on || hot ? 0xffffff : 0xd3e0e8));
+          ui.rect({r.x + 18, r.y + rh - 1, r.w - 38, 1}, Ink(LINE, 0.3f));
+          if (clicked(r)) read = (int)i;
+        }
+        ui.unclip();
+        scrollBar(l, scroll, tall);
+        ui.rect({l.x + l.w + 1, m.y + 1, 1, m.h - 2}, Ink(LINE, 0.6f));
+        const News& q = news[(size_t)read];
+        const float tx = l.x + l.w + 34, tw = m.x + m.w - tx - 34;
+        float y = m.y + 46;
+        ui.text(tx + ui.text(tx, y, upper(q.kind), F_OSWALD, 15, Ink(0xffc542), LEFT_, 0.03f) + 14, y, q.date, F_SAIRA, 13.5f, Ink(DIM));
+        y += 42;
+        for (auto& s : ui.wrap(q.title, F_OSWALD, 32, tw)) { ui.text(tx, y, s, F_OSWALD, 32, Ink(0xffffff)); y += 40; }
+        y += 4;
+        for (auto& s : ui.wrap(q.text, F_SAIRA, 17, tw)) { ui.text(tx, y, s, F_SAIRA, 17, Ink(0xc6d5df)); y += 26; }
+      } else if (page == 2) {
+        // ---- every key there is, as it is set now
+        const float cw = (m.w - 48) / 3, rh = 29;
+        float kx = m.x + 24, y = m.y + 40;
+        std::string group;
+        for (int a = 0; a < A_COUNT; a++) {
+          if (group != ACTS[a].group) {
+            if (a && (y > m.y + m.h - 200 || group == "Combat" || group == "Movement")) kx += cw, y = m.y + 40; else if (a) y += 26;
+            group = ACTS[a].group;
+            title(kx, y, upper(group).c_str()); y += 14;
+          }
+          const std::string key = settings.label((Act)a);
+          const float kw = std::max(34.0f, ui.width(key, F_SAIRA_BOLD, 12.5f) + 18);
+          ui.panel({kx, y + 3, kw, rh - 6}, {Ink(0x24394a), Ink(0x15232f), 3, 1, Ink(0x4b6d85)}); ui.textIn({kx, y + 3, kw, rh - 6}, key, F_SAIRA_BOLD, 12.5f, Ink(0xffffff));
+          ui.textIn({kx + std::max(112.0f, kw + 12), y, cw - 130, rh}, ACTS[a].label, F_SAIRA, 14, Ink(0xc6d5df), LEFT_);
+          y += rh;
+        }
+        ui.text(m.x + 24, m.y + m.h - 20, "Change any of them in the game, under Settings.", F_SAIRA, 13, Ink(DIM));
+      } else if (page == 3) {
+        // ---- what can be set before the game is there
+        const float cw = (m.w - 48 - 60) / 2;
+        float lx = m.x + 24, y = m.y + 40;
+        title(lx, y, "PICTURE");
+        if (tick(lx, y + 34, "Full screen", settings.full, 15)) unsaved = true;
+        if (tick(lx, y + 66, "Wait for the screen (no tearing, a little slower to react)", settings.vsync, 15)) unsaved = true;
+        if (tick(lx, y + 98, "Show frames per second", settings.showFps, 15)) unsaved = true;
+        ui.text(lx, y + 142, "Quality", F_SAIRA_BOLD, 15, Ink(TEXT));
+        int q = !settings.chosen && gpu.cardMemory < 600 ? 0 : settings.quality;     // (what the game itself would take)
+        if (choice({lx, y + 154, std::min(cw, 360.0f), 30}, {"Low", "Medium", "High"}, q)) settings.quality = q, settings.chosen = true, unsaved = true;
+        ui.text(lx, y + 206, "Low is the fastest. High lights every corner.", F_SAIRA, 13, Ink(DIM));
+        ui.text(lx, y + 226, ui.cut("Your graphics card: " + (gpu.card.empty() ? std::string("unknown") : gpu.card), F_SAIRA, 13, cw), F_SAIRA, 13, Ink(DIM));
+        title(lx, y + 278, "FILES");
+        if (button({lx, y + 294, 150, 34}, "Check files", S_PLAIN, 13, st != 0 && !child)) begin();
+        if (button({lx + 160, y + 294, 150, 34}, "Log file", S_PLAIN, 13)) ShellExecuteW(window.wnd, L"open", wide(besideExe("data\\log.txt")).c_str(), nullptr, nullptr, SW_SHOW);
+        if (button({lx + 320, y + 294, 150, 34}, "Game folder", S_PLAIN, 13)) ShellExecuteW(window.wnd, L"open", wide(besideExe("")).c_str(), nullptr, nullptr, SW_SHOW);
+        lx += cw + 60;
+        title(lx, y, "SOUND");
+        const std::pair<const char*, float*> V[4] = {{"Everything", &settings.volume}, {"Weapons and the world", &settings.effects}, {"Voices", &settings.voices}, {"Music", &settings.music}};
+        for (int i = 0; i < 4; i++) {
+          const float sy = y + 36 + i * 54;
+          ui.text(lx, sy, V[i].first, F_SAIRA_BOLD, 15, Ink(TEXT)); ui.text(lx + cw, sy, std::to_string((int)std::lround(*V[i].second * 100)) + "%", F_SAIRA_BOLD, 14, Ink(0xc6d5df), RIGHT_);
+          if (slider({lx, sy + 12, cw, 16}, *V[i].second, 0, 1)) unsaved = true;
+        }
+        ui.text(lx, y + 268, "Everything else is in the game, under Settings.", F_SAIRA, 13, Ink(DIM));
+      }
     }
-    // ---- along the foot
+    if (unsaved && !ui.down) settings.save(), unsaved = false;
+
+    // ---- along the foot: whether it is ready, and the way in
     std::string say, stage;
     check.get(say, stage);
-    float fy = h - 124 + 18, bx = 88, bw = w - 40 - 250 - 60 - 74;
-    auto bar = [&](float y, const char* n, float k, Ink a, Ink b) {
-      ui.text(22, y + 9.5f, n, F_SAIRA, 13.5f, Ink(0xb9ccd9));
-      ui.panel({bx, y, bw, 11}, {Ink(0x0a1118), Ink(0x0a1118), 0, 1, Ink(0x35526b)}); if (k > 0.002f) ui.panel({bx + 1.5f, y + 1.5f, (bw - 3) * sat(k), 8}, {a, b});
-      ui.text(bx + bw + 44, y + 9.5f, std::to_string((int)std::lround(k * 100)) + "%", F_SAIRA_BOLD, 13.5f, Ink(0xb9ccd9), RIGHT_);
-    };
-    bar(fy, "Current", one, Ink(0xff5247), Ink(0xc8140e)); ui.text(bx, fy + 29, ui.cut(say, F_SAIRA, 12.5f, bw + 40), F_SAIRA, 12.5f, Ink(st == 2 ? 0xff8a7a : 0x7f98ab));
-    bar(fy + 42, "Total", all, Ink(0x6fcdf5), Ink(0x1b7fae)); ui.text(bx, fy + 71, stage, F_SAIRA, 12.5f, Ink(0x7f98ab));
-    Box go{w - 20 - 250, h - 124 + 14, 250, 62};
-    bool can = st == 1 && !child, hot = can && ui.hot(go);
-    if (can) { ui.panel(go, {Ink(hot ? 0xffe6b4 : 0xffd98a), Ink(hot ? 0xec9a1c : 0xd98608), 0, 1.2f, Ink(0xffe3a6)}); ui.rect({go.x + 1, go.y + 1, go.w - 2, 1.4f}, Ink(0xffffff, 0.5f)); } else ui.panel(go, {Ink(0x2b3c4a), Ink(0x1a2733), 0, 1.2f, Ink(0x3d566b)});
-    ui.textIn(go, child ? "STARTING" : "LAUNCH", F_OSWALD, 29, can ? Ink(0x1c1203) : Ink(0x71899b));
+    ui.rect({0, foot, w, h - foot}, Ink(0x070d13, 0.94f)); ui.rect({0, foot, w, 1}, Ink(LINE, 0.7f));
+    const float bh = 60, by = foot + (h - foot - bh) / 2;
+    Box go{w - edge - 270, by, 270, bh};
+    const bool can = st == 1 && !child, hot = can && ui.hot(go);
+    const float tx = edge + 26, tw = go.x - 30 - (st == 2 ? 130 : 0) - tx;
+    const Ink lamp(child || st == 0 ? CYAN : st == 1 ? GREEN : RED);
+    ui.glow({edge, foot + 34, 10, 10}, lamp.fade(0.5f), 9, 5); ui.panel({edge, foot + 34, 10, 10}, {lamp, lamp, 5});
+    if (st == 0) {
+      ui.text(tx, foot + 38, "CHECKING THE GAME'S FILES", F_OSWALD, 17, Ink(0xffffff), LEFT_, 0.02f); ui.text(tx + tw, foot + 38, std::to_string((int)std::lround(all * 100)) + "%", F_SAIRA_BOLD, 15, Ink(0xffffff), RIGHT_);
+      ui.rect({tx, foot + 48, tw, 5}, Ink(0xffffff, 0.13f)); ui.rect({tx, foot + 48, tw * sat(all), 5}, Ink(CYAN));
+      ui.text(tx, foot + 72, ui.cut(say, F_SAIRA, 12.5f, tw), F_SAIRA, 12.5f, Ink(DIM));
+    } else {
+      const auto rows = st == 2 ? ui.wrap(say, F_SAIRA_BOLD, 14.5f, tw) : std::vector<std::string>{};
+      if (st == 1) { ui.text(tx, foot + 45, child ? "STARTING THE GAME" : "READY TO PLAY", F_OSWALD, 19, Ink(0xffffff), LEFT_, 0.02f); ui.text(tx, foot + 66, "All files checked, " OG_VERSION " is complete", F_SAIRA, 13, Ink(DIM)); }
+      for (size_t i = 0; i < rows.size() && i < 2; i++) ui.text(tx, foot + 34 + i * 19, rows[i], F_SAIRA_BOLD, 14.5f, Ink(0xff9d8c));
+      if (st == 2) ui.text(tx, foot + 34 + std::min<size_t>(2, rows.size()) * 19, stage, F_SAIRA, 13, Ink(DIM));
+      if (st == 2 && button({go.x - 130, by + 12, 110, 36}, "Try again", S_PLAIN, 13.5f)) begin();
+    }
+    if (can) { if (hot) ui.glow(go, Ink(0xffa726, 0.45f), 16); ui.panel(go, {Ink(hot ? 0xffe2a8 : 0xffd27a), Ink(hot ? 0xf59a1c : 0xe0860a), 0, 1.2f, Ink(0xffe3a6)}); ui.rect({go.x + 1, go.y + 1, go.w - 2, 1.4f}, Ink(0xffffff, 0.5f)); } else ui.panel(go, {Ink(0x22313d), Ink(0x17222c), 0, 1.2f, Ink(0x3d566b)});
+    ui.textIn(go, child ? "STARTING" : st == 0 ? "CHECKING" : "PLAY", F_OSWALD, 30, can ? Ink(0x1c1203) : Ink(0x71899b), MID_, 0.04f);
     bool enter = false;
     for (int k : ui.keys) if (k == VK_RETURN) enter = true;
-    if (can && (clicked(go) || enter) && !launch()) { check.tell("The game does not begin. Something keeps Windows from starting it.", "Log file, above, says more"); check.state = 2; }
-    if (button({go.x, go.y + go.h + 6, go.w, 27}, st == 2 ? "Try again" : "Check files", S_PLAIN, 12.5f, st != 0 && !child)) begin();
+    if (can && (clicked(go) || enter) && !launch()) { check.tell("The game does not begin. Something keeps Windows from starting it.", "The log file, under Options, says more"); check.state = 2; }
     ui.panel({0, 0, w, h}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, 1.2f, Ink(0x3f5a70)});
 #if defined(DEV)
     devT += dt;
     if (const char* e = getenv("OG_SNAP")) { static bool done = false; if (!done && devT > 2.5f) { done = true; snap = e; snapWait = 3; } }
-    if (const char* e = getenv("OG_PAGE")) page = atoi(e);
+    if (const char* e = getenv("OG_PAGE")) page = atoi(e); if (const char* e = getenv("OG_SHOWN")) shown = atoi(e), turned = true;
 #endif
     ui.end();
 #if defined(DEV)
@@ -324,9 +441,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
       childT += dt;
       HWND g = FindWindowW(GAME_WIDE, GAME_WIDE);
       if (g && IsWindowVisible(g)) { logf("launcher: the game is up after %.1f s", childT); break; }
-      if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(child, &c); CloseHandle(child); child = nullptr; logf("launcher: the game went away again (%lu)", c); check.tell("The game closed by itself while it was starting.", "Log file, above, says more"); check.state = 2; }
+      if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(child, &c); CloseHandle(child); child = nullptr; logf("launcher: the game went away again (%lu)", c); check.tell("The game closed by itself while it was starting.", "The log file, under Options, says more"); check.state = 2; }
     }
   }
+  if (unsaved) settings.save();
   ShowWindow(window.wnd, SW_HIDE);
   if (worker.joinable()) worker.detach();
   logf("launcher: done");
