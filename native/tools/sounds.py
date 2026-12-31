@@ -325,6 +325,80 @@ def show_():
     return soft(y / np.max(np.abs(y)) * 1.25, 1.2)
 put('show_music', [show_()], gain=0.95)
 
+# ---------------------------------------------------------------- vehicles. What goes on and on is made as a ring: it runs over its end into its beginning, so nothing is heard there
+def ring_noise(sec, lo, hi, tilt=0.0):   # between lo and hi; tilt: dB an octave
+    n = int(sec * SR); f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1.0)
+    g = (f / max(lo, 20)) ** (tilt / 6.02) / np.sqrt(1 + (lo / f) ** 8) / np.sqrt(1 + (f / hi) ** 8)
+    x = np.fft.irfft(g * np.exp(1j * rng.uniform(0, 2 * np.pi, len(f))), n)
+    return x / np.std(x)
+def ring_knocks(sec, many, f, late=0.0):   # so many knocks in that time, each as f(k) has it
+    n = int(sec * SR); y = np.zeros(n)
+    for k in range(many):
+        c = f(k); i = int((k + rng.uniform(0, late)) * n / many)
+        np.add.at(y, (i + np.arange(len(c))) % n, c)
+    return y
+def ring_curve(sec, many, lo, hi): p = rng.uniform(lo, hi, many); return np.interp(np.linspace(0, many, int(sec * SR), endpoint=False), np.arange(many + 1), np.append(p, p[0]))
+def ring_tone(sec, fs, amps):
+    t = t_(sec); return sum(a * np.sin(2 * np.pi * round(f * sec) / sec * t + rng.uniform(0, 6)) for f, a in zip(fs, amps))
+def lvl(x, a=1.0): return x / np.std(x) * a
+def engine(sec, many, fs, taus, amps, cyl, rasp, uneven=0.12):
+    a_ = rng.uniform(1 - uneven, 1 + uneven, cyl); d = rng.uniform(0.97, 1.03, cyl)
+    def one(k):
+        j = k % cyl; n = 0.16
+        return a_[j] * (sum(a * np.sin(2 * np.pi * f * d[j] * t_(n)) * np.exp(-t_(n) / u) for f, u, a in zip(fs, taus, amps)) + band(noise(n), rasp[0], rasp[1]) * dec(n, rasp[2], 0.001) * rasp[3])
+    return ring_knocks(sec, many, one)
+S = 3.0
+put('eng_tank', [soft(lvl(engine(S, 204, [84, 168, 335, 640], [0.024, 0.018, 0.011, 0.006], [0.42, 1.0, 0.85, 0.5], 12, (700, 3600, 0.004, 0.42)), 1.0) * ring_curve(S, 9, 0.9, 1.1) + ring_noise(S, 40, 260, -2) * 0.42 + ring_noise(S, 300, 2600, -4) * 0.22 + ring_tone(S, [1180, 1770, 2360, 3540], [0.13, 0.05, 0.07, 0.03]) * ring_curve(S, 7, 0.8, 1.1), 0.42)], gain=0.44)
+put('eng_jeep', [soft(lvl(engine(S, 330, [125, 250, 490, 930], [0.015, 0.011, 0.007, 0.004], [0.45, 1.0, 0.75, 0.42], 8, (1200, 5200, 0.0022, 0.55)), 1.0) * ring_curve(S, 8, 0.92, 1.08) + ring_noise(S, 60, 300, -2) * 0.30 + ring_noise(S, 500, 3400, -5) * 0.18, 0.45)], gain=0.36)
+put('eng_bike', [soft(lvl(engine(S, 186, [150, 320, 690, 1450], [0.016, 0.010, 0.006, 0.003], [0.9, 1.0, 0.75, 0.4], 2, (1500, 7000, 0.0035, 0.5), 0.2), 1.0) + ring_noise(S, 60, 300, -3) * 0.22 + ring_noise(S, 900, 4200, -4) * 0.12, 0.7)], gain=0.32)
+S = 2.4
+def link(k):
+    n = 0.12; a = rng.uniform(0.35, 1.0)
+    return a * (sum(np.sin(2 * np.pi * f * rng.uniform(0.96, 1.04) * t_(n)) * np.exp(-t_(n) / u) * g for f, u, g in ((290, 0.022, 0.8), (640, 0.016, 0.7), (1320, 0.011, 0.45), (2650, 0.007, 0.28))) + tone(n, 130, 80) * dec(n, 0.020) * 0.7 + band(noise(n), 900, 5200) * dec(n, 0.006) * 0.5)
+def squeal(k): n = rng.uniform(0.07, 0.16); f = rng.uniform(1500, 2500); return np.sin(2 * np.pi * np.cumsum(np.linspace(f, f * rng.uniform(0.9, 1.15), int(n * SR))) / SR) * np.sin(np.pi * np.linspace(0, 1, int(n * SR))) * rng.uniform(0.0, 0.30) ** 1.3
+put('trk_tank', [soft(lvl(ring_knocks(S, 50, link, 0.25), 1.0) + ring_noise(S, 60, 300, -2) * 0.45 + lvl(ring_knocks(S, 7, squeal, 0.8), 0.22), 0.4)], gain=0.42)
+put('turret', [ring_tone(2.0, [205, 410, 820, 1230, 1640, 2460], [0.5, 1.0, 0.55, 0.35, 0.18, 0.08]) * ring_curve(2.0, 9, 0.9, 1.05) + ring_noise(2.0, 500, 3200, -3) * 0.30], gain=0.30)
+put('tyres', [ring_noise(2.6, 90, 1100, -4) * ring_curve(2.6, 26, 0.7, 1.15) + ring_noise(2.6, 1200, 5200, -4) * 0.14 * ring_curve(2.6, 31, 0.4, 1.3)], gain=0.55)
+def slap(k):
+    n = 0.10; a = [1.0, 0.86, 0.95, 0.82, 0.9][k % 5]
+    return a * (band(noise(n), 130, 950) * dec(n, 0.012, 0.002) * 2.2 + tone(n, 150, 82) * dec(n, 0.018, 0.002) * 0.75 + band(noise(n), 900, 4200) * dec(n, 0.006, 0.001) * 0.6)
+S = 2.0
+put('rotor', [soft(lvl(ring_knocks(S, 50, slap), 1.0) + ring_noise(S, 90, 700, -3) * 0.30, 0.5)], gain=0.50)
+put('turbine', [ring_tone(S, [2940, 5210, 5880, 8820], [0.55, 0.4, 0.3, 0.12]) * ring_curve(S, 11, 0.85, 1.1) + ring_noise(S, 2600, 9000, -2) * 0.45 + ring_noise(S, 200, 900, -4) * 0.35], gain=0.34)
+def round_(k): n = 0.05; return rng.uniform(0.85, 1.0) * (band(noise(n), 190, 1700) * dec(n, 0.006) * 2.4 + band(noise(n), 1500, 8000) * dec(n, 0.0030) * 1.9 + tone(n, 190, 105) * dec(n, 0.008) * 0.55)
+put('minigun', [soft(lvl(ring_knocks(1.0, 52, round_), 1.0) + ring_tone(1.0, [210, 420, 630], [0.08, 0.10, 0.05]) + ring_noise(1.0, 120, 900, -3) * 0.18, 0.6)], gain=0.62)
+S = 3.2
+put('eng_jet', [soft(ring_noise(S, 45, 620, -3) * ring_curve(S, 17, 0.88, 1.1) + ring_noise(S, 700, 5200, -5) * 0.55 + ring_tone(S, [1760, 2640, 3520, 5280], [0.16, 0.12, 0.10, 0.05]), 0.35)], gain=0.52)
+def crackle(k): n = 0.05; return rng.uniform(0, 1) ** 2.5 * (band(noise(n), 80, 1400) * dec(n, 0.010, 0.0008))
+put('roar', [soft(ring_noise(S, 40, 380, -3) * ring_curve(S, 23, 0.8, 1.15) + lvl(ring_knocks(S, 260, crackle, 1.0), 0.55) + ring_noise(S, 400, 2600, -5) * 0.30, 0.45)], gain=0.60)
+# what they fire
+def boom(k):
+    d = 3.0
+    x = band(noise(d), 18, 85) * dec(d, 0.34, 0.002) * 1.9 + band(noise(d), 85, 700) * dec(d, 0.13) * 3.6 + band(noise(d), 560, 9500) * dec(d, 0.030) * 2.6 + tone(d, 120, 34) * dec(d, 0.16) * 0.9 + band(noise(d), 70, 620) * dec(d, 0.85, 0.05) * 0.62 + band(noise(d), 500, 2600) * dec(d, 0.45, 0.04) * 0.07
+    return fade(soft(mix((0, x), (0.30, modes(0.5, [510, 1120, 1870, 2900], [0.10, 0.07, 0.05, 0.03], [0.14, 0.10, 0.06, 0.04]))), 1.7), 0.5)
+put('cannon', [boom(k) for k in range(3)], each=True)
+put('cannon_far', [fade(band(noise(3.4), 18, 130) * dec(3.4, 0.55, 0.012) * 2.4 + rolls(3.4, 5, 24, 170, 0.8) * 0.8) for _ in range(2)], each=True)
+l = []
+for k in range(4):
+    x = slow(takes('gun_rifle')[k % len(takes('gun_rifle'))], 0.80); x = norm(pad(x, int(0.75 * SR)))
+    l.append(fade(soft(mix((0, x * 0.75), (0, tone(0.30, 135, 42) * dec(0.30, 0.060) * 1.25), (0, band(noise(0.5), 260, 5200) * dec(0.5, 0.020) * 0.8), (0, band(noise(0.7), 90, 800) * dec(0.7, 0.14) * 0.55)), 1.5), 0.12))
+put('gun_heavy', l, each=True)
+put('gun_heavy_far', [fade(band(slow(x, 0.78), 40, 1300), 0.2) for x in takes('gun_far')[:3]], each=True)
+put('gun_coax', [fade(soft(mix((0, norm(x[:int(0.42 * SR)])), (0, tone(0.16, 165, 70) * dec(0.16, 0.030) * 0.6), (0.030, band(noise(0.05), 1200, 6000) * dec(0.05, 0.006) * 0.25)), 1.4), 0.08) for x in (takes('gun_ak47') + takes('gun_m4a1'))[:4]], each=True)
+def leaves(k):
+    d = 1.25; t = t_(d); x = noise(d)
+    return fade(mix((0, band(noise(0.25), 200, 7000) * dec(0.25, 0.018) * 1.1), (0, band(x, 260, 2400) * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.26) * 1.0), (0, band(x, 2400, 9000) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.12) * 0.55), (0, band(noise(d), 45, 260) * np.exp(-t / 0.20) * 1.2)), 0.3)
+put('rocket_out', [leaves(k) for k in range(3)], each=True)
+# getting in and out of them, what is loaded, what they run into
+put('hatch', [mix((0, clunk(0.75)), (0.20, band(noise(0.22), 700, 2600) * swell(0.22, 0.10, 0.05) * 0.18), (0.42, clunk(0.55) * 1.1), (0.42, modes(0.5, [330, 710, 1240, 2100], [0.14, 0.10, 0.06, 0.04], [0.30, 0.24, 0.14, 0.08]))) for _ in range(2)], each=True)
+put('door', [mix((0, band(noise(0.06), 900, 5200) * dec(0.06, 0.008) * 0.7), (0.05, modes(0.12, [900, 1750, 2600], [0.02, 0.015, 0.01], [0.2, 0.15, 0.1])), (0.34, band(noise(0.25), 90, 900) * dec(0.25, 0.035) * 1.5), (0.34, tone(0.25, 150, 80) * dec(0.25, 0.045) * 0.6), (0.355, band(noise(0.05), 1200, 5200) * dec(0.05, 0.006) * 0.4)) for _ in range(3)], each=True)
+put('breech', [mix((0, band(noise(0.30), 700, 3600) * swell(0.30, 0.16, 0.05) * 0.22), (0.24, clunk(0.6)), (0.245, modes(0.6, [410, 930, 1610, 2750], [0.16, 0.12, 0.07, 0.04], [0.42, 0.34, 0.20, 0.10])), (0.40, band(noise(0.05), 1200, 6000) * dec(0.05, 0.006) * 0.4)) for _ in range(2)], each=True)
+def smash(k):
+    l_ = [(0, band(noise(0.8), 160, 2600) * dec(0.8, 0.13) * 1.1), (0, tone(0.35, 92, 40) * dec(0.35, 0.07) * 1.4)]
+    for _ in range(17): f = rng.uniform(210, 2900); l_.append((rng.uniform(0, 0.30) ** 1.4, modes(0.35, [f, f * 1.51, f * 2.23], [rng.uniform(0.02, 0.09)] * 3, [0.5, 0.35, 0.2]) * rng.uniform(0.2, 0.8)))
+    return fade(soft(mix(*l_), 1.3), 0.2)
+put('crunch', [smash(k) for k in range(4)], each=True)
+
 # ---------------------------------------------------------------- four bits a step
 STEP = np.array([7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767])
 NEXT = np.array([-1, -1, -1, -1, 2, 4, 6, 8])

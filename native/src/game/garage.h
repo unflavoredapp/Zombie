@@ -1,0 +1,54 @@
+// The vehicles as one sees and hears them (craft.bin, craft.tex: tools/craft.cpp): every wheel, link, blade and gun where it is at the moment, what they throw up,
+// their noise; how whoever is in one of them sits there; and the eye that follows one from behind.
+#pragma once
+#include "../engine/fx.h"
+#include "../engine/sound.h"
+#include "../match/match.h"
+#include "bodies.h"
+#include "tracks.h"
+#include <memory>
+
+class Garage {
+ public:
+  bool load(Blob b);
+  void begin(const MapData* m, const PhysWorld* w);
+  void end();
+  void show(const std::vector<CraftNow>& a, const std::vector<CraftNow>& b, float k);   // where they are, between two moments
+  void step(float dt, vec3 eye, int own, bool mute);                                    // own: the one we are in (-1: none)
+  void event(const Ev& e, vec3 eye, bool mute);                                         // whatever has to do with one of them
+  void draw(vec3 eye, float zoom);
+  void cut() { fresh = true; far_ = -1; }                                               // nothing goes on from before
+  Sits seat(const CraftNow& c, int s) const;                                            // how somebody sits there
+  float facing(const CraftNow& c, int s) const;                                         // ...which way that is
+  vec3 eyeAt(const CraftNow& c, int s) const;                                           // ...and where his eyes are
+  void behind(const CraftNow& c, float yaw, float pitch, float dt, Camera& cam);        // the eye that follows it
+  const CraftNow* of(int who, int* seat = nullptr) const;                               // the one he is in
+  float trembles(const CraftNow& c) const;                                              // how much its engine shakes whoever is in it
+  std::vector<CraftNow> now;
+  float high = 0;                                                                       // how high the one we are in is over what lies below it
+
+ private:
+  struct Mesh_ { int solid[4] = {-1, -1, -1, -1}, glass[2] = {-1, -1}; Box3 box; } mesh[CRAFT_KINDS];
+  // what only shows: how far a barrel has gone back, how fast another turns, how long until the next puff of this or that
+  struct Seen {
+    std::vector<mat4> last;                   // its bones a frame ago
+    int lod = -1;
+    float back[MOUNTS] = {}, spin[2] = {}, turns[2] = {}, shot[MOUNTS] = {}, gear = 1, lampA = 0, lampB = 0, sink = 0;
+    float dust = 0, wash = 0, pipe = 0, smoke = 0, flame = 0, wade = 0, grind = 0, squeak = 0;
+    float yawWas[MOUNTS] = {}, turn = 0;
+    u32 loop[4] = {}; float vol[4] = {};
+    u8 kind = 255, state = 0;
+  };
+  std::vector<Seen> seen;
+  std::unique_ptr<Loop> track[CRAFT_KINDS];
+  const MapData* map = nullptr;
+  const PhysWorld* world = nullptr;
+  std::vector<mat4> bones;
+  std::vector<std::pair<vec3, vec3>> steps;   // (where one of them has been, for its tracks in the grass)
+  float far_ = -1, time = 0;
+  bool fresh = true;
+  Rng rng{77};
+  int posed(const CraftNow& c, const Seen& s, int lod);     // its bones, into `bones`: how many
+  void noises(float dt, vec3 eye, int own, bool mute);
+};
+extern Garage garage;

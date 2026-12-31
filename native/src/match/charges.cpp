@@ -1,6 +1,7 @@
 // What somebody leaves lying about and still has a say in: a satchel of C4, thrown, that stays where it strikes until he squeezes his firing device; the flare
 // he comes back at. Either can be taken up again.
 #include "match.h"
+#include "../base/log.h"
 #include <algorithm>
 
 static constexpr float C4_REACH = 7.4f, C4_MUCH = 210, C4_HOLE = 2.4f, C4_THICK = 0.0235f;   // how far it kills and how much, how wide a hole it makes; its middle from what it lies on
@@ -15,7 +16,6 @@ static quat lies(vec3 n, vec3 front) {
   m.c[1] = n; m.c[2] = normalize(z); m.c[0] = cross(m.c[1], m.c[2]);
   return toQuat(m);
 }
-static quat craftTurn(const Craft& c) { return axisAngle({0, 1, 0}, c.yaw); }   // (as it is drawn)
 
 void Match::hurl(Player& p) {
   Carry& c = p.held();
@@ -46,14 +46,8 @@ void Match::stick(Thrown& t, vec3 at, vec3 n, int on) {
   t.set = t.rest = true; t.n = n; t.p = at + n * C4_THICK; t.foot = t.p.y; t.v = t.spin = {}; t.on = -1;
   // (on a floor its front is to whoever threw it, on a wall down: its wires hang)
   t.q = axisAngle(n, rng.f(-0.28f, 0.28f)) * lies(n, std::fabs(n.y) > 0.72f ? vec3(-way.x, 0, -way.z) : vec3(0, -1, 0));
-  if (on >= 0) { const quat back = conj(craftTurn(craft[(size_t)on])); t.on = on; t.at = rotate(back, t.p - craft[(size_t)on].p); t.own = back * t.q; }
+  if (on >= 0) { const quat back = conj(craft[(size_t)on].q); t.on = on; t.at = rotate(back, t.p - craft[(size_t)on].p); t.own = back * t.q; }
   emit({Ev::CHARGE, NOONE, t.by, t.item, 0, t.p, {}, n});
-}
-// which way the side of it looks that lies nearest to that place
-static vec3 craftSide(const Craft& c, vec3 at) {
-  const vec3 h = craftHalf(c.kind), f{-std::sin(c.yaw), 0, -std::cos(c.yaw)}, r{std::cos(c.yaw), 0, -std::sin(c.yaw)}, q = at - (c.p + vec3(0, h.y * 0.5f, 0));
-  const float x = dot(q, r) / h.z, y = q.y / (h.y * 0.5f), z = dot(q, f) / h.x, ax = std::fabs(x), ay = std::fabs(y), az = std::fabs(z);
-  return ax > ay && ax > az ? r * (x < 0 ? -1.0f : 1.0f) : ay > az ? vec3(0, y < 0 ? -1.0f : 1.0f, 0) : f * (z < 0 ? -1.0f : 1.0f);
 }
 // C4 in the air: true, it has struck something this step
 bool Match::flies(Thrown& t, vec3 dir, float far) {
@@ -61,7 +55,8 @@ bool Match::flies(Thrown& t, vec3 dir, float far) {
   const bool wall = world.ray(t.p, dir, far + 0.03f, h);
   int on = -1;
   float ct = 0;
-  if (craftShot(t.p, dir, wall ? h.t : far + 0.05f, ct, on)) { const vec3 at = t.p + dir * ct; stick(t, at, craftSide(craft[(size_t)on], at), on); return true; }
+  vec3 n;
+  if (craftShot(t.p, dir, wall ? h.t : far + 0.05f, ct, on, -1, &n)) { stick(t, t.p + dir * ct, n, on); return true; }
   if (!wall) return false;
   stick(t, t.p + dir * h.t, h.n);
   return true;
@@ -69,9 +64,9 @@ bool Match::flies(Thrown& t, vec3 dir, float far) {
 // ...and where it lies: it goes with a vehicle and with a belt, and comes down when what it is on is gone
 void Match::sits(Thrown& t) {
   if (t.on >= 0) {
-    if (t.on >= (int)craft.size() || !craft[(size_t)t.on].live) { t.live = false; return; }
+    if (t.on >= (int)craft.size() || !craft[(size_t)t.on].live()) { t.live = false; return; }
     const Craft& c = craft[(size_t)t.on];
-    const quat q = craftTurn(c);
+    const quat q = c.q;
     t.p = c.p + rotate(q, t.at); t.q = normalize(q * t.own); t.n = rotate(t.q, {0, 1, 0});
     return;
   }
@@ -87,8 +82,9 @@ void Match::burst(Thrown& t) {
   const int by = t.by, on = t.on;
   const bool ground = t.set && on < 0 && n.y > 0.6f;
   // (what it is fixed to gets the most of it)
-  for (size_t i = 0; i < craft.size(); i++) if (craft[i].live) if (const float d = (int)i == on ? 0.0f : std::max(0.0f, dist(craft[i].p, p) - craftHalf(craft[i].kind).x); d < 3.2f) craftHurt((int)i, 640 * (1 - d / 3.2f * 0.7f), by, p);
+  straight = on;
   blast(p + n * 0.20f, C4_REACH, C4_MUCH, by, guns.c4, C4_HOLE);
+  straight = -1;
   if (ground) dig(p, 3.2f, 1.65f);
 }
 // the lever is in: all of his go, one right after the other
@@ -131,4 +127,32 @@ bool Match::takeUp(Player& p) {
   t.live = false;
   emit({Ev::CHARGE, p.id, NOONE, t.item, 3, t.p});
   return true;
+}
+
+// ---------------------------------------------------------------- a hole in the land itself, and the land as it was
+void Match::dig(vec3 at, float r, float depth) {
+  MapData* map = const_cast<MapData*>(def.map);
+  if (!map || !map->country() || map->heights.empty()) return;
+  const int n = (int)map->gridN;
+  const float step = map->gridStep, half = map->gridHalf;
+  int i0 = n, j0 = n, i1 = 0, j1 = 0;
+  const int ci = (int)std::lround((at.x + half) / step), cj = (int)std::lround((at.z + half) / step), rad = (int)std::ceil(r / step) + 1;
+  for (int j = std::max(0, cj - rad); j <= std::min(n - 1, cj + rad); j++) for (int i = std::max(0, ci - rad); i <= std::min(n - 1, ci + rad); i++) {
+    const float x = -half + i * step, z = -half + j * step, d = std::hypot(x - at.x, z - at.z);
+    if (d > r) continue;
+    const float k = 1 - d / r, drop = depth * (k * k * (3 - 2 * k));
+    map->heights[(size_t)j * n + i] -= drop;
+    i0 = std::min(i0, i); j0 = std::min(j0, j); i1 = std::max(i1, i); j1 = std::max(j1, j);
+  }
+  if (i1 >= i0) dug.push_back({i0, j0, i1, j1});
+  logf("c4: nest at %.0f %.0f, %.1f m across", at.x, at.z, r * 2);
+}
+void Match::heightsBack() {
+  MapData* map = const_cast<MapData*>(def.map);
+  if (map && !heightsWere.empty() && heightsWere.size() == map->heights.size()) map->heights = heightsWere;
+  heightsWere.clear();
+}
+bool Match::insertion(const Player& p, vec3& at, float& yaw) const {
+  for (auto& t : thrown) if (t.live && t.set && t.item == guns.insert && t.by == p.id) { at = t.p; yaw = t.yaw; return true; }
+  return false;
 }

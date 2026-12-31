@@ -1,4 +1,5 @@
 #include "guns.h"
+#include "craft.h"
 
 Guns guns;
 
@@ -40,6 +41,22 @@ void Guns::load(const Json& j) {
   fists = id("FISTS"); knife = id("KNIFE"); grenade = id("GRENADE"); ak = id("AK47");
   claymore = id("CLAYMORE"); betty = id("BETTY"); pipe = id("PIPEBOMB"); rpg = id("RPG");
   hp = 9001; sp = 9002;
+  // ---- what vehicles are armed with, and what else of theirs kills
+  mounted.assign(CI_WRECK - CI_HEAVY + 1, {});
+  auto mount = [&](int id_, const char* name, float damage, float rate, float spread, float range, float power, float hole) -> GunDef& {
+    GunDef& g = mounted[(size_t)(id_ - CI_HEAVY)];
+    g.id = id_; g.key = name; g.name = name; g.damage = damage; g.rate = rate; g.spread = g.hipSpread = spread; g.range = range; g.power = power; g.hole = hole; g.auto_ = true; g.pvp = 1; g.head = 1.5f; g.pierce = 2; g.speed = 860; g.pen = 0.8f;
+    return g;
+  };
+  mount(CI_HEAVY, "Heavy machine gun", 34, 7 / 60.0f, 0.0036f, 800, 3.0f, 1.9f);
+  mount(CI_DOOR, "Minigun", 15, 2 / 60.0f, 0.0100f, 650, 1.8f, 1.2f);
+  mount(CI_COAX, "Coaxial gun", 22, 5 / 60.0f, 0.0030f, 700, 2.0f, 1.3f);
+  { GunDef& g = mount(CI_CANNON, "Tank cannon", 0, 0.5f, 0.0012f, 900, 5, 3); g.rocketSpeed = g.speed = 230; g.rocketRadius = 7.2f; g.drop = 5; g.boom = 235; g.crater = 2.3f; g.auto_ = false; }
+  { GunDef& g = mount(CI_ROCKETS, "Rockets", 0, 9 / 60.0f, 0.0075f, 800, 4, 2); g.rocketSpeed = g.speed = 135; g.rocketRadius = 4.8f; g.drop = 2; g.boom = 130; g.crater = 1.35f; }
+  mount(CI_CHAIN, "Chain gun", 40, 6 / 60.0f, 0.0050f, 800, 3.4f, 2.2f);
+  { GunDef& g = mount(CI_GUIDED, "Guided missile", 0, 1.0f, 0.001f, 900, 4, 2); g.rocketSpeed = g.speed = 110; g.rocketRadius = 5; g.boom = 160; g.crater = 1.6f; }
+  mount(CI_JETGUN, "Autocannon", 27, 2 / 60.0f, 0.0060f, 900, 3.2f, 2.0f);
+  mount(CI_RAM, "Run over", 0, 1, 0, 0, 3, 0); mount(CI_WRECK, "Explosion", 0, 1, 0, 0, 4, 0);
   // (a scoped rifle reaches across the valley)
   for (auto& g : list) if (g.key == "HUNTING_RIFLE" || g.key == "H6" || g.key == "AT_RIFLE") g.range = std::max(g.range, 420.0f);
 }

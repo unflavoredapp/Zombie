@@ -174,7 +174,7 @@ void Play::moment(Moment& o) const {
     One& q = o.all[i];
     q.p = p.p; q.v = p.v; q.yaw = p.yaw; q.pitch = p.pitch; q.hp = p.hp; q.heat = p.heat;
     const Carry& c = p.held();
-    q.item = c.item; q.parts = c.parts; q.paint = c.paint; q.mag = (i16)c.mag; q.st = p.st; q.team = (u8)p.team; q.look = (u8)p.look; q.cur = (u8)p.cur; q.ride = p.ride;
+    q.item = c.item; q.parts = c.parts; q.paint = c.paint; q.mag = (i16)c.mag; q.st = p.st; q.team = (u8)p.team; q.look = (u8)p.look; q.cur = (u8)p.cur; q.ride = p.ride; q.seat = p.seat;
     if (c.item == guns.c4) q.mag = (i16)(std::clamp(c.spare, 0, 15) | (m.charged(p) ? 16 : 0));   // (how many packs he has; is any of his out)
     q.what = p.actT > 0 ? (u8)p.doing : p.helpT > 0 ? 3 : 0; q.work = p.actT > 0 ? p.actT : p.helpT; q.code = p.code;
 auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
@@ -200,7 +200,7 @@ auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
   for (auto& q : m.world.belts) o.belts.push_back(q);
   o.powerT = m.powerT; o.powerS = m.powerS;
   o.bomb = m.rounds_() ? m.bomb.s : -1; o.bombAt = m.bomb.p; o.bombT = m.bomb.t; o.bombYaw = m.bomb.yaw;
-  o.craft = m.craft;
+  o.craft.assign(m.craft.begin(), m.craft.end());
 }
 void Play::run(int n) {
   double t0 = now();
@@ -293,7 +293,9 @@ void Play::collect() {
   pl = m.pl;
   if (me < (int)pl.size()) mine = pl[me];
   board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb; board.panel = me < (int)m.pl.size() && m.pl[me].alive && m.atPanel(m.pl[me]); board.help = me < (int)m.pl.size() && m.pl[me].used ? m.toHelp(m.pl[me]) : NOONE;
-  { const int k = me < (int)m.pl.size() && m.pl[me].used ? m.own(m.pl[me]) : -1; board.take = k < 0 ? 0 : m.thrown[(size_t)k].item; board.charged = me < (int)m.pl.size() && m.charged(m.pl[me]); }
+  { const int k = me < (int)m.pl.size() && m.pl[me].used ? m.own(m.pl[me]) : -1; board.take = k < 0 ? 0 : m.thrown[(size_t)k].item; board.charged = me < (int)m.pl.size() && m.charged(m.pl[me]);
+    // (a vehicle he could get into, and where there)
+    board.craft = me < (int)m.pl.size() && m.pl[me].used ? m.toBoard(m.pl[me]) : -1; board.seat = board.craft >= 0 ? m.seatFor(m.craft[(size_t)board.craft], m.pl[me]) : -1; }
   fronts.assign(m.war.fronts.begin(), m.war.fronts.end()); tickets = m.war.tickets;
   if (seen.size() < pl.size()) seen.resize(pl.size()), seenT.resize(pl.size(), 99), shotAt.resize(pl.size(), 99);
 }
@@ -384,12 +386,12 @@ void Play::happened(double t, const Ev& e) {
         if (why == PAY_MVP) rec.mvp = true;
         // (a third kill makes a triple out of the double: each of them stands only under the most it came to)
         if (why == PAY_MULTI) { const int k = e.n / (500 * std::max(1, m.pl[me].gain)); if (k >= 2 && k <= 5) { rec.multi[k - 2]++; if (k > 2 && rec.multi[k - 3] > 0) rec.multi[k - 3]--; } }
-        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down", "Point taken", "Point cleared", "Teammate resupplied", "Teammate armored", "Vehicle repaired"};
+        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down", "Point taken", "Point cleared", "Teammate resupplied", "Teammate armored", "Vehicle repaired", "Vehicle destroyed"};
         static const char* ROW[] = {"", "", "Double kill", "Triple kill", "Quad kill", "Penta kill", "Killing spree"};
         ScoreLine l;
         l.text = why == PAY_MULTI ? ROW[clampv(m.pl[me].multi, 2, 6)] : PAID[clampv(why, 0, (int)std::size(PAID) - 1)];
         l.n = e.n;
-        l.big = why == PAY_KILL || why == PAY_CONFIRM || why == PAY_KNOCK || why == PAY_BLOWN || why == PAY_CUT || why == PAY_FRONT || why == PAY_WIN || why == PAY_MVP;
+        l.big = why == PAY_KILL || why == PAY_CONFIRM || why == PAY_KNOCK || why == PAY_BLOWN || why == PAY_CUT || why == PAY_FRONT || why == PAY_CRAFT || why == PAY_WIN || why == PAY_MVP;
         if (gainT > 4.2f) { gains.clear(); gainSum = gainKills = 0; gainShown = 0; xpWas = profile.xp; }
         gains.push_front(l);
         if (gains.size() > 6) gains.pop_back();
@@ -522,6 +524,31 @@ void Play::input(float dt, bool keys) {
     if (mine.actT <= 0 && mine.helpT <= 0) { yaw -= w.dx * k; pitch = clampv(pitch - w.dy * k * (s.invert ? -1 : 1), -1.5f, 1.5f); }   // (at the bomb the eyes are on it)
     yaw = std::remainder(yaw, TAU);
     auto on = [&](Act a_, u32 bit) { if (s.down(w, a_)) b_ |= bit; if (s.was(w, a_)) stick |= bit; };
+    if (rides(dt, w.dx != 0 || w.dy != 0)) {
+      // ---- in a vehicle: the same keys drive it (A_CROUCH takes what flies down, A_JUMP up; on the ground that is the hand brake)
+      on(A_FWD, BT_FWD); on(A_BACK, BT_BACK); on(A_LEFT, BT_LEFT); on(A_RIGHT, BT_RIGHT); on(A_JUMP, BT_JUMP); on(A_CROUCH, BT_CROUCH); on(A_FIRE, BT_FIRE); on(A_USE, BT_USE); on(A_RELOAD, BT_RELOAD);
+      if (s.holdAim) on(A_AIM, BT_AIM); else { if (s.was(w, A_AIM)) aimOn = !aimOn; if (aimOn) b_ |= BT_AIM; }
+      if (gm.grab) b_ &= ~BT_FIRE, stick &= ~BT_FIRE;
+      crouchOn = sprintOn = prone = false; dropHold = 0;
+      const CraftNow& c = m.craft[mine.ride];
+      const SeatDef& S = c.d().seat[mine.seat];
+      for (int k_ = 0; k_ < c.d().seats; k_++) if (w.was(VK_F1 + k_)) wantSeat = k_;
+      if (S.job == SJ_DRIVES && s.was(w, A_VIEW)) { stage.within = !stage.within; sound.here("ui_click", {.vol = 0.35f, .bus = BUS_SCREEN}); }
+      int turn = 0;
+      for (u16 q : w.pressed) turn += q == s.keys[A_NEXT][0] || (s.keys[A_NEXT][1] && q == s.keys[A_NEXT][1]) ? 1 : q == s.keys[A_PREV][0] || (s.keys[A_PREV][1] && q == s.keys[A_PREV][1]) ? -1 : 0;
+      const bool own = S.mount < 0 && S.job == SJ_RIDES;
+      for (int k_ = 0; k_ < 2; k_++) if (s.was(w, (Act)(A_SLOT1 + k_)) && (!own || m.kindOf(mine.slot[k_].item) == IK_GUN)) wantSlot = k_, listT = own ? 0 : listT;
+      if (turn && own) { const int o_ = mine.cur == 0 ? 1 : 0; if (m.kindOf(mine.slot[o_].item) == IK_GUN) wantSlot = o_, listT = 0; }
+      if (turn && S.mount >= 0 && c.d().mount[S.mount].item2) wantSlot = wantSlot >= 0 ? wantSlot : c.aim[S.mount].other ? 0 : 1;
+      Player& p_ = m.pl[me];
+      p_.cmd.b = b_ | stick; p_.cmd.yaw = yaw; p_.cmd.pitch = pitch; p_.cmd.slot = wantSlot; p_.cmd.seat = wantSeat; p_.cmd.aims = S.mount >= 0;
+      p_.cmd.at = S.mount >= 0 ? under(mine.ride) : vec3();
+      if (keys && s.was(w, A_MAP)) bigMap = !bigMap;
+      if (keys && s.was(w, A_ZOOMIN)) mapZoom = std::min(3.0f, mapZoom * 1.35f);
+      if (keys && s.was(w, A_ZOOMOUT)) mapZoom = std::max(0.5f, mapZoom / 1.35f);
+      boardUp = keys && s.down(w, A_BOARD);
+      return;
+    }
     on(A_FWD, BT_FWD); on(A_BACK, BT_BACK); on(A_LEFT, BT_LEFT); on(A_RIGHT, BT_RIGHT); on(A_JUMP, BT_JUMP); on(A_FIRE, BT_FIRE); on(A_RELOAD, BT_RELOAD); on(A_USE, BT_USE); on(A_MELEE, BT_MELEE);
     if (gm.grab) {   // (a game master moves people about: the trigger is his hand)
       gmPull = s.down(w, A_FIRE); b_ &= ~BT_FIRE; stick &= ~BT_FIRE;
@@ -556,7 +583,48 @@ void Play::input(float dt, bool keys) {
   }
   boardUp = keys && s.down(w, A_BOARD) && show != LOADING;
   Player& p = m.pl[me];
-  p.cmd.b = b_ | stick; p.cmd.yaw = yaw; p.cmd.pitch = pitch; p.cmd.slot = wantSlot;
+  p.cmd.b = b_ | stick; p.cmd.yaw = yaw; p.cmd.pitch = pitch; p.cmd.slot = wantSlot; p.cmd.seat = -1; p.cmd.aims = false;
+}
+// in a vehicle we do not turn quite by ourselves: with one on wheels goes the view of whoever is in it, and it comes back behind it once the mouse has rested a while
+bool Play::rides(float dt, bool moved) {
+  if (mine.ride >= m.craft.size() || !mine.alive || !m.craft[mine.ride].live()) { rideYaw = 99; rested = 0; return false; }
+  int s = 0;
+  const CraftNow* c = garage.of(me, &s);
+  if (!c) { rideYaw = 99; return true; }
+  const SeatDef& S = c->d().seat[s];
+  const float at = c->yaw();
+  rested = moved || rideYaw > 90 ? 0 : rested + dt;
+  if (S.on < 0 && !(S.job == SJ_DRIVES && (c->d().air() || c->kind == CK_TANK))) {
+    if (rideYaw < 90) yaw = std::remainder(yaw + std::remainder(at - rideYaw, TAU), TAU);
+    if (S.job == SJ_DRIVES && rested > 1.4f && length(c->v) > 3) {
+      const float back = dot(c->v, c->fwd()) < -1 ? 0.0f : 1.0f;
+      yaw = std::remainder(yaw + std::remainder(at - yaw, TAU) * ease(2.4f, dt) * back, TAU); pitch += (-0.10f - pitch) * ease(1.8f, dt) * back;
+    }
+    if (S.job == SJ_RIDES) Match::hold(*c, s, yaw);
+  }
+  // (in: we look the way it does)
+  if (rideYaw > 90) { yaw = S.job == SJ_RIDES ? garage.facing(*c, s) : S.mount >= 0 && S.on >= 0 ? std::atan2(-c->bore(S.mount).x, -c->bore(S.mount).z) : at; pitch = c->kind == CK_WASP || c->kind == CK_JET ? 0 : -0.10f; stage.cut(); }
+  rideYaw = at;
+  return true;
+}
+// what lies under the cross: past the one we are in ourselves
+vec3 Play::under(int but) {
+  const vec3 d = lookDir(yaw, pitch);
+  vec3 o = stage.cam.eye;
+  if (stage.outside) o += d * std::max(0.0f, dot(garage.now[(size_t)but].p - o, d) + 1.0f);
+  float t = 1200;
+  RayHit h;
+  if (m.world.ray(o, d, t, h)) t = h.t;
+  float u = 0;
+  int which = -1;
+  if (m.craftShot(o, d, t, u, which, but)) t = u;
+  for (auto& q : m.pl) if (q.used && q.alive && !q.shut && q.ride != but && q.id != me) {
+    const vec3 c = q.p + vec3(0, q.tall() * 0.55f, 0) - o;
+    const float k = dot(c, d);
+    if (k > 1 && k < t && length2(c - d * k) < 0.36f) t = k;
+  }
+  aimFar = dist(o + d * t, garage.now[(size_t)but].p);
+  return o + d * t;
 }
 
 // ---------------------------------------------------------------- the kill over again
@@ -787,7 +855,13 @@ bool Play::frame(float dt, bool keys) {
   if (show == LIVE) { e.who = me; e.live = true; }
 #if defined(DEV)
   if (devSafe && me < (int)m.pl.size()) m.pl[me].guardT = 3;
-  if (show == LIVE && devCam.fov > 0) { m.pl[me].guardT = 3; e.who = NOONE; e.live = false; e.cam = devCam; }
+  if (show == LIVE && devRound >= 0 && devRound < (int)garage.now.size()) {
+    const CraftNow& c = garage.now[(size_t)devRound];
+    const float a_ = c.yaw() + devRA;
+    const vec3 to = c.p + vec3(0, 0.35f, 0), d = normalize(vec3(std::sin(a_), 0.26f, std::cos(a_)));
+    e.who = NOONE; e.live = false; e.cam.eye = to + d * devRD; e.cam.rot = lookQuat(std::atan2(d.x, d.z), std::asin(-d.y)); e.cam.fov = 50 * PI / 180;
+    m.pl[me].guardT = 3;
+  } else if (show == LIVE && devCam.fov > 0) { m.pl[me].guardT = 3; e.who = NOONE; e.live = false; e.cam = devCam; }
   else if (show == LIVE && tailOf >= 0 && tailOf < (int)b.all.size()) {
     m.pl[me].guardT = 3;
     if (tailOf < (int)stage.now.size()) {
@@ -897,7 +971,7 @@ bool Play::frame(float dt, bool keys) {
   if (n > 0) {
     acc -= n * TICK;
     if (acc > TICK) acc = 0;
-    stick = 0; wantSlot = -1;
+    stick = 0; wantSlot = wantSeat = -1;
     sim->go([this, n] { run(n); });
   }
   return true;
@@ -1131,6 +1205,16 @@ void Play::dev(const std::string& w, float x, float y, float z) {
     break;
   }
   if (w == "drain") for (auto& s : p.slot) if (s.full > 0 && m.kindOf(s.item) == IK_GUN) s.spare = s.full / 4;
+  // vehicles: into the nearest of ours of a kind, into which seat (ride 2 0); one of them seen from outside, so far round it, how far off, how high (round 2 210 9: of kind 2); where they all are
+  if (w == "ride") {
+    int best = -1;
+    for (auto& c : m.craft) if (c.live() && c.kind == (int)x && (c.team == p.team || c.team < 0) && (best < 0 || dist(c.p, p.p) < dist(m.craft[(size_t)best].p, p.p)) && (c.who[(size_t)y] == 255 || m.pl[c.who[(size_t)y]].bot)) best = c.id;
+    if (best >= 0) { if (p.ride != 255) m.craftOut(p); p.rideT = 0; logf("ride: %d %s", best, m.board(p, best, (int)y) ? "in" : "no"); }
+  }
+  if (w == "round") { devRound = -1; float far_ = 1e9f; for (auto& c : m.craft) if (c.live() && c.kind == (int)x) { const float d = dist(c.p, p.p); if (d < far_) far_ = d, devRound = c.id; } devRA = y * PI / 180; devRD = z; }
+  if (w == "crafts") for (auto& c : m.craft) logf("craft %d: %s of side %d, state %d, at %.1f %.1f %.1f yaw %.0f, crew %d", c.id, craftName(c.kind), c.team, c.state, c.p.x, c.p.y, c.p.z, c.yaw() * 57.3f, c.crew());
+  if (w == "wreck") for (auto& c : m.craft) if (c.live() && c.kind == (int)x && dist(c.p, p.p) < 60) { m.craftHurt(c.id, y > 0 ? c.hpNow * y : 9999, NOONE, 0, c.p); break; }
+  if (w == "crewed") for (auto& c : m.craft) if (c.live() && c.kind == (int)x && c.team == p.team) { int s_ = 0; for (auto& q : m.pl) if (q.used && q.bot && q.alive && q.team == p.team && q.ride == 255 && s_ < c.d().seats) { if (c.who[s_] == 255) m.board(q, c.id, s_); s_++; } break; }
   if (w == "safe") devSafe = x > 0;
   if (w == "own") { if ((size_t)x < m.war.fronts.size()) { Front& f = m.war.fronts[(size_t)x]; f.owner = (int)y; f.hold = y < 0 ? 0 : y > 0 ? 1.0f : -1.0f; f.since = 30; } }   // one of the places the war is for: whose
   if (w == "pack") { p.slot[5] = {}; p.slot[5].item = x < 1 ? guns.claymore : x < 2 ? guns.betty : x < 3 ? guns.pipe : x < 4 ? guns.c4 : guns.insert; p.slot[5].spare = p.slot[5].full = x < 4 ? 2 : 1; if (x > 3) p.kit.klass = 3; }   // a charge into the sixth slot

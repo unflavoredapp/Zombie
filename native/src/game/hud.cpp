@@ -238,11 +238,19 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     float c = std::cos(-yaw), sn = std::sin(-yaw);
     for (int t = 0; t < 2; t++) { float k = t ? 1.0f : 1.35f; for (int i = 0; i < 9; i++) { float u = i / 8.0f, yy = mixf(-1.15f, 0.85f, u) * s * k, ww = 0.72f * s * k * u; float ax = x - ww * c - yy * sn, ay = y - ww * sn + yy * c, bx = x + ww * c - yy * sn, by = y + ww * sn + yy * c; ui.line(ax, ay, bx, by, 2.0f * s * k / 8 + 0.3f, t ? ink : edge); } }
   };
+  // the vehicles: ours, those nobody has, and of theirs the ones we see. (Whoever is in one goes by that)
+  auto shows = [&](const CraftNow& c) {
+    if (c.state != CS_LIVE || p.mode == M_FFA) return 0;
+    int by = -1;
+    for (int s = 0; s < c.d().seats; s++) if (c.who[s] != 255 && c.who[s] < stage.now.size()) { by = stage.now[c.who[s]].team; if (by != p.mine.team && c.who[s] < p.seenT.size() && p.seenT[c.who[s]] < 3) return 3; }
+    return by < 0 ? c.team == p.mine.team || c.team < 0 ? 1 : 0 : by == p.mine.team ? 2 : 0;
+  };
+  for (auto& c : garage.now) if (const int k = shows(c); k && at(c.p, x, y) && c.seatOf(stage.eyes.who) < 0) craftMark(x, y, (all ? 5.4f : 4.8f) * (c.kind == CK_BIKE ? 0.8f : 1.0f), c, k == 1 ? Ink(0xdfe9ee) : k == 2 ? Ink(0x4aa6ff) : Ink(0xff3a2c), Ink(0x06141f, 0.95f));
   // one's own side only: blue, and friends among them green; the three who go with us in white-edged ones
   const float small = wide ? 0.80f : 1;
   for (size_t i = 0; i < stage.now.size() && i < p.pl.size(); i++) {
     const One& o = stage.now[i];
-    if (!(o.f & O_ALIVE) || (int)i == stage.eyes.who || p.mode == M_FFA || o.team != p.mine.team) continue;
+    if (!(o.f & O_ALIVE) || (int)i == stage.eyes.who || p.mode == M_FFA || o.team != p.mine.team || o.ride != 255) continue;
     if (!at(o.p, x, y)) continue;
     bool shot = i < p.shotAt.size() && p.shotAt[i] < 0.25f;
     bool pal = p.pl[i].pal;
@@ -258,7 +266,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
   if (p.mode == M_WAR) { if (!all) ui.unclip(); marks(); if (!all) ui.clip(b); }
   if (p.show == Play::LIVE || (me.f & O_ALIVE && stage.eyes.who != NOONE && (p.mode != M_FFA && me.team == p.mine.team))) {
     at(me.p, x, y);
-    arrow(me.yaw, all ? 8.0f : 7.0f, Ink(0x101a20, 0.95f), WHITE);
+    if (const CraftNow* c = garage.of(stage.eyes.who)) craftMark(x, y, all ? 6.4f : 5.6f, *c, WHITE, Ink(0x101a20, 0.95f)); else arrow(me.yaw, all ? 8.0f : 7.0f, Ink(0x101a20, 0.95f), WHITE);
   }
   ui.unclip();
 }
@@ -370,6 +378,8 @@ void Hud::carried(Play& p) {
   }
 }
 
+// (his own weapon is in his hands: not at a wheel, not behind a gun)
+static bool arms_() { return stage.me.ride == 255 || stage.arms.visible; }
 // ---------------------------------------------------------------- the middle of it
 void Hud::aim(Play& p) {
   const float X = ui.W / 2, Y = ui.H / 2;
@@ -391,7 +401,7 @@ void Hud::aim(Play& p) {
     ui.line(X - r * 0.36f, Y, X + r * 0.36f, Y, 1, Ink(0x0a0d10)); ui.line(X, Y - r * 0.36f, X, Y + r * 0.36f, 1, Ink(0x0a0d10));
     for (int i = 1; i < 5; i++) ui.line(X - 4, Y + i * r * 0.07f, X + 4, Y + i * r * 0.07f, 1, Ink(0x0a0d10));
     ui.ring(X, Y, 1.8f, 1.8f, Ink(0xff3a24));
-  } else if (p.show == Play::LIVE && stage.ads < 0.6f && stage.me.item != guns.spy && !(stage.me.f & O_SPRINT) && !p.mine.actT && p.mine.helpT <= 0) {
+  } else if (p.show == Play::LIVE && arms_() && stage.ads < 0.6f && stage.me.item != guns.spy && !(stage.me.f & O_SPRINT) && !p.mine.actT && p.mine.helpT <= 0) {
     const GunDef* d = guns.of(stage.me.item);
     bool gun = d && !d->melee && !d->thrown;
     float a = 1 - sat(stage.ads * 2.5f), g = gun ? clampv(std::tan(stage.spread) / std::tan(stage.cam.fov / 2) * ui.H / 2, 3.0f, 170.0f) : 4;
@@ -419,7 +429,7 @@ void Hud::aim(Play& p) {
   if (p.show == Play::LIVE) {
     const Carry& c = p.mine.held();
     const GunDef* d = guns.of(c.item);
-    if (d && !d->melee && !d->thrown && p.mine.reloadT <= 0) {
+    if (d && !d->melee && !d->thrown && p.mine.reloadT <= 0 && arms_()) {
       if (c.mag == 0 && c.spare == 0) ui.text(X, Y + 58, "NO AMMO", F_SAIRA_BOLD, 13, Ink(0xff6a55), MID_, 0.04f, 1);
       else if (c.spare > 0 && c.mag < guns.magOf(*d, c.parts) && c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
     }
@@ -721,6 +731,7 @@ void Hud::draw(Play& p, float fps) {
   const float aside = boardCovers(p) ? 1 - boardA : 1, over = 1 - boardA;
   ui.veil = over;
   if (p.show != Play::FALLING && p.show != Play::JOIN) heads(p);
+  if (p.show == Play::LIVE || (p.show == Play::WATCH && p.watching != NOONE)) sights(p);
   if (p.show == Play::LIVE) { aim(p); ui.veil = 1; hurt(p); }
   ui.veil = 1;
   if (!p.classScreen) { top(p); bombs(p); if (p.mode == M_WAR) war(p); ui.veil = 1; info(p, fps); }
@@ -742,6 +753,7 @@ void Hud::draw(Play& p, float fps) {
   }
   if (p.show == Play::LIVE && !p.classScreen && p.tookT < 2.4f) ui.text(ui.W / 2, ui.H * 0.845f, p.tookText, F_SAIRA_BOLD, 14, Ink(0xbdf3d2, sat((2.4f - p.tookT) * 2)), MID_, 0, 1.5f);
   if (p.show == Play::WATCH && !p.classScreen) down(p, ui.H * 0.7f);
+  if (p.show == Play::LIVE && !p.classScreen) getIn(p);
   // (what is there to be used, where one stands and looks)
   const bool blows = p.board.charged && p.mine.held().item == guns.c4 && p.mine.switchT <= 0;
   if (p.show == Play::LIVE && !p.classScreen && (p.board.panel || p.board.take || blows)) {
@@ -761,7 +773,7 @@ void Hud::draw(Play& p, float fps) {
     ui.veil = 1;
     watched(p);
     ui.veil = aside;
-    if (p.show == Play::LIVE) { panel(p); carried(p); }
+    if (p.show == Play::LIVE) { if (!rides(p)) panel(p); carried(p); }
     ui.veil = over;
     gains(p); banner(p);
     ui.veil = 1;

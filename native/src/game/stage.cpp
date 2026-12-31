@@ -8,6 +8,7 @@ Stage stage;
 static constexpr float CLIMB_UP = 45, CLIMB_DOWN = 16;
 
 bool Stage::open(const Pack& assets) {
+  if (!garage.load(assets.get("craft.bin"))) logf("stage: no vehicles");
   if (!armory.load(assets.get("arms.bin"), models.banks[0]) || !bodies.load(assets.get("bodies.bin"), models.banks[1])) { logf("stage: no weapons or no soldiers"); return false; }
   armory.loadKit(assets.get("kit.bin"), models.banks[3]);
   Reader r = assets.get("rides.bin").reader();
@@ -23,11 +24,12 @@ bool Stage::open(const Pack& assets) {
   fx.hook();
   return true;
 }
-void Stage::leave() { storm.end(); flights.end(); reef.end(); yard.end(); hall.end(); wild.end(); map = nullptr; world = nullptr; }
+void Stage::leave() { garage.end(); storm.end(); flights.end(); reef.end(); yard.end(); hall.end(); wild.end(); map = nullptr; world = nullptr; }
 void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
   storm.begin(m, seed);
   flights.begin(m); reef.begin(m); yard.begin(m); hall.begin(m); wild.begin(m); lifts.assign(128, 0.0f); powerT = 0; powerS = 99;
   map = m; world = w;
+  garage.begin(m, w);
   for (float& t : struck) t = 9;
   hiss.clear();
   shocks.clear(); men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
@@ -51,12 +53,13 @@ void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
   cut();
 }
 void Stage::cut() {
-  lastCut = true;
+  lastCut = true; garage.cut();
   lastWho = -2; was = false; climb = side = 0; punchT = 9; dip = dipV = 0; stepOff = 0; fx.shake = 0; deaf = 0; hurt = 0; hurtKick = hurtRoll = 0;
 }
 
 // ---------------------------------------------------------------- what happened
 void Stage::event(const Ev& e, const PhysWorld* w) {
+  if ((e.k == Ev::SHOT && ofCraft(e.item)) || e.k == Ev::GRIND || e.k == Ev::BOARD || e.k == Ev::CRAFT || e.k == Ev::MOUNT) { garage.event(e, cam.eye, mute); return; }
   bool own = e.who != NOONE && e.who == eyes.who;
   Man* m = e.who != NOONE && e.who < (int)men.size() ? &men[e.who] : nullptr;
   const GunDef* d = guns.of(e.item);
@@ -77,6 +80,8 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       break;
     }
     case Ev::TRACE: {
+      // (from a vehicle: every round of a heavy gun is seen, red; of one that fires thirty a second every third)
+      if (ofCraft(e.item)) { if (e.item == CI_HEAVY || !rng.chance(0.62f)) fx.tracer(e.at, e.to, 1.5f, true); break; }
       if (!d || rng.chance(own ? 0.55f : 0.35f)) break;
       vec3 a = own ? arms.muzzle(cam.eye, cam.rot) : m ? m->muzzleAt() : e.at;
       if (length2(a - e.at) > 9) a = e.at;
@@ -176,7 +181,7 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
   switch (e.k) {
     case Ev::POWER: { Say_ q; q.vol = 0.95f; q.near = 9; q.far = 120; q.echo = 0.8f; sound.at(e.n ? "power_on" : "power_off", e.at, q); break; }
     case Ev::SHOT: {
-      if (!d) break;
+      if (!d || ofCraft(e.item)) break;
       static const struct { const char *key, *rec; float lo, hi, vol; } SHOTS[] = {{"ak47", "gun_ak47", 0.97f, 1.03f, 1}, {"m4a1", "gun_m4a1", 0.98f, 1.04f, 1}, {"mp5", "gun_mp5", 0.98f, 1.05f, 0.9f}, {"pistol", "gun_pistol", 0.97f, 1.04f, 0.85f}, {"rifle", "gun_rifle", 0.97f, 1.02f, 1.1f}, {"shotgun", "gun_shotgun", 0.96f, 1.03f, 1.05f}, {"dbshotgun", "gun_dbshotgun", 0.90f, 0.96f, 1.1f}, {"deagle", "gun_pistol", 0.76f, 0.82f, 1.1f}, {"atrifle", "gun_rifle", 0.74f, 0.79f, 1.2f}, {"rpg", "gun_dbshotgun", 0.72f, 0.78f, 1.2f}, {"crossbow", "fol_xbow", 0.94f, 1.04f, 0.7f}};
       const char* rec = "gun_ak47";
       float lo = 0.97f, hi = 1.03f, vol = 1;
@@ -290,13 +295,8 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     // (between where he was and where he is; not across the map when he comes in anew)
     if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); if (x.what == y.what) o.work = mixf(x.work, y.work, k); }
   }
-  thrown = b.thrown; lying = b.lying; craft = b.craft;
-  for (size_t i = 0; i < std::min(craft.size(), a.craft.size()); i++) if (a.craft[i].kind == craft[i].kind) {
-    Craft& c = craft[i];
-    const Craft& was = a.craft[i];
-    if (was.live == c.live && length2(c.p - was.p) < 400) { c.p = mix(was.p, c.p, k); c.yaw = was.yaw + std::remainder(c.yaw - was.yaw, TAU) * k; c.rotor = mixf(was.rotor, c.rotor, k); }
-    break;
-  }
+  thrown = b.thrown; lying = b.lying;
+  garage.show(a.craft, b.craft, k);
   flights.show(a.belts, b.belts, k);
   powerT = b.powerT; powerS = b.powerS;
   if (world) yard.look(*world, dt);
@@ -355,7 +355,15 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
       if (!flights.belts.empty() && i < lifts.size()) { float up = o.f & O_GROUND ? flights.under(o.p) : 0; lifts[i] += (up - lifts[i]) * ease(14, dt); }
       in.pos = o.p + vec3(0, i < lifts.size() ? lifts[i] : 0.0f, 0); in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false; in.work = o.what != 0; in.aim = o.f & O_AIM; if (o.what == 3) in.over = chestBy(o), in.full = sat(o.work / HELP_T);
       in.item = o.item; in.parts = o.parts; in.paint = o.paint; in.left = o.item == guns.c4 ? o.mag & 15 : 0; in.torch = o.f & O_TORCH;
+      // (in a vehicle: as one sits there)
+      in.seat = Sits();
+      if (o.ride < garage.now.size()) if (const CraftNow& c = garage.now[o.ride]; c.live() && o.seat < c.d().seats && c.who[o.seat] == i) {
+        in.seat = garage.seat(c, o.seat);
+        in.pos = o.p; in.vel = {}; in.ground = true; in.crouch = in.prone = in.sprint = in.slide = in.swim = false;
+        if (!in.seat.armed) { in.look = clampv(std::remainder(o.yaw - garage.facing(c, o.seat), TAU), -1.1f, 1.1f); in.lift = clampv(o.pitch, -0.5f, 0.6f); in.yaw = garage.facing(c, o.seat); in.pitch = 0; in.aim = false; }
+      }
     } else {
+      in.seat = Sits();
       if (!in.dead) in.pos = o.p, in.yaw = o.yaw;   // (seen for the first time since a replay, say: where he lies)
       in.dead = true; in.vel = {};
       // (whoever has fallen goes on falling till something holds him)
@@ -382,6 +390,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
   if (storm.on) l.open = sq(l.sun) * 1.2f;
   indoors += ((1 - sat(l.open * 1.6f)) - indoors) * ease(2.5f, dt);
   sound.place(indoors, 12);
+  { const CraftNow* c = garage.of(eyes.who); garage.step(dt, cam.eye, c ? (int)(c - garage.now.data()) : -1, mute); }
   flights.sounds(cam.eye, mute); reef.sounds(cam.eye, mute); yard.sounds(cam.eye, mute); hall.sounds(cam.eye, mute);
   wild.sounds(cam.eye, dt, indoors, mute);
   storm.sounds(clock, cam.eye, 1 - indoors, cam.eye.y - (map ? map->groundAt(0, 0) : 0) > 3.9f ? 1.0f : 0.45f, mute);
@@ -525,7 +534,7 @@ void Stage::torches(float dt) {
     vec3 n;
     bool on = false, hot = false;
     if (world && world->ray(o_, w_, far, h)) on = true, far = h.t, n = h.n, hot = h.stuff == Stuff::METAL || h.stuff == Stuff::TIN;
-    for (auto& c : craft) { float t; vec3 q; if (c.live && hitCraft(c, o_, w_, far, t, &q)) on = hot = true, far = t, n = q; }
+    for (auto& c : garage.now) { float t; vec3 q; if (c.live() && hitCraft(c, o_, w_, far, t, &q)) on = hot = true, far = t, n = q; }
     if (on && far < (hot ? WELD_FAR : 1.35f)) {
       const vec3 at = o_ + w_ * far;
       fx.weld(at, n, w_, hot, dt);
@@ -583,21 +592,22 @@ void Stage::eye(float dt) {
   if (eyes.live) { me.yaw = eyes.yaw; me.pitch = eyes.pitch; }
   bool fresh = lastWho != eyes.who;
   lastWho = eyes.who;
-  const Craft* car = nullptr;
   int seat = 0;
-  for (auto& q : craft) if (q.live && (q.seat[0] == eyes.who || q.seat[1] == eyes.who)) { car = &q; seat = q.seat[0] == eyes.who ? 0 : 1; break; }
-  const bool riding = car || me.ride != 255;
-  const bool hands = riding && car && car->kind == CK_BIKE && seat == 1;
+  const CraftNow* car = me.ride != 255 ? garage.of(eyes.who, &seat) : nullptr;
+  const SeatDef* S = car ? &car->d().seat[seat] : nullptr;
+  // (whoever only rides along has his own weapon in his hands; whoever drives is looked at from behind, if he does not want it otherwise)
+  const bool hands = S && S->mount < 0 && S->job == SJ_RIDES;
+  const bool sight = S && S->pose == SP_INSIDE && me.f & O_AIM;
+  outside = S && S->job == SJ_DRIVES && !within && !sight;
   // ---- the weapon in the hands
   int item = me.item;
   bool shot = item == guns.hp || item == guns.sp;
   if (fresh) { eyeH = me.st == LIES_DOWN ? 0.4f : me.st == CROUCHES ? 1.05f : 1.62f; lastY = me.p.y; stepOff = 0; onGround = true; lastYaw = me.yaw; lastPitch = me.pitch; fov = fovBase; aimT = 0; arms = Arms(); }
-  arms.visible = !riding || hands;
+  arms.visible = !car || hands;
   if (shot) arms.holdShot(item == guns.sp ? 1 : 0); else { arms.holdShot(-1); if (arms.item() != item) arms.set(item, fresh); }
   const GunDef* d = guns.of(item);
   // ---- how high it is: down on a knee, up a step, down with a landing
   float want = me.st == LIES_DOWN ? 0.4f : me.st == CROUCHES ? 1.05f : 1.62f;
-  if (riding) want = hands ? 1.15f : 0.55f;
   if (me.f & O_SLIDE) want = 0.92f;
   // (at the bomb: down on both knees, the eye over it)
   if (me.what) want = 0.66f;
@@ -629,7 +639,11 @@ void Stage::eye(float dt) {
   float zoom = !aim ? 1 : item == guns.spy ? 0.26f : ((me.parts & 3) == 3 ? 0.42f : d && (d->key == "HUNTING_RIFLE" || d->key == "H6") ? 0.45f : d && d->key == "AT_RIFLE" ? 0.6f : 0.7f);
   if (aim) zoom *= scope;
   bool run = (me.f & O_SPRINT) != 0;
+  if (car && !hands) zoom = sight ? 0.36f : S->job == SJ_GUNS ? 0.62f : 0.72f;
   float goal = fovBase * (aim ? zoom : me.f & O_SLIDE ? 1.1f : run ? 1.06f : 1);
+  // (from behind through a longer lens: it stands there as large as it is, and not bent by the edges of the picture)
+  if (outside) goal *= 0.68f;
+  if (car && !aim) goal *= 1 + 0.12f * sat(length(car->v) / (car->kind == CK_JET ? 90.0f : 34.0f));
   fov += (goal - fov) * ease(aim ? 19 : 14, dt);
   aimT += ((aim ? 1 : 0) - aimT) * ease(19, dt);
   // ---- a stride
@@ -638,22 +652,24 @@ void Stage::eye(float dt) {
   float bw = settings.bob ? std::min(1.0f, sp / 5) * (ground ? 1 : 0) * (1 - aimT * 0.85f) : 0;
   tilt += (clampv(right / 6, -1.0f, 1.0f) * -0.013f * (1 - aimT * 0.6f) - tilt) * std::min(1.0f, dt * 8);
   cam.eye = me.p + vec3(0, eyeH + stepOff + dip * 0.5f + arms.viewDip - std::fabs(std::sin(bobT * 0.5f)) * 0.028f * bw, 0);
-  if (riding && car) {
-    const vec3 f{-std::sin(car->yaw), 0, -std::cos(car->yaw)}, r{std::cos(car->yaw), 0, -std::sin(car->yaw)};
-    auto at = [&](float lx, float ly, float lz) { return car->p + r * lx + vec3(0, ly, 0) + f * -lz; };
-    if (car->kind == CK_HUMMER && seat == 0) cam.eye = at(-0.32f, 1.46f, -1.08f);
-    else if (car->kind == CK_HUMMER) cam.eye = at(0.0f, 2.42f, 0.05f);
-    else if (car->kind == CK_BIKE) cam.eye = at(0.0f, hands ? 1.48f : 1.42f, hands ? 0.28f : -0.42f);
-    else if (car->kind == CK_APACHE) cam.eye = at(0.0f, seat ? 1.72f : 2.05f, seat ? -2.05f : -0.72f);
-    else cam.eye = at(0.0f, 1.78f, -0.85f);
-  }
   if (me.f & O_SLIDE) tilt += (0.03f - tilt) * ease(6, dt);
   if (kneel > 0.002f) me.pitch = mixf(me.pitch, -0.92f, kneel);
   cam.rot = lookQuat(me.yaw + side, clampv(me.pitch + climb + punch * punchUp + hurtKick + dip * 0.10f, -1.55f, 1.55f)) * eulerYXZ(std::sin(bobT) * 0.0016f * bw, std::sin(bobT * 0.5f) * 0.0022f * bw, tilt + arms.viewRoll + hurtRoll) * trembling();
   cam.fov = fov * PI / 180;
+  if (car) {
+    // (its engine is felt; from inside one leans with it)
+    const float q = garage.trembles(*car) * settings.shake * (outside ? 0.0011f : 0.0016f);
+    const quat felt = eulerYXZ(std::sin(time * 61) * q, std::sin(time * 73 + 1.3f) * q, std::sin(time * 57 + 0.4f) * q);
+    if (outside) { garage.behind(*car, me.yaw, me.pitch, dt, cam); cam.rot = cam.rot * felt * trembling(); }
+    else {
+      cam.eye = garage.eyeAt(*car, seat);
+      const vec3 r_ = rotate(lookQuat(me.yaw, me.pitch), {1, 0, 0});
+      cam.rot = lookQuat(me.yaw + side, clampv(me.pitch + climb + punch * punchUp + hurtKick, -1.55f, 1.55f)) * eulerYXZ(0, 0, -std::asin(clampv(dot(car->up(), r_), -1.0f, 1.0f)) * (sight || S->job == SJ_GUNS ? 0.35f : 0.85f) + arms.viewRoll + hurtRoll) * felt * trembling();
+    }
+  }
   // ---- the hands
   ArmsIn in;
-  in.speed = ground ? sp : 0; in.moveF = -me.v.x * sy - me.v.z * cy; in.moveR = right; in.moveY = me.v.y;
+  in.speed = ground && !car ? sp : 0; in.moveF = -me.v.x * sy - me.v.z * cy; in.moveR = right; in.moveY = me.v.y;
   in.lookX = -std::remainder(me.yaw - lastYaw, TAU); in.lookY = me.pitch - lastPitch;
   lastYaw = me.yaw; lastPitch = me.pitch;
   in.ground = ground; in.aim = aim; in.sprint = run && !aim; in.crouch = me.st == CROUCHES; in.prone = me.st == LIES_DOWN; in.loaded = me.mag > 0; in.parts = me.parts; in.paint = me.paint; in.left = item == guns.c4 ? me.mag & 15 : 0; in.out = item == guns.c4 && me.mag & 16; in.burns = item == guns.torch && me.f & O_TORCH;
@@ -695,7 +711,8 @@ void Stage::draw(View& v) {
     bool own = (int)i == eyes.who && lastWho >= 0;
     if (!(now[i].f & O_ALIVE) && !men[i].in.dead) continue;
     men[i].hasGun = (now[i].f & O_ALIVE) != 0 && (!(now[i].f & O_BUSY) || now[i].what == 3);
-    if (own && dist(men[i].in.pos, cam.eye) > 4) own = false;
+    if (own && (outside || dist(men[i].in.pos, cam.eye) > 4)) own = false;
+    if (men[i].in.seat.pose == SP_INSIDE) continue;
     // (what is neither before us nor near enough to throw a shadow there is left out)
     const vec3 to_ = men[i].in.pos - cam.eye;
     const float l_ = length(to_);
@@ -704,41 +721,7 @@ void Stage::draw(View& v) {
     men[i].draw(cam.eye, zoom, 0, own);
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);
-  if (map) for (auto& c : craft) if (c.live && dist(c.p, cam.eye) < 700) {
-    MeshOut mesh;
-    const int body = matOf(c.kind == CK_JET ? "aircraft" : "olive"), dark = matOf("hall_dark"), tire = matOf("tire"), steel = matOf("hall_steel");
-    auto box = [&](vec3 a, vec3 b, int mat) { bits::block(mesh, a, b, mat, 0.6f); };
-    if (c.kind == CK_BIKE) {
-      box({-0.12f, 0.35f, -0.7f}, {0.12f, 0.72f, 0.55f}, body);
-      box({-0.16f, 0.62f, -0.15f}, {0.16f, 0.78f, 0.35f}, dark);
-      bits::drum(mesh, {-0.0f, 0.32f, -0.72f}, -0.08f, 0.08f, 0.32f, 0.32f, tire, -1, 10);
-      bits::drum(mesh, {0, 0.32f, 0.62f}, -0.08f, 0.08f, 0.32f, 0.32f, tire, -1, 10);
-    } else if (c.kind == CK_HUMMER) {
-      box({-1.05f, 0.35f, -2.2f}, {1.05f, 1.15f, 2.15f}, body);
-      box({-0.95f, 1.15f, -0.7f}, {0.95f, 1.85f, 1.3f}, body);
-      box({-0.08f, 1.85f, -0.1f}, {0.08f, 2.35f, 0.9f}, steel);
-      box({-0.18f, 2.2f, -0.85f}, {0.18f, 2.38f, 0.2f}, dark);
-      for (float x : {-1.05f, 1.05f}) for (float z : {-1.35f, 1.35f}) bits::drum(mesh, {x, 0.42f, z}, -0.16f, 0.16f, 0.42f, 0.42f, tire, -1, 10);
-    } else if (c.kind == CK_APACHE) {
-      box({-0.7f, 0.7f, -3.4f}, {0.7f, 2.1f, 2.6f}, body);
-      box({-0.22f, 1.3f, 2.4f}, {0.22f, 1.7f, 6.4f}, body);
-      box({-3.4f, 1.15f, -0.3f}, {3.4f, 1.4f, 0.7f}, dark);
-      bits::drum(mesh, {0, 2.35f, -0.2f}, -0.08f, 0.08f, 0.18f, 0.18f, steel, -1, 8);
-    } else {
-      box({-0.55f, 0.7f, -4.6f}, {0.55f, 1.7f, 3.6f}, body);
-      box({-5.2f, 0.95f, -0.4f}, {5.2f, 1.15f, 1.3f}, body);
-      box({-0.08f, 1.7f, 2.2f}, {0.08f, 2.6f, 3.5f}, dark);
-    }
-    const vec3 f{-std::sin(c.yaw), 0, -std::cos(c.yaw)}, r{std::cos(c.yaw), 0, -std::sin(c.yaw)};
-    float lit[7]; map->openAt(c.p + vec3(0, 1.2f, 0), lit);
-    bits::put(mesh, c.p, r, {0, 1, 0}, -f, lit);
-    if (c.kind == CK_APACHE) {
-      MeshOut rotor;
-      const float cs = std::cos(c.rotor), sn = std::sin(c.rotor);
-      bits::block(rotor, {-5.6f, -0.04f, -0.12f}, {5.6f, 0.04f, 0.12f}, dark, 0.8f);
-      bits::put(rotor, c.p + vec3(0, 2.4f, 0), r * cs + f * sn, {0, 1, 0}, f * cs - r * sn, lit);
-    }
-  }
+  garage.draw(cam.eye, zoom);
   for (auto& c : parked) {
     if (c.car < (int)cars.size() && cars[c.car].how == 3) continue;
     float d = dist(c.mid, cam.eye) / std::max(1.0f, zoom);

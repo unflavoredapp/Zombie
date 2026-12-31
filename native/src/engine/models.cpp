@@ -43,15 +43,31 @@ bool Models::loadKit(Blob b) {
   kitMix = gpu.texture(n, n, DXGI_FORMAT_BC5_UNORM, TU_SHOW, sheets, mips, d[2].data());
   return true;
 }
-void Models::bindKit() { gpu.psTex(31, kitCol.srv); gpu.psTex(32, kitWay.srv); gpu.psTex(33, kitMix.srv); }
+void Models::bindKit() { gpu.psTex(31, kitCol.srv); gpu.psTex(32, kitWay.srv); gpu.psTex(33, kitMix.srv); gpu.psTex(34, craftCol.srv); gpu.psTex(35, craftWay.srv); gpu.psTex(36, craftMix.srv); }
+bool Models::loadCraft(Blob b) {
+  Reader r = b.reader();
+  if (r.get<u32>() != 0x5443474f) return false;
+  const int n = (int)r.get<u32>(), mips = (int)r.get<u32>(), sheets = (int)r.get<u32>(), skip = renderer.q.sharpSurfaces ? 0 : 1;
+  std::vector<D3D11_SUBRESOURCE_DATA> d[3];
+  for (int s = 0; s < sheets; s++) for (int m = 0; m < mips; m++) {
+    const int rows = (n >> m) / 4;
+    for (auto& q : d) { const u8* p = r.take((size_t)rows * rows * 16); if (m >= skip) q.push_back({p, (UINT)rows * 16, 0}); }
+  }
+  if (r.bad) return false;
+  craftCol = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC7_UNORM_SRGB, TU_SHOW, sheets, mips - skip, d[0].data());
+  craftWay = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC5_UNORM, TU_SHOW, sheets, mips - skip, d[1].data());
+  craftMix = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC7_UNORM, TU_SHOW, sheets, mips - skip, d[2].data());
+  return true;
+}
 bool Models::open(const Pack& assets) {
   std::vector<vec3> means;
   if (!loadSet(assets.get("guns.tex"), gunCol, gunWay, &means)) { logf("models: no surfaces for the weapons"); return false; }
   if (!loadSet(assets.get("soldiers.tex"), bodyCol, bodyWay, nullptr)) { logf("models: no pictures of the soldiers"); return false; }
   if (!loadSet(assets.get("rides.tex"), rideCol, rideWay, nullptr)) logf("models: no pictures of the cars");
   if (!loadKit(assets.get("kit.tex"))) logf("models: no sheets for what is held");
+  if (!loadCraft(assets.get("craft.tex"))) logf("models: no sheets for the vehicles");
   in = gpu.layout("model_vs", MODEL_IN, countOf(MODEL_IN));
-  for (int k = 0; k < 4; k++) {
+  for (int k = 0; k < BANKS; k++) {
     if (banks[k].v.empty()) continue;
     vb[k] = gpu.buffer(banks[k].v.data(), (u32)(banks[k].v.size() * sizeof(SVert)), D3D11_BIND_VERTEX_BUFFER);
     ib[k] = gpu.buffer(banks[k].i.data(), (u32)(banks[k].i.size() * 4), D3D11_BIND_INDEX_BUFFER);
@@ -64,6 +80,7 @@ bool Models::open(const Pack& assets) {
     looks.v.a[m] = {l.r / q.x, l.g / q.y, l.b / q.z, (float)l.surface};
     looks.v.b[m] = {l.f0, l.rough, l.bump, 0};
   }
+  for (size_t k = 0; k < livery.size() && k < 36; k++) looks.v.livery[k] = livery[k];
   return true;
 }
 void Models::begin() { list.clear(); things.clear(); own.clear(); }
@@ -102,7 +119,7 @@ void Models::draw(const Thing& t, bool full) {
   auto& d = data.v;
   d.now = t.bones; d.was = t.was; d.flags = t.flags; d.layer = (u32)t.layer;
   if (full) {
-    d.light = {t.light, t.sun}; d.way = {t.way, t.open}; d.tint = {t.tint, t.shine}; d.paintAt = {t.paintAt, (float)t.paint};
+    d.light = {t.light, t.sun}; d.way = {t.way, t.open}; d.tint = {t.tint, t.shine}; d.paintAt = {t.paintAt, t.bank == 4 ? t.embers : (float)t.paint};
     d.more = {t.bank || (t.flags & 1) ? 1.0f : 0.0f, 0, t.hurt, time};
   }
   data.put(3);
@@ -130,6 +147,7 @@ void Models::hook() {
     gpu.vsTex(12, bones.srv);
     for (auto& t : things) if (t.shadow && t.kind == 0 && s.sees(t.at, t.radius) && !(c == 2 && t.bank == 0)) {
       Thing q = t;
+      if (t.shade >= 0) q.mesh = t.shade;
       // (its shadow does with less of it)
       if (t.bank == 1) { const int l = t.mesh % BODY_LESS, least = renderer.q.rich ? c + 1 : c + 2; q.mesh = t.mesh - l + std::max(l, std::min(least, BODY_LESS - 2)); }
       draw(q, false);
@@ -180,8 +198,8 @@ void Models::hook() {
     pass.put(1);
     gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_AGAINBOTH);
     gpu.psTex(4, rideCol.srv); gpu.psTex(5, rideWay.srv); bindKit();
-    static const char* const PS[4][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}, {"kit_ps", "kit_ps:LOW=1"}};
-    for (int b = 3; b >= 0; b--) {
+    static const char* const PS[BANKS][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}, {"kit_ps", "kit_ps:LOW=1"}, {"craft_ps", "craft_ps:LOW=1"}};
+    for (int b = BANKS - 1; b >= 0; b--) {
       if (b >= 2 && std::none_of(things.begin(), things.end(), [b](const Thing& t) { return t.bank == b; })) continue;
       gpu.use(gpu.vs("model_vs"), gpu.ps(PS[b][low]), in);
       for (auto& t : things) if (t.bank == b && t.kind == 0 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) draw(t, true);
@@ -199,7 +217,22 @@ void Models::hook() {
     gpu.targets(renderer.color.rtv[0], renderer.depth.dsv[0], renderer.rw, renderer.rh);
   };
   renderer.moreClear = [this] {
-    bool any = false;
+    bool any = false, panes = false;
+    for (auto& t : things) panes |= t.kind == 1;
+    if (panes) {
+      // (the glass of what stands or goes about: the furthest first)
+      auto& F = renderer.frame.v;
+      std::vector<const Thing*> l;
+      for (auto& t : things) if (t.kind == 1 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) l.push_back(&t);
+      std::sort(l.begin(), l.end(), [](const Thing* a, const Thing* b) { return a->dist > b->dist; });
+      bound = -1;
+      pass.v.vp = F.viewProj; pass.v.steady = F.steady; pass.v.last = F.last;
+      pass.put(1);
+      gpu.vsTex(12, bones.srv);
+      gpu.state(Gpu::PREMUL, Gpu::D_TEST, Gpu::R_BOTH);
+      gpu.use(gpu.vs("model_vs"), gpu.ps("canopy_ps"), in);
+      for (auto* t : l) draw(*t, true);
+    }
     for (auto& t : own) any |= t.kind != 0;
     if (any) {
       bound = -1;

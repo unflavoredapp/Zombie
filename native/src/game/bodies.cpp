@@ -91,7 +91,11 @@ void Man::step(float dt, const BodyIn& s) {
   // ---- the feet stay where they are while he turns on the spot, until his hips have to follow: a step round
   float dyaw = std::remainder(s.yaw - yawWas, TAU);
   yawWas = s.yaw;
-  if (first || speed > 0.4f || s.prone || s.slide || s.dead || s.work || !s.ground) { hip -= hip * (first ? 1 : ease(9, dt)); turnT = 0; }
+  if (s.seat.pose >= 0) {
+    // (his hips are where the seat has them, whichever way he looks)
+    const vec3 f_ = rotate(s.seat.q, vec3(0, 0, -1));
+    hip = clampv(std::remainder(std::atan2(-f_.x, -f_.z) - s.yaw, TAU), -2.3f, 2.3f); turnT = 0;
+  } else if (first || speed > 0.4f || s.prone || s.slide || s.dead || s.work || !s.ground) { hip -= hip * (first ? 1 : ease(9, dt)); turnT = 0; }
   else {
     hip = clampv(std::remainder(hip - dyaw, TAU), -1.15f, 1.15f);
     if (turnT <= 0 && std::fabs(hip) > 0.8f) turnT = 0.42f;
@@ -251,6 +255,7 @@ void Man::step(float dt, const BodyIn& s) {
     bone[b] = bodies.parent[b] < 0 ? at * m : bone[bodies.parent[b]] * m;
   }
   gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  if (s.seat.pose >= 0 && !s.dead) sit(L);
   // ---- the injector, into his own arm: the left one held across him, the right hand comes down on it
   if (act == 5 && !s.dead) {
     float u = actT / std::max(0.1f, actDur), w = smooth(0, 0.16f, u) * (1 - smooth(0.84f, 1, u)), in_ = smooth(0.2f, 0.32f, u) * (1 - smooth(0.7f, 0.8f, u));
@@ -328,6 +333,54 @@ void Man::step(float dt, const BodyIn& s) {
     gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
   }
 }
+vec3 Man::fist(int k) const { const int b = k ? 45 : 30; vec3 o; for (int i = 0; i < 6; i++) o += bone[b + i].pos(); return o / 6.0f; }
+// in a seat: his hips in it, his thighs along it, his feet where they belong, his hands on what he steers or fires by
+void Man::sit(const Pose& L) {
+  const Sits& S = in.seat;
+  const quat Y = axisAngle({0, 1, 0}, in.yaw + hip), lean = S.q * conj(Y);                 // (how the whole of it leans)
+  const vec3 mid = bone[B_HIPS].pos();
+  mat4 m;
+  if (S.pose == 1 /* SP_STANDS */) m = translation(S.at) * trs({}, lean) * translation(-in.pos);
+  else m = translation(S.at + rotate(S.q, vec3(0, 0.075f, 0))) * trs({}, lean) * translation(-mid);
+  for (auto& b : bone) b = m * b;
+  auto own = [&](vec3 v) { return rotate(S.q, v); };
+  if (S.pose != 1) {
+    const vec3 hips = bone[B_HIPS].pos();
+    // (an unarmed one sits back a little)
+    if (!S.armed) turn(B_HIPS, hips, axisAngle(normalize(own({1, 0, 0})), 0.12f));
+    for (int k = 0; k < 2; k++) {
+      const float g = k ? 1.0f : -1.0f;
+      const int up = k ? B_THIGHR : B_THIGHL, lo = up + 1, ft = up + 2;
+      const vec3 to = S.feet ? S.foot[k] : S.at + own({0.12f * g, -0.44f, -0.46f});
+      reach(up, lo, ft, to, bone[up].pos() + own({0.16f * g, 0.55f, -0.75f}));
+    }
+  }
+  for (int k = 0; k < 2; k++) {
+    const auto& h = S.hand[k];
+    const float g = k ? 1.0f : -1.0f;
+    const int up = k ? B_UARMR : B_UARML, lo = up + 1, hand = up + 2;
+    if (!h.on) {
+      // (nothing for it to do: on his thigh)
+      if (!S.armed) { const vec3 knee = bone[k ? B_SHINR : B_SHINL].pos(), th = bone[k ? B_THIGHR : B_THIGHL].pos(); reach(up, lo, hand, mix(th, knee, 0.62f) + own({0, 0.13f, 0.02f}), bone[up].pos() + own({0.55f * g, -0.5f, 0.25f})); }
+      continue;
+    }
+    const mat4 grip = k ? trs(L.gunP, L.gunQ) : trs({-L.gunP.x, L.gunP.y, L.gunP.z}, {L.gunQ.x, -L.gunQ.y, -L.gunQ.z, L.gunQ.w});
+    vec3 to = h.at;
+    for (int turn_ = 0; turn_ < 3; turn_++) {
+      reach(up, lo, hand, to, bone[up].pos() + own({0.62f * g, -0.62f, 0.18f}));
+      // (his fist round it, as it would be round a pistol that looks that way)
+      const mat4 now_ = bone[hand] * grip;
+      const vec3 w0 = normalize(dirOf(now_, {0, 0, -1})), u0 = normalize(dirOf(now_, {0, 1, 0})), w1 = normalize(h.way), u1 = normalize(h.up - w1 * dot(h.up, w1));
+      mat3 a, b;
+      a.c[2] = -w0; a.c[1] = normalize(u0 - w0 * dot(u0, w0)); a.c[0] = cross(a.c[1], a.c[2]);
+      b.c[2] = -w1; b.c[1] = u1; b.c[0] = cross(b.c[1], b.c[2]);
+      turn(hand, bone[hand].pos(), normalize(toQuat(b) * conj(toQuat(a))));
+      to += h.at - fist(k);
+    }
+  }
+  if (!S.armed) turn(B_HEAD, bone[B_HEAD].pos(), axisAngle(normalize(own({0, 1, 0})), in.look * 0.85f) * axisAngle(normalize(own({1, 0, 0})), in.lift * 0.6f));
+  gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+}
 // everything from bone b on, about a place
 void Man::turn(int b, vec3 at, quat q) {
   mat4 m = translation(at) * trs({}, q) * translation(-at);
@@ -373,6 +426,7 @@ void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
   t.bank = 1; t.mesh = bodies.mesh[look % 3][lod]; t.layer = look % 3; t.bones = now; t.was = was;
   t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = mid; t.radius = 1.3f; t.dist = d; t.hurt = hurt; t.seen = !onlyShadow;
   models.add(t);
+  const bool hasGun = this->hasGun && (in.seat.pose < 0 || in.seat.armed);   // (at a wheel, behind a gun: his own is on his back)
   // the injector: as our own hands have it, about the right wrist
   if (hasGun && !in.swim && d < 40 && (in.item == guns.hp || in.item == guns.sp)) {
     const Injector& j = armory.shots[in.item == guns.sp];

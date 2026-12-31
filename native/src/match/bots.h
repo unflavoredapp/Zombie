@@ -37,6 +37,11 @@ struct BotMind {
   void satchels(Match& m, Player& p, Cmd& c, bool fight);
   const Thrown* boxFor(const Match& m, const Player& p) const;   // one of ours near by with what he lacks
   int job = 0;                          // in a round: which site, which way
+  // ---- vehicles (crews.cpp): the one he is on his way to, and which seat of it; in one: what he is after there
+  int boards = -1, boardSeat = -1; float boardT = 0;
+  int prey = NOONE, preyCraft = -1; float preyT = 0, preySince = 0, offT_ = 0, offX = 0, offZ = 0, fireT = 0, restT = 0, sitT = 0; vec3 preyAt;
+  struct { int goal = -1; float goalT = 0, stuckT = 0, backT = 0, side = 1, holdT = 0, runT = 0, thinkT = 0, slowT = 0, lastT = 0; vec3 to, last; bool away = false, turns = false; } drive;
+  void crew(Match& m, Player& p, Cmd& c);
   void begin(Match& m, Player& p);
   void newRound(Match& m);
   void think(Match& m, Player& p);
@@ -58,5 +63,10 @@ struct BotMind {
   bool cover(Match& m, Player& p, vec3 from);
   bool corner(Match& m, Player& p, vec3 foe);   // a place out of his sight, and one beside it where he can look
   void peeking(Match& m, Player& p, Cmd& c);    // cover, wait, look out, back in
+  bool toCraft(Match& m, Player& p, Cmd& c);    // on his way to a vehicle (false: that has come to nothing)
+  void gunner(Match& m, Player& p, Cmd& c, Craft& k, int mount);
+  void driver(Match& m, Player& p, Cmd& c, Craft& k);
+  void pilot(Match& m, Player& p, Cmd& c, Craft& k);
+  int frontFor(Match& m, const Player& p, vec3 at, bool roads);
   int kit(const Player& p) const;       // the slot with something to patch him up (-1: none)
 };

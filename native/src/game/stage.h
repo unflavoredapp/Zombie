@@ -4,9 +4,9 @@
 #include "../engine/fx.h"
 #include "../engine/sound.h"
 #include "../match/match.h"
-#include "../match/craft.h"
 #include "arms.h"
 #include "bodies.h"
+#include "garage.h"
 #include "flights.h"
 #include "show.h"
 #include "storm.h"
@@ -21,7 +21,7 @@ struct One {
   u32 f = 0;
   int item = 0, parts = 0, paint = 0;
   i16 mag = 0;
-  u8 st = 0, team = 0, look = 0, cur = 0, ride = 255;
+  u8 st = 0, team = 0, look = 0, cur = 0, ride = 255, seat = 0;      // (ride: which vehicle he is in, 255 none)
   u8 what = 0; float work = 0; u32 code = 0;     // at the bomb: 1 arming, 2 undoing it (3: over somebody who is down); how long already; the number they type
 };
 struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; float beam[2] = {0, 0}; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off; beam: how far its two reach
@@ -38,7 +38,7 @@ struct Moment {
   std::vector<BeltNow> belts;
   float powerT = 0, powerS = 99;                 // Match's: the house without its power, and since when
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
-  std::vector<Craft> craft;
+  std::vector<CraftNow> craft;
 };
 using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
 
@@ -76,6 +76,8 @@ class Stage {
   bool scoped = false;
   float scope = 1;               // (the wheel, while a scope is up: less than 1 is closer)
   Eyes eyes;
+  bool within = false;           // whoever drives sees out of his seat, not from behind it
+  bool outside = false;          // (and so we do now: from behind)
   One me;                        // whoever's eyes these are, now
   float time = 0;
   double clock = 0;              // ...and by the match's own clock, of what is shown
@@ -90,9 +92,9 @@ class Stage {
   float gasRed = 0;
   std::vector<One> now;          // all of them, as shown
   std::vector<Thing1> thrown, lying;
-  std::vector<Craft> craft;
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;
-  vec3 headOf(int who) const { return who >= 0 && who < (int)men.size() ? men[who].headAt() : vec3(); }
+  // (who is shut inside one of them: over that)
+  vec3 headOf(int who) const { if (who < 0 || who >= (int)men.size()) return vec3(); if (men[who].in.seat.pose == SP_INSIDE) if (const CraftNow* c = garage.of(who)) return c->at({0, c->d().high + 0.8f, 0}); return men[who].headAt(); }
   bool mute = false;
   bool lastCut = true;           // the picture has nothing to do with the one before
   int teamOf = 0;                // our side (whose steps are softer)

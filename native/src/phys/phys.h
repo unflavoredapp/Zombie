@@ -151,6 +151,13 @@ class PhysWorld {
   std::vector<float> lampOn;       // how much of each still shines (1: as it was built)
   std::vector<u16> lampsNew;       // those that have changed since they were last looked at
   void wreck(int car, vec3 from, float power, u32 by);   // it comes apart, and its parts fly
+  // something heavy (kg, m/s) is driven into one of them, along dir: does it go through? What that costs it, as a share of its speed (1: it is stopped). hard: how
+  // much worse it is at it than what goes on tracks
+  float ram(u32 piece, vec3 at, vec3 dir, float mass, float speed, float wide, float hard, u32 by);
+  // ---- trees: one that is run down or blown over goes that way, and lies there (engine/land.h draws it)
+  struct Felled { u32 tree; vec3 at, way; float t; u32 by; };
+  std::vector<Felled> felled;      // all that have gone so far
+  void fell(u32 piece, vec3 way, u32 by);
   void step(float dt);
   // the hardest thing falling on somebody at p (r wide, h tall): how hard (kg m/s over his own weight), whose doing
   float crushed(vec3 p, vec3 v, float r, float h, u32& by, u32& what) const;
@@ -177,6 +184,7 @@ class PhysWorld {
   std::vector<std::pair<u32, float>> spots;  // where bullets have worn it
   struct Wear { u32 piece; vec3 at; float n; };
   std::vector<Wear> wear;
+  std::vector<i32> treeOf;         // of each piece: which of the map's trees its post stands for (-1: none)
   std::vector<i32> lampOf;         // of each part: which of the map's lampParts it is (-1: it does not shine)
   void dark(u32 k);                // it gives no light from now on
   int batches = 0;

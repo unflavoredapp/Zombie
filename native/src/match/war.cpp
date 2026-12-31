@@ -297,7 +297,7 @@ void Match::warRules() {
     }
   }
   // ---- whoever leaves the field has ten seconds to come back
-  if (phase == PLAY) for (auto& p : pl) if (p.used && p.alive) { if (war.inside(p.p)) p.strayT = 0; else if ((p.strayT += TICK) > 10) { p.guardT = 0; hurt(p, 1000, NOONE, 0, false, {0, -1, 0}, p.p); } }
+  if (phase == PLAY) for (auto& p : pl) if (p.used && p.alive) { if (war.inside(p.p) || (p.ride < craft.size() && craft[p.ride].d().air())) p.strayT = 0; else if ((p.strayT += TICK) > 10) { p.guardT = 0; hurt(p, 1000, NOONE, 0, false, {0, -1, 0}, p.p); } }
   troops();
 }
 // ---- what each squad does: one of them is thought about each few steps

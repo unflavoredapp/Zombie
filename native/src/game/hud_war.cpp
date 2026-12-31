@@ -185,10 +185,19 @@ void Hud::field(Play& p, Box M, const MapView& v, float a) {
   }
   // ---- our side; those of theirs somebody of ours has seen; our four
   const float s = clampv(3.6f + 0.6f * std::sqrt(U), 3.6f, 6.0f);
+  for (auto& c : garage.now) if (c.live()) {
+    int by = -1;
+    bool seen_ = false;
+    for (int k = 0; k < c.d().seats; k++) if (c.who[k] != 255 && c.who[k] < stage.now.size()) { by = stage.now[c.who[k]].team; seen_ |= c.who[k] < p.seenT.size() && p.seenT[c.who[k]] < 3; }
+    if (by < 0 ? c.team != us && c.team >= 0 : by != us && !seen_) continue;
+    if (c.seatOf(p.me) >= 0) continue;
+    craftMark(X(c.p.x), Z(c.p.z), s * (c.kind == CK_BIKE ? 1.0f : 1.35f), c, by < 0 ? Ink(0xdfe9ee, a) : by == us ? Ink(0x3f97ff, a) : Ink(0xff3a2c, a), Ink(0x06141f, 0.9f * a));
+  }
   for (size_t i = 0; i < stage.now.size() && i < p.pl.size(); i++) {
     const One& o = stage.now[i];
     if (!(o.f & O_ALIVE) || (int)i == p.me) continue;
     x = X(o.p.x); y = Z(o.p.z);
+    if (o.ride != 255 && o.team == us) continue;
     if (o.team == us) { if (p.pl[i].squad != p.mine.squad) arrow(x, y, o.yaw, s, Ink(0x07182c, 0.9f * a), Ink(0x3f97ff, a)); }
     else if (Match::knownTo(p.pl, false, p.pl[i], p.me)) { ui.ring(x, y, s * 0.95f, s * 0.95f, Ink(0x2a0402, 0.9f * a)); ui.ring(x, y, s * 0.72f, s * 0.72f, Ink(0xff3a2c, a)); }
   }

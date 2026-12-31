@@ -55,6 +55,9 @@ void BotMind::look(Match& m, Player& p) {
     if (!e.used || e.id >= 128 || !m.foes(p, e)) continue;
     Seen& f = foes[e.id];
     if (!e.alive || (e.gm & GMB_GHOST)) { f.now = false; continue; }
+    // (in a tank: nothing for a rifle. Whoever has a rocket for it goes for that first)
+    const bool rides = e.ride != 255, rocket = p.slot[ZAP_SLOT].item == guns.rpg && p.slot[ZAP_SLOT].mag + p.slot[ZAP_SLOT].spare > 0;
+    if (e.shut && !rocket) { f.now = false; continue; }
     vec3 d = e.p + vec3(0, e.eye() * 0.8f, 0) - eye;
     float l = length(d), c = dot(d / std::max(l, 0.01f), way_);
     // (from the corner of his eye only what is near or moving; past that nothing)
@@ -63,7 +66,7 @@ void BotMind::look(Match& m, Player& p) {
     if (sees) {
       if (!f.now) f.since = t;
       f.now = true; f.t = t; f.p = e.p; f.v = e.v;
-      float s = 60 - l + (e.id == target ? 14 : 0) + (p.lastFoe == e.id && p.hurtT < 2 ? 16 : 0) + (100 - e.hp) * 0.08f;
+      float s = 60 - l + (rides && rocket ? 45 : 0) + (e.id == target ? 14 : 0) + (p.lastFoe == e.id && p.hurtT < 2 ? 16 : 0) + (100 - e.hp) * 0.08f;
       if (s > best) best = s, pick = e.id;
     } else f.now = false;
   }
@@ -479,7 +482,7 @@ void BotMind::fightOn(Match& m, Player& p, Cmd& c, Player& foe) {
   // (a heavy: a rocket now and then, not from too near. A sniper: somebody far off he marks for the others first)
   const Carry& tool = p.slot[ZAP_SLOT];
   if (t > nextTool && t > toolT && tool.item && reactT <= 0 && p.reloadT <= 0) {
-    if (tool.item == guns.rpg && tool.mag > 0 && l > 13 && l < 75) { nextTool = t + rng.f(9, 22); if (rng.chance(0.65f)) toolT = t + 3.4f; }
+    if (tool.item == guns.rpg && tool.mag > 0 && l > 13 && l < (foe.ride != 255 ? 130 : 75)) { nextTool = t + (foe.ride != 255 ? rng.f(3, 6) : rng.f(9, 22)); if (foe.ride != 255 || rng.chance(0.65f)) toolT = t + 3.4f; }
     if (tool.item == guns.spy && l > 26 && p.hurtT > 3 && foe.spotT <= 0) { nextTool = t + rng.f(8, 18); if (rng.chance(0.7f)) toolT = t + 2.8f; }
   }
   if (t < toolT && l > 9 && (tool.item == guns.rpg ? tool.mag > 0 : tool.item == guns.spy && foe.spotT <= 0 && p.hurtT > 0.6f)) { if (p.cur != ZAP_SLOT && p.switchT <= 0) c.slot = ZAP_SLOT; wantSlotT = t + 0.25f; }
@@ -585,7 +588,7 @@ void BotMind::satchels(Match& m, Player& p, Cmd& c, bool fight) {
     for (auto& b : m.thrown) {
       if (!b.live || !b.set || b.item != guns.c4 || b.by != p.id || b.goT > 0 || dist(b.p, p.p) < 6.4f) continue;
       for (auto& e : m.pl) if (e.used && e.alive && e.id < 128 && m.foes(p, e) && dist(e.p + vec3(0, 0.8f, 0), b.p) < 4.0f && (t - foes[e.id].t < 3 || rng.chance(0.08f + 0.14f * skill))) go = true;
-      for (auto& q : m.craft) if (q.live && dist(q.p, b.p) < 4.5f) for (int w : q.seat) if (w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w])) go = true;
+      for (auto& q : m.craft) if (q.live() && nearCraft(q, b.p) < 2.4f) for (int w : q.who) if (w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w])) go = true;
     }
     if (go && !c4Go) c4GoT = t + rng.f(0.10f, 0.45f) * (1.3f - skill);
     c4Go = go;
@@ -600,9 +603,9 @@ void BotMind::satchels(Match& m, Player& p, Cmd& c, bool fight) {
   if (!c4Want && t > nextC4 && p.slot[s].spare > 0) {
     nextC4 = t + rng.f(0.5f, 1.0f);
     for (auto& q : m.craft) {
-      if (!q.live || q.kind == CK_JET || dist(q.p, p.p) > 13 || dist(q.p, p.p) < 4) continue;
+      if (!q.live() || dist(q.p, p.p) > 13 || dist(q.p, p.p) < 4 || q.foot().y > p.p.y + 3) continue;
       bool theirs = false;
-      for (int w : q.seat) theirs |= w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w]);
+      for (int w : q.who) theirs |= w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w]);
       if (!theirs || !m.world.clear(p.eyeAt(), q.p + vec3(0, 1.3f, 0))) continue;
       c4At = q.p + vec3(0, 1.0f, 0) + q.v * 0.55f; c4Want = 2;
     }
@@ -645,7 +648,8 @@ void BotMind::think(Match& m, Player& p) {
   float t = (float)m.time;
   c.b = 0; c.free = false;
   if (!p.alive) { way.clear(); hasGoal = holding = false; target = aimAt = NOONE; peekStep = 0; yaw = p.yaw; pitch = 0; vy = vp = 0; quietT = t; lookReady = false; if (rng.chance(0.002f)) p.kit = m.kitFor(p.kit.klass, rng); return; }
-  if (p.aliveT < 0.05f) { yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = quietT = t; fleeT = 0; toolT = 0; nextTool = t + rng.f(4, 14); peekStep = 0; slideUntil = 0; lookReady = false; }
+  if (p.ride != 255) { crew(m, p, c); return; }
+  if (p.aliveT < 0.05f) { boards = -1; yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = quietT = t; fleeT = 0; toolT = 0; nextTool = t + rng.f(4, 14); peekStep = 0; slideUntil = 0; lookReady = false; }
   if (t > nextLook) { nextLook = t + rng.f(0.08f, 0.14f); look(m, p); }
   if (t > nextSweep && !m.war.on()) { nextSweep = t + rng.f(0.4f, 0.6f); sweep(m, p); }
   Player* foe = target != NOONE ? &m.pl[target] : nullptr;
@@ -705,8 +709,10 @@ void BotMind::think(Match& m, Player& p) {
     if (!work) {
       if (holding && (t > holdT || p.hurtT < 0.3f)) { holding = false; nextGoal = 0; }
       // (a long way: the next stretch of it before this one is done, he does not stop between)
-      if (marching && hasGoal && at + 2 >= way.size() && std::hypot(goal.x - p.p.x, goal.z - p.p.z) < 5 && t > nextGoal) { nextGoal = t + 0.8f; march(m, p); }
-      if (!hasGoal && !holding && t > nextGoal) { nextGoal = t + rng.f(0.25f, 0.6f); choose(m, p); }
+      if (boards < 0 && marching && hasGoal && at + 2 >= way.size() && std::hypot(goal.x - p.p.x, goal.z - p.p.z) < 5 && t > nextGoal) { nextGoal = t + 0.8f; march(m, p); }
+      if (boards >= 0 && !toCraft(m, p, c)) boards = -1, hasGoal = holding = false;
+      if (boards >= 0) {}
+      else if (!hasGoal && !holding && t > nextGoal) { nextGoal = t + rng.f(0.25f, 0.6f); choose(m, p); }
       walk(m, p, c, false);
       // where he looks: at what he last saw, at what he watches, or the way he goes
       float bd = 6;
@@ -828,7 +834,7 @@ void Match::skill(float s) { for (auto& q : minds) q->skill = sat(s), q->grip = 
 void Match::bots() {
   // (what was fired since the last time is heard)
   for (; heard < ev.size(); heard++) { const Ev& e = ev[heard]; if (e.k == Ev::SHOT) for (auto& m : minds) if (m->who != e.who) m->heardShot(*this, pl[e.who], e.at, e.n ? 14.0f : 70.0f); }
+  if (!craft.empty()) crews();
   for (auto& m : minds) { Player& p = pl[m->who]; if (!p.used) continue; if (p.alive && (frozen || (p.gm & (GMB_STILL | GMB_HELD)))) p.cmd.b = 0, p.cmd.free = false, p.cmd.slot = -1; else m->think(*this, p); }
-  craftBots();
   if (((int)(time * 60)) % 300 == 0) nav.calm(0.8f);
 }

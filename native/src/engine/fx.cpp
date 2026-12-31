@@ -84,9 +84,10 @@ void Fx::shot(vec3 m, vec3 way, float power, bool hushed, bool own, vec3 vel) {
   Puff& s = puff(m + way * 0.1f, way * rng.f(1.2f, 2.6f) + vel * 0.6f + vec3(0, 0.3f, 0), 0.05f, 0.34f, rng.f(0.35f, 0.7f), hushed ? 0.10f : 0.16f, vec3(0.62f), rng.i(4, 7));
   s.drag = 4; s.rise = 0.35f; s.soft = 0.1f;
 }
-void Fx::tracer(vec3 a, vec3 b, float bright) {
+void Fx::tracer(vec3 a, vec3 b, float bright, bool heavy) {
   float l = dist(a, b);
   if (l < 4) return;
+  if (heavy) { streaks.push_back({a, (b - a) / l, l, 0, 360, 0.030f, vec3(1.0f, 0.16f, 0.06f) * (2.6f * bright)}); return; }
   streaks.push_back({a, (b - a) / l, l, 0, 420, 0.012f, vec3(1.0f, 0.78f, 0.45f) * bright});
 }
 void Fx::burner(vec3 at, vec3 way, float l, bool own) {

@@ -10,6 +10,9 @@
 //! ps_5_0 ride_ps LOW=1
 //! ps_5_0 kit_ps
 //! ps_5_0 kit_ps LOW=1
+//! ps_5_0 craft_ps
+//! ps_5_0 craft_ps LOW=1
+//! ps_5_0 canopy_ps
 //! ps_5_0 lens_ps
 //! ps_5_0 lit_ps
 #include "common.hlsli"
@@ -35,7 +38,10 @@ Texture2DArray<float2> rideWay : register(t5);
 Texture2DArray<float4> kitCol : register(t31);    // what is held and has sheets of its own: colour, how rough
 Texture2DArray<float2> kitWay : register(t32);    // ...its slope
 Texture2DArray<float2> kitMix : register(t33);    // ...how much of it is bare metal, how much light its hollows get
-cbuffer Looks : register(b4) { float4 lookA[16]; float4 lookB[16]; };  // its colour, its surface | f0, rough, relief, 0
+Texture2DArray<float4> craftCol : register(t34);  // vehicles: colour of what is not paint, how rough
+Texture2DArray<float2> craftWay : register(t35);
+Texture2DArray<float4> craftMix : register(t36);  // how much is bare metal, how much light gets there, how much is the paint of whoever's it is, which of his three
+cbuffer Looks : register(b4) { float4 lookA[16]; float4 lookB[16]; float4 livery[36]; };  // its colour, its surface | f0, rough, relief, 0
 
 struct In { float3 pos : POSITION; float3 n : NORMAL; float2 uv : UV; uint4 bone : BONE; float4 w : WEIGHT; float4 col : COLOR; uint4 id : IDS; };
 struct Mid {
@@ -380,6 +386,51 @@ Out kit_ps(Mid i) {
   float3 l = shaded(s, ng, V, i.rel, i.at.xy);
   o.c = float4(sane(fogged(l, i.rel + eye) * expose + c * (i.id.y / 12.0 * tint.a)), 1);
   return o;
+}
+
+// a vehicle (tools/craft.cpp). layer: which; paintAt: whose, how bright its lamps are, before and behind; more.z: how badly it is burnt
+Out craft_ps(Mid i) {
+  Out o;
+  o.mv = went(i);
+  float3 V = -i.rel;
+  V *= rsqrt(max(dot(V, V), 1e-12));
+  float3 ng = normalize(i.n), at = float3(i.uv, i.id.x);
+  if (dot(ng, V) < -0.2) ng = -ng;
+  float4 t = craftCol.Sample(smpAniso, at), m = craftMix.Sample(smpAniso, at);
+  float2 w = craftWay.Sample(smpAniso, at) * 2 - 1;
+  uint k = i.id.x * 6 + (uint)paintAt.x * 3;
+  float3 paint = m.a < 0.5 ? lerp(livery[k].rgb, livery[k + 1].rgb, m.a * 2) : lerp(livery[k + 1].rgb, livery[k + 2].rgb, m.a * 2 - 1);
+  float3 c = t.rgb * lerp(1, 2 * paint, m.b), embers = 0;
+  Skin s;
+  s.rough = clamp(t.a, 0.09, 1);
+  float metal = m.r;
+  // (gone: its paint soot and rust, what is hottest of it still aglow)
+  [branch] if (more.z > 0.01) {
+    float q = cNoise(i.own * 5.5 + 3.1) * 0.6 + cNoise(i.own * 17 + 8.0) * 0.4, left = smoothstep(0.30, 0.55, q + 0.6 - 0.75 * more.z), rust = smoothstep(0.35, 0.7, cNoise(i.own * 9 + 21));
+    c = lerp(lerp(float3(0.012, 0.011, 0.010), float3(0.085, 0.036, 0.016), rust * 0.75), c * 0.6, left);
+    s.rough = lerp(0.92, max(s.rough, 0.5), left); metal *= left * 0.6;
+    embers = float3(1.0, 0.20, 0.025) * (pow(saturate(1 - abs(q - 0.36) * 16), 2) * paintAt.w * cNoise(i.own * 3 + more.w * 1.5) * 0.7);
+  }
+  s.albedo = c * (1 - metal); s.f0 = lerp(0.04, c, metal); s.metal = 0;
+  s.n = bumped(ng, i.rel, i.uv, w);
+  if (dot(s.n, V) < 0) s.n = normalize(s.n - V * dot(s.n, V) * 1.02);
+  s.ao = i.col.a * m.g;
+  float3 l = shaded(s, ng, V, i.rel, i.at.xy) + embers;
+  // its lamps: white before, red behind
+  float3 shines = i.id.y == 1 ? float3(1.0, 0.93, 0.78) * paintAt.y : i.id.y == 2 ? float3(1.0, 0.05, 0.03) * paintAt.z : i.id.y > 2 ? c : 0;
+  o.c = float4(sane(fogged(l, i.rel + eye) * expose + shines), 1);
+  return o;
+}
+// its glass: a little of the sky on it, a little darker behind it
+float4 canopy_ps(Mid i) : SV_Target {
+  float3 V = normalize(-i.rel), n = normalize(i.n);
+  if (dot(n, V) < 0) n = -n;
+  float nv = saturate(dot(n, V)), f = 0.04 + 0.96 * pow(1 - nv, 5);
+  float open = storm > 0.5 ? saturate(thingLight.w) : saturate(thingWay.w), sun = thingLight.w > 0.004 && dot(sunCol, 1) > 1e-4 ? sunAt(i.rel + eye, n, i.at.xy, thingLight.w) : 0;
+  float3 env = lerp(thingLight.rgb * houseAt(i.rel + eye), skySeen(reflect(-V, n), 0.5), open), h = normalize(V + sunDir);
+  float3 c = env * f + sunCol * (sun * f * 6 * pow(saturate(dot(n, h)), 900));
+  float a = saturate(0.16 + 0.55 * f + 0.7 * more.z);
+  return float4(c * expose * (1 - more.z) + a * float3(0.004, 0.006, 0.006), a);
 }
 
 Out ride_ps(Mid i) {

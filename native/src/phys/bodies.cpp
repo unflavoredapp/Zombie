@@ -209,6 +209,19 @@ float PhysWorld::crushed(vec3 p, vec3 v_, float r, float h, u32& by, u32& what) 
 void PhysWorld::step(float dt) {
   now_ += dt;
   for (size_t c = 0; c < cars.size(); c++) { Car& q = cars[c]; if (q.gone) q.since += dt; else if (q.burns > 0 && (q.burns -= dt) <= 0) wreck((int)c, q.at + vec3(0, 0.2f, 0), 1.0f, q.by); }
+  for (auto& f : felled) if (f.t < 6) {
+    const float was = f.t;
+    f.t += dt;
+    // (it is down)
+    if (was < 2.25f && f.t >= 2.25f) {
+      const float size = map->trees[(size_t)f.tree * 6 + 3];
+      vec3 q = f.at + f.way * (5 * size);
+      q.y = map->groundAt(q.x, q.z) + 0.3f;
+      events.push_back({PhysEvent::THUD, Stuff::WOOD, q, {0, 1, 0}, 2, 900 * size});
+      events.push_back({PhysEvent::CHIPS, Stuff::LEAF, q + vec3(0, 0.5f, 0), {0, 1, 0}, 1.6f * size, 26});
+      events.push_back({PhysEvent::DUST, Stuff::EARTH, q, {0, 1, 0}, 2.2f * size, 0.8f});
+    }
+  }
   settleWait -= dt;
   for (size_t i = 0; i < laid.size();) { if ((laid[i].t -= dt) <= 0) { laid[i] = laid.back(); laid.pop_back(); } else i++; }
   if (!shaken.empty() && settleWait <= 0) { support(false); settleWait = 0.07f; }

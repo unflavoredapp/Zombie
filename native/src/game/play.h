@@ -93,7 +93,7 @@ class Play {
   const MapData* map() const { return data.get(); }
   std::vector<Player> pl;                  // as of the last step
   Player mine;
-  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; int help = NOONE, take = 0; bool charged = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; int help = NOONE, take = 0; bool charged = false; int craft = -1, seat = -1; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
   // ---- the big war
   std::vector<FrontNow> fronts;            // the places it is for, as of the last step
   int tickets = 0;                         // each side's when it began
@@ -110,6 +110,7 @@ class Play {
   std::deque<ChatLine> chat;
   Banner banner;
   std::vector<HurtFrom> hurts;
+  float aimFar = 400;                      // in a vehicle: how far off what lies under the cross is
   float markT = 99; int markKind = 0; bool markHead = false;   // 1 struck, 2 down
   float tookT = 99; std::string tookText;  // what we have just helped ourselves to
   float listT = 99;                        // since the weapon list was last asked for
@@ -145,6 +146,7 @@ class Play {
   void dev(const std::string& what, float x, float y, float z);
   int warm = 0;
   int tailOf = -1; float tailD = 3, tailA = 0;    // (DEV: somebody seen from outside, always from the same side)
+  int devRound = -1; float devRA = 0, devRD = 9;
   Camera devCam = [] { Camera c; c.fov = 0; return c; }();                              // (DEV: a place of its own to look from; fov 0: none)
 
  private:
@@ -197,7 +199,10 @@ class Play {
   // ---- the keys
   float yaw = 0, pitch = 0;
   u32 stick = 0;                           // pressed since the last step was asked for
-  int wantSlot = -1;
+  int wantSlot = -1, wantSeat = -1;
+  float rideYaw = 99, rested = 0;          // which way the vehicle we are in lay a frame ago (99: none); how long the mouse has not moved
+  bool rides(float dt, bool moved);
+  vec3 under(int but);
   int counted = 0;
   double cameT = 0;                        // when this life began
   bool prone = false, crouchOn = false, aimOn = false, sprintOn = false;

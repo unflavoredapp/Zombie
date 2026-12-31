@@ -106,6 +106,12 @@ void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
     if (++walls > 60) break;
     breakAt(h.k, at, std::sqrt(reach * reach - h.d * h.d), at, 5 + 3 * power, by);
   }
+  // (a tree right beside it goes over, away from it)
+  if (power > 0.95f) for (u32 k : list) if (k < treeOf.size() && treeOf[k] >= 0 && pieces[k].state == STANDS) {
+    const Piece& p = pieces[k];
+    const float d = std::hypot(p.mid.x - at.x, p.mid.z - at.z), size = map->trees[(size_t)treeOf[k] * 6 + 3];
+    if (d < radius * 0.85f * power / std::max(0.7f, size) && at.y < p.box.lo.y + 5) fell(k, p.mid - at, by);
+  }
   // what still stands round about has had its joints shaken: the nearer, the less they bear from now on
   const float far = radius * shock;
   for (u32 k : list) {
@@ -131,6 +137,69 @@ void PhysWorld::blast(vec3 at, float radius, float power, u32 by) {
     B.asleep = false; B.still = 0; B.by = by;
   }
   events.push_back({PhysEvent::DUST, Stuff::BRICK, at, {0, 1, 0}, radius, 1});
+}
+// ---------------------------------------------------------------- driven into
+void PhysWorld::fell(u32 k, vec3 way, u32 by) {
+  if (k >= treeOf.size() || treeOf[k] < 0) return;
+  way.y = 0;
+  way = length2(way) > 1e-6f ? normalize(way) : vec3(1, 0, 0);
+  const vec3 foot{pieces[k].mid.x, map->groundAt(pieces[k].mid.x, pieces[k].mid.z), pieces[k].mid.z};
+  felled.push_back({(u32)treeOf[k], foot, way, 0, by});
+  treeOf[k] = -1;
+  take(k);
+  events.push_back({PhysEvent::CHIPS, Stuff::WOOD, foot + vec3(0, 0.6f, 0), way, 0.35f, 22});
+  events.push_back({PhysEvent::GIVES, Stuff::WOOD, foot + vec3(0, 1.5f, 0), way, 1, 1});
+}
+float PhysWorld::ram(u32 k, vec3 at, vec3 dir, float mass, float speed, float wide, float hard, u32 by) {
+  if (k >= pieces.size()) return 1;
+  Piece& p = pieces[k];
+  const float has = 0.5f * mass * speed * speed;      // J
+  auto costs = [&](float need) { return 1 - std::sqrt(std::max(0.0f, 1 - need / std::max(1.0f, has))); };
+  if (p.state == GONE) return 0;
+  if (p.flags & P_GHOST) {
+    for (size_t c = 0; c < cars.size(); c++) if (!cars[c].gone) for (u32 i : cars[c].solid) if (i == k) {
+      // (a car left in the street: what is heavy enough goes over it, the rest is stopped by it)
+      if (has < 90e3f * hard) return 1;
+      wreck((int)c, at - dir * 1.6f, 0.9f, by);
+      return clampv(1500 / (mass + 1500), 0.02f, 0.5f);
+    }
+    if (k < treeOf.size() && treeOf[k] >= 0) {
+      const float need = 26e3f * sq2(map->trees[(size_t)treeOf[k] * 6 + 3]) * hard;
+      if (has < need * 1.5f) return 1;
+      fell(k, dir, by);
+      return costs(need);
+    }
+    return 1;
+  }
+  // (the wreck of a car stands there for good, but not for a tank)
+  if (p.flags & P_FIXED && p.flags & P_PROP && hard <= 1 && p.mass <= 6000 && p.state == STANDS) p.flags &= ~P_FIXED;
+  if (p.flags & P_FIXED) return 1;
+  if (p.state == FALLS) {
+    if (p.body < 0) return 0;
+    Body& B = bodies[p.body];
+    const float share = B.mass / (B.mass + mass);
+    B.v += dir * std::max(0.0f, speed * 1.15f - dot(B.v, dir)) * (1 - share); B.w += cross(vec3(0, 1, 0), dir) * (speed * 0.25f * (1 - share));
+    B.asleep = false; B.still = 0; B.by = by;
+    return share * 0.4f;
+  }
+  if (p.flags & P_PANE) { if (tankGlass(p.mat)) { flood.shot(*this, k, at, dir, 400, by); return 0.1f; } pane(k, dir, by, &at); return 0.01f; }
+  if (p.flags & P_PROP) {
+    if (p.mass > mass * 0.5f) return 1;
+    const float share = p.mass / (p.mass + mass) * 0.8f;
+    if (speed < 0.8f + p.mass / mass * 6) return 1;
+    propHit(k, at - dir * 0.6f, clampv(0.45f + speed * 0.17f + (p.mass > 250 ? 0.9f : 0.0f), 0.45f, 2.2f), by);
+    return share;
+  }
+  const StuffDef& s = stuffDef(p.stuff);
+  const Obb o = obbOf(p.shape);
+  float thick = 1e9f, a = 0, b = 0;
+  for (int i = 0; i < 3; i++) thick = std::min(thick, o.h[i] * 2);
+  for (int i = 0; i < 3; i++) { const float l = o.h[i] * 2; if (l > a) b = a, a = l; else b = std::max(b, l); }
+  const float r = wide + 0.15f, need = std::min(PI * r * r, a * b) * std::min(thick, 0.8f) * s.tough * 95e3f * hard;
+  if (has < need * (hard > 1 ? 3.0f : 1.5f)) return 1;
+  breakAt(k, at, r, at - dir, 2 + speed * 0.5f, by);
+  events.push_back({PhysEvent::DUST, p.stuff, at, dir, r, 0.7f});
+  return costs(need);
 }
 void PhysWorld::strike(u32 k, vec3 at, vec3 dir, float damage, u32 by) {
   if (k >= pieces.size()) return;

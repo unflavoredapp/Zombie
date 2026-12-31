@@ -37,6 +37,13 @@ class Hud {
   void chat(Play& p);
   void watched(Play& p);
   void panel(Play& p);
+  // ---- hud_craft.cpp
+  bool sights(Play& p);                      // in a vehicle: what one aims by there (no: he aims with his own weapon)
+  bool rides(Play& p);                       // ...and how it is, in the corner (no: his own weapon stands there)
+  void getIn(Play& p);
+  static void craftMark(float x, float y, float s, const CraftNow& c, Ink ink, Ink edge);
+  float rideT = 0, hullShown = 100;
+  int rideWas = -1;
   void carried(Play& p);
   void aim(Play& p);
   void heads(Play& p);

@@ -27,6 +27,16 @@ class Bodies {
 };
 extern Bodies bodies;
 
+// in a vehicle: where his hips are (standing: his feet) and how the seat lies (its front to -z), where his feet go, what his hands hold: a grip each, the way a pistol in
+// that fist would look, and which way its top would be
+struct Sits {
+  int pose = -1;                     // (SeatPose; -1: he is on his feet)
+  vec3 at; quat q;
+  struct { bool on = false; vec3 at, way, up; } hand[2];
+  bool feet = false;
+  vec3 foot[2];
+  bool armed = false;                // he has his own weapon up
+};
 struct BodyIn {
   vec3 pos;
   float yaw = 0, pitch = 0;
@@ -36,6 +46,8 @@ struct BodyIn {
   bool torch = false;                // (his blowtorch burns)
   vec3 over; float full = 0;         // (with a defibrillator: the chest it is put on, how far it is charged)
   int item = 0, parts = 0, paint = 0;
+  Sits seat;
+  float look = 0, lift = 0;          // (...and at the wheel: how far to his left, how far up his head is turned)
 };
 class Man {
  public:
@@ -75,4 +87,6 @@ class Man {
   std::vector<mat4> last;
   void turn(int b, vec3 at, quat q);
   void reach(int up, int fore, int hand, vec3 to, vec3 pole);
+  void sit(const Pose& L);
+  vec3 fist(int k) const;           // the middle of what a hand is closed round (0 the left)
 };

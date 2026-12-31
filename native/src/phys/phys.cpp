@@ -349,6 +349,15 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
     near(b, list);
     for (u32 k : list) if (!(pieces[k].flags & (P_GHOST | P_FIXED | P_PROP))) { ghosts[g].push_back(k); if (ghostOf[k] == NOBODY) ghostOf[k] = g; }
   }
+  // which of these posts is which tree
+  treeOf.assign(pieces.size(), -1); felled.clear();
+  for (u32 t = 0; t * 6 + 5 < m.trees.size(); t++) {
+    const float x = m.trees[t * 6], z = m.trees[t * 6 + 2];
+    Box3 b;
+    b.lo = {x - 0.25f, -1e3f, z - 0.25f}; b.hi = {x + 0.25f, 1e3f, z + 0.25f};
+    near(b, list);
+    for (u32 k : list) if (pieces[k].flags & P_GHOST && treeOf[k] < 0 && !pieces[k].cols.empty() && cols[pieces[k].cols[0]].kind == C_CYL && std::hypot(pieces[k].mid.x - x, pieces[k].mid.z - z) < 0.3f) { treeOf[k] = (i32)t; break; }
+  }
   hang();
   support(true);
   makeBelts();
@@ -357,11 +366,14 @@ void PhysWorld::build(const MapData& m, const std::vector<Model>& mods) {
   std::fill(cellDirty.begin(), cellDirty.end(), 0);
   changed.clear();
   int hung = 0, fixed = 0, solid = 0;
+  int trees = 0;
+  for (i32 t : treeOf) trees += t >= 0;
+  if (trees) logf("phys: %d trees with a post", trees);
   for (auto& p : pieces) { hung += !!(p.flags & P_HUNG); fixed += !!(p.flags & P_FIXED); solid += !p.cols.empty(); }
   logf("phys: %zu pieces (%d fixed, %d solid, %d hung), %zu bonds, %zu ghosts, %.2f s", pieces.size(), fixed, solid, hung, nb, ghosts.size(), now() - t0);
 }
 void PhysWorld::reset() {
-  pieces.clear(); bonds.clear(); cols.clear(); bodies.clear(); events.clear(); freshBodies.clear(); endedBodies.clear(); laid.clear(); shaken.clear(); ghosts.clear(); ghostOf.clear(); wear.clear(); cars.clear(); wrecks.clear();
+  pieces.clear(); bonds.clear(); cols.clear(); bodies.clear(); events.clear(); freshBodies.clear(); endedBodies.clear(); laid.clear(); shaken.clear(); ghosts.clear(); ghostOf.clear(); wear.clear(); cars.clear(); felled.clear(); treeOf.clear(); wrecks.clear();
   for (auto& g : grid) { g.cols.clear(); g.pieces.clear(); }
   lying = 0; settleWait = 0;
 }

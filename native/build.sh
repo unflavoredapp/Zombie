@@ -11,8 +11,8 @@ FLAGS="-std=c++20 -O2 -msse4.2 -mavx -mfma -mf16c -ffast-math -Wall -Wextra -Wno
 CORE="base/base world/map world/materials world/surfaces world/plants"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
 ENGINE="engine/gpu engine/render engine/land engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
-MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft match/charges"
-GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/clans game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/hud_war game/hud_board game/hud_corners game/app game/main screens/screens screens/front screens/lobby screens/self screens/people screens/clan screens/shop screens/gm"
+MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft match/crafts match/drive match/crews match/roads match/charges"
+GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/clans game/garage game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/hud_war game/hud_board game/hud_corners game/hud_craft game/app game/main screens/screens screens/front screens/lobby screens/self screens/people screens/clan screens/shop screens/gm"
 LAUNCHER="launcher/main"
 MAPS="valley harrow meridian kestrel frostpeak pelican"
 
@@ -63,6 +63,7 @@ game)
   data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
   data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex
+  data vehicles $C/craft.bin $C/craft.tex
   data sounds $C/sounds.bin
   for m in $MAPS; do [ -f $C/$m.map ] && data map_$m $C/$m.map $C/$m.sky $(ls $C/$m.rooms 2>/dev/null); done
   compile $CORE $PHYSICS $ENGINE $MATCH $GAME

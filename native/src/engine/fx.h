@@ -30,7 +30,7 @@ class Fx {
   Rng rng{5};
 
   void shot(vec3 muzzle, vec3 way, float power, bool hushed, bool own, vec3 vel);
-  void tracer(vec3 from, vec3 to, float bright);
+  void tracer(vec3 from, vec3 to, float bright, bool heavy = false);   // heavy: of a vehicle's gun, red and thick
   void impact(vec3 at, vec3 n, vec3 way, Stuff s, float power, float hole, bool falling);
   void hole(vec3 a, vec3 b, vec3 n, float r, Stuff s);   // in at a (whose face looks along n), out at b
   void flesh(vec3 at, vec3 way, float power, bool head, const PhysWorld* w);
