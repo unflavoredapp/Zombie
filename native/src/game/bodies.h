@@ -31,7 +31,8 @@ struct BodyIn {
   vec3 pos;
   float yaw = 0, pitch = 0;
   vec3 vel;
-  bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false, work = false;   // (work: both hands on something on the ground before them)
+  bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false, work = false, aim = false;   // (work: both hands on something on the ground before them)
+  vec3 over; float full = 0;         // (with a defibrillator: the chest it is put on, how far it is charged)
   int item = 0, parts = 0, paint = 0;
 };
 class Man {
@@ -53,7 +54,7 @@ class Man {
   float late = 0;                   // how long he has only been carried on
   vec3 headAt() const { return bone[B_HEAD].pos(); }
   vec3 muzzleAt() const;
-  mat4 bone[BONES], gun;
+  mat4 bone[BONES], gun, off;   // off: what the left hand has, when each has one
   bool hasGun = true;
   BodyIn in;
   void reset() { *this = Man(); }
@@ -61,7 +62,7 @@ class Man {
  private:
   float hip = 0, turnT = 0, yawWas = 0, stepW = 0;   // his feet stay where they are while he looks about: how far off his hips are, and the step that brings them round
   vec3 velS;                        // (how he went a moment ago: he leans into a start and a stop)
-  float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, workW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
+  float phase = 0, moveW = 0, crouchW = 0, proneW = 0, airW = 0, runW = 0, slideW = 0, swimW = 0, workW = 0, eyesW = 0, dirNow = 0, fireT = 9, actT = 0, actDur = 1, deadT = 0, time = 0, turnDead = 0;
   int act = 0, side = 0;
   std::string deadBy;
   bool wasDead = false, first = true;

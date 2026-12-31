@@ -20,6 +20,7 @@ class Chat {
   void begin(Match* m);
   void tick();                                              // a sixtieth of a second
   void fell(Player& p, Player* by, bool head, bool blast);  // p is down
+  void helped(Player& p, Player& by);                       // a medic has brought p back
   void round(int won);
   void armed(Player* p, const std::string& where);
   void hands(Player& p, bool arming);
@@ -31,6 +32,8 @@ class Chat {
   void watched(int who);                                    // a game master who only looks on has turned to him
   std::string place(vec3 p) const;                          // what that is called here ("": nothing)
   bool on = true;
+  struct Place { float x0, z0, x1, z1; std::string name; };
+  const std::vector<Place>& named() const { return places; }
 
  private:
   struct Words { std::string n, p, g; int k = 0, h = 0; };
@@ -43,7 +46,6 @@ class Chat {
   std::deque<Line> queue;
   std::unordered_map<std::string, std::vector<std::string>> lines;
   std::unordered_set<std::string> team, hot;
-  struct Place { float x0, z0, x1, z1; std::string name; };
   std::vector<Place> places;
   struct Of { double talkT = 0, stoodT = 0; vec3 stood; int runs = 0, calledFoe = 255; bool toldHurt = false; std::string last; };
   std::vector<Of> of;

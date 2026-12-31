@@ -46,11 +46,66 @@ static void unpack(const u8* p, size_t n, u32 samples, std::vector<i16>& out) {
   }
 }
 
+// ---------------------------------------------------------------- made here, not recorded: a defibrillator that charges, and one that goes off
+static std::vector<i16> charging(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  float a = 0, b = 0, hum = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, u = std::min(1.0f, t / 3.0f), f = 420 + 2300 * std::pow(u, 1.35f);
+    a = std::fmod(a + f / rate, 1.0f); b = std::fmod(b + f * 1.503f / rate, 1.0f); hum = std::fmod(hum + 100 / rate, 1.0f);
+    float s = std::sin(TAU * a) * 0.55f + std::sin(TAU * a * 2) * 0.16f * (1 - u) + std::sin(TAU * b) * 0.18f * u;
+    s *= (0.16f + 0.40f * u) * (0.86f + 0.14f * std::sin(TAU * hum));
+    s += (hum < 0.5f ? 1 : -1) * 0.030f * (0.4f + u) + std::sin(TAU * hum * 1) * 0.05f;
+    // (full: three short tones)
+    const float r = t - 2.62f;
+    if (r > 0 && r < 0.36f && std::fmod(r, 0.12f) < 0.07f) s += std::sin(TAU * 1760 * t) * 0.34f;
+    s *= std::min(1.0f, t / 0.05f) * std::min(1.0f, (secs - t) / 0.06f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 30000);
+  }
+  return d;
+}
+static std::vector<i16> shocking(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{4242};
+  float low = 0, gate = 0, th = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    low += (n - low) * 0.35f;
+    if (i % 90 == 0) gate = r.f() < 0.25f + 0.6f * std::exp(-t * 14) ? 1.0f : 0.0f;
+    th += (42 + 70 * std::exp(-t * 22)) / rate;
+    float s = n * 0.95f * std::exp(-t * 95);                                                      // the crack
+    s += (n - low) * 0.60f * gate * std::exp(-t * 13);                                            // what sputters after it
+    s += (std::fmod(t * 120, 1.0f) < 0.5f ? 1 : -1) * 0.22f * std::exp(-t * 17) * (0.5f + gate);   // the mains in it
+    s += std::sin(TAU * th) * 0.95f * std::exp(-t * 10) * std::min(1.0f, t / 0.004f);              // and the man off the ground
+    s = std::tanh(s * 1.5f) * std::min(1.0f, (secs - t) / 0.08f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 31000);
+  }
+  return d;
+}
+
+static std::vector<i16> burning(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{911};
+  float low = 0, mid = 0, slow = 0, to = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    if (i % 1600 == 0) to = r.f() * 2 - 1;
+    slow += (to - slow) * 0.0004f;
+    low += (n - low) * 0.05f; mid += (n - mid) * 0.38f;
+    // (a roar under a hiss, neither of them quite even; the pop it is lit with)
+    float s = low * 1.5f * (1 + 0.25f * slow) + (mid - low) * 0.34f * (1 - 0.2f * slow) + std::sin(TAU * 94 * t) * 0.03f;
+    s += n * 0.5f * std::exp(-t * 60) + std::sin(TAU * 70 * t) * 0.6f * std::exp(-t * 26);
+    s = std::tanh(s * 0.9f) * std::min(1.0f, t / 0.006f) * std::min(1.0f, (secs - t) / 0.3f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 26000);
+  }
+  return d;
+}
+
 bool Sound::open(const Pack& assets) {
   Reader r = assets.get("sounds.bin").reader();
   if (r.get<u32>() != 0x4e53474f) { logf("sound: none"); return false; }
   u32 n = r.get<u32>();
-  clips.reserve(n);
+  clips.reserve(n + 3);
   for (u32 k = 0; k < n && !r.bad; k++) {
     std::string name = r.str();
     Clip c;
@@ -65,6 +120,8 @@ bool Sound::open(const Pack& assets) {
     find[name] = (int)clips.size();
     clips.push_back(std::move(c));
   }
+  auto made = [&](const char* name, std::vector<i16> d) { Clip c; c.rate = 32000; c.gain = 1; c.takes.push_back({0, (u32)d.size()}); c.d = std::move(d); find[name] = (int)clips.size(); clips.push_back(std::move(c)); };
+  made("zap_charge", charging(32000, 3.3f)); made("zap_shock", shocking(32000, 0.75f)); made("torch_burn", burning(32000, 4.0f));
   static const int LONG[8] = {1423, 1777, 2137, 2531, 2963, 3407, 3907, 4481};
   for (int i = 0; i < 8; i++) lines[i].b.assign((size_t)LONG[i], 0.0f);
   early.assign(8192, 0.0f);

@@ -37,8 +37,10 @@ const Tex* Gallery::weapon(int item, int parts, int paint) {
   bool sets = guns.sets(item);
   if (sets) { for (int k : armory.stood) if (item == guns.claymore) b.add(models.banks[0].list[k].box); mid = (b.lo + b.hi) * 0.5f; ext = b.hi - b.lo; ext = {ext.z, ext.y * 1.12f, ext.x}; }
   quat q = sets ? eulerYXZ(-0.22f, PI + 0.55f, 0) : eulerYXZ(-0.10f, -PI / 2 - 0.22f, 0);
+  if (item == guns.spy) q = eulerYXZ(-0.62f, -PI / 2 - 0.62f, 0);   // (from higher up: that it has two barrels)
   vec3 way = rotate(q, {0, 0, 1}), eye = mid + way * 4;
   float hw = std::max(0.08f, (ext.z * 0.98f + ext.x * 0.22f) * 0.54f), hh = std::max(ext.y * 0.56f + 0.02f, hw * GH / GW);
+  if (item == guns.spy) hh = std::max(0.100f, 0.145f * GH / GW);
   hw = hh * GW / GH;
   mat4 view = lookAt(eye, mid, {0, 1, 0});
   models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * view, eye, normalize(vec3(-0.75f, 0.85f, -0.25f)), vec3(2.6f, 2.5f, 2.35f));

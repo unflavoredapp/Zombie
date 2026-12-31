@@ -6,8 +6,10 @@
 #include "nav.h"
 #include "chat.h"
 #include "war.h"
+#include "craft.h"
 #include <functional>
 #include <memory>
+#include <vector>
 
 constexpr float TICK = 1.0f / 60;
 constexpr int NOONE = 255;
@@ -16,19 +18,23 @@ enum Buttons : u32 {
 };
 struct Cmd { u32 b = 0; float yaw = 0, pitch = 0; int slot = -1; bool free = false; float way = 0; };  // free: they go that way in the world, wherever they look
 enum Stance : u8 { STANDS_UP, CROUCHES, LIES_DOWN };
-enum ItemKind : u8 { IK_NONE, IK_GUN, IK_MELEE, IK_THROW, IK_SHOT };
-struct Carry { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; };
-constexpr int SLOTS = 8;
+enum ItemKind : u8 { IK_NONE, IK_GUN, IK_MELEE, IK_THROW, IK_SHOT, IK_ZAP, IK_TORCH, IK_SPY };   // (the last two: a medic's defibrillator, a mechanic's blowtorch)
+struct Carry { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0, full = 0; float backT = 0; };   // full: the spare he came in with; backT: how long he has been making another (a box, plates)
+constexpr int SLOTS = 9, ZAP_SLOT = 8;   // the last of them: the tool of his class (a medic's defibrillator, a mechanic's blowtorch)
 // what somebody goes in with
 struct Kit {
-  int klass = 0;                        // assault, scout, medic, sniper, heavy
+  int klass = 0;                        // mechanic, scout, medic, sniper, heavy
   int gun = 0, parts = 0, paint = 0, side = 0, sideParts = 0, sidePaint = 0, melee = 0;
-  bool medic = false;
-  struct Extra { int item = 0, n = 0, parts = 0, paint = 0; } extra[3];
+  bool medic = false, sp = true;        // (sp: his SP shots, for which the sixth place has to be his)
+  int lay[2] = {0, 0};                  // a mechanic: what he puts down for the others; the other of the two, with a slot open for it
+  struct Extra { int item = 0, n = 0, parts = 0, paint = 0; } extra[3], five;   // five: a submachine gun in the fifth slot, instead of what his class has there
   float ammo = 1;
 };
 
+// (what a game master has switched on for somebody)
+enum GmBits : u32 { GMB_GOD = 1, GMB_AMMO = 2, GMB_RUN = 4, GMB_FLY = 8, GMB_GHOST = 16, GMB_STILL = 32, GMB_HELD = 64, GMB_ONE = 128, GMB_RAPID = 256, GMB_STEADY = 512, GMB_QUICK = 1024 };
 struct Player {
+  u32 gm = 0; float gmSpeed = 1, gmJump = 1;
   int id = 0;
   bool used = false, bot = false, admin = false;
   std::string name;
@@ -53,10 +59,15 @@ struct Player {
   int fired = 0, punch = 0;
   // ---- the life
   float hp = 0, hurtT = 99, respawnT = 0, guardT = 0, aliveT = 0, shotT = 99;
+  float armor = 0, ammoT = 0, plateT = 0;   // what his plates still take; until he may help himself again
+  float spotT = 0, spyT = 0; int spotBy = NOONE; double spotPaid = -99;   // how long the other side still knows where he is, and who told them; how long he has been looking through his own scope
+  bool torch = false;                   // his blowtorch burns
   bool alive = false, ready = false;    // ready: has picked a class and wants in
   bool picked = false;                  // has picked one at all: a match does not begin before
   int killer = NOONE, killedBy = 0, lastFoe = NOONE;
   bool killedHead = false;
+  // ---- down, and brought back: how long already, where he lies, who sees to him, what he let go of; and of a medic: how long he has been at it, and whom
+  float downT = 99, helpT = 0; vec3 fell; int helpedBy = NOONE, helps = NOONE; u32 dropId = 0;
   vec3 diedAt, diedOf;                  // where he fell; where what felled him went off (a charge)
   struct Hurt { int by = NOONE; float much = 0, at = -99; } hurts[4];
   // ---- the count
@@ -69,6 +80,7 @@ struct Player {
   int deployAt = AT_BASE;               // where he wants to come in next
   float strayT = 0;                     // how long he has been off the field
   float wetT = 0;                       // (how long ago he last splashed)
+  u8 ride = 255, seat = 0;              // the vehicle he is in (255: on his feet), and which seat
   bool bomb = false;
   float actT = 0;                       // arming, cutting: how long already
   int doing = 0; u32 code = 0;          // ...which of the two (1, 2), and the number they type for it: another one every time
@@ -82,19 +94,20 @@ struct Player {
 };
 
 struct Ev {
-  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */, POWER /* n 0 somebody has cut it, 1 it is back */, FRONT /* one of the places the war is for has changed hands: item which, n whose it is now (less than nothing: nobody's; it was -1 - n's) */ } k;
+  enum K : u8 { SHOT, TRACE, IMPACT, FLESH, PANE, HURT, DEAD, RELOAD, SHELL, LOADED, DRY, SWITCH, THROW, SWING, SWINGHIT, JUMP, LAND, VAULT, SLIDE, STEP, BOUNCE, BLAST, PAY, SPAWN, SAY, MARK, ROUND, ARMED, CUT, BLOWN, TAKEN, DROPPED, HEAL, OVER, GO, LEVEL, SPLASH, CHARGE /* n 0 put down, 1 live, 2 set off */, HOLE /* a round has gone through something: in at `at` (its face looks along dir), out at `to` */, SWEPT /* the water has knocked him over: dir, which way */, POWER /* n 0 somebody has cut it, 1 it is back */, REVIVE /* who, by whom: n 0 begun, 1 he is up again */, TOOK /* who has helped himself, to whose; item which */, SPOTTED /* who, by whom */, FRONT /* one of the places the war is for has changed hands: item which, n whose it is now (less than nothing: nobody's; it was -1 - n's) */ } k;
   int who = NOONE, by = NOONE, item = 0, n = 0;
   vec3 at, to, dir;
   float a = 0, b = 0;
   Stuff stuff = Stuff::EARTH;
   std::string text;
 };
-enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK, PAY_FRONT, PAY_CLEAR };
+enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK, PAY_FRONT, PAY_CLEAR, PAY_SUPPLY, PAY_PLATE };
 
 struct Thrown {
   int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0;
   // put down, not thrown (a claymore, a betty): which way it looks, the ground under it, how long until it goes off once somebody has set it off
   bool set = false; float yaw = 0, foot = 0, goT = 0;
+  int left = 0;                         // (a box, plates: for how many more)
 };
 // a claymore's two beams: how long, how far either side of straight ahead (radians), how near one's middle comes to it that is in it
 constexpr float BEAM = 1.7f, BEAM_A = 0.5f, BEAM_R = 0.36f, CHARGE_ARM = 1.4f;
@@ -103,6 +116,8 @@ struct Dropped { int item = 0, parts = 0, paint = 0, mag = 0, spare = 0; vec3 p;
 
 // the show in the hall of a place that has one: by the match's own clock, so it is the same moment for everybody, and again in a recording. s since it began (< 0: none now)
 struct ShowTime { static constexpr float LONG = 24, FIRST = 80, EVERY = 165; static float at(double t) { if (t < FIRST) return -1; double u = std::fmod(t - FIRST, (double)EVERY); return u < LONG ? (float)u : -1; } };
+constexpr float HELP_T = 3.0f, DOWN_T = 12, HELP_R = 1.9f;   // s his defibrillator takes to charge over one who is down; how long there is something to be done for him; from how near
+constexpr float ARMOR = 50, LAY_R = 1.6f, LAY_T = 90, LAY_BACK = 25, TAKE_AGAIN = 20; constexpr float SPOT_T = 8, SPOT_FAR = 320;   // what a plate takes; from how near one helps oneself; how long it stands there; until he has another; until one may again
 constexpr float DARK_T = 26;            // s the power stays away once somebody has cut it
 
 enum Mode : u8 { M_TDM, M_FFA, M_BOMB, M_DEMO, M_TAGS, M_ISLE, M_WAR, MODE_COUNT };
@@ -149,6 +164,12 @@ class Match {
   Rng rng{1};
 
   void start(const MatchDef& d);
+  bool frozen = false, halted = false;  // (a game master: the bots stand still; the clock does)
+  void end();                           // ...it is over now, for whoever leads
+  float pull = 1;                       // (how strongly things fall)
+  void skill(float s);                  // all the bots, from now on
+  bool dark(bool off);                  // the power, cut or back (false: there is none here)
+  void boom(vec3 at) { blast(at, 6.4f, 190, NOONE, guns.grenade, 1.4f); }
   void step();                          // one sixtieth of a second
   Player* add(const std::string& name, int team, bool bot);
   void give(Player& p);                 // what their kit has
@@ -157,7 +178,14 @@ class Match {
   void spawn(Player& p, bool first = false);
   void hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at);
   void heal(Player& p, float much);
+  bool saves(const Player& p, const Player& q) const;  // p is a medic, and q one of his who can still be brought back
+  bool zaps(const Player& p) const { return p.held().item && p.held().item == guns.zap && p.switchT <= 0; }   // he has it in his hands
+  int toHelp(const Player& p) const;                   // ...whom, from where he stands (NOONE)
+  bool lacks(const Player& p, int item) const;         // could he do with what is in that box
   void pay(Player& p, PayWhy why, int n);
+  static int charges(const Kit& k) { return k.five.item ? 0 : k.klass == 3 ? guns.claymore : k.klass == 4 ? guns.betty : 0; }   // what a sniper, a heavy puts down for the other side
+  bool known(const Player& q, int id) const { return knownTo(pl, def.mode == M_FFA, q, id); }                   // has somebody on his side marked q
+  static bool knownTo(const std::vector<Player>& l, bool alone, const Player& q, int id) { return q.spotT > 0 && q.alive && q.spotBy < (int)l.size() && id < (int)l.size() && (q.spotBy == id || (!alone && l[q.spotBy].team == l[id].team)); }
   bool foes(const Player& a, const Player& b) const { return a.id != b.id && (def.mode == M_FFA || a.team != b.team); }
   bool sees(const Player& a, const Player& b) const;   // is any of b to be seen from a's eyes
   void say(Player& p, const std::string& t, bool team);
@@ -175,6 +203,10 @@ class Match {
   bool canDeploy(const Player& p, int where) const;
   void midway();                        // it has been going on for a while: the places near each camp are taken, one or two in the middle fought for
   int troopOf(const Player& p) const;   // which of War::troops is his (-1: none)
+  std::vector<Craft> craft;
+  struct Dug { int i0 = 0, j0 = 0, i1 = 0, j1 = 0; };
+  std::vector<Dug> dug;                 // corners of the land C4 has moved, until the picture has them
+  void heightsBack();                   // the land as it was before this match
 
  private:
   friend struct BotMind;
@@ -190,6 +222,8 @@ class Match {
   void blast(vec3 at, float reach, float much, int by, int item, float hole = 0, const std::function<float(const Player&)>& share = {});
   bool put(Player& p, bool look);       // a charge, at their feet (look: only whether there is room for it)
   void charge(Thrown& t);
+  void supply(Thrown& t);
+  void spy(Player& p);                  // through his scope: whom he has in the middle of it, his side knows of
   void trip(Thrown& t, float fuse, int by = NOONE);
   vec3 wentOff;                         // where the last blast was
   struct Bang { float t; vec3 at; int by; };
@@ -208,10 +242,27 @@ class Match {
   vec3 spawnPlace(const Player& p, float& yaw);
   bool rayBody(const Player& q, vec3 o, vec3 d, float far, float& t, bool& head) const;
   void drop(Player& p, int slot);
+  void help(Player& p, bool use);
+  bool stays(const Player& p) const;    // he is down, and a medic is near: he waits a little
   void emit(Ev e) { ev.push_back(std::move(e)); }
   std::vector<std::unique_ptr<BotMind>> minds;
   u32 ids = 1;
   size_t heard = 0;
   bool begun = false;                   // (rounds: the first of them has)
   void bots();
+  void craftBegin();
+  void craftStep();
+  void craftBots();
+  void craftRide(Player& p, const Cmd& c);
+  bool craftUse(Player& p);
+  void craftOut(Player& p);
+  int craftNear(const Player& p, float reach) const;
+  bool craftShot(vec3 from, vec3 dir, float far, float& t, int& which) const;
+  void craftHurt(int i, float much, int by, vec3 at);
+  void fireCraft(Player& p, const GunDef& d, float spread);
+  void dig(vec3 at, float r, float depth);
+  bool insertion(const Player& p, vec3& at, float& yaw) const;
+  bool c4Out(const Player& p) const;
+  void blowC4(Player& p);
+  std::vector<float> heightsWere;
 };

@@ -1,4 +1,5 @@
 #include "arms.h"
+#include "../match/guns.h"
 
 static const float VM_FOV = 68, ADS_DOWN = 0.14f, AWAY = 0.17f;
 static const vec3 SHOULDER[2] = {{0.2f, -0.29f, 0.1f}, {-0.12f, -0.31f, -0.06f}}, SWAY_PIVOT{0.1f, -0.14f, -0.32f}, CHEST{0.02f, -0.28f, 0.14f};
@@ -135,7 +136,7 @@ void Arms::update(float dt, const ArmsIn& s) {
   shotT = std::min(1.0f, shotT + dt / 0.32f);
   loaded = s.loaded;
   const Held* c = cur;
-  bool gun = c && (c->kind == HK_RIFLE || c->kind == HK_SHOTGUN || c->kind == HK_PISTOL), using_ = act.kind == 1 || act.kind == 3 || act.kind == 4;
+  bool gun = c && (c->kind == HK_RIFLE || c->kind == HK_SHOTGUN || c->kind == HK_PISTOL || c->id == guns.spy), using_ = act.kind == 1 || act.kind == 3 || act.kind == 4;
   wantAds = s.aim && gun && !using_ && !s.sprint && shotNow < 0 && awayT < 0;
   bool run = s.sprint && s.speed > 1 && !wantAds;
   float up = c && (c->bolt || c->scope) ? 0.25f : c && c->kind == HK_PISTOL ? 0.13f : c && c->kind == HK_SHOTGUN ? 0.19f : 0.17f;
@@ -153,6 +154,7 @@ void Arms::update(float dt, const ArmsIn& s) {
   viewDip = crawlT * (0.022f * std::sin(crawlPh * 2) - 0.012f); viewRoll = crawlT * 0.035f * std::sin(crawlPh);
   moveT += ((s.ground ? std::min(1.0f, s.speed / 4.3f) : 0) - moveT) * ease(12, dt);
   drawT = std::min(1.0f, drawT + dt / 0.35f);
+  zapW += ((zapOn ? 1 : 0) - zapW) * ease(zapOn ? 8 : 6, dt); zapT += dt;
   fireT += dt;
   if (s.ground && !wasGround) land.v -= 0.9f;
   wasGround = s.ground;
@@ -333,6 +335,36 @@ void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve)
       for (int k = 0; k < c.parts && k < (int)j.meshes.size(); k++) { auto p = c.part(u, k); if (p.on) put(j.meshes[k].first, r * trs(p.p, p.q, p.s), {}, 0, j.meshes[k].second ? 1 : 0); }
       for (int s = 0; s < 2; s++) h[s] = c.hand(u, s, &poseB[s], &poseMix[s]);
     }
+  } else if (cur && cur->id == guns.zap) {
+    // a paddle in either hand: before us, or down on whoever it is for
+    const Paddles& z = armory.zap;
+    const mat4 r = base * trs(rootP, rootQ);
+    const float k = ez(zapW, 0), hit = std::exp(-zapT * 9), shiver = k * zapFull * zapFull * 0.0011f + hit * 0.004f;
+    const int lit = zapT < 0.25f ? 4 : zapOn ? std::min(4, 1 + (int)(zapFull * 4)) : 1;
+    const vec3 lamp = zapT < 0.25f ? vec3(0.75f, 0.9f, 1.3f) : zapOn && lit < 4 ? vec3(1.3f, 0.62f, 0.06f) : vec3(0.12f, 1.2f, 0.32f);
+    for (int s = 0; s < 2; s++) {
+      const float g = s ? -1.0f : 1.0f;
+      vec3 p = mix(vec3(0.170f, 0.012f, 0.0f), vec3(0.108f, -0.030f, -0.085f - 0.02f * zapFull), k);
+      quat q = slerp(eulerYXZ(1.02f, 0.42f, -0.16f), eulerYXZ(0.92f, 0.10f, -0.10f), k);
+      p.z += hit * 0.05f; p.y += hit * 0.03f;
+      p = p + vec3(std::sin(time * 87 + s * 2.1f), std::sin(time * 101 + s), std::sin(time * 73 + s * 1.3f)) * shiver;
+      if (s) p.x = -p.x, q = {q.x, -q.y, -q.z, q.w};
+      const mat4 m = r * trs(p, q);
+      put(z.body, m, {}, 0); put(z.cable, m, {}, 0);
+      for (int e = 0; e < lit; e++) put(z.led[e], m, {}, 0, 0, lamp);
+      h[s] = {z.pose, p + rotate(q, {z.wrist.x * g, z.wrist.y, z.wrist.z}), q, vec3(0.40f * g, -0.26f, 0.28f)}; poseB[s] = -1;
+    }
+  } else if (cur && guns.made(cur->id)) {
+    // the blowtorch, a box, plates: in the right hand alone
+    const bool burns = cur->id == guns.torch;
+    const bool looks = cur->id == guns.spy;
+    const vec3 p = burns ? armory.torchP : looks ? armory.spyP : armory.laysP;
+    const quat q = burns ? armory.torchQ : looks ? armory.spyQ : armory.laysQ;
+    const mat4 m = base * trs(rootP, rootQ) * trs(p, q);
+    for (int k : cur->whole) put(k, m, {}, 0);
+    h[0] = {armory.zap.pose, p + rotate(q, armory.zap.wrist), q, vec3(0.42f, -0.30f, 0.26f)}; poseB[0] = -1;
+    h[1].pose = -1;
+    if (looks) h[1] = {armory.zap.pose, p + rotate(q, vec3(-0.068f - armory.zap.wrist.x, armory.zap.wrist.y, armory.zap.wrist.z)), q, vec3(-0.42f, -0.30f, 0.26f)}, poseB[1] = -1;   // (both hands: one round either barrel)
   } else if (cur) {
     const Held& w = *cur;
     mat4 r = base * trs(rootP, rootQ);

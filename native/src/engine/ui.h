@@ -56,6 +56,8 @@ class Ui {
   std::vector<int> keys;             // keys pressed since then
   bool hot(Box b) const { return cursor && b.has(mx, my) && (clips.empty() || clips.back().has(mx, my)) && !blocked; }
   bool blocked = false;              // something lies over this
+  std::vector<std::string> gold;     // names that stand in gold wherever they are written (VIPs)
+  void vip(const std::string& name) { const size_t i = name.find("[GM]"); std::string n = i == std::string::npos ? name : name.substr(i + 4); n.erase(0, n.find_first_not_of(' ')); gold.clear(); if (!n.empty()) gold.push_back(n); }
   std::string sound;                 // what the last thing touched says: hover, click
 
  private:

@@ -14,9 +14,10 @@ class Lobby {
   void live(float dt);               // the others go on, whatever is shown
   void dev(const std::string& c, const std::string& a, const std::string& b);
   int where() const { return page; }
+  void show(const std::string& n) { if (page == SHOP || page == STORE) page = ROOMS; meet(n); }   // somebody's profile
 
  private:
-  enum Page { ROOMS, ROOM, SHOP, STORE, SELF, RANKS, NAME } page = ROOMS;
+  enum Page { ROOMS, ROOM, SHOP, STORE, SELF, RANKS, NAME, CLAN } page = ROOMS;
   int tab = 0;                       // of the rooms: list, map, own
   std::vector<RoomOf> rooms;
   int look_ = -1, in = -1, rankTab = 0;
@@ -27,7 +28,11 @@ class Lobby {
   bool modes[4] = {true, true, true, true};
   std::vector<bool> maps;
   int newMode = 0, newMap = 0, newMost = 1, newMany = 2, newSkill = 1;
-  std::string newName;
+  std::string newName, clanName, clanTag;
+  bool clanNameFocus = false, clanTagFocus = false;
+  float seekT = -1;
+  std::string seekTag, seekClan;
+  int seekRank = 1000;
   bool newFocus = false;
   void top(bool& sets);
   void left();
@@ -44,6 +49,9 @@ class Lobby {
   std::string selfAt;                // which match is open ("": the list of them)
   Scroll selfGuns, selfList, selfUse;
   void ranks(Box b);
+  void clan(Box b);
+  void findRanked();
+  void seekRanked(float dt);
   void best(Box b);
   void shop(Box b, bool own, float dt);
   void page_(int which) { page = which == 0 ? SHOP : which == 1 ? STORE : ROOMS; if (which < 2) shopPick = -1; }  // out of the window, or to its other half

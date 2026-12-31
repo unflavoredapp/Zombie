@@ -12,9 +12,12 @@ void People::load(const std::string& path) {
   Json j = Json::parse(std::string_view((const char*)b.data(), b.size()));
   for (auto& p : j["players"].list()) {
     Soul& s = all[p[0].str()];
-    s = {(u32)p[1].n, p[2].i(), p[3].i(), p[4].i(), p[5].i(), p[6].i()};
+    s = {(u32)p[1].n, p[2].i(), p[3].i(), p[4].i(), p[5].i(), p[6].i(), p.size() > 7 ? p[7].i() : 0};
+    if (p.size() > 10) s.vipTill = p[8].n, s.ban = p[9].n, s.mute = p[10].n;
     if (p.size() < 7) s.heads = s.kills / 6, s.matches = std::max(s.wins, s.kills / 12);   // (of before these were counted)
   }
+  for (auto& p : j["reset"].list()) { Soul& s = was[p[0].str()]; s.xp = (u32)p[1].n; s.kills = p[2].i(); s.deaths = p[3].i(); s.wins = p[4].i(); s.heads = p[5].i(); s.matches = p[6].i(); }
+  golden(); outs();
 }
 void People::open(std::vector<std::string> l) {
   std::istringstream in(FRESH_NAMES);
@@ -29,16 +32,19 @@ void People::open(std::vector<std::string> l) {
     const Soul s = it->second;
     all.erase(it);
     Soul& q = all[is];
-    q.xp += s.xp; q.kills += s.kills; q.deaths += s.deaths; q.wins += s.wins; q.heads += s.heads; q.matches += s.matches;
+    q.xp += s.xp; q.kills += s.kills; q.deaths += s.deaths; q.wins += s.wins; q.heads += s.heads; q.matches += s.matches; q.vip |= s.vip; q.vipTill = s.vipTill; q.ban = s.ban; q.mute = s.mute;
     moved++; dirty = true;
   }
+  golden(); outs();
   if (moved) logf("people: %d of them go by a new name", moved);
 }
 void People::save() {
   if (file.empty() || !dirty) return;
   JsonOut o;
   o.open('{').key("players").open('[');
-  for (auto& [n, s] : all) if (s.xp) o.open('[').str(n).num(s.xp).num(s.kills).num(s.deaths).num(s.wins).num(s.heads).num(s.matches).close(']');
+  for (auto& [n, s] : all) if (s.xp || s.vip || s.ban > 0) o.open('[').str(n).num(s.xp).num(s.kills).num(s.deaths).num(s.wins).num(s.heads).num(s.matches).num(s.vip).num(s.vipTill).num(s.ban).num(s.mute).close(']');
+  o.close(']').key("reset").open('[');
+  for (auto& [n, s] : was) o.open('[').str(n).num(s.xp).num(s.kills).num(s.deaths).num(s.wins).num(s.heads).num(s.matches).close(']');
   o.close(']').close('}');
   if (writeFile((file + ".new").c_str(), o.s.data(), o.s.size())) moveFile((file + ".new").c_str(), file.c_str());
   dirty = false;
@@ -52,7 +58,7 @@ std::vector<std::pair<std::string, Soul>> People::best(size_t n) const {
 std::string People::someone(Rng& r, const std::vector<Seat>& but) const {
   for (int t = 0; t < 40 && !names.empty(); t++) {
     const std::string& n = t < 6 && !liked.empty() && r.chance(0.22f) ? liked[(size_t)r.i(0, (int)liked.size() - 1)] : names[(size_t)r.i(0, (int)names.size() - 1)];
-    if (t < 34 && taken && taken(n)) continue;
+    if (banned(n) || (t < 34 && taken && taken(n))) continue;
     if (std::none_of(but.begin(), but.end(), [&](const Seat& s) { return s.name == n; })) return n;
   }
   return "player" + std::to_string(r.i(100, 999));

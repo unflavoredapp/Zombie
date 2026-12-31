@@ -4,6 +4,7 @@
 #include "../game/social.h"
 #include "../base/log.h"
 #include <ctime>
+#include <cctype>
 using namespace look;
 
 Lobby lobby;
@@ -47,6 +48,7 @@ void Lobby::open() {
   rng = Rng((u64)std::time(nullptr) * 7 + 3);
   people.taken = [this](const std::string& n) { for (auto& r : rooms) for (auto& s : r.who) if (s.name == n) return true; return false; };
   fresh();
+  social.kick = [this](const std::string& n) { for (auto& r : rooms) std::erase_if(r.who, [&](const Seat& s) { return s.name == n; }); };
   maps.assign(MAPS.size(), true);
   if (profile.fresh) page = NAME;
   newName = profile.name.empty() ? "My room" : profile.name + "'s room";
@@ -72,6 +74,8 @@ void Lobby::dev(const std::string& c, const std::string& a, const std::string& b
   if (c == "dinar") profile.extraDinar = atoi(a.c_str());
   if (c == "name") profile.name = a, profile.fresh = false, page = ROOMS;
   if (c == "level") profile.xp = xpFor(atoi(a.c_str())) + 1000;
+  if (c == "clan") { profile.clan = a; profile.clanTag = b; if (profile.clanTag.size() != 4) profile.clanTag.clear(); profile.save(); page = CLAN; }
+  if (c == "ranked") findRanked();
 }
 void Lobby::go(const RoomOf& r) {
   in = -1;
@@ -123,6 +127,7 @@ void Lobby::draw(float dt, bool& sets) {
     if (page == ROOM && in >= 0 && in < (int)rooms.size()) room({x, 84, w, ui.H - 140});
     else if (page == SELF) self({x, 84, w, ui.H - 140});
     else if (page == RANKS) ranks({x, 84, w, ui.H - 140});
+    else if (page == CLAN) clan({x, 84, w, ui.H - 140});
     else {
       left();
       Box b{x + 324, 84, w - 324, ui.H - 140};
@@ -151,7 +156,15 @@ void Lobby::top(bool& sets) {
   ui.panel({x, 0, 47, 58}, {Ink(0x1b2733), Ink(0x0b1118)});
   for (int i = 0; i < 6; i++) ui.rect({x + i * 3.9f, 58 + i * 1.3f, 47 - i * 7.8f, 1.5f}, Ink(0x0b1118));
   hud.rank(x + 7, 9, 33, l.level, 1, dashesOf(profile.xp));
-  ui.text(x + 262, 18, profile.name, F_SAIRA_BOLD, 15, Ink(0xffffff), RIGHT_, 0, 1);
+  {
+    float nx = x + 262;
+    if (profile.inClan()) {
+      const std::string tag = "[" + profile.clanTag + "]";
+      ui.text(nx, 18, tag, F_SAIRA_BOLD, 13, Ink(GOLD), RIGHT_, 0, 1);
+      nx -= ui.width(tag, F_SAIRA_BOLD, 13) + 6;
+    }
+    ui.text(nx, 18, ui.cut(profile.name, F_SAIRA_BOLD, 15, std::max(40.0f, nx - (x + 58))), F_SAIRA_BOLD, 15, Ink(0xffffff), RIGHT_, 0, 1);
+  }
   char b[16];
   std::snprintf(b, sizeof b, "Lv.%02d", l.level);
   ui.text(x + 55, 33, b, F_SAIRA, 12, Ink(BRIGHT));
@@ -166,6 +179,7 @@ void Lobby::top(bool& sets) {
   float r = x + w;
   if (iconButton({r - 40, 4, 40, 38}, "ico-exit", false, 10)) app.quit();
   if (iconButton({r - 86, 4, 40, 38}, "ico-gear", sets, 10)) sets = true;
+  if (button({r - 326, 4, 90, 38}, "CLAN", page == CLAN ? S_TABON : S_PLAIN, 17)) page = CLAN, look_ = -1;
   if (button({r - 230, 4, 136, 38}, "LOBBY", page == ROOMS ? S_TABON : S_PLAIN, 17)) page = ROOMS, look_ = -1;
 }
 void Lobby::left() {
@@ -422,6 +436,82 @@ void Lobby::create(Box b) {
   for (auto& s : ui.wrap(MODES[mode].goal, F_SAIRA, 14, b.w - lw - 78)) { ui.text(x + lw + 30, yy, s, F_SAIRA, 14, Ink(0xc2d4de)); yy += 18; }
   if (button({b.x + b.w - 236, b.y + b.h - 56, 212, 40}, "START", S_GOLD, 20)) { static const int N[3] = {8, 16, 24}; static const float S[3] = {0.25f, 0.5f, 0.8f}; RoomOf r; r.name = newName; r.map = l[newMap]->id; r.mode = mode; r.most = N[newMost]; if (mode == M_WAR) { static const int B[3] = {32, 64, 120}; r.most = B[newMany]; } r.skill = S[newSkill]; r.mine = true; go(r); }
 }
+void Lobby::findRanked() {
+  if (!profile.inClan()) { note = "Create a clan before ranked matchmaking"; noteT = 0; return; }
+  if (seekT >= 0) return;
+  static const char* TAGS[] = {"RAVN", "IRON", "WOLF", "NOVA", "APEX", "DUST", "BOLT", "HAWK"};
+  static const char* NAMES[] = {"Raven Guard", "Iron Line", "Wolf Pack", "Nova Six", "Apex Crew", "Dust Kings", "Bolt Squad", "Hawk Eye"};
+  int i = RNG.i(0, 7);
+  seekTag = TAGS[i];
+  seekClan = NAMES[i];
+  seekRank = clampv(profile.clanRank + RNG.i(-140, 140), 100, 3000);
+  seekT = 0;
+  page = CLAN;
+  logf("clan: looking for a ranked match near %d", profile.clanRank);
+}
+void Lobby::seekRanked(float dt) {
+  if (seekT < 0 || play.show != Play::NONE) return;
+  seekT += dt;
+  if (seekT <= 2.6f) return;
+  seekT = -1;
+  std::string map = hasMap("harrow") ? "harrow" : "";
+  if (map.empty()) for (auto& m : MAPS) if (hasMap(m.id)) { map = m.id; break; }
+  if (map.empty() || !profile.inClan()) return;
+  const float skill = clampv(0.48f + (seekRank - profile.clanRank) / 700.0f, 0.28f, 0.88f);
+  in = -1;
+  play.start(M_TDM, map, 12, skill);
+  play.ranked = true;
+  play.foeRank = seekRank;
+  play.foeTag = seekTag;
+  play.foeClan = seekClan;
+  logf("clan: ranked against %s [%s] at %d", seekClan.c_str(), seekTag.c_str(), seekRank);
+}
+void Lobby::clan(Box b) {
+  plate(b, 0.95f);
+  float x = b.x + 28, y = b.y + 28;
+  ui.text(x, y + 16, "CLAN", F_OSWALD, 24, Ink(0xffffff));
+  ui.text(x + 78, y + 15, "A tag of four letters or digits, shown beside your name", F_SAIRA, 13.5f, Ink(DIM));
+  y += 48;
+  if (!profile.inClan()) {
+    ui.text(x, y, "Clan name", F_SAIRA_BOLD, 12.5f, Ink(DIM));
+    typed({x, y + 10, 340, 36}, clanName, clanNameFocus, 18, "What the clan is called");
+    ui.text(x + 360, y, "Tag", F_SAIRA_BOLD, 12.5f, Ink(DIM));
+    typed({x + 360, y + 10, 120, 36}, clanTag, clanTagFocus, 4, "TAG");
+    std::string tag;
+    for (char c : clanTag) if (std::isalnum((u8)c) && tag.size() < 4) tag += (char)std::toupper((u8)c);
+    if (tag != clanTag) clanTag = tag;
+    std::string name = clanName;
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    const bool ok = name.size() >= 3 && clanTag.size() == 4;
+    if (button({x, y + 64, 180, 40}, "CREATE CLAN", S_GOLD, 16, ok) && ok) {
+      profile.clan = name; profile.clanTag = clanTag; profile.clanRank = 1000; profile.clanWins = profile.clanLosses = 0; profile.save();
+      note = "Clan [" + profile.clanTag + "] is yours"; noteT = 0;
+    }
+    if (!ok) ui.text(x, y + 122, "Name at least 3 letters, tag exactly 4", F_SAIRA, 13, Ink(DIM));
+    ui.text(x, y + 168, "Ranked matchmaking is for clans. Create one, then search.", F_SAIRA, 14, Ink(0xc2d4de));
+    return;
+  }
+  ui.text(x, y + 8, profile.clan, F_OSWALD, 28, Ink(0xffffff));
+  ui.text(x, y + 40, "[" + profile.clanTag + "]", F_SAIRA_BOLD, 18, Ink(GOLD));
+  ui.text(x + 90, y + 40, "Rating " + std::to_string(profile.clanRank), F_SAIRA_BOLD, 16, Ink(BRIGHT));
+  ui.text(x, y + 70, std::to_string(profile.clanWins) + " won    " + std::to_string(profile.clanLosses) + " lost", F_SAIRA, 14, Ink(0xc2d4de));
+  if (seekT < 0) {
+    if (button({x, y + 100, 220, 42}, "FIND RANKED MATCH", S_MAIN, 16)) findRanked();
+    if (button({x + 236, y + 100, 140, 42}, "LEAVE CLAN", S_RED, 15)) {
+      profile.clan.clear(); profile.clanTag.clear(); profile.save();
+      clanName.clear(); clanTag.clear();
+      note = "You left the clan"; noteT = 0;
+    }
+    ui.text(x, y + 162, "Ranked is team deathmatch against a clan near your rating.", F_SAIRA, 14, Ink(0xc2d4de));
+    ui.text(x, y + 182, "Winning raises the rating. Losing, or leaving the match, lowers it.", F_SAIRA, 14, Ink(0xc2d4de));
+  } else {
+    ui.text(x, y + 108, "Searching for a clan near rating " + std::to_string(profile.clanRank), F_SAIRA_BOLD, 16, Ink(BRIGHT));
+    const int dots = 1 + ((int)(seekT * 3) % 3);
+    ui.text(x, y + 134, std::string(dots, '.'), F_SAIRA_BOLD, 18, Ink(GOLD));
+    if (button({x, y + 168, 140, 40}, "CANCEL", S_PLAIN, 15)) seekT = -1;
+  }
+}
 void Lobby::naming() {
   ui.rect({0, 0, ui.W, ui.H}, Ink(0x04080c, 0.55f));
   float w = 440, h = 230, x = ui.W / 2 - w / 2, y = ui.H / 2 - h / 2;
@@ -430,7 +520,11 @@ void Lobby::naming() {
   header({x, y, w, 42}, "WELCOME");
   ui.text(x + 24, y + 76, "What do the others call you?", F_SAIRA, 15, Ink(0xd6e3ea));
   bool enter = typed({x + 24, y + 92, w - 48, 42}, name, nameFocus, 18, "Your name");
-  bool ok = !name.empty();
+  std::string low;
+  for (char c : name) if (c != ' ') low += (char)tolower((u8)c);
+  const bool tag = low.find("[gm") != std::string::npos;
+  if (tag) ui.text(x + 24, y + 152, "The GM tag cannot be used in a name", F_SAIRA, 13, Ink(0xff7a5c));
+  bool ok = !name.empty() && !tag;
   if ((button({x + 24, y + h - 62, w - 48, 40}, "Go in", S_MAIN, 17, ok) || enter) && ok) { profile.name = name; profile.fresh = false; profile.save(); newName = name + "'s room"; page = ROOMS; }
 }
 

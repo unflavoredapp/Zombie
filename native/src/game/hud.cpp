@@ -22,6 +22,14 @@ float keyCap(float x, float y, const std::string& k, float size, float a) {
   return w;
 }
 bool Hud::gunPic(Box b, int item, Ink c, float grey) {
+  // (nobody has painted one of this: it is looked at as it is)
+  if (guns.made(item)) {
+    const Tex* t = gallery.weapon(item, 0, 0);
+    if (!t) return false;
+    const float k = std::min(b.w / Gallery::GW, b.h / Gallery::GH), w = Gallery::GW * k, h = Gallery::GH * k;
+    ui.tex({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, t->srv, c, 0, grey);
+    return true;
+  }
   std::string n = "guns/" + std::to_string(item == guns.hp ? 151 : item == guns.sp ? 152 : item);
   const Pic* p = ui.picture(n);
   if (!p) return false;
@@ -292,6 +300,12 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     const bool four = p.mode == M_WAR && p.pl[i].squad == p.mine.squad;
     arrow(o.yaw, (all ? 6.2f : 5.4f) * (four ? 1 : small), shot ? Ink(0xffd34d) : four ? Ink(0xffffff, 0.95f) : pal ? Ink(0x04240f, 0.95f) : Ink(0x06182c, 0.95f), pal ? Ink(0x35f07c) : Ink(0x4aa6ff));
   }
+  // those of the other side somebody of ours has marked
+  if (p.show == Play::LIVE) for (size_t i = 0; i < stage.now.size() && i < p.pl.size(); i++) {
+    const One& o = stage.now[i];
+    if (!(o.f & O_ALIVE) || (int)i == p.me || !(p.mode == M_FFA || o.team != p.mine.team) || !Match::knownTo(p.pl, p.mode == M_FFA, p.pl[i], p.me) || !at(o.p, x, y)) continue;
+    arrow(o.yaw, all ? 6.6f : 5.8f, Ink(0x2a0402, 0.95f), Ink(0xff3226));
+  }
   if (p.mode == M_WAR) marks();
   if (p.show == Play::LIVE || (me.f & O_ALIVE && stage.eyes.who != NOONE && (p.mode != M_FFA && me.team == p.mine.team))) {
     at(me.p, x, y);
@@ -322,7 +336,7 @@ void Hud::feed(Play& p) {
   }
 }
 void Hud::chat(Play& p) {
-  float x = 17, y = ui.H - 100;
+  float x = 17, y = ui.H - 100 - 7 * sat(apShown / 4);
   if (typing) {
     std::string who = typingTeam ? "Team" : "All";
     ui.panel({x, y - 15, 330, 20}, {Ink(0x081016, 0.86f), Ink(0x081016, 0.86f), 0, 1, Ink(TEAL, 0.7f)});
@@ -367,8 +381,8 @@ void Hud::panel(Play& p) {
   // what is held, and what is in it
   const Carry& c = m.held();
   const GunDef* d = guns.of(c.item);
-  ItemKind k = p.pl.empty() ? IK_NONE : !c.item ? IK_NONE : c.item == guns.hp || c.item == guns.sp ? IK_SHOT : d && d->melee ? IK_MELEE : d && d->thrown ? IK_THROW : IK_GUN;
-  std::string name = c.item == guns.hp ? "HP shot" : c.item == guns.sp ? "SP shot" : c.item == guns.grenade ? "Frag grenade" : d ? d->name : "";
+  ItemKind k = p.pl.empty() ? IK_NONE : !c.item ? IK_NONE : c.item == guns.hp || c.item == guns.sp ? IK_SHOT : c.item == guns.zap ? IK_ZAP : c.item == guns.torch ? IK_TORCH : c.item == guns.spy ? IK_SPY : guns.placed(c.item) ? IK_THROW : d && d->melee ? IK_MELEE : d && d->thrown ? IK_THROW : IK_GUN;
+  std::string name = c.item == guns.hp ? "HP shot" : c.item == guns.sp ? "SP shot" : guns.made(c.item) ? guns.made(c.item) : c.item == guns.grenade ? "Frag grenade" : d ? d->name : "";
   float ns = 10;
   while (ns > 7 && ui.width(name, F_MICHROMA, ns) > 140) ns -= 0.5f;
   ui.text(x + 84, y + 13, name, F_MICHROMA, ns, WHITE, LEFT_, -0.01f, 1);
@@ -377,12 +391,15 @@ void Hud::panel(Play& p) {
     std::string sp = " / " + std::to_string(c.spare);
     float sw = ui.width(sp, F_MICHROMA, 12.5f, -0.02f);
     int full = guns.magOf(*d, c.parts);
-    Ink a = c.mag == 0 ? Ink(0xff5a48) : c.mag <= std::max(1, full / 4) ? Ink(0xffc44d) : WHITE;
+    Ink a = c.mag == 0 ? Ink(0xff5a48) : c.mag < full && c.mag <= std::max(1, full / 4) ? Ink(0xffc44d) : WHITE;
     if (m.reloadT > 0) a = a.fade(0.55f);
     ui.text(R, y + 37, sp, F_MICHROMA, 12.5f, Ink(0xeaf6fa), RIGHT_, -0.02f, 1);
     ui.text(R - sw, y + 37, three(c.mag), F_MICHROMA, 24, a, RIGHT_, -0.03f, 1);
     if (m.reloadT > 0 && m.reloadAll > 0) ui.rect({R - 118, y + 40.5f, 118 * sat(1 - m.reloadT / m.reloadAll), 1.8f}, Ink(TEAL));
   } else if (k == IK_THROW || k == IK_SHOT) ui.text(R, y + 37, three(c.spare), F_MICHROMA, 24, WHITE, RIGHT_, -0.03f, 1);
+  else if (k == IK_ZAP) ui.text(R, y + 36, m.helpT > 0 ? std::to_string((int)(100 * sat(m.helpT / HELP_T))) + "%" : "READY", F_MICHROMA, m.helpT > 0 ? 20 : 15, m.helpT > 0 ? Ink(0xffc44d) : Ink(0x35d07c), RIGHT_, -0.03f, 1);
+  else if (k == IK_SPY) { int n = 0; for (auto& q : p.pl) n += q.used && q.spotT > 0 && q.spotBy == p.me; ui.text(R, y + 36, n ? std::to_string(n) + " MARKED" : "READY", F_MICHROMA, n ? 12 : 15, n ? Ink(0xffa03c) : Ink(0x35d07c), RIGHT_, -0.03f, 1); }
+  else if (k == IK_TORCH) ui.text(R, y + 36, m.torch ? "LIT" : "READY", F_MICHROMA, 15, m.torch ? Ink(0x6fc2ff) : Ink(0x35d07c), RIGHT_, -0.03f, 1);
   else ui.text(R, y + 37, "---", F_MICHROMA, 20, Ink(0xeaf6fa, 0.5f), RIGHT_, -0.03f, 1);
   // health and breath, ten blocks each
   hpShown += (m.hp - hpShown) * ease(18, ui.dt); spShown += (m.stamina - spShown) * ease(20, ui.dt);
@@ -401,13 +418,23 @@ void Hud::panel(Play& p) {
   float pulse = low ? 0.75f + 0.25f * std::sin(ui.time * 9) : 1;
   bar(y + 45.5f, "HP", hpShown, hpLost, Ink(0xff5b4a, pulse), Ink(0xb3150d, pulse));
   bar(y + 55.5f, "SP", spShown, spShown, m.tired ? Ink(0x7f8c99) : Ink(0x6fb6ff), m.tired ? Ink(0x4c5762) : Ink(0x1f6fe0));
+  // what his plates still take: over it all, only while he has any
+  apShown += (m.armor - apShown) * ease(18, ui.dt);
+  if (apShown > 0.5f) {
+    const float by = y - 15, bx = x + 105, bw = R - bx, g = 1.6f, one = (bw - g * 9) / 10, a = sat(apShown / 4);
+    ui.shade({x, by - 3, w, 13}, Ink(0x17505f, 0.72f * a), Ink(0x17505f, 0.2f * a)); ui.rect({x, by - 3, 1.6f, 13}, Ink(0xdfe9ee, a));
+    ui.text(bx - 5, by + 6.6f, "ARMOR", F_MICHROMA, 8.4f, Ink(0xffffff, a), RIGHT_, 0, 1);
+    for (int i = 0; i < 10; i++) { const float q = bx + i * (one + g), f = sat(apShown / ARMOR * 10 - i); ui.rect({q, by, one, 6.4f}, Ink(0x061014, 0.72f * a)); if (f > 0) ui.panel({q, by, one * f, 6.4f}, {Ink(0xf2f7fa, a), Ink(0x8fa3af, a)}); }
+  }
   // the two badges
   float tx = x + w + 6, th = 30, ty = ui.H - 14 - th;
   ui.panel({tx, ty, 58, th}, {Ink(0x114a56, 0.92f), Ink(0x072028, 0.92f), 0, 1, Ink(0x2fa3b4)});
   ui.textIn({tx, ty + 3, 58, 11}, "CLOSED", F_MICHROMA, 7, Ink(0x7fe3ff)); ui.textIn({tx, ty + 13, 58, 14}, "BETA", F_MICHROMA, 11, WHITE);
   tx += 63;
+  if (!profile.isVip()) tx -= 43; else {
   ui.panel({tx, ty, 38, th}, {Ink(0x705012, 0.94f), Ink(0x2c1e08, 0.94f), 0, 1, Ink(0xc79a35)});
   ui.pic({tx + 11, ty + 4, 16, 9.3f}, "vipcrown", Ink(0xffd34d)); ui.textIn({tx, ty + 13, 38, 14}, "VIP", F_MICHROMA, 10, Ink(0xffe9a8));
+  }
   // friends are in it: everything counts twice
   if (m.gain > 1) {
     tx += 43;
@@ -425,7 +452,7 @@ void Hud::carried(Play& p) {
     const Carry& c = m.slot[i];
     bool on = i == m.cur, none = !c.item;
     float h = i < 2 ? 50 : 36, x = on ? x0 - 42 : x0;
-    if (none && i > 5) break;
+    if (none && i > 4) continue;
     if (on) {
       ui.panel({x, y, w, h}, {Ink(0x145467, 0.92f * listA), Ink(0x0c3a49, 0.9f * listA), 3, 1.3f, Ink(0x8cf0f8, 0.85f * listA)});
       ui.glow({x, y, w, h}, Ink(0x3fd8f0, 0.10f * listA), 10, 3);
@@ -435,6 +462,8 @@ void Hud::carried(Play& p) {
     if (!none) {
       gunPic({x + 34, y + 3, w - 46, h - 6}, c.item, Ink(1, 1, 1, listA * (on ? 1 : 0.86f)));
       if (i > 2 && c.spare > 0 && c.item != 0 && !c.mag) { std::string n = "+" + std::to_string(c.spare); ui.panel({x + 9, y + h - 15, ui.width(n, F_MICHROMA, 7.4f) + 6, 11}, {Ink(0x1f9fb6, listA), Ink(0x15788b, listA)}); ui.text(x + 12, y + h - 6.6f, n, F_MICHROMA, 7.4f, Ink(0xffffff, listA)); }
+      // (put down: until he has another)
+      if (guns.lays(c.item) && c.spare <= 0) ui.text(x + 9, y + h - 6.6f, std::to_string((int)std::ceil(std::max(0.0f, LAY_BACK - c.backT))) + "s", F_MICHROMA, 7.4f, Ink(0xffc44d, listA), LEFT_, 0, 1);
     }
     y += h + 5.6f;
   }
@@ -443,7 +472,16 @@ void Hud::carried(Play& p) {
 // ---------------------------------------------------------------- the middle of it
 void Hud::aim(Play& p) {
   const float X = ui.W / 2, Y = ui.H / 2;
-  if (stage.scoped) {
+  if (stage.scoped && stage.me.item == guns.spy) {
+    // (binoculars: two rounds of the world side by side, one into the other, and nothing in the middle of them)
+    const float r = ui.H * 0.47f, off = ui.H * 0.31f;
+    for (int s = -1; s <= 1; s += 2) {
+      ui.clip({s < 0 ? 0 : X, 0, X, ui.H});
+      ui.ring(X + s * off, Y, r + ui.W, ui.W, Ink(0, 0, 0, 1));
+      for (int k = 0; k < 6; k++) ui.ring(X + s * off, Y, r + 1, 3.0f + k * 3.0f, Ink(0, 0, 0, 0.16f));
+      ui.unclip();
+    }
+  } else if (stage.scoped) {
     // the scope's own picture: a disc of the world, black round it, its hair lines
     float r = ui.H * SCOPE_R;
     ui.ring(X, Y, r + ui.W, ui.W, Ink(0, 0, 0, 1));
@@ -452,7 +490,7 @@ void Hud::aim(Play& p) {
     ui.line(X - r * 0.36f, Y, X + r * 0.36f, Y, 1, Ink(0x0a0d10)); ui.line(X, Y - r * 0.36f, X, Y + r * 0.36f, 1, Ink(0x0a0d10));
     for (int i = 1; i < 5; i++) ui.line(X - 4, Y + i * r * 0.07f, X + 4, Y + i * r * 0.07f, 1, Ink(0x0a0d10));
     ui.ring(X, Y, 1.8f, 1.8f, Ink(0xff3a24));
-  } else if (p.show == Play::LIVE && stage.ads < 0.6f && !(stage.me.f & O_SPRINT) && !p.mine.actT) {
+  } else if (p.show == Play::LIVE && stage.ads < 0.6f && stage.me.item != guns.spy && !(stage.me.f & O_SPRINT) && !p.mine.actT && p.mine.helpT <= 0) {
     const GunDef* d = guns.of(stage.me.item);
     bool gun = d && !d->melee && !d->thrown;
     float a = 1 - sat(stage.ads * 2.5f), g = gun ? clampv(std::tan(stage.spread) / std::tan(stage.cam.fov / 2) * ui.H / 2, 3.0f, 170.0f) : 4;
@@ -482,8 +520,9 @@ void Hud::aim(Play& p) {
     const GunDef* d = guns.of(c.item);
     if (d && !d->melee && !d->thrown && p.mine.reloadT <= 0) {
       if (c.mag == 0 && c.spare == 0) ui.text(X, Y + 58, "NO AMMO", F_SAIRA_BOLD, 13, Ink(0xff6a55), MID_, 0.04f, 1);
-      else if (c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
+      else if (c.spare > 0 && c.mag < guns.magOf(*d, c.parts) && c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
     }
+    if (p.mine.spotT > 0 && p.mine.guardT <= 0) { const std::string t = "They have marked you"; ui.text(X, ui.H * 0.76f, t, F_SAIRA_BOLD, 13, Ink(0xffa03c, sat(p.mine.spotT * 1.5f) * (0.7f + 0.3f * std::sin(ui.time * 6))), MID_, 0.02f, 1); }
     if (p.mine.guardT > 0 && !p.devSafe && p.mine.actT <= 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
   }
 }
@@ -499,7 +538,38 @@ void Hud::heads(Play& p) {
     const One& o = stage.now[i];
     if (!(o.f & O_USED) || !(o.f & O_ALIVE) || (int)i == eyes) continue;
     bool foe = p.mode == M_FFA || o.team != ours;
-    if (foe && !(p.show == Play::LIVE && i < p.seenT.size() && p.seenT[i] < 0.28f)) continue;
+    // (marked: seen through anything, by all of the side that knows of him)
+    const bool boxed = (p.show == Play::LIVE || p.show == Play::WATCH) && (foe ? p.gm.esp > 0 || (int)i == p.gmHeld || (int)i == p.gmOver : p.gm.esp > 1 || (int)i == p.gmHeld || (int)i == p.gmOver);   // (a game master sees everybody)
+    const bool marked = boxed || (foe && p.show == Play::LIVE && Match::knownTo(p.pl, p.mode == M_FFA, p.pl[i], p.me));
+    const bool inSight = p.show == Play::LIVE && i < p.seenT.size() && p.seenT[i] < 0.28f;
+    if (marked) {
+      const float a = boxed ? 1 : sat(p.pl[i].spotT * 1.5f);
+      const u32 tone = foe ? 0xff2a1e : 0x3f9dff;
+      const vec3 head = stage.headOf((int)i);
+      float x, y, l;
+      if (boxed || (stage.scoped && stage.me.item == guns.spy)) {
+        // (all of him, through whatever he is behind)
+        const bool flat = o.st == LIES_DOWN;
+        const float half = flat ? 0.80f : 0.43f, top = std::max(0.45f, head.y - o.p.y + 0.31f);
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        int n = 0;
+        for (int k = 0; k < 8; k++) if (spot(p, o.p + vec3(k & 1 ? half : -half, k & 2 ? top : -0.04f, k & 4 ? half : -half), x, y, &l)) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y), n++;
+        if (n > 3) {
+          const Box b{x0, y0, std::max(6.0f, x1 - x0), std::max(9.0f, y1 - y0)};
+          ui.panel({b.x - 1.2f, b.y - 1.2f, b.w + 2.4f, b.h + 2.4f}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 0, 3.6f, Ink(0, 0, 0, 0.55f * a)});
+          ui.panel(b, {Ink(tone, 0.09f * a), Ink(tone, 0.09f * a), 0, boxed ? 1.4f : 2.0f, Ink(tone, a)});
+          if (boxed) { const float hp = sat(p.pl[i].hp / 100); ui.rect({b.x - 6, b.y, 3, b.h}, Ink(0, 0, 0, 0.7f)); ui.rect({b.x - 6, b.y + b.h * (1 - hp), 3, b.h * hp}, Ink(0xff3b28).mixed(Ink(0x45e06a), hp)); }
+          ui.text(b.x + b.w / 2, b.y - 6, p.pl[i].name, F_SAIRA_BOLD, 12, Ink(0xffd0c8, a), MID_, 0, 1.2f);
+          ui.text(b.x + b.w / 2, b.y + b.h + 14, std::to_string((int)l) + "m", F_SAIRA_BOLD, 11, foe ? Ink(0xff8a7c, a) : Ink(0xa9d2ff, a), MID_, 0, 1.2f);
+        }
+      } else if (spot(p, head + vec3(0, 0.34f, 0), x, y, &l)) {
+        const float s = clampv(9.0f - l * 0.025f, 6.0f, 9.0f);
+        tri(x, y - s * 1.5f, s, Ink(0xff2f22, a));
+        if (l > 12) ui.text(x, y - s * 1.5f - 5, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xffd0c8, a), MID_, 0, 1);
+      }
+      continue;
+    }
+    if (foe && !inSight) continue;
     float x, y, l;
     if (!spot(p, stage.headOf((int)i) + vec3(0, 0.34f, 0), x, y, &l)) continue;
     const bool four = p.mode == M_WAR && !foe && i < p.pl.size() && p.pl[i].squad == p.mine.squad;
@@ -519,6 +589,19 @@ void Hud::heads(Play& p) {
     ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : pal ? Ink(0xd8ffe6, na) : Ink(0xe0efff, na), LEFT_, 0, 1);
     rank(tx + nw + 5, ty - 10.5f, 12, q.level, na);
     ui.text(tx + nw + 20, ty - 0.5f, lv, F_SAIRA_BOLD, 10, Ink(0xe8eef0, na), LEFT_, 0, 1);
+  }
+  // for a medic: whom he can still bring back, how far off they lie and how much time there is
+  if (p.show == Play::LIVE && p.mine.kit.medic && p.mode != M_FFA) for (auto& q : p.pl) {
+    if (!q.used || q.alive || q.id == p.me || q.team != p.mine.team || q.downT < 0.7f || (q.downT > DOWN_T && q.helpedBy == NOONE)) continue;
+    float x, y, l;
+    if (!spot(p, q.fell + vec3(0, 0.75f, 0), x, y, &l) || l > 45) continue;
+    const float left = sat(1 - q.downT / DOWN_T), a = q.helpedBy != NOONE && q.helpedBy != p.me ? 0.4f : l > 25 ? 0.7f : 0.95f, r = 10;
+    const Ink c = left < 0.35f ? Ink(0xff5a3c, a) : Ink(0x35d07c, a);
+    ui.panel({x - r, y - r, 2 * r, 2 * r}, {Ink(0x07161a, 0.85f * a), Ink(0x07161a, 0.85f * a), 4, 1.4f, c});
+    ui.rect({x - 2, y - 6, 4, 12}, c); ui.rect({x - 6, y - 2, 12, 4}, c);
+    ui.rect({x - r, y + r + 3, 2 * r, 3}, Ink(0, 0, 0, 0.6f * a)); ui.rect({x - r, y + r + 3, 2 * r * left, 3}, c);
+    ui.text(x, y + r + 17, std::to_string((int)l) + "m", F_SAIRA, 10, Ink(0xe6f3ee, a), MID_, 0, 1);
+    if (l < 12) ui.text(x, y - r - 5, q.name, F_SAIRA_BOLD, 11.5f, Ink(0xd8ffe6, a), MID_, 0, 1);
   }
   // the charges of one's own side, so that nobody walks into them
   for (auto& t : stage.thrown) {
@@ -634,6 +717,22 @@ static int viewers(const Player& q) {
     n += who != q.name && (int)(hashU32(h ^ (u32)hashStr(q.name) ^ ((u32)((ui.time + (float)(h % 997)) / every) * 2654435761u)) % 100) < odds;
   }
   return n;
+}
+void Hud::down(Play& p, float y) {
+  if (p.spect || p.mine.alive || p.mode == M_FFA || p.board.phase != Match::PLAY || (p.mine.downT > DOWN_T && p.mine.helpedBy == NOONE)) return;
+  std::string t;
+  if (p.mine.helpedBy != NOONE) t = p.pl[p.mine.helpedBy].name + " is reviving you";
+  else {
+    float best = 30;
+    for (auto& q : p.pl) if (q.used && q.alive && q.kit.medic && q.team == p.mine.team && dist(q.p, p.mine.fell) < best) best = dist(q.p, p.mine.fell), t = "Medic " + q.name + " is " + std::to_string((int)best) + " m away";
+  }
+  if (t.empty()) return;
+  const float w = ui.width(t, F_SAIRA_BOLD, 14) + 46, x = ui.W / 2 - w / 2, left = p.mine.helpedBy != NOONE ? sat(p.pl[p.mine.helpedBy].helpT / HELP_T) : sat(1 - p.mine.downT / DOWN_T);
+  const Ink c(0x35d07c);
+  ui.panel({x, y, w, 27}, {Ink(0x07161a, 0.92f), Ink(0x07161a, 0.92f), 3, 1.2f, c});
+  ui.rect({x + 16, y + 6, 4, 12}, c); ui.rect({x + 12, y + 10, 12, 4}, c);
+  ui.text(x + 33, y + 17, t, F_SAIRA_BOLD, 14, WHITE, LEFT_, 0, 1);
+  ui.rect({x + 2, y + 23, (w - 4) * left, 2.5f}, c);
 }
 void Hud::recorder(Play& p) {
   float W = ui.W, H = ui.H, k = sat(p.replayAt);
@@ -778,10 +877,28 @@ void Hud::scoreboard(Play& p, float a) {
 void Hud::draw(Play& p, float fps) {
   if (p.show == Play::NONE || p.show == Play::LOADING || !p.map()) return;
   if (p.then()) { recorder(p); return; }
-  if (p.show == Play::ENDED) return;
+  if (p.show == Play::ENDED || p.gm.clean) return;
   if (p.show != Play::FALLING && p.show != Play::JOIN) heads(p);
   if (p.show == Play::LIVE) { aim(p); hurt(p); }
   if (!p.classScreen) { top(p); bombs(p); if (p.mode == M_WAR) war(p); info(p, fps); }
+  // (one of ours at our feet)
+  if (p.show == Play::LIVE && !p.classScreen && p.mine.kit.medic && (p.mine.helpT > 0 || p.board.help != NOONE)) {
+    const int k_ = p.mine.helpT > 0 ? p.mine.helps : p.board.help;
+    const std::string who = k_ != NOONE && k_ < (int)p.pl.size() ? p.pl[k_].name : "";
+    const float X = ui.W / 2, y = ui.H * 0.62f;
+    if (p.mine.helpT > 0) {
+      ui.text(X, y + 4, "Reviving " + who, F_SAIRA_BOLD, 14, WHITE, MID_, 0, 1.5f);
+      ui.rect({X - 100, y + 12, 200, 8}, DARK); ui.rect({X - 99, y + 13, 198 * sat(p.mine.helpT / HELP_T), 6}, Ink(0x35d07c));
+    } else {
+      const bool out = p.mine.held().item == guns.zap;
+      const std::string k = settings.label(out ? A_USE : A_SLOT9), t = out ? "Hold to revive " + who : "Take out the defibrillator to revive " + who;
+      const float a = ui.width(k, F_SAIRA_BOLD, 14) + 14, w = a + 9 + ui.width(t, F_SAIRA_BOLD, 14), x = X - w / 2;
+      ui.panel({x, y, a, 22}, {Ink(0x35d07c, 0.95f), Ink(0x35d07c, 0.95f), 3}); ui.textIn({x, y, a, 22}, k, F_SAIRA_BOLD, 14, Ink(0x06180f));
+      ui.text(x + a + 9, y + 16, t, F_SAIRA_BOLD, 14, WHITE, LEFT_, 0, 1.5f);
+    }
+  }
+  if (p.show == Play::LIVE && !p.classScreen && p.tookT < 2.4f) ui.text(ui.W / 2, ui.H * 0.845f, p.tookText, F_SAIRA_BOLD, 14, Ink(0xbdf3d2, sat((2.4f - p.tookT) * 2)), MID_, 0, 1.5f);
+  if (p.show == Play::WATCH && !p.classScreen) down(p, ui.H * 0.7f);
   // (what is there to be used, where one stands and looks)
   if (p.show == Play::LIVE && !p.classScreen && p.board.panel) {
     const std::string k = settings.label(A_USE), t = "Cut the power";

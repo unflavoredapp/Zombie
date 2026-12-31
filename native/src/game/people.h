@@ -1,10 +1,13 @@
 // The others, by name: what the bots have earned so far among themselves and with us (data/players.json). All of them began at level 1.
 #pragma once
 #include "profile.h"
+#include <algorithm>
+#include <ctime>
 #include <functional>
+#include <map>
 #include <unordered_map>
 
-struct Soul { u32 xp = 0; int kills = 0, deaths = 0, wins = 0, heads = 0, matches = 0; };
+struct Soul { u32 xp = 0; int kills = 0, deaths = 0, wins = 0, heads = 0, matches = 0, vip = 0; double vipTill = 0, ban = 0, mute = 0; };   // (until when, 0: a VIP for good, not banned, not muted)
 struct Seat { std::string name; int team = 0, kills = 0, deaths = 0; bool up = true; int row = 0; };   // a place in a room that is taken
 class People {
  public:
@@ -15,6 +18,14 @@ class People {
   int level(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 1 : levelAt(it->second.xp).level; }
   u32 xpOf(const std::string& name) const { auto it = all.find(name); return it == all.end() ? 0 : it->second.xp; }
   std::vector<std::pair<std::string, Soul>> best(size_t n) const;
+  std::vector<std::string> gold;                      // who of them is a VIP
+  void vip(const std::string& name, bool is, double till = 0) { Soul& s = of(name); s.vip = is; s.vipTill = is ? till : 0; golden(); }
+  std::map<std::string, Soul> was;                    // what those had who have been set back to nothing
+  std::vector<std::string> out;                       // who of them is banned
+  void outs() { out.clear(); for (auto& [n, s] : all) if (s.ban > 0) out.push_back(n); }
+  bool banned(const std::string& n) const { return !out.empty() && std::find(out.begin(), out.end(), n) != out.end(); }
+  bool muted(const std::string& n) const { auto it = all.find(n); return it != all.end() && it->second.mute > 0 && it->second.mute > (double)std::time(nullptr); }
+  void golden() { gold.clear(); for (auto& [n, s] : all) if (s.vip) gold.push_back(n); }
   std::vector<std::string> names;                     // everybody there is
   void open(std::vector<std::string> old);            // (as words.json has them: most are called something else by now, and what they had earned goes with them)
   std::string now(const std::string& n) const { auto it = renamed.find(n); return it == renamed.end() ? n : it->second; }

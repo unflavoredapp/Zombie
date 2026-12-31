@@ -7,6 +7,7 @@
 #include "app.h"
 #include "../engine/land.h"
 #include "../screens/screens.h"
+#include "../screens/gm.h"
 extern "C" __declspec(dllimport) unsigned __stdcall timeBeginPeriod(unsigned);
 extern "C" __declspec(dllimport) unsigned __stdcall timeEndPeriod(unsigned);
 #include <cstdlib>
@@ -197,6 +198,9 @@ bool App::frame() {
   ui.down = window.down[K_MOUSE1]; ui.pressed = window.was(K_MOUSE1); ui.typed = window.typed;
   ui.keys.assign(window.pressed.begin(), window.pressed.end());
 
+  // (the arrows and Enter are the game master's menu's while it is open: he does not walk with them)
+  if (gmPanel.open) for (int k : {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK}) { window.down[k] = false; std::erase(window.pressed, (u16)k); }
+  if (gmPanel.open && gmPanel.typing) std::erase_if(window.pressed, [](u16 k) { return (k >= '0' && k <= '9') || (k >= VK_NUMPAD0 && k <= VK_NUMPAD9); });   // (a number for the menu, not a weapon)
   bool busy = screens_.wantsMouse();
   bool on = play.show != Play::NONE && play.show != Play::LOADING;
   window.hold(on && !busy && window.front && !play.over());
@@ -211,6 +215,7 @@ bool App::frame() {
     stage.show(scene.at, scene.at, 1, dt, scene.eyes);
     fx.step(dt, stage.match ? &stage.match->world : nullptr);
   } else
+  if (devKeys) play.frame(dt, on && !busy); else   // (a script holds a key, whichever window is in front)
 #endif
   play.frame(dt, on && !busy && window.front);
   const double p1 = now();
@@ -359,21 +364,22 @@ void App::script() {
     char w[4][64] = {};
     int n = sscanf(s.c_str(), "%63s %63s %63s %63s", w[0], w[1], w[2], w[3]);
     std::string c = w[0];
-    auto keyOf = [](const std::string& k) { if (k == "lmb") return (int)K_MOUSE1; if (k == "rmb") return (int)K_MOUSE2; if (k == "space") return VK_SPACE; if (k == "shift") return VK_LSHIFT; if (k == "ctrl") return VK_LCONTROL; if (k == "tab") return VK_TAB; if (k == "esc") return VK_ESCAPE; if (k == "down") return (int)K_WHEELDOWN; if (k == "enter") return VK_RETURN; if (k == "f12") return VK_F12; return (int)toupper(k[0]); };
+    auto keyOf = [](const std::string& k) { if (k == "lmb") return (int)K_MOUSE1; if (k == "rmb") return (int)K_MOUSE2; if (k == "space") return VK_SPACE; if (k == "shift") return VK_LSHIFT; if (k == "ctrl") return VK_LCONTROL; if (k == "tab") return VK_TAB; if (k == "esc") return VK_ESCAPE; if (k == "down") return (int)K_WHEELDOWN; if (k == "enter") return VK_RETURN; if (k == "f12") return VK_F12; if (k == "aup") return VK_UP; if (k == "adown") return VK_DOWN; if (k == "aleft") return VK_LEFT; if (k == "aright") return VK_RIGHT; if (k == "back") return VK_BACK; if (k == "tilde") return VK_OEM_3; return (int)toupper(k[0]); };
     if (c == "start") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); }   // (as a player does it: with its loading screen)
     if (c == "play") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); while (play.show == Play::LOADING) { play.enter(); play.frame(0.001f, false); Sleep(1); } }
     else if (c == "ok") play.deploy(atoi(w[1]));
     else if (c == "hold") { int k = keyOf(w[1]); held[k] = 1; window.down[k] = true; window.pressed.push_back((u16)k); }
     else if (c == "let") { int k = keyOf(w[1]); held[k] = 0; window.down[k] = false; }
     else if (c == "bare") bare = atoi(w[1]) != 0;                      // nothing but the picture
-    else if (c == "key") window.pressed.push_back((u16)keyOf(w[1]));
+    else if (c == "type") { for (const char* q = w[1]; *q; q++) window.typed.push_back(*q == '_' ? ' ' : *q); }
+    else if (c == "key") window.pressed.push_back((u16)keyOf(w[1])), tapped = true;
     else if (c == "turn") { window.dx += (float)atof(w[1]); window.dy += (float)atof(w[2]); }
     else if (c == "mouse") { heldX = atoi(w[1]); heldY = atoi(w[2]); }
     else if (c == "quality") { settings.quality = atoi(w[1]); settings.scale = n > 2 ? atoi(w[2]) : 100; settings.chosen = true; apply(); }
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "strip") { strip = w[1]; stripLeft = atoi(w[2]); stripEvery = std::max(1, n > 3 ? atoi(w[3]) : 3); stripAt = stripN = 0; look = true; }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
-    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "pal" || c == "bomb" || c == "strike" || c == "safe" || c == "own" || c == "skip" || c == "run" || c == "hot" || c == "who" || c == "cam" || c == "lens") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "fall" || c == "doc" || c == "mech" || c == "man" || c == "foe" || c == "drain" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "pal" || c == "bomb" || c == "strike" || c == "safe" || c == "own" || c == "skip" || c == "run" || c == "hot" || c == "who" || c == "cam" || c == "lens") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
     else if (c == "scene") pose(w[1]);
     else if (c == "rest") Sleep((DWORD)(atof(w[1]) * 1000));
@@ -396,7 +402,8 @@ void App::script() {
     if (apeHome && play.show != Play::NONE && play.show != Play::LOADING && ape.f() < 0.02f) screens_.dev("leave", "", "");
     if (devT > said) { said = devT + 20; logf("ape %.0f: show %d page %d", devT, (int)play.show, lobby.where()); }
   }
-  for (int k = 0; k < K_COUNT; k++) if (held[k]) window.down[k] = true;
+  devKeys = tapped; tapped = false;
+  for (int k = 0; k < K_COUNT; k++) if (held[k]) window.down[k] = devKeys = true;
   if (devDt > 0) { window.front = true; window.held = true; }
 }
 #endif

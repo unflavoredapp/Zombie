@@ -20,7 +20,7 @@ void Guns::load(const Json& j) {
     if (s.kind == Json::MAP) {
       d.slot = s["slot"].i(); d.damage = s["damage"].f(); d.rate = s["rate"].f(0.1f); d.mag = s["mag"].i(); d.reload = s["reload"].f(2); d.each = (bool)s["reloadEach"]; d.autoReload = (bool)s["autoReload"]; d.pellets = std::max(1, s["pellets"].i(1)); d.spread = s["spread"].f(); d.hipSpread = s["hipSpread"].f();
       d.moveSpread = s["moveSpread"].f(); d.recoil = s["recoil"].f(); d.range = s["range"].f(100); d.auto_ = (bool)s["auto"]; d.melee = (bool)s["melee"]; d.altDamage = s["altDamage"].f(); d.altRate = s["altRate"].f(1); d.swing = s["swing"].f(0.12f); d.quiet = (bool)s["quiet"]; d.pierce = s["pierce"].i(1); d.sound = s["sound"].str();
-      if (s["rocket"].kind == Json::MAP) { d.rocketSpeed = s["rocket"]["speed"].f(); d.rocketRadius = s["rocket"]["radius"].f(); }
+      if (s["rocket"].kind == Json::MAP) { d.rocketSpeed = s["rocket"]["speed"].f(); d.rocketRadius = s["rocket"]["radius"].f(); if (d.rocketSpeed > 0) d.speed = d.rocketSpeed; }
     }
     d.thrown = w["kind"].str() == "throw";
     for (auto& e : X) if (d.key == e.key) { d.pvp = e.pvp; d.head = e.head; d.power = e.power; d.pen = e.pen; d.speed = e.speed; d.tires = e.tires; }
@@ -38,8 +38,10 @@ void Guns::load(const Json& j) {
   // (a red dot's own effect)
   part[0][1].fx.aim = 0.6f;
   fists = id("FISTS"); knife = id("KNIFE"); grenade = id("GRENADE"); ak = id("AK47");
-  claymore = id("CLAYMORE"); betty = id("BETTY"); pipe = id("PIPEBOMB");
+  claymore = id("CLAYMORE"); betty = id("BETTY"); pipe = id("PIPEBOMB"); rpg = id("RPG");
   hp = 9001; sp = 9002;
+  // (a scoped rifle reaches across the valley)
+  for (auto& g : list) if (g.key == "HUNTING_RIFLE" || g.key == "H6" || g.key == "AT_RIFLE") g.range = std::max(g.range, 420.0f);
 }
 PartsFx Guns::fx(int bits, bool low) const {
   PartsFx o;

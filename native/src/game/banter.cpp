@@ -18,6 +18,14 @@ static const Scene SCENES[] = {
   {BAITS, ANY, true, false, {"A:meridian is a map for campers|harrow is for people who cant handle meridian|snd is just tdm for scared people", "B:worst take ive read today|delete this|no way you typed that and pressed enter", "C:hes right though|nah {a} has a point|do not agree with him {b}", "A:thank you|see, {c} gets it|two against one, i win"}},
   {BAITS, ANY, true, false, {"A:i could beat {b} with the sound off|{b} is a bot confirmed|has anyone ever died to {b}? serious question", "B:why am i catching strays|??? i was just standing here|what did i do lol", "A:nothing. thats the problem|exist mostly|you know what you did", "D:LMAO|poor {b}|{b} minding his business and gets cooked"}},
   {BAITS, A_OVER, true, false, {"A:level {B} talking in chat is crazy|people under level {A} should be read only", "B:youre {A}, relax|wow {A}, you want a medal?|ok grandpa level {A}", "A:respect your elders|come back when youre {A}|scoreboard", "C:level {A} and still has a {k} kd btw|both of you get off chat and play"}},
+  {BAITS, ANY, true, false, {"A:hot take, anyone who uses the {h} has never won a fair fight in their life|unpopular opinion but {h} players should have their own lobby so we dont have to see it", "B:this has to be ragebait, there is no way you believe that|bro woke up and chose to be wrong in public", "A:you replied in two seconds so it worked|its not bait if its true, look at your {q} kd", "C:{b} do NOT take the bait, he does this every day|{a} is farming you and you are letting him", "B:im not even mad i just think he should delete the game|im calm, im so calm, look how calm i am", "D:he is malding, i can hear the keyboard from here|{b} is about to crash out over a gun in a video game"}},
+  {BAITS, ANY, true, false, {"A:ngl i think {b} is the most overrated player in this whole lobby|genuine question, has {b} ever finished a game with more kills than deaths", "B:i have a {q} kd, what are you even talking about|you say that every day and then dodge every room i make", "A:kd is just a number and yours is a small one|i dont dodge, i have standards", "C:the disrespect is actually crazy|somebody stop him he is already dead", "B:room, right now, and the loser logs off for the week|keep my name out of your mouth until you pass level {A}", "A:cant tonight, i have a life|he got so mad he wrote a whole paragraph"}},
+  {BAITS, ANY, true, false, {"A:chat be honest, who here actually thinks they are good at this game|quick poll, who is the worst player online right now, i will start: {b}", "B:why is it always me, i was eating|i just got here man", "C:its {b} and i say that as his friend|i would vote {a}, he asked the question to feel better", "A:the people have spoken, take the L {b}|zero votes in your defence {b}, thats tough", "B:im going to remember every single one of you|you all lost aura for that"}},
+  {TRASHES, ANY, true, false, {"A:i have never seen somebody miss as much as {b} did last game, it was art|{b} emptied a whole mag into a wall next to me, i was standing still", "B:my mouse was unplugged|it was lag, everybody knows it was lag", "A:the copium is strong with this one|it was lag for eight minutes straight?", "D:put him in the training room and lock the door|skill issue, next caller please", "B:i literally had more kills than you|check the scoreboard before you talk"}},
+  {TRASHES, B_OVER, true, false, {"A:imagine being level {B} and still losing to me, a level {A}|level {B} with the game sense of a level 2, amazing", "B:you killed me one time from behind with help|one lucky kill and you made it your personality", "A:a kill is a kill, stay mad|living in your head rent free and the rent is due", "C:he has been talking about that kill since tuesday|{a} is going to put that on his gravestone"}},
+  {GLAZES, B_OVER, false, false, {"A:i watched {b} for ten minutes and i learned more than in my whole life|if {b} made a guide i would read it twice, no joke", "C:the glaze is actually crazy, wipe your chin|bro is one compliment away from proposing", "A:im just respectful, you should try it|let me appreciate greatness in peace", "B:im screenshotting this for when im sad|thank you, finally somebody who gets it"}},
+  {PICKS, ANY, false, false, {"A:can we talk about how nobody ever plays the objective, im losing my mind|i was alone on the point for three minutes, three, what were you all doing", "B:i was getting kills, thats my objective|i saw you on the point and thought you had it handled", "A:thats exactly the problem, that right there|im going to print that and hang it on my wall", "C:let him cook, he is right about this one|he says that and then camps the roof"}},
+  {CHILLS, ANY, false, false, {"A:chat is this game actually good or am i just addicted|i said one more game four games ago, somebody send help", "B:both, its always both|the sun is coming up where i live and i regret nothing", "C:close the game and touch grass|grass has no respawn, i will stay here", "A:one more and then i swear im done|you are right, but also, one more"}},
   // ---- called out
   {CHALLENGES, ANY, false, false, {"A:{b} 1v1 me|{b}. ffa. right now|{b} you and me, first to 10", "B:any time|bet|make the room", "C:oh this is gonna be good|my money is on {b}|someone record this", "~", "W:10-{s} lol|that was free, 10-{s}|gg {l}, 10-{s}", "L:my mouse died mid fight|i was warming up|ok rematch, that doesnt count|gg fair, you got me", "D:{l} talked all that for {s} kills|{w} is him|ggs"}},
   {CHALLENGES, ANY, true, false, {"A:who thinks they can beat my {g}|1v1 {g} only, anyone?|open challenge, first to 10, {g} only", "B:youre level {A} calm down|with a {k} kd? sure ill take it|me. easy", "A:room is up {b}|lets go then {b}|no backing out {b}", "~", "W:10-{s}. next|{s}. you got {s}. sit down {l}|told you {l}, 10-{s}", "L:lag|you camped the whole thing|bro never left the corner", "C:always the corner|copium|say gg {l}"}},
@@ -45,6 +53,9 @@ static const Scene SCENES[] = {
   {BAITS, ANY, true, true, {"A:what happens if i say something bad about {m}|{m} is only a gm because nobody else wanted it|gm tag is pay to win", "B:try it|DONT|go on. do it", "A:nvm|i didnt say anything|was asking for a friend", "C:hes so scared LOL|coward|the tag got him"}},
   {PICKS, ANY, false, true, {"A:{m} when is the next update|{m} can you look at the {g} pls|petition for {m} to fix spawns", "B:let the man play|he hears this 50 times a day", "A:51 now|i asked nicely|its feedback", "C:the spawns though|ok but he is right"}},
   {CHALLENGES, ANY, false, true, {"A:has anyone here actually beaten {m}|i wanna 1v1 {m} so bad", "B:youd get {s}|youre level {A}, dream on|he would watch the killcam and laugh", "C:id pay to see it|{m} do it|{m} say yes"}},
+  {BAITS, ANY, false, true, {"A:{m} can i get vip for one day pls|what do i have to do for vip {m}|{m} vip for a day? asking for a friend", "B:dont beg|he gives it to people who dont ask|hes gonna ban you instead", "A:worth a try|the gold name would look so good on me|ill be good i swear", "C:{m} give it to me instead|everyone wants the gold|LMAO"}},
+  {CHILLS, ANY, false, true, {"A:careful what you type, {m} can ban you from here|reminder that {m} has the ban button|{m} can ban any of us btw", "B:im behaving|i have never said anything bad ever|hi {m} love the game", "C:so who is getting banned today|dont give him ideas|chat got real polite"}},
+  {TRASHES, ANY, true, true, {"A:{m} would never ban me|bet {m} has never pressed the ban button|ban me {m} i dare you", "B:DO NOT test him|delete that|bro has a death wish", "D:nice knowing you {a}|{a} speedrunning a ban|can i have your account {a}"}},
   {CHILLS, ANY, false, true, {"A:wait is {m} on|is that {m}", "B:red tag yeah|yep, act normal|everyone be cool", "C:ive been normal the whole time|too late for {a}|hi {m}"}},
 };
 
@@ -101,11 +112,11 @@ static const Bank US_TALKS[NATURES] = {      // the same to somebody without the
 };
 static const Bank POKES[NATURES] = {         // out of nowhere, at us
   {"{m} a {K} kd is clean", "yo {m} saw you play earlier, nice", "{m} teach me", "level {U}, {m} is not playing around"},
-  {"{m} your aim is ass", "{m} i drop you every time", "{m} {K} kd lol", "how are you level {U} and still bad {m}"},
-  {"{m} someone said youre scared of ffa", "{m} is it true you only play with bots", "hey {m} {b} says hes better than you", "{m} real players dont use that class"},
+  {"{m} i watched your last game and i want my ten minutes back", "{m} level {U} with a {K} kd, how do you even sleep at night", "{m} your aim is ass", "{m} i drop you every time", "{m} {K} kd lol", "how are you level {U} and still bad {m}"},
+  {"{m} be honest, did somebody else play your last match for you, because that was not the same person", "{m} chat has a bet going that you cant get ten kills without dying, i said you cant", "{m} {b} just said he could beat you with one hand and honestly i believe him", "{m} someone said youre scared of ffa", "{m} is it true you only play with bots", "hey {m} {b} says hes better than you", "{m} real players dont use that class"},
   {"{m} 1v1 me", "{m} ffa, you and me", "{m} first to 10. scared?", "{m} i want a rematch"},
   {"{m} you reload too much", "{m} check upstairs next time", "{m} a {K} kd with that gun? hmm", "{m} you peek too wide"},
-  {"yo {m} you playing?", "{m} hows it going", "{m} coming for one more?"},
+  {"{m} what are you playing tonight, tdm or the big map?", "{m} if you could add one thing to the game right now, what would it be?", "yo {m} you playing?", "{m} hows it going", "{m} coming for one more?"},
 };
 static const Bank POKED_BACK[NATURES] = {    // ...and we answered
   {"he replied!!", "youre too kind {m}", "told you all {m} is cool"},
@@ -176,7 +187,7 @@ void Social::later(const std::string& who, const std::string& text, double in) {
 // somebody who is about, of that nature if there is one (-1: anybody), none of those
 std::string Social::somebody(int nature, const std::vector<std::string>& but) {
   std::vector<const std::string*> l, any;
-  for (auto& n : here) if (std::find(but.begin(), but.end(), n) == but.end()) { any.push_back(&n); if (nature < 0 || natureOf(n) == nature) l.push_back(&n); }
+  for (auto& n : here) if (may(n) && std::find(but.begin(), but.end(), n) == but.end()) { any.push_back(&n); if (nature < 0 || natureOf(n) == nature) l.push_back(&n); }
   auto& from = l.empty() ? any : l;
   return from.empty() ? std::string() : *from[(size_t)rng.i(0, (int)from.size() - 1)];
 }
@@ -233,9 +244,22 @@ void Social::heardUs(const std::string& text) {
   if (here.empty()) return;
   const std::string low = lowered(text);
   const bool gm = isGM(profile.name), asks = low.find('?') != std::string::npos;
+  if (gm && about(low, {"vip", "gold"})) { beg(); return; }
   const bool calms = about(low, {"chill", "stop", "mute", "muted", "ban", "banned", "warn", "warning", "behave", "enough", "quiet", "relax", "calm", "toxic", "kick", "rules", "language", "cut it out"});
   const bool greets = about(low, {"hi", "hey", "hello", "yo", "sup", "wsp", "whats up", "good evening", "good morning", "im back"});
   const bool duel = about(low, {"1v1", "duel", "fight me", "ffa", "beat me", "challenge"});
+  if (pleaded(low)) return;
+  if (!(gm && calms)) {
+    std::vector<std::string> crowd = here;
+    for (auto it = channel.rbegin(); it != channel.rend() && crowd.size() < 60; ++it) if (!it->mine && !it->big && !it->name.empty() && std::find(crowd.begin(), crowd.end(), it->name) == crowd.end()) crowd.push_back(it->name);
+    double last_ = 0;
+    // (what they were saying to one another can wait)
+    for (auto& d : dues) if (d.what == 2) d.at += 7;
+    for (auto& r : retorts(text, crowd, gm)) dues.push_back({clock() + r.in, 2, r.who, r.text}), last_ = r.in;
+    nextLine = std::max(nextLine, t + last_ + 6);
+    poker.clear();
+    return;
+  }
   // (whoever was named, whether they are here or have only just said something)
   std::string named;
   auto look = [&](const std::string& n) { if (named.empty() && n != profile.name && ::named(low, n)) named = n; };

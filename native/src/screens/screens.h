@@ -21,8 +21,9 @@ class Screens {
   Scroll flyScroll, setScroll;
   int listening = -1, listenSlot = 0;     // a key is being asked for
   Json tips;                              // (data/tips.json: by map, by mode, for all)
-  struct { bool on = false; float t = 0, shown = 0; u32 seed = 0; int pics = 0; std::vector<std::string> say; } load;
-  void loading();
+  struct { bool on = false; float t = 0, shown = 0, out = 0; u32 seed = 0; int pics = 0; std::vector<std::string> say; } load;
+  void loading(float veil = 1);
+  void leaveLoad();
   void intro(float dt);
   void deploy(float dt);
   void front(Box m);                      // (the big war: the map one picks a way in on)

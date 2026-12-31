@@ -45,7 +45,7 @@ class App {
   struct Do { double at; std::string what; };
   std::vector<Do> todo;
   double devT = 0;
-  float devDt = 0;
+  bool devKeys = false, tapped = false; float devDt = 0;
   bool look = true;
   bool bare = false;
   std::string snap;

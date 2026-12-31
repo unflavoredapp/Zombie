@@ -1,13 +1,14 @@
 #include "screens.h"
 #include "lobby.h"
+#include "gm.h"
+#include "../game/people.h"
 #include "../game/app.h"
 #include "../game/gallery.h"
 using namespace look;
 
 Screens screens_;
 static Gallery::Figure FIG;
-static const int introPaint[2] = {4, 9};     // (two camos that look nothing alike)
-static const float NAME_STAYS = 4.6f, NAME_GOES = 0.55f;
+static const float NAME_STAYS = 7.4f, NAME_GOES = 0.85f, LOAD_GOES = 0.72f;
 
 void Screens::open(Json t) { tips = std::move(t); lobby.open(); }
 bool Screens::wantsMouse() const { return menu || sets || play.classScreen || hud.typing || play.show == Play::JOIN || play.show == Play::ENDED || play.show == Play::NONE || play.show == Play::LOADING; }
@@ -19,20 +20,32 @@ void Screens::dev(const std::string& c, const std::string& a, const std::string&
   else lobby.dev(c, a, b);
 }
 void Screens::draw(float dt) {
+  if (profile.isVip()) ui.vip(profile.name); else ui.gold.clear();
+  ui.gold.insert(ui.gold.end(), people.gold.begin(), people.gold.end());
   gallery.frame();
   lobby.live(dt);
   if (play.show == Play::NONE) {
     menu = false;
     load.on = false;
     // (what the game is about still stands over it: a key or a click takes that away and does nothing else)
-    if (nameT < NAME_STAYS) { if (ui.pressed || !ui.keys.empty()) nameT = NAME_STAYS; ui.pressed = false; ui.keys.clear(); ui.typed.clear(); }
+    if (nameT < NAME_STAYS + NAME_GOES) {
+      bool skip = ui.pressed;
+      for (int k : ui.keys) if (k != VK_F12) skip = true;
+      if (nameT < NAME_STAYS && nameT > 0.35f && skip) nameT = NAME_STAYS;
+      ui.pressed = false; ui.keys.clear(); ui.typed.clear();
+    }
+    if (!sets) gmPanel.keys(), gmPanel.mouse();
     lobby.draw(dt, sets);
+    gmPanel.mouseBack();
+    if (!sets) gmPanel.draw(dt);
+    GmPanel::news(dt);
     if (sets) settings_();
     intro(dt);
     return;
   }
   if (play.show == Play::LOADING) { loading(); return; }
-  load.on = false;
+  const bool leaving = load.on;
+  if (!hud.typing && !menu && !sets && listening < 0) gmPanel.keys();
   bool esc = false;
   for (int k : ui.keys) if (k == VK_ESCAPE) esc = true;
   if (listening >= 0) esc = false;
@@ -47,77 +60,114 @@ void Screens::draw(float dt) {
     }
   }
   if (esc) { if (sets) sets = false; else if (play.classScreen && play.show == Play::LIVE) play.classScreen = false; else menu = !menu; ui.sound = "ui_click"; }
-  if (play.show == Play::ENDED) { ended(dt); if (!menu) { for (int k : ui.keys) if (k == 'R' && play.bestReel()) play.again(); return; } }
+  if (play.show == Play::ENDED) { ended(dt); if (!menu) { for (int k : ui.keys) if (k == 'R' && play.bestReel()) play.again(); if (leaving) leaveLoad(); return; } }
   deployA += ((play.classScreen ? 1 : 0) - deployA) * ease(20, dt);
   bool under = menu || sets;
   if (play.classScreen && play.show != Play::ENDED) { ui.blocked = under; deploy(dt); ui.blocked = false; }
+  gmPanel.draw(dt);
+  GmPanel::news(dt);
   if (menu && !sets) pause();
   if (sets) settings_();
+  if (leaving) leaveLoad();
 }
 
-// ---------------------------------------------------------------- what the game is about, when it begins: three slanted pictures come in one after another, the
-// game's name over them; then they part and the lobby stands there
+// ---------------------------------------------------------------- the intro, laid out like the launcher's news: the maps behind, the name in the corner, the disclaimer along the foot
 void Screens::intro(float dt) {
   if (nameT >= NAME_STAYS + NAME_GOES) return;
   nameT += std::min(dt, 0.05f);
-  const float W = ui.W, H = ui.H, S = 0.18f, GAP = 5, w = (W + S * H - 2 * GAP) / 3, out = smooth(0, 1, (nameT - NAME_STAYS) / NAME_GOES), all = 1 - out;
-  auto rise = [&](float at, float long_) { float u = 1 - sat((nameT - at) / long_); return 1 - u * u * u; };
-  ui.rect({0, 0, W, H}, Ink(0x05090d, 1 - sat(out * 1.4f)));
-  static const struct { const char *pic, *title, *say; float middle; } P[3] = {
-      {"load-valley-0", "60 AGAINST 60", "Seven points in one valley. Take them and hold them.", 0.5f}, {"intro-guns", "MAKE IT YOURS", "Camos and attachments on every gun you carry.", 0.5f}, {"load-harrow-1", "EVERYTHING BREAKS", "Walls, roofs, cars. Make your own way in.", 0.45f}};
-  for (int k = 0; k < 3; k++) {
-    const float in = rise(0.08f + 0.16f * k, 0.5f), way = k == 1 ? 1.0f : -1.0f;
-    if (in <= 0) continue;
-    Box b{-S * H / 2 + k * (w + GAP), way * (H + 40) * (1 - in + out * out), w, H};
-    // (a picture is as high as the screen, and comes a little nearer all the time)
-    const float near_ = 1 - 0.05f * sat(nameT / 5), part = b.w / (H * 16 / 9) * near_;
-    ui.strip(b, P[k].pic, S, Ink(0.92f, 0.94f, 0.96f), {P[k].middle - part / 2, (1 - near_) / 2, part, near_});
-    auto lean = [&](float y) { return -(y - H / 2) * S; };     // (how far to the side it is at that height)
-    // (the middle of what is seen of it there, and how wide that is)
-    auto mid = [&](float y, float* wide = nullptr) { const float l = std::max(0.0f, b.x + lean(y)), r = std::min(W, b.x + b.w + lean(y)); if (wide) *wide = r - l; return (l + r) / 2; };
-    if (k == 1) {
-      // (what one carries oneself, and two others: each in its own colours)
-      static const int COL[3][2] = {{0, 0}, {1, 1}, {2, 2}};
-      const Json& G = Profile::shop("GUNS");
-      for (int g = 0; g < 3; g++) {
-        const int gun = g == 0 ? profile.kitOf(profile.klass).gun : G[(size_t)(COL[g][0] * 3 + 1) % G.size()]["gun"].i();
-        const int paint = g == 0 ? profile.paintOf(gun) : introPaint[g - 1], parts = g == 0 ? profile.partsOf(gun) : G[(size_t)(COL[g][0] * 3 + 1) % G.size()]["parts"].i(0);
-        const Tex* t = gallery.weapon(gun, parts, paint);
-        if (!t) continue;
-        const float a = rise(0.75f + 0.18f * g, 0.45f) * all, y = 158 + 112.0f * g, gw = 352, gh = gw * Gallery::GH / Gallery::GW;
-        ui.tex({mid(y + gh / 2) - gw / 2 + (1 - a) * 60, b.y + y, gw, gh}, t->srv, Ink(1, 1, 1, a));
-      }
+  const float W = ui.W, H = ui.H, edge = 36, foot = H - 92;
+  const float out = smooth(0, 1, (nameT - NAME_STAYS) / NAME_GOES), a = 1 - out;
+  if (a <= 0.002f) return;
+  struct Item { std::string date, kind, title, text; };
+  static std::vector<Item> news;
+  if (news.empty() && app.assets) {
+    static const Item FRESH[] = {
+        {"30.12.2026", "Chat", "Game masters are watching", "A [GM] can ban, mute, reset a player to level 1 or give VIP for a day or longer. Everybody in the lobby sees it when it happens."},
+        {"30.12.2026", "Chat", "World chat talks back", "Write something and they answer what you wrote, in the lobby and in a match. Some of them only want to get you going."},
+        {"30.12.2026", "Class", "Snipers carry binoculars", "Press 9 and hold fire to look through them. Whoever you spot gets a red box in your binoculars and a red arrow for your whole team, for eight seconds. Slot 5 has two claymores."},
+        {"30.12.2026", "Class", "Heavies carry a rocket launcher", "It is on 9, with three rockets. Slot 5 has two bouncing betties."}};
+    for (auto& n : FRESH) news.push_back(n);
+    Blob b = app.assets->get("news.json");
+    if (b.p && b.n) {
+      const Json all = Json::parse(std::string_view((const char*)b.p, b.n));
+      for (auto& n : all.list()) news.push_back({n[0].str(), n[1].str(), n[2].str(), n[3].str()});
     }
-    // ---- what it says
-    const float y = H - 118, foot = 250;
-    ui.panel({b.x + lean(H - foot / 2), b.y + H - foot, b.w, foot}, {Ink(0x04080c, 0), Ink(0x04080c, 0.94f), 0, 0, {}, 0, 0, S});
-    float wide = 0;
-    const float a = rise(0.62f + 0.18f * k, 0.4f), x = mid(y, &wide);
-    ui.rect({x - 22, b.y + y - 45, 44, 3}, Ink(CYAN, a));
-    ui.text(x, b.y + y + (1 - a) * 14, P[k].title, F_OSWALD, 31, Ink(0xffffff, a), MID_, 0.02f, 1.5f);
-    const auto rows = ui.wrap(P[k].say, F_SAIRA, 15, wide - 60);
-    for (size_t r = 0; r < rows.size(); r++) ui.text(mid(y + 26 + 20 * r), b.y + y + 28 + 20 * r + (1 - a) * 14, rows[r], F_SAIRA, 15, Ink(0xc9d8e0, a), MID_, 0.01f, 1);
   }
-  // ---- the name, over the middle of it
-  const float n = rise(1.0f, 0.5f) * (1 - sat(out * 2.2f));
-  if (n > 0) {
-    const float lw = 430 * (1.06f - 0.06f * n), y = H * 0.115f;
-    float h = 0;
-    if (const Pic* p = ui.picture("logo")) h = lw * p->h / p->w;
-    ui.glow({W / 2 - lw / 2 - 30, y - 16, lw + 60, h + 32}, Ink(0x04080c, 0.80f * n), 46, 26);
-    logo({W / 2 - lw / 2, y, lw, h}, MID_, n);
+  static const char* SHOTS[] = {"load-valley-0", "load-harrow-1", "load-valley-1"};
+  const int shots = 3, at = std::min(shots - 1, (int)(nameT / 3.2f));
+  const float over = at + 1 < shots ? smooth(2.5f, 3.2f, nameT - at * 3.2f) : 0;
+  auto show = [&](int k, float alpha) {
+    const char* n = ui.picture(SHOTS[k]) ? SHOTS[k] : "load-valley-0";
+    if (const Pic* p = ui.picture(n)) {
+      const float s = std::max(W / p->w, H / p->h) * (1.02f + 0.012f * nameT);
+      ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(1, 1, 1, alpha));
+    }
+  };
+  ui.rect({0, 0, W, H}, Ink(0x060b11, a));
+  show(at, a);
+  if (over > 0) show(at + 1, over * a);
+  ui.rect({0, 0, W, H}, Ink(0x05090e, 0.78f * a));
+  ui.panel({0, 0, W, 120}, {Ink(0x05090e, 0.90f * a), Ink(0x05090e, 0)});
+  logo({W - edge - 210, 18, 210, 27}, RIGHT_, a);
+  static const char* P[4] = {"PLAY", "NEWS", "CONTROLS", "OPTIONS"};
+  float x = edge;
+  for (int i = 0; i < 4; i++) {
+    const float tw = ui.width(P[i], F_OSWALD, 17, 0.04f) + 34;
+    ui.textIn({x, 10, tw, 46}, P[i], F_OSWALD, 17, Ink(i == 1 ? 0xffffff : 0x93a9b7, a), MID_, 0.04f, 1);
+    if (i == 1) ui.rect({x + 15, 53, tw - 30, 3}, Ink(0xffb02e, a));
+    x += tw;
   }
-  const float bar = (1 - sat(out * 3)) * rise(0.4f, 0.4f);
-  ui.rect({0, H - 3, W, 3}, Ink(0xffffff, 0.10f * bar)); ui.rect({0, H - 3, W * sat(nameT / NAME_STAYS), 3}, Ink(CYAN, bar));
+  if (!news.empty()) {
+    const int read = std::min((int)news.size() - 1, (int)(nameT / 2.4f));
+    Box m{edge, 84, W - 2 * edge, foot - 22 - 84};
+    ui.panel(m, {Ink(0x0d1b27, 0.90f * a), Ink(0x080f16, 0.90f * a), 0, 1, Ink(LINE, 0.7f * a)});
+    Box l{m.x + 1, m.y + 1, 430, m.h - 2};
+    const float rh = 52;
+    const int most = std::min((int)news.size(), std::max(1, (int)(l.h / rh)));
+    const int first = std::max(0, read - most + 1);
+    ui.clip(l);
+    for (int i = 0; i < most; i++) {
+      const int k = first + i;
+      if (k >= (int)news.size()) break;
+      Box r{l.x, l.y + i * rh, l.w, rh};
+      const bool on = k == read;
+      if (on) { ui.rect(r, Ink(0x1f4a68, 0.75f * a)); ui.rect({r.x, r.y, 3, rh}, Ink(0xffb02e, a)); }
+      ui.text(r.x + 18, r.y + 21, news[(size_t)k].kind, F_SAIRA_BOLD, 11.5f, Ink(0xffc542, a));
+      ui.text(r.x + r.w - 20, r.y + 21, news[(size_t)k].date, F_SAIRA, 11.5f, Ink(DIM, a), RIGHT_);
+      ui.text(r.x + 18, r.y + 40, ui.cut(news[(size_t)k].title, F_SAIRA_BOLD, 14.5f, r.w - 40), F_SAIRA_BOLD, 14.5f, Ink(on ? 0xffffff : 0xd3e0e8, a));
+      ui.rect({r.x + 18, r.y + rh - 1, r.w - 38, 1}, Ink(LINE, 0.3f * a));
+    }
+    ui.unclip();
+    ui.rect({l.x + l.w + 1, m.y + 1, 1, m.h - 2}, Ink(LINE, 0.6f * a));
+    const Item& q = news[(size_t)read];
+    const float tx = l.x + l.w + 34, tw = m.x + m.w - tx - 34;
+    float y = m.y + 46;
+    ui.text(tx + ui.text(tx, y, upper(q.kind), F_OSWALD, 15, Ink(0xffc542, a), LEFT_, 0.03f) + 14, y, q.date, F_SAIRA, 13.5f, Ink(DIM, a));
+    y += 42;
+    for (auto& s : ui.wrap(q.title, F_OSWALD, 32, tw)) { ui.text(tx, y, s, F_OSWALD, 32, Ink(0xffffff, a)); y += 40; }
+    y += 4;
+    for (auto& s : ui.wrap(q.text, F_SAIRA, 17, tw)) { ui.text(tx, y, s, F_SAIRA, 17, Ink(0xc6d5df, a)); y += 26; }
+  }
+  ui.rect({0, foot, W, H - foot}, Ink(0x070d13, 0.94f * a));
+  ui.rect({0, foot, W, 1}, Ink(LINE, 0.7f * a));
+  ui.text(edge, foot + 52, "ForceFire is a work of fiction. Names, characters, places, and events are used fictitiously.", F_SAIRA, 13, Ink(0x8d949a, a));
+}
+
+void Screens::leaveLoad() {
+  if (!load.on) return;
+  load.out += std::min(ui.dt, 0.05f);
+  const float a = 1 - smooth(0, 1, load.out / LOAD_GOES);
+  if (a > 0.01f) loading(a);
+  else { load.on = false; load.out = 0; }
 }
 
 // ---------------------------------------------------------------- while a map is read: the place as one will find it, who is in it, what one carries, how far it is.
-// When all of it is there it says so, and a key takes one in
-void Screens::loading() {
-  const float W = ui.W, H = ui.H, STAYS = 4.4f, x = 56;
+// When all of it is there it says so, and a key takes one in. veil falls as that picture fades into the match
+void Screens::loading(float veil) {
+  const float W = ui.W, H = ui.H, STAYS = 5.2f, x = 56, V = sat(veil);
   auto& L = load;
   if (!L.on) {
-    L.on = true; L.t = L.shown = 0; L.seed = (u32)(now() * 1000);
+    L.on = true; L.t = L.shown = L.out = 0; L.seed = (u32)(now() * 1000);
     L.pics = 0;
     while (ui.picture("load-" + play.mapId + "-" + std::to_string(L.pics))) L.pics++;
     // (two about the map, one about what is played, and so on; never the same twice in a row from one match to the next)
@@ -130,48 +180,49 @@ void Screens::loading() {
     if (a.size() > 1 && a[0] == last) std::swap(a[0], a[1]);
     for (size_t i = 0, k = 0; i < a.size() || k < b.size();) { for (int n = 0; n < 2 && i < a.size(); n++) L.say.push_back(a[i++]); if (k < b.size()) L.say.push_back(b[k++]); }
   }
-  L.t += std::min(ui.dt, 0.1f);
-  const bool ready = play.ready();
+  if (V > 0.98f) L.t += std::min(ui.dt, 0.1f);
+  const bool ready = play.ready() && V > 0.98f;
   if (ready) { if (ui.pressed) play.enter(); for (int k : ui.keys) if (k == VK_SPACE || k == VK_RETURN) play.enter(); }
-  // ---- the place itself: one picture over the other, each comes slowly nearer
+  // ---- the place itself: one picture, then the next comes over it
   const int at = (int)(L.t / STAYS);
-  const float over = smooth(STAYS - 0.7f, STAYS, L.t - at * STAYS);
+  const float over = smooth(STAYS - 1.1f, STAYS, L.t - at * STAYS);
   auto show = [&](int k, float a) {
     const std::string n = L.pics ? "load-" + play.mapId + "-" + std::to_string((L.seed + k) % L.pics) : "map-" + play.mapId;
-    if (const Pic* p = ui.picture(n)) { const float s = std::max(W / p->w, H / p->h) * (1.01f + 0.009f * std::max(0.0f, L.t - k * STAYS + 0.7f)); ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(1, 1, 1, a)); }
+    if (const Pic* p = ui.picture(n)) { const float s = std::max(W / p->w, H / p->h) * (1.02f + 0.012f * std::max(0.0f, L.t - k * STAYS)); ui.pic({(W - p->w * s) / 2, (H - p->h * s) / 2, p->w * s, p->h * s}, n, Ink(0.94f, 0.96f, 0.98f, a * V)); }
   };
-  ui.rect({0, 0, W, H}, Ink(0x05090d));
+  ui.rect({0, 0, W, H}, Ink(0x05090d, V));
   show(at, 1);
   if (over > 0) show(at + 1, over);
-  ui.panel({0, H - 300, W, 300}, {Ink(0x04080c, 0), Ink(0x04080c, 0.96f)}); ui.panel({0, 0, W, 110}, {Ink(0x04080c, 0.75f), Ink(0x04080c, 0)});
+  ui.panel({0, H - 250, W, 250}, {Ink(0x04080c, 0), Ink(0x03070a, 0.94f * V)});
+  ui.panel({0, 0, W, 96}, {Ink(0x03070a, 0.62f * V), Ink(0x03070a, 0)});
   // ---- along the top: what is played, and whose game it is
-  { const std::string n = upper(MODES[play.mode].name); const float w = ui.width(n, F_OSWALD, 17, 0.03f) + 32; ui.rect({x, 30, 4, 32}, Ink(0xffb02e)); ui.panel({x + 4, 30, w, 32}, {Ink(0x0a141d, 0.85f), Ink(0x0a141d, 0.85f)}); ui.textIn({x + 4, 30, w, 32}, n, F_OSWALD, 17, Ink(0xffc542), MID_, 0.03f); }
-  logo({W - x - 220, 31, 220, 30}, RIGHT_);
+  { const std::string n = upper(MODES[play.mode].name); ui.rect({x, 28, 3, 26}, Ink(0xffb02e, V)); ui.text(x + 14, 47, n, F_OSWALD, 16, Ink(0xffc542, V), LEFT_, 0.06f); }
+  logo({W - x - 200, 30, 200, 26}, RIGHT_, V);
   // ---- what it is called, and what it takes to win
-  const float foot = H - 84, side = 176, top = foot - 26 - side;
-  ui.text(x, foot - 58, upper(play.mapName), F_OSWALD, 62, Ink(0xffffff), LEFT_, 0.015f, 2.4f);
-  ui.text(x + 2, foot - 25, MODES[play.mode].goal, F_SAIRA, 17, Ink(0xd3e1e9), LEFT_, 0.01f, 1.2f);
-  auto pane = [&](Box b, float a = 1) { ui.panel(b, {Ink(0x0b1822, 0.82f * a), Ink(0x070f16, 0.88f * a), 0, 1, Ink(LINE, 0.75f * a)}); };
+  const float foot = H - 78, side = 168, top = foot - 22 - side;
+  ui.text(x, foot - 52, upper(play.mapName), F_OSWALD, 58, Ink(0xffffff, V), LEFT_, 0.02f, 2.2f);
+  ui.text(x + 2, foot - 22, play.ranked ? "Ranked  [" + profile.clanTag + "]  against  " + play.foeClan + "  [" + play.foeTag + "]" : MODES[play.mode].goal, F_SAIRA, 16, Ink(play.ranked ? GOLD : 0xd3e1e9, V), LEFT_, 0.01f, 1.1f);
+  auto pane = [&](Box b, float a = 1) { ui.panel(b, {Ink(0x081018, 0.78f * a * V), Ink(0x050b10, 0.86f * a * V), 0, 1, Ink(LINE, 0.55f * a * V)}); };
   // ---- ...from above
   Box m{W - x - side, top, side, side};
   if (ui.picture("plan-" + play.mapId)) {
     pane(m);
     const bool open_ = play.mode == M_WAR;       // (a whole valley: in its own colours, and where what is fought for lies)
-    ui.pic(m.in(4), "plan-" + play.mapId, open_ ? Ink(0.90f, 0.95f, 1.0f, 0.95f) : Ink(0.66f, 0.82f, 0.94f, 0.95f), 0, open_ ? 0.2f : 0.85f);
-    if (open_ && play.warming()) if (const MapData* map = play.map()) {
+    ui.pic(m.in(4), "plan-" + play.mapId, open_ ? Ink(0.90f, 0.95f, 1.0f, 0.95f * V) : Ink(0.66f, 0.82f, 0.94f, 0.95f * V), 0, open_ ? 0.2f : 0.85f);
+    if (open_ && play.map()) if (const MapData* map = play.map()) {
       const Json& A = map->meta["arena"];
       const float half = std::max(A["hx"].f(60), A["hz"].f(60)) + 6;
       for (auto& q : A["war"]["points"].list()) {
         const float px = m.x + 4 + (q["x"].f() / half * 0.5f + 0.5f) * (side - 8), py = m.y + 4 + (q["z"].f() / half * 0.5f + 0.5f) * (side - 8);
-        ui.ring(px, py, 8.5f, 8.5f, Ink(0x0a1319, 0.92f)); ui.ring(px, py, 8.5f, 1.3f, Ink(0xffb02e)); ui.textIn({px - 8, py - 8, 16, 16}, q["n"].str(), F_SAIRA_BOLD, 10.5f, Ink(0xffffff));
+        ui.ring(px, py, 8.5f, 8.5f, Ink(0x0a1319, 0.92f * V)); ui.ring(px, py, 8.5f, 1.3f, Ink(0xffb02e, V)); ui.textIn({px - 8, py - 8, 16, 16}, q["n"].str(), F_SAIRA_BOLD, 10.5f, Ink(0xffffff, V));
       }
     }
-    if (play.mode == M_BOMB && play.warming()) if (const MapData* map = play.map()) {
+    if (play.mode == M_BOMB && play.map()) if (const MapData* map = play.map()) {
       const Json &A = map->meta["arena"], &sites = A["bomb"]["sites"];
       const float half = std::max(A["hx"].f(60), A["hz"].f(60)) + 6;
       for (int k = 0; k < (int)sites.size(); k++) {
         const float px = m.x + 4 + (sites[k]["x"].f() / half * 0.5f + 0.5f) * (side - 8), py = m.y + 4 + (sites[k]["z"].f() / half * 0.5f + 0.5f) * (side - 8);
-        ui.panel({px - 9, py - 9, 18, 18}, {Ink(0x101a20, 0.94f), Ink(0x101a20, 0.94f), 1, 1.4f, Ink(0xffb02e)}); ui.textIn({px - 9, py - 9, 18, 18}, k ? "B" : "A", F_SAIRA_BOLD, 13, Ink(0xffffff));
+        ui.panel({px - 9, py - 9, 18, 18}, {Ink(0x101a20, 0.94f * V), Ink(0x101a20, 0.94f * V), 1, 1.4f, Ink(0xffb02e, V)}); ui.textIn({px - 9, py - 9, 18, 18}, k ? "B" : "A", F_SAIRA_BOLD, 13, Ink(0xffffff, V));
       }
     }
   }
@@ -181,18 +232,18 @@ void Screens::loading() {
   if (play.spect) {
     pane(c);
     const int lv = people.level(play.follow);
-    ui.text(c.x + 14, c.y + 24, "YOU WATCH", F_SAIRA_BOLD, 11.5f, Ink(DIM), LEFT_, 0.05f);
-    ui.text(c.x + 14, c.y + 54, ui.cut(play.follow, F_OSWALD, 23, c.w - 28), F_OSWALD, 23, Ink(0xffffff), LEFT_, 0.01f);
-    Hud::rank(c.x + 14, c.y + 74, 46, lv, 1, dashesOf(people.xpOf(play.follow)));
-    ui.text(c.x + 74, c.y + 94, rankName(lv), F_SAIRA_BOLD, 14, Ink(0xffffff)); ui.text(c.x + 74, c.y + 114, "Level " + std::to_string(lv), F_SAIRA, 13.5f, Ink(0xd3e1e9));
-    ui.text(c.x + 14, c.y + c.h - 14, "Click through all the others too", F_SAIRA, 13, Ink(DIM));
+    ui.text(c.x + 14, c.y + 24, "YOU WATCH", F_SAIRA_BOLD, 11.5f, Ink(DIM, V), LEFT_, 0.05f);
+    ui.text(c.x + 14, c.y + 54, ui.cut(play.follow, F_OSWALD, 23, c.w - 28), F_OSWALD, 23, Ink(0xffffff, V), LEFT_, 0.01f);
+    Hud::rank(c.x + 14, c.y + 74, 46, lv, V, dashesOf(people.xpOf(play.follow)));
+    ui.text(c.x + 74, c.y + 94, rankName(lv), F_SAIRA_BOLD, 14, Ink(0xffffff, V)); ui.text(c.x + 74, c.y + 114, "Level " + std::to_string(lv), F_SAIRA, 13.5f, Ink(0xd3e1e9, V));
+    ui.text(c.x + 14, c.y + c.h - 14, "Click through all the others too", F_SAIRA, 13, Ink(DIM, V));
   } else {
   pane(c);
-  ui.text(c.x + 14, c.y + 24, "YOUR CLASS", F_SAIRA_BOLD, 11.5f, Ink(DIM), LEFT_, 0.05f);
-  ui.text(c.x + 14, c.y + 50, upper(CLASSES_[clampv(profile.klass, 0, 4)].name), F_OSWALD, 23, Ink(0xffffff), LEFT_, 0.01f);
-  { const float gw = 200, gh = gw * Gallery::GH / Gallery::GW; if (const Tex* t = gallery.weapon(kit.gun, kit.parts, kit.paint)) ui.tex({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, t->srv); else Hud::gunPic({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, kit.gun); }
+  ui.text(c.x + 14, c.y + 24, "YOUR CLASS", F_SAIRA_BOLD, 11.5f, Ink(DIM, V), LEFT_, 0.05f);
+  ui.text(c.x + 14, c.y + 50, upper(CLASSES_[clampv(profile.klass, 0, 4)].name), F_OSWALD, 23, Ink(0xffffff, V), LEFT_, 0.01f);
+  { const float gw = 200, gh = gw * Gallery::GH / Gallery::GW; if (const Tex* t = gallery.weapon(kit.gun, kit.parts, kit.paint)) ui.tex({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, t->srv, Ink(1, 1, 1, V)); else Hud::gunPic({c.x + (c.w - gw) / 2, c.y + 55, gw, gh}, kit.gun); }
   auto named = [](int item) { const GunDef* d = guns.of(item); return d ? std::string(d->name) : std::string(); };
-  ui.text(c.x + 14, c.y + c.h - 14, ui.cut(named(kit.gun) + (kit.side ? "  +  " + named(kit.side) : ""), F_SAIRA, 13.5f, c.w - 28), F_SAIRA, 13.5f, Ink(0xd3e1e9));
+  ui.text(c.x + 14, c.y + c.h - 14, ui.cut(named(kit.gun) + (kit.side ? "  +  " + named(kit.side) : ""), F_SAIRA, 13.5f, c.w - 28), F_SAIRA, 13.5f, Ink(0xd3e1e9, V));
   }
   // ---- who is in it
   if (!play.line.empty()) {
@@ -202,9 +253,10 @@ void Screens::loading() {
     for (int turn = 0; turn < 3; turn++) for (auto& q : play.line) if ((q.me ? 0 : q.pal ? 1 : 2) == turn) s[ffa ? (s[0].size() > (play.line.size() - 1) / 2) : !q.us].push_back(&q);
     const float cw = 216, rh = 25, y0 = 92, room = top - 12 - y0 - 34;
     const size_t most = (size_t)std::max(1.0f, room / rh);
-    const float a = sat(play.showT * 2);
+    const float a = sat(play.showT * 2) * V;
     for (int k = 0; k < 2; k++) {
       if (s[k].empty()) continue;
+      const bool more = s[k].size() > most;      // (sixty of them do not fit: the last row says how many more there are)
       const size_t n = std::min(most, s[k].size());
       const Ink tone(ffa ? 0xffc542 : k ? 0xff7a66 : BRIGHT);
       Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
@@ -215,6 +267,7 @@ void Screens::loading() {
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
         const float y = b.y + 34 + i * rh;
+        if (more && i == n - 1) { ui.textIn({b.x + 12, y, b.w - 24, rh}, "and " + std::to_string(s[k].size() - n + 1) + " more", F_SAIRA, 13, Ink(DIM, a), LEFT_); break; }
         if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
         Hud::rank(b.x + 10, y + 3, 19, q.level, a);
         ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
@@ -222,37 +275,35 @@ void Screens::loading() {
       }
     }
   }
-  // ---- how far it is: a piece for each thing that has to be done
+  // ---- how far it is
   static const struct { const char* what; float till; } STEPS[4] = {{"Reading the map", 0.35f}, {"Putting it together", 0.70f}, {"Bringing everybody in", 0.85f}, {"Warming up the graphics", 1.0f}};
-  const float k = play.loaded(), bw = W - 2 * x, gap = 5, sw = (bw - 3 * gap) / 4;
+  const float k = play.loaded(), bw = W - 2 * x;
   if (k < L.shown) L.shown = k;
   L.shown += (k - L.shown) * ease(ready ? 16 : 9, ui.dt);
   int step = 0;
-  for (int i = 0; i < 4; i++) {
-    const float from = i ? STEPS[i - 1].till : 0, full = sat((L.shown - from) / (STEPS[i].till - from));
-    if (k >= STEPS[i].till && i < 3) step = i + 1;
-    Box b{x + i * (sw + gap), foot, sw, 5};
-    ui.rect(b, Ink(0xffffff, 0.16f));
-    if (full > 0.002f) { const Ink c_(ready ? 0xffb02e : CYAN); ui.glow({b.x, b.y, b.w * full, b.h}, c_.fade(0.28f), 8); ui.rect({b.x, b.y, b.w * full, b.h}, c_); }
-  }
+  for (int i = 0; i < 4; i++) if (k >= STEPS[i].till && i < 3) step = i + 1;
+  const bool held = play.ready() || L.out > 0;
+  const Ink fill(held ? 0xffb02e : CYAN, V);
+  ui.rect({x, foot, bw, 3}, Ink(0xffffff, 0.14f * V));
+  if (L.shown > 0.002f) { ui.glow({x, foot - 1, bw * sat(L.shown), 5}, fill.fade(0.35f), 10); ui.rect({x, foot, bw * sat(L.shown), 3}, fill); }
   // ---- under it: something worth knowing, and what goes on
   const float y = foot + 40;
   float sayW = 0;
-  if (ready) {
-    const std::string s = "Starts by itself in " + std::to_string((int)std::ceil(play.startsIn()));
+  if (held) {
+    const std::string s = L.out > 0 ? "" : "Starts by itself in " + std::to_string((int)std::ceil(std::max(0.0f, play.startsIn())));
     const float kw = 74, tw = ui.width(play.spect ? "TO WATCH" : "TO PLAY", F_OSWALD, 21, 0.02f), beat = 0.80f + 0.20f * std::sin(L.t * 6);
     const float left = x + bw - tw - 10 - kw;
-    ui.panel({left, y - 21, kw, 27}, {Ink(0xffd98a, beat), Ink(0xe08f12, beat), 3}); ui.textIn({left, y - 21, kw, 27}, "SPACE", F_SAIRA_BOLD, 14, Ink(0x1c1203), MID_, 0.03f);
-    ui.text(x + bw, y, play.spect ? "TO WATCH" : "TO PLAY", F_OSWALD, 21, Ink(0xffffff), RIGHT_, 0.02f, 1.2f);
-    ui.text(x + bw, y + 24, s, F_SAIRA, 12.5f, Ink(DIM), RIGHT_);
+    ui.panel({left, y - 21, kw, 27}, {Ink(0xffd98a, beat * V), Ink(0xe08f12, beat * V), 3}); ui.textIn({left, y - 21, kw, 27}, "SPACE", F_SAIRA_BOLD, 14, Ink(0x1c1203, V), MID_, 0.03f);
+    ui.text(x + bw, y, play.spect ? "TO WATCH" : "TO PLAY", F_OSWALD, 21, Ink(0xffffff, V), RIGHT_, 0.02f, 1.2f);
+    ui.text(x + bw, y + 24, s, F_SAIRA, 12.5f, Ink(DIM, V), RIGHT_);
     sayW = tw + kw + 40;
   } else {
     const std::string s = std::string(STEPS[step].what), n = std::to_string((int)(L.shown * 100)) + "%";
-    const float nw = ui.text(x + bw, y, n, F_SAIRA_BOLD, 16, Ink(0xffffff), RIGHT_, 0, 1);
-    sayW = 52 + ui.text(x + bw - std::max(46.0f, nw + 12), y, s, F_SAIRA, 15, Ink(0xb9ccd8), RIGHT_, 0, 1) + 30;
+    const float nw = ui.text(x + bw, y, n, F_SAIRA_BOLD, 16, Ink(0xffffff, V), RIGHT_, 0, 1);
+    sayW = 52 + ui.text(x + bw - std::max(46.0f, nw + 12), y, s, F_SAIRA, 15, Ink(0xb9ccd8, V), RIGHT_, 0, 1) + 30;
   }
   if (!L.say.empty()) {
-    const float u = L.t - at * STAYS, a = std::min(sat(u * 3), 1 - over);
+    const float u = L.t - at * STAYS, a = std::min(sat(u * 3), 1 - over) * V;
     ui.panel({x, y - 16, 38, 21}, {Ink(CYAN, a), Ink(CYAN, a), 2}); ui.textIn({x, y - 16, 38, 21}, "TIP", F_SAIRA_BOLD, 13, Ink(0x04121b, a), MID_, 0.04f);
     const auto rows = ui.wrap(L.say[at % L.say.size()], F_SAIRA, 17, bw - 50 - sayW);
     for (size_t i = 0; i < rows.size() && i < 2; i++) ui.text(x + 50, y + i * 22, rows[i], F_SAIRA, 17, Ink(0xeef5f8, a), LEFT_, 0, 1);
@@ -275,8 +326,26 @@ static std::vector<Opt> optionsOf(int klass, int row) {
   if (row == 0) for (int i = 0; i < CLASSES_[klass].count; i++) { int k = CLASSES_[klass].guns[i]; arms(Profile::shop("GUNS"), k, profile.kitOf(klass).gun == Profile::shop("GUNS")[k]["gun"].i(), [&p, k] { p.gun = k; }); }
   if (row == 1) for (int k = 0; k < (int)Profile::shop("SIDEARMS").size(); k++) arms(Profile::shop("SIDEARMS"), k, profile.kitOf(klass).side == Profile::shop("SIDEARMS")[k]["gun"].i(), [&p, k] { p.side = k; });
   if (row == 2) for (int k = 0; k < (int)Profile::shop("MELEES").size(); k++) arms(Profile::shop("MELEES"), k, profile.kitOf(klass).melee == Profile::shop("MELEES")[k]["gun"].i(), [&p, k] { p.melee = k; });
+  // (a submachine gun: in the fifth or the sixth, not in both)
+  auto subs = [&](int& into) { for (int k = 0; k < (int)Profile::shop("GUNS").size(); k++) if (Profile::sub(k) && Profile::shop("GUNS")[k]["gun"].i() != profile.kitOf(klass).gun) arms(Profile::shop("GUNS"), k, into == 64 + k, [&p, &into, k] { p.five = 0; if (p.extra[0] >= 64) p.extra[0] = 0; into = 64 + k; }); };
+  if (row == 4 && klass) {
+    Opt q;
+    static const char* OWN[5] = {"", "Empty", "HP shot", "Claymores", "Bouncing betties"};
+    q.item = klass == 2 ? guns.hp : klass == 3 ? guns.claymore : klass == 4 ? guns.betty : 0; q.name = OWN[klass]; q.n = q.item ? 2 : 0; q.used = !profile.kitOf(klass).five.item; q.take = [&p] { p.five = 0; };
+    q.note = klass == 1 ? "Nothing here" : "What your class has";
+    l.push_back(q);
+  }
+  if (row == 4 && klass == 0) for (int k = 0; k < 2; k++) {
+    Opt q;
+    q.item = k ? guns.plates : guns.ammobox; q.name = guns.made(q.item); q.used = p.lay == k && !profile.kitOf(0).five.item; q.n = 1; q.take = [&p, k] { p.lay = k; p.five = 0; };
+    q.note = k ? "They stop hits to the body" : "Your side fills up on ammo from it";
+    l.push_back(q);
+  }
+  if (row == 4) subs(p.five);
   if (row >= 5) {
     int s = row - 5;
+    int worn[3];
+    profile.wornExtra(klass, worn);
     const Json& ex = Profile::shop("EXTRAS");
     for (int k = 0; k < (int)ex.size(); k++) {
       const Json& o = ex[k];
@@ -285,13 +354,22 @@ static std::vector<Opt> optionsOf(int klass, int row) {
       int item = Profile::extra(o);
       if (k && !item && !o.has("ammo")) continue;
       Opt q;
-      q.name = nm; q.item = item; q.open = profile.open(o); q.used = p.extra[s] == k; q.n = o["n"].i(); q.take = [&p, s, k] { p.extra[s] = k; };
+      q.name = nm; q.item = item; q.open = profile.open(o); q.used = worn[s] == k; q.n = o["n"].i(); q.take = [&p, s, k] { p.extra[s] = k; };
       q.note = !q.open ? (profile.level() < o["level"].i(1) ? "Level " + std::to_string(o["level"].i(1)) : thousands(o["price"].i()) + " dinar") : k ? o["blurb"].str() : "Nothing here";
       l.push_back(q);
     }
-    for (int k = 0; k < (int)Profile::shop("GUNS").size(); k++) if (profile.open(Profile::shop("GUNS")[k])) arms(Profile::shop("GUNS"), k, p.extra[s] == 64 + k, [&p, s, k] { p.extra[s] = 64 + k; });
-    for (int k = 0; k < (int)Profile::shop("SIDEARMS").size(); k++) if (profile.open(Profile::shop("SIDEARMS")[k])) arms(Profile::shop("SIDEARMS"), k, p.extra[s] == 128 + k, [&p, s, k] { p.extra[s] = 128 + k; });
+    auto gear = [&](int k, bool open) {
+      const Json& o = Profile::extraAt(k);
+      Opt q;
+      q.name = o["name"].str(); q.item = Profile::extra(o); q.open = open; q.used = worn[s] == k; q.n = o["n"].i(1); q.take = [&p, s, k] { p.extra[s] = k; };
+      q.note = open ? o["blurb"].str() : "Level " + std::to_string(o["level"].i(1));
+      l.push_back(q);
+    };
+    gear(Profile::EXTRA_C4, klass == 3 || profile.own.count("c4"));
+    if (klass == 3) gear(Profile::EXTRA_INSERT, true);
+    if (!s) subs(p.extra[0]);
   }
+  std::erase_if(l, [](const Opt& q) { return !q.open; });   // (only what is theirs: the rest is in the shop)
   return l;
 }
 // a weapon as it looks, or its picture until that is made
@@ -380,25 +458,45 @@ void Screens::deploy(float dt) {
   }
   // what he carries, a row for each place
   float rx = sheet.x + 250, rw = sheet.w - 258, rh = 57, ry = sheet.y + 8;
-  struct RowOf { int item = 0, parts = 0, paint = 0, n = 0; std::string name; bool can = true; std::string note; } rows[8];
-  auto nameOf = [](int it) { const GunDef* d = guns.of(it); return it == guns.hp ? std::string("HP shot") : it == guns.sp ? std::string("SP shot") : it == guns.grenade ? std::string("Grenade") : d ? d->name : std::string(); };
+  struct RowOf { int item = 0, parts = 0, paint = 0, n = 0; std::string name; bool can = true; std::string note; bool gone = false; } rows[8];
+  auto nameOf = [](int it) { const GunDef* d = guns.of(it); return it == guns.hp ? std::string("HP shot") : it == guns.sp ? std::string("SP shot") : guns.made(it) ? std::string(guns.made(it)) : it == guns.grenade ? std::string("Grenade") : d ? d->name : std::string(); };
   rows[0] = {kit.gun, kit.parts, kit.paint, 0, nameOf(kit.gun)}; rows[1] = {kit.side, kit.sideParts, kit.sidePaint, 0, nameOf(kit.side)}; rows[2] = {kit.melee, 0, 0, 0, nameOf(kit.melee)};
   rows[3] = {guns.grenade, 0, 0, 2, "Grenade", false};
-  if (k == 2) rows[4] = {guns.hp, 0, 0, 2, "HP shot", false}; else rows[4] = {0, 0, 0, 0, "Medics only", false};
+  static const char* TOOL[5] = {"Blowtorch", "", "Defibrillator", "Binoculars", "Rocket launcher"};
+  if (kit.five.item) rows[4] = {kit.five.item, kit.five.parts, kit.five.paint, 0, nameOf(kit.five.item)};
+  else if (k == 2) rows[4] = {guns.hp, 0, 0, 2, "HP shot"}; else if (k == 0) rows[4] = {kit.lay[0], 0, 0, 1, guns.made(kit.lay[0]), true}; else if (const int c = Match::charges(kit)) rows[4] = {c, 0, 0, 2, k == 3 ? "Claymores" : "Bouncing betties"}; else rows[4] = {0, 0, 0, 0, "Empty"};
+  bool other = k == 0 && kit.lay[1];   // (into the first slot that is open and empty)
   for (int i = 0; i < 3; i++) {
     const Json& sl = Profile::shop("SLOTS")[i];
     RowOf& r = rows[5 + i];
-    if (!profile.open(sl)) { r.can = false; r.name = "Locked"; r.note = "Level " + std::to_string(sl["level"].i()) + ", " + thousands(sl["price"].i()) + " dinar"; continue; }
-    int e = profile.pick[k].extra[i];
+    if (!profile.open(sl)) { r.gone = true; continue; }   // (five places; a VIP has eight)
+    int worn[3];
+    profile.wornExtra(k, worn);
+    int e = worn[i];
     r.name = "Empty";
-    if (k == 2 && i == 0 && !e) { r.item = guns.sp; r.n = 2; r.name = "SP shot"; }
+    if (k == 2 && i == 0 && !profile.pick[k].extra[i]) { r.item = guns.sp; r.n = 2; r.name = "SP shot"; }
+    else if (!e && other) { r.item = kit.lay[1]; r.n = 1; r.name = guns.made(r.item); other = false; }
     else if (e >= 128) { r.item = Profile::shop("SIDEARMS")[e - 128]["gun"].i(); r.parts = profile.partsOf(r.item); r.paint = profile.paintOf(r.item); r.name = nameOf(r.item); }
     else if (e >= 64) { r.item = Profile::shop("GUNS")[e - 64]["gun"].i(); r.parts = profile.partsOf(r.item); r.paint = profile.paintOf(r.item); r.name = nameOf(r.item); }
-    else if (e) { const Json& o = Profile::shop("EXTRAS")[e]; r.name = o["name"].str(); r.n = o["n"].i(); r.item = Profile::extra(o); }
+    else if (e) { const Json& o = Profile::extraAt(e); r.name = o["name"].str(); r.n = o["n"].i(); r.item = Profile::extra(o); }
   }
-  for (int i = 0; i < 8; i++) {
-    Box b{rx, ry + i * (rh + 5), rw, rh};
+  int seen = 0;
+  for (auto& r : rows) seen += !r.gone;
+  rh = std::min(66.0f, (sheet.h - 78) / seen - 5);
+  // what the class always has with it, under its places
+  if (k != 1) {
+    const int it = k == 0 ? guns.torch : k == 2 ? guns.zap : k == 3 ? guns.spy : guns.rpg;
+    Box b{rx, sheet.y + sheet.h - 61, rw, 48};
+    ui.panel(b, {Ink(0x3d4750), Ink(0x2a3138), 4, 1, Ink(0x1c2227)});
+    ui.text(b.x + 9, b.y + 16, "CLASS TOOL", F_SAIRA_BOLD, 10.5f, Ink(0xffc44d), LEFT_, 0.03f);
+    ui.text(b.x + 9, b.y + b.h - 9, upper(TOOL[k]), F_SAIRA_BOLD, 11.5f, Ink(0xffffff), LEFT_, 0.01f);
+    gunAt({b.x + 112, b.y + 4, b.w - 150, b.h - 8}, it, 0, 0);
+    ui.panel({b.x + b.w - 28, b.y + b.h / 2 - 9, 18, 18}, {Ink(0xf4f7f8), Ink(0xccd6da), 2.5f}); ui.textIn({b.x + b.w - 28, b.y + b.h / 2 - 9, 18, 18}, "9", F_SAIRA_BOLD, 12, Ink(0x0d1418));
+  }
+  for (int i = 0, at_ = 0; i < 8; i++) {
     RowOf& r = rows[i];
+    if (r.gone) continue;
+    Box b{rx, ry + at_++ * (rh + 5), rw, rh};
     bool on = deployKind == i, hot = r.can && ui.hot(b), none = !r.item;
     Ink t = on ? Ink(0xffffff) : none ? Ink(0xb7bcc0) : Ink(hot ? 0xa9b0b6 : 0x979ea4), f = on ? Ink(0xe4e7e9) : none ? Ink(0xc6cacd) : Ink(hot ? 0x8d949a : 0x7c8389);
     ui.panel(b, {t, f, 4, 1, on ? Ink(0x3fa9dc) : Ink(0x5d646a, none ? 0.35f : 0.8f)});
@@ -452,6 +550,8 @@ void Screens::deploy(float dt) {
   for (int q : ui.keys) if (!ui.blocked && (q == VK_RETURN || (q == VK_SPACE && !live))) go = true;
   if (go && !play.wantIn) { deployKind = -1; play.deploy(k); profile.save(); }
   if (!live) { std::string hint = play.board.waits ? std::string("The match begins once you are in") : play.board.phase == Match::WARMUP ? "The match starts in " + std::to_string((int)std::ceil(play.board.phaseT)) : play.killer != NOONE && play.watching != NOONE && play.watching < (int)play.pl.size() ? "Watching " + play.pl[play.watching].name + ".  [R] shows the kill again" : "Space or Enter goes in"; ui.text(R.x + 20, R.y + H - 29, hint, F_SAIRA, 12.5f, Ink(0xb9c2c8), LEFT_, 0, 1); }
+
+  if (!live) hud.down(play, y0 - 34);
 
   // ---- what there is to pick from, out from under the left plate
   if (deployKind >= 0) {
