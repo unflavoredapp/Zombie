@@ -83,7 +83,7 @@ void MapData::floored() {
   for (auto& p : parts) {
     if (!(p.flags & PF_SOLID) || p.flags & PF_GLASS || p.shape != BOX) continue;
     // which of its sides is its height, and how far it goes along the other two: a wall is none
-    vec3 ax[3] = {p.rot * vec3(1, 0, 0), p.rot * vec3(0, 1, 0), p.rot * vec3(0, 0, 1)};
+    const vec3 ax[3] = {rotate(p.rot, vec3(1, 0, 0)), rotate(p.rot, vec3(0, 1, 0)), rotate(p.rot, vec3(0, 0, 1))};
     const float e[3] = {p.half.x, p.half.y, p.half.z};
     int up = 0;
     for (int k = 1; k < 3; k++) if (std::fabs(ax[k].y) > std::fabs(ax[up].y)) up = k;

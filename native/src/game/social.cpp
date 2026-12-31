@@ -265,7 +265,8 @@ void Social::think() {
   single();
 }
 void Social::single() {
-  if (here.empty() || !rooms) return;  const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)];
+  if (here.empty() || !rooms) return;
+  const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)];
   std::vector<const RoomOf*> open;
   for (auto& q : *rooms) if (q.players() < q.most && !q.over) open.push_back(&q);
   const RoomOf* r = open.empty() || rng.chance(0.55f) ? nullptr : open[(size_t)rng.i(0, (int)open.size() - 1)];

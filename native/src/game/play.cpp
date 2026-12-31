@@ -844,6 +844,21 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   if (w == "cam") { devCam.eye = {x, y, z}; devCam.rot = lookQuat(p.yaw, p.pitch); devCam.fov = 58 * PI / 180; }   // from there, the way one looks (look yaw pitch, before it)
   if (w == "lens") devCam.fov = x * PI / 180;                     // how wide (0: our own eyes again)
   if (w == "skip") m.time += x;                                     // the match's clock so many seconds on
+  if (w == "run") { std::vector<Ev> gone; for (int i = 0; i < (int)(x / TICK); i++) { m.step(); m.take(gone); m.world.events.clear(); } }   // so many seconds go by unseen
+  if (w == "hot") {   // behind whoever is in the thick of it: so far, so much to one side (degrees), so high
+    int best = -1; float bs = 0;
+    for (auto& q : m.pl) if (q.used && q.alive && q.bot && q.shotT < 1.2f && q.p.y < data->groundAt(q.p.x, q.p.z) + 6) {
+      const vec3 d = lookDir(q.yaw + y * PI / 180, 0), eye_ = q.p + vec3(0, z, 0) - d * x;
+      if (eye_.y < data->groundAt(eye_.x, eye_.z) + 0.5f) continue;
+      if (!m.world.clear(eye_, q.p + vec3(0, 1.3f, 0))) continue;
+      float s = 1;
+      for (auto& o : m.pl) if (o.used && o.alive && o.id != q.id) { const vec3 t = o.p - eye_; const float l = length(t); if (l < 60 && l > 2 && dot(t / l, lookDir(q.yaw, 0)) > 0.82f) s += (l < 25 ? 2.0f : 1.0f) * (o.shotT < 1 ? 1.5f : 1); }
+      if (s > bs) bs = s, best = q.id;
+    }
+    logf("hot: %d, %.1f", best, bs);
+    if (best >= 0) { const Player& q = m.pl[best]; devCam.eye = q.p + vec3(0, z, 0) - lookDir(q.yaw + y * PI / 180, 0) * x; devCam.rot = lookQuat(q.yaw, std::min(q.pitch, 0.0f) * 0.5f - 0.04f); if (devCam.fov <= 0) devCam.fov = 58 * PI / 180; }
+  }
+  if (w == "who") for (size_t f = 0; f < m.war.fronts.size(); f++) for (auto& q : m.pl) if (q.used && q.alive && dist(q.p, m.war.fronts[f].at) < x) logf("who: %s %d side %d at %.1f %.1f %.1f yaw %.0f speed %.1f fired %.1f ago", m.war.fronts[f].name.c_str(), q.id, q.team, q.p.x, q.p.y, q.p.z, q.yaw * 180 / PI, length(q.v), q.shotT);
   if (w == "come") { int k = (int)x; if (k < (int)m.pl.size()) { m.pl[k].p = {y, m.world.ground(y, z, m.level() + 1, 0.2f) + 0.02f, z}; m.pl[k].v = {}; m.pl[k].guardT = 0; } }   // somebody else, to a place
   if (w == "nade") { Thrown t; t.item = guns.grenade; t.by = me; t.p = {x, y, z}; t.v = {0, -1, 0}; t.fuse = 0.1f; t.live = true; t.id = 90000 + (u32)(now() * 1000) % 9999; m.thrown.push_back(t); }
   if (w == "hit") { int k = (int)x; if (k < (int)m.pl.size()) m.hurt(m.pl[k], y, me, p.held().item, z > 0, lookDir(yaw, 0), m.pl[k].p + vec3(0, 1.5f, 0)); }
