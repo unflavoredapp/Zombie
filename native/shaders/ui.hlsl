@@ -11,8 +11,8 @@ struct In {
   float4 uv : UVR;         // of the picture or the letter
   float4 c0 : CA;          // its colour at the top left, top right, foot
   float4 c1 : CB;
-  float4 edge : CC;        // the colour of its edge
-  float4 shape : SHAPE;    // how round its corners are, how wide its edge, how soft, what it is (0 a panel, 1 a letter, 2 a picture, 3 what lies behind, blurred, 4 a ring, 5 a line)
+  float4 edge : CC;        // the colour of its edge (of a 6 or a 7: over how many dots it fades out to the left, the top, the right, the foot)
+  float4 shape : SHAPE;    // how round its corners are, how wide its edge, how soft, what it is (0 a panel, 1 a letter, 2 a picture, 3 what lies behind, blurred, 4 a ring, 5 a line, 6 as 3 but fading out to its sides, 7 a colour that does so)
   float4 turn : TURN;      // turned by; slant; from, to (a ring's arc) or what of the picture is left of its colour
   float4 clip : CLIP;
   uint id : SV_VertexID;
@@ -34,7 +34,7 @@ Mid ui_vs(In i) {
   if (i.shape.w == 2) o.uv.x -= p.y * i.turn.y / max(i.rect.z, 1) * (i.uv.z - i.uv.x);     // (its frame leans, the picture in it stands straight)
   o.half_ = h;
   float2 t = saturate((p / max(h, 1e-3)) * 0.5 + 0.5);
-  o.col = lerp(i.c0, i.c1, t.y);
+  o.col = lerp(i.c0, i.c1, i.shape.w >= 6 ? t.x : t.y);
   o.edge = i.edge; o.shape = i.shape; o.turn = i.turn; o.clip = i.clip;
   return o;
 }
@@ -55,7 +55,8 @@ float4 ui_ps(Mid i) : SV_Target {
   float r = min(i.shape.x, min(i.half_.x, i.half_.y)), d = box(i.p, i.half_, r), soft = max(i.shape.z, 0.001);
   float a = i.shape.z > 0 ? 1 - smoothstep(-soft, soft, d) : saturate(0.5 - d);
   if (kind == 2) { float4 t = pic.Sample(smp, i.uv); c = float4(lerp(t.rgb, dot(t.rgb, float3(0.3, 0.6, 0.1)).xxx, i.turn.z) * c.rgb, t.a * c.a); }
-  if (kind == 3) { float3 b = behind.SampleLevel(smp, i.at.xy * abs(toClip) * 0.5, 0).rgb; c = float4(lerp(b, c.rgb, c.a), 1); c.a *= i.turn.w; }
+  if (kind == 3 || kind == 6) { float3 b = behind.SampleLevel(smp, i.at.xy * abs(toClip) * 0.5, 0).rgb; c = float4(lerp(b, c.rgb, c.a), 1); c.a *= i.turn.w; }
+  if (kind >= 6) { float4 f = saturate(float4(i.half_ + i.p, i.half_ - i.p) / max(i.edge, 1e-3)); f = f * f * (3 - 2 * f); c.a *= f.x * f.y * f.z * f.w; }
   if (i.shape.y > 0) c = lerp(c, i.edge, saturate(d + i.shape.y + 0.5) * (i.edge.a > 0 ? 1 : 0));
   c.a *= a;
   return float4(c.rgb * c.a, c.a);

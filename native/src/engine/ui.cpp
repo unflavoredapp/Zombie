@@ -74,7 +74,7 @@ void Ui::begin(float d) {
   dt = d; time += d;
   U = std::max(0.5f, std::min(gpu.height / 720.0f, gpu.width / 1180.0f));
   W = gpu.width / U; H = gpu.height / U;
-  quads.clear(); clips.clear();
+  quads.clear(); clips.clear(); veil = 1;
   bound = nullptr; blocked = false; sound.clear();
   gpu.targets(gpu.back.rtv[0], nullptr, gpu.width, gpu.height);
   gpu.bindSamplers();
@@ -100,6 +100,7 @@ void Ui::flush() {
 }
 void Ui::put(Quad q, ID3D11ShaderResourceView* s) {
   if (s && s != bound) { flush(); bound = s; }
+  if (veil < 1) { if (veil < 0.004f) return; if (q.shape.w == 3 || q.shape.w == 6) q.turn.w *= veil; else { q.c0.w *= veil; q.c1.w *= veil; if (q.shape.w < 6) q.edge.w *= veil; } }
   Box c = clips.empty() ? Box{0, 0, W, H} : clips.back();
   q.clip = {c.x * U, c.y * U, (c.x + c.w) * U, (c.y + c.h) * U};
   quads.push_back(q);
@@ -128,6 +129,24 @@ void Ui::glass(Box b, Ink t, float round, float alpha) {
   q.c0 = q.c1 = v4(t);
   q.shape = {round * U, 0, 0, 3};
   q.turn = {0, 0, 0, alpha};
+  put(q);
+}
+void Ui::pane(Box b, Ink l, Ink r, vec4 fades, float alpha) {
+  Quad q{};
+  q.rect = {b.x * U, b.y * U, b.w * U, b.h * U};
+  q.c0 = v4(l); q.c1 = v4(r);
+  q.edge = {fades.x * U, fades.y * U, fades.z * U, fades.w * U};
+  q.shape = {0, 0, 0, 6};
+  q.turn = {0, 0, 0, alpha};
+  put(q);
+}
+void Ui::band(Box b, Ink l, Ink r, vec4 fades) {
+  Quad q{};
+  q.rect = {b.x * U, b.y * U, b.w * U, b.h * U};
+  q.c0 = v4(l); q.c1 = v4(r);
+  q.edge = {fades.x * U, fades.y * U, fades.z * U, fades.w * U};
+  q.shape = {0, 0, 0, 7};
+  q.turn = {0, 0, 0, 1};
   put(q);
 }
 void Ui::ring(float x, float y, float r, float w, Ink c, float from, float to) {

@@ -284,9 +284,9 @@ void Lobby::list(Box b) {
   float tx = x + 194, ty = py + 48;
   for (auto& s : {mapTitle(o.map), "Players: " + std::to_string(o.players()) + " / " + std::to_string(o.most), "Mode: " + std::string(MODES[o.mode].name)}) { ui.text(tx, ty, ui.cut(s, F_SAIRA, 12.5f, w - 206), F_SAIRA, 12.5f, Ink(0xc2d4de)); ty += 17; }
   for (auto& s : ui.wrap(MODES[o.mode].goal, F_SAIRA, 12.5f, w - 206)) { if (ty > py + 116) break; ui.text(tx, ty, s, F_SAIRA, 12.5f, Ink(0xc2d4de)); ty += 16; }
-  if (o.mode != M_FFA) ui.text(tx, py + 141, std::string(TEAMS[0].name) + "  " + std::to_string(o.score[0]) + " : " + std::to_string(o.score[1]) + "  " + TEAMS[1].name, F_SAIRA_BOLD, 13, Ink(0xff9a3c));
+  if (o.mode != M_FFA) ui.text(tx, py + 141, std::string(sideName(0, o.mode)) + "  " + std::to_string(o.score[0]) + " : " + std::to_string(o.score[1]) + "  " + sideName(1, o.mode), F_SAIRA_BOLD, 13, Ink(0xff9a3c));
   int c[2] = {0, 0};
-  for (int s = 0; s < 2; s++) ui.rect({x + 10 + s * 189, py + 152, 184, 1.8f}, o.mode == M_FFA ? Ink(CYAN) : teamInk(s));
+  for (int s = 0; s < 2; s++) ui.rect({x + 10 + s * 189, py + 152, 184, 1.8f}, o.mode == M_FFA ? Ink(CYAN) : o.mode == M_WAR ? Ink(s ? 0xff6250 : 0x62b6ff) : teamInk(s));
   for (auto& s : o.who) {
     int q = s.team & 1;
     if (c[q] >= 8) q ^= 1;
@@ -317,11 +317,13 @@ void Lobby::room(Box b) {
   for (int s = 0; s < 2; s++) {
     Box q{s ? b.x + b.w - 6 - side : b.x + 6, b.y + 6, side, b.h - 12};
     ui.panel(q, {Ink(0x070d13, 0.92f), Ink(0x070d13, 0.92f), 0, 1, Ink(LINE, 0.7f)});
-    Ink c = ffa ? Ink(0x1f5a80) : s ? Ink(0x7a5608) : Ink(0x0f6b48);
+    const bool war = o.mode == M_WAR;
+    Ink c = ffa ? Ink(0x1f5a80) : war ? s ? Ink(0x7c1b12) : Ink(0x0f3d70) : s ? Ink(0x7a5608) : Ink(0x0f6b48);
     if (s) ui.shade({q.x + 1, q.y + 1, q.w - 2, 46}, c.fade(0.25f), c); else ui.shade({q.x + 1, q.y + 1, q.w - 2, 46}, c, c.fade(0.25f));
-    std::string title = ffa ? "PLAYERS" : upper(TEAMS[s].name);
+    std::string title = ffa ? "PLAYERS" : upper(sideName(s, o.mode));
     float sx = s ? q.x + q.w - 48 : q.x + 12;
-    if (!ffa) ui.pic({sx, q.y + 7, 34, 34}, "sign-" + std::to_string(s), teamInk(s).mixed(Ink(0xffffff), 0.35f));
+    if (war) Hud::flag({sx - 3, q.y + 13, 40, 22.5f}, s);
+    else if (!ffa) ui.pic({sx, q.y + 7, 34, 34}, "sign-" + std::to_string(s), teamInk(s).mixed(Ink(0xffffff), 0.35f));
     ui.text(ffa ? q.x + 14 : s ? sx - 10 : sx + 44, q.y + 32, title, F_OSWALD, 20, Ink(0xffffff), s && !ffa ? RIGHT_ : LEFT_, 0.02f, 1);
     if (!ffa) ui.text(s ? q.x + 14 : q.x + q.w - 14, q.y + 34, std::to_string(o.score[s]), F_OSWALD, 26, Ink(0xffffff), s ? LEFT_ : RIGHT_, 0, 1);
     const bool many = o.most > 40;                 // (sixty a side: a list to be scrolled)

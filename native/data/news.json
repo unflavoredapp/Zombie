@@ -1,6 +1,18 @@
 [
  [
   "31.12.2026",
+  "Conquest",
+  "A chart to deploy from, and a new view in the match",
+  "Pick on the map where you come in: your headquarters, a point your side holds or beside one of your squad. Zoom with the wheel, change your loadout, right-click a point to send your squad there. In the match both flags and tickets stand at the top with the points in a row, blue squares for yours and red diamonds for theirs, and your squad is listed on the left."
+ ],
+ [
+  "31.12.2026",
+  "Match",
+  "A new scoreboard",
+  "Hold Tab and it opens right under the bar at the top: see-through, no box around it, its sides fading into the picture. Your own line is lit, your squad stands in green, and in Conquest each side has its flag."
+ ],
+ [
+  "31.12.2026",
   "Weapon",
   "C4, built from scratch",
   "A taped canvas satchel in one hand and the firing device in the other. The left button throws a pack, and it sticks to floors, walls and vehicles. The right button squeezes the clacker and sets off every pack you have out. Look at one of your own and press E to pick it up again."

@@ -26,6 +26,7 @@ struct Troop {
   vec3 mid;                               // where they are, on the whole
   int up = 0;                             // how many of them are alive
   int lead = -1;                          // somebody of ours who is no bot: they go with him
+  int order = -1;                         // ...or where he has told them to go
 };
 
 // Ways over the land. From every three metres of it to every place fought for and to both camps, each in three versions: the shortest, and two that go

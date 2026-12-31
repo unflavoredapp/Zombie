@@ -17,6 +17,8 @@ void Screens::dev(const std::string& c, const std::string& a, const std::string&
   else if (c == "sets") sets = a == "on", setTab = atoi(b.c_str());
   else if (c == "leave") leaveMatch();
   else if (c == "slot") deployKind = atoi(a.c_str());
+  else if (c == "tab") chart.tab = atoi(a.c_str());
+  else if (c == "kit") chart.kit = a != "0";
   else lobby.dev(c, a, b);
 }
 void Screens::draw(float dt) {
@@ -50,7 +52,7 @@ void Screens::draw(float dt) {
   for (int k : ui.keys) if (k == VK_ESCAPE) esc = true;
   if (listening >= 0) esc = false;
   if (hud.typing) { chatting(); esc = false; }
-  else if (!menu && !sets && !play.classScreen && play.show != Play::ENDED) {
+  else if (!menu && !sets && (!play.classScreen || play.mode == M_WAR) && play.show != Play::ENDED) {
     for (int k : ui.keys) {
       bool all = k == settings.keys[A_CHAT][0] || k == settings.keys[A_CHAT][1], team = k == settings.keys[A_TEAMCHAT][0] || k == settings.keys[A_TEAMCHAT][1];
       if (k && (all || team)) { hud.typing = true; hud.typingTeam = team; hud.line.clear(); ui.typed.clear(); break; }
@@ -256,7 +258,7 @@ void Screens::loading(float veil) {
       Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
       pane(b, a);
       ui.rect({b.x, b.y, b.w, 2.4f}, tone.fade(a));
-      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(TEAMS[k].name) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
+      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(sideName(k, play.mode)) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
       if (!ffa) ui.text(b.x + b.w - 12, b.y + 23, std::to_string(s[k].size()), F_SAIRA_BOLD, 12, Ink(DIM, a), RIGHT_);
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
@@ -371,62 +373,12 @@ static void gunAt(Box b, int item, int parts, int paint, float a = 1) {
   if (const Tex* t = gallery.weapon(item, parts, paint)) { float k = std::min(b.w / Gallery::GW, b.h / Gallery::GH), w = Gallery::GW * k, h = Gallery::GH * k; ui.tex({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, t->srv, Ink(1, 1, 1, a)); }
   else Hud::gunPic(b, item, Ink(1, 1, 1, a));
 }
-// the big war: the whole field, and on it every place one may come in at: a click picks it
-void Screens::front(Box M) {
-  hud.minimap(play, M, 0, true, false);
-  const Json& W = play.map()->meta["arena"]["war"];
-  const int us = play.mine.team;
-  float x, y;
-  auto pick = [&](int where, float px, float py, float r) {
-    const Box b{px - r - 5, py - r - 5, 2 * r + 10, 2 * r + 10};
-    if (!play.canIn(where)) return false;
-    const bool h = ui.hot(b);
-    if (h && play.deployAt != where) ui.ring(px, py, r + 5, 1.6f, Ink(0xffffff, 0.8f));
-    if (clicked(b)) { play.deployAt = where; ui.sound = "ui_click"; }
-    return h;
-  };
-  ui.clip(M);
-  // ---- both camps
-  for (int t = 0; t < 2; t++) {
-    const Json& q = W["bases"][t];
-    if (!hud.onMap({q["x"].f(), 0, q["z"].f()}, x, y)) continue;
-    x = clampv(x, M.x + 24, M.x + M.w - 24);
-    const Ink c = t == us ? Ink(0x2f8dff) : Ink(0xf0382a);
-    const bool on = t == us && play.deployAt == AT_BASE;
-    if (on) ui.glow({x - 22, y - 16, 44, 32}, Ink(0xffffff, 0.5f), 10, 8);
-    ui.panel({x - 17, y - 12, 34, 24}, {c.mixed(Ink(0x0a141b), 0.35f), c.mixed(Ink(0x0a141b), 0.55f), 3, on ? 2.0f : 1.2f, on ? Ink(0xffffff) : Ink(0x050a0e, 0.9f)});
-    ui.pic({x - 9, y - 9, 18, 18}, "sign-" + std::to_string(t), Ink(1, 1, 1, 0.95f));
-    if (t == us) { const Box b{x - 20, y - 15, 40, 30}; if (ui.hot(b) && !on) ui.panel({x - 19, y - 14, 38, 28}, {Ink(0, 0, 0, 0), Ink(0, 0, 0, 0), 4, 1.6f, Ink(0xffffff, 0.8f)}); if (clicked(b)) { play.deployAt = AT_BASE; ui.sound = "ui_click"; } }
-  }
-  // ---- the places: ours one may come in at
-  for (size_t k = 0; k < play.fronts.size(); k++) {
-    const FrontNow& f = play.fronts[k];
-    if (!hud.onMap(f.at, x, y)) continue;
-    const bool can = play.canIn((int)k);
-    Hud::frontMark(x, y, can ? 13.0f : 11.0f, f, us, 1, play.deployAt == (int)k);
-    ui.text(x, y + 27, f.name, F_SAIRA_BOLD, 11, Ink(0xffffff, can ? 1 : 0.72f), MID_, 0, 1.4f);
-    pick((int)k, x, y, 13);
-  }
-  // ---- the three who go with us
-  for (auto& q : play.pl) if (q.used && q.alive && q.id != play.me && q.team == us && q.squad == play.mine.squad && hud.onMap(q.p, x, y)) {
-    const int w = AT_MATE + q.id;
-    const bool can = play.canIn(w), on = play.deployAt == w;
-    if (on) { ui.glow({x - 13, y - 13, 26, 26}, Ink(0xffffff, 0.55f), 9, 13); }
-    ui.ring(x, y, 9.4f, 9.4f, Ink(0x050a0e, 0.85f)); ui.ring(x, y, 7.6f, 7.6f, can ? Ink(0x1fae5a) : Ink(0x4a5a52)); ui.ring(x, y, 9.4f, on ? 2.2f : 1.3f, Ink(0xffffff, can ? 1 : 0.5f));
-    ui.pic({x - 5, y - 5.5f, 10, 10}, "ico-person", Ink(1, 1, 1, can ? 1 : 0.6f));
-    const bool h = pick(w, x, y, 9);
-    if (h || on) ui.text(x, y - 14, q.name, F_SAIRA_BOLD, 11.5f, Ink(0xffffff), MID_, 0, 1.4f);
-  }
-  ui.unclip();
-}
-void Screens::deploy(float dt) {
-  static const char* ICO[5] = {"cls-assault", "cls-scout", "cls-medic", "cls-sniper", "cls-heavy"};
-  float W = 1150, H = 622, x0 = (ui.W - W) / 2, y0 = (ui.H - H) / 2 - 6, a = deployA;
-  ui.rect({0, 0, ui.W, ui.H}, Ink(0x04080b, 0.55f * a));
+static const char* ICO[5] = {"cls-assault", "cls-scout", "cls-medic", "cls-sniper", "cls-heavy"};
+static void metal(Box b) { ui.glow({b.x, b.y + 4, b.w, b.h}, Ink(0, 0, 0, 0.55f), 22, 4); ui.panel(b, {Ink(0x3a3f45), Ink(0x16191c), 4, 1.4f, Ink(0x5c636a)}); ui.rect({b.x + 3, b.y + 1.5f, b.w - 6, 1}, Ink(0xffffff, 0.16f)); bolts(b); }
+// the soldier and what he carries, a row for each place: a click on one opens what there is to pick from
+void Screens::kitPlate(Box L, float dt) {
   int& k = play.klass;
-  auto metal = [&](Box b) { ui.glow({b.x, b.y + 4, b.w, b.h}, Ink(0, 0, 0, 0.55f), 22, 4); ui.panel(b, {Ink(0x3a3f45), Ink(0x16191c), 4, 1.4f, Ink(0x5c636a)}); ui.rect({b.x + 3, b.y + 1.5f, b.w - 6, 1}, Ink(0xffffff, 0.16f)); bolts(b); };
   // ---- who
-  Box L{x0, y0, 538, H};
   metal(L);
   ui.text(L.x + 20, L.y + 31, "BRANCH", F_OSWALD, 20, Ink(0xf3f5f6), LEFT_, 0.02f, 1);
   float tw = 98, ty = L.y + 47;
@@ -505,6 +457,15 @@ void Screens::deploy(float dt) {
   }
   for (float q = sheet.x; q < sheet.x + sheet.w; q += 7) ui.line(q, sheet.y + sheet.h, std::min(q + 7, sheet.x + sheet.w), sheet.y + sheet.h - 7, 1.6f, Ink(0x9aa0a5, 0.8f));
 
+}
+void Screens::deploy(float dt) {
+  if (play.mode == M_WAR) { battle(dt); return; }
+  float W = 1150, H = 622, x0 = (ui.W - W) / 2, y0 = (ui.H - H) / 2 - 6, a = deployA;
+  ui.rect({0, 0, ui.W, ui.H}, Ink(0x04080b, 0.55f * a));
+  int& k = play.klass;
+  const Box L{x0, y0, 538, H};
+  kitPlate(L, dt);
+
   // ---- where
   Box R{x0 + 551, y0, W - 551, H};
   metal(R);
@@ -519,22 +480,12 @@ void Screens::deploy(float dt) {
   Box M{R.x + 17, R.y + 60, R.w - 34, H - 124};
   ui.rect({M.x - 2, M.y - 2, M.w + 4, M.h + 4}, Ink(0xdfe3e6));
   // (as much of it as fits the window)
-  if (play.mode == M_WAR) front(M);
-  else hud.minimap(play, M, std::max(play.map()->meta["arena"]["hx"].f(50), play.map()->meta["arena"]["hz"].f(50) * M.w / M.h) * 2 + 8, false, false);
+  hud.minimap(play, M, std::max(play.map()->meta["arena"]["hx"].f(50), play.map()->meta["arena"]["hz"].f(50) * M.w / M.h) * 2 + 8, false, false);
   ui.text(M.x + 12, M.y + 24, play.mapName, F_SAIRA_BOLD, 16, Ink(0xffffff), LEFT_, 0, 1.4f);
   static const char* POLE[4] = {"N", "E", "S", "W"};
   const vec2 at[4] = {{0.5f, 0.05f}, {0.97f, 0.5f}, {0.5f, 0.98f}, {0.03f, 0.5f}};
-  if (play.mode != M_WAR) for (int i = 0; i < 4; i++) ui.text(M.x + M.w * at[i].x, M.y + M.h * at[i].y + (i == 0 ? 8 : i == 2 ? -4 : 6), POLE[i], F_OSWALD, 17, Ink(0xffffff, 0.5f), MID_, 0, 1);
+  for (int i = 0; i < 4; i++) ui.text(M.x + M.w * at[i].x, M.y + M.h * at[i].y + (i == 0 ? 8 : i == 2 ? -4 : 6), POLE[i], F_OSWALD, 17, Ink(0xffffff, 0.5f), MID_, 0, 1);
   bool live = play.show == Play::LIVE;
-  if (play.mode == M_WAR) {
-    // (where that is, in words, over the foot of the map)
-    const int w_ = play.deployAt;
-    const std::string at_ = w_ == AT_BASE ? "Your camp" : w_ < AT_MATE ? w_ < (int)play.fronts.size() ? play.fronts[w_].name : "" : w_ - AT_MATE < (int)play.pl.size() ? "Beside " + play.pl[w_ - AT_MATE].name : "";
-    ui.shade({M.x, M.y + M.h - 34, M.w * 0.62f, 34}, Ink(0x04080c, 0.82f), Ink(0x04080c, 0));
-    float q = M.x + 13;
-    q += ui.text(q, M.y + M.h - 12, "You come in at", F_SAIRA, 13.5f, Ink(0xb9c9d2), LEFT_, 0, 1) + 8;
-    ui.text(q, M.y + M.h - 12, at_, F_SAIRA_BOLD, 15.5f, Ink(0xffffff), LEFT_, 0, 1);
-  }
   Box ok{R.x + R.w - 17 - 150, R.y + H - 51, 150, 34};
   bool hot = ui.hot(ok);
   std::string say = play.wantIn ? "Going in" : live ? "OK, next life" : "OK";
@@ -547,7 +498,12 @@ void Screens::deploy(float dt) {
 
   if (!live) hud.down(play, y0 - 34);
 
-  // ---- what there is to pick from, out from under the left plate
+  kitFly(L);
+}
+// ---- what there is to pick from, out from under the plate
+void Screens::kitFly(Box L) {
+  const int k = play.klass;
+  const float H = L.h;
   if (deployKind >= 0) {
     std::vector<Opt> l = optionsOf(k, deployKind);
     Box F{L.x + L.w - 2, L.y + 24, 178, H - 60};
@@ -608,7 +564,7 @@ void Screens::ended(float dt) {
   bool ffa = play.mode == M_FFA, won = ffa ? play.board.winner == play.me : play.board.winner == play.mine.team;
   ui.rect({0, 0, W, ui.H}, Ink(0x04080c, 0.62f * sat(t * 3)));
   std::string title = play.board.winner < 0 ? "DRAW" : won ? "VICTORY" : "DEFEAT";
-  if (play.spect && play.board.winner >= 0) title = (ffa ? play.board.winner < (int)play.pl.size() ? upper(play.pl[play.board.winner].name) : std::string("SOMEBODY") : upper(TEAMS[play.board.winner & 1].name)) + (ffa ? " WINS" : " WIN");
+  if (play.spect && play.board.winner >= 0) title = (ffa ? play.board.winner < (int)play.pl.size() ? upper(play.pl[play.board.winner].name) : std::string("SOMEBODY") : upper(sideName(play.board.winner, play.mode))) + (ffa ? " WINS" : " WIN");
   Ink c = play.spect ? Ink(0xffd97a) : play.board.winner < 0 ? Ink(0xdfe7ea) : won ? Ink(0x7fe8ff) : Ink(0xff7a5c);
   float a = sat(t * 4);
   ui.text(W / 2, 62, title, F_OSWALD, 48, c.fade(a), MID_, 0.05f, 2);
@@ -619,7 +575,7 @@ void Screens::ended(float dt) {
   if (!play.spect) {
   LevelAt l = levelAt(profile.xp);
   float w = 420, x = W / 2 - w / 2, y = ui.H - 118;
-  plate({x, y, w, 56}, 0.94f * a);
+  ui.pane({x - 46, y, w + 92, 58}, Ink(0x0a2c36, 0.86f), Ink(0x0a2c36, 0.86f), {76, 8, 76, 8}, a);
   hud.rank(x + 12, y + 8, 34, l.level, 1, dashesOf(profile.xp));
   ui.text(x + 58, y + 22, rankName(l.level), F_SAIRA_BOLD, 14, Ink(0xffffff, a));
   ui.text(x + w - 14, y + 22, "+" + thousands(play.mine.xp) + " XP    +" + thousands(play.mine.xp / 10) + " dinar", F_SAIRA_BOLD, 13, Ink(GOLD, a), RIGHT_);
@@ -627,7 +583,7 @@ void Screens::ended(float dt) {
   }
   bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, play.spect ? "Watch the next one" : "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
   float left = 25 - t;
-  if (play.bestReel()) { float rx = W / 2 - 414; rx += keyCap(rx, ui.H - 42, "R", 10.5f) + 7; ui.text(rx, ui.H - 29, "Watch the best play", F_SAIRA, 13, Ink(0x9fb6c2), LEFT_, 0, 1); }
+  if (play.bestReel()) { float rx = W / 2 - 414; rx += keyCap(rx, ui.H - 33.6f, "R", 10.5f) + 7; ui.text(rx, ui.H - 29, "Watch the best play", F_SAIRA, 13, Ink(0x9fb6c2), LEFT_, 0, 1); }
   if (left < 10 && left > 0) ui.text(W / 2 + 222, ui.H - 29, "Lobby in " + std::to_string((int)std::ceil(left)), F_SAIRA, 12, Ink(0x9fb6c2), LEFT_, 0, 1);
   if (next && play.spect) { play.again_(); return; }
   if (next) { Mode m = play.mode; std::string id = play.mapId; int n = (int)play.pl.size(); play.start(m, id, n, 0.5f); return; }

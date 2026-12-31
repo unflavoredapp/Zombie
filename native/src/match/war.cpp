@@ -341,6 +341,14 @@ void Match::troops() {
     const vec3 q = pl[T.lead].p;
     float bd = 1e9f;
     int b = T.goal;
+    // (an order stands until the point is ours and nobody is after it)
+    if (T.order >= (int)war.fronts.size()) T.order = -1;
+    if (T.order >= 0) {
+      const Front& F = war.fronts[T.order];
+      if (T.order != T.goal) T.goal = T.order, T.since = t;
+      if (F.owner == T.team && !F.fought && F.hold * (T.team ? 1 : -1) > 0.99f && F.since > 10 && t > T.since + 25) T.order = -1;
+      return;
+    }
     for (size_t f = 0; f < war.fronts.size(); f++) { const Front& F = war.fronts[f]; const float d = dist(F.at, q) - (F.owner != T.team ? 30 : 0); if (d < bd) bd = d, b = (int)f; }
     if (b != T.goal) T.goal = b, T.since = t;
     return;

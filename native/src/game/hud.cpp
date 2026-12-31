@@ -7,7 +7,9 @@
 Hud hud;
 const u32 TEAL = 0x43dcef;
 static const Ink WHITE{1, 1, 1, 1}, GLASS{0x0e3440, 0.72f}, GLASS2{0x1a5866, 0.42f}, EDGE{0x7fe3f2, 0.55f}, DARK{0x060d12, 0.8f};
-Ink teamInk(int t) { return Ink(TEAMS[t & 1].color); }
+// (in the big war ours are blue and theirs red, whichever flag we are under)
+Ink teamInk(int t) { return play.mode == M_WAR && play.show != Play::NONE ? Ink((t & 1) == (play.mine.team & 1) ? 0x62b6ff : 0xff6250) : Ink(TEAMS[t & 1].color); }
+const char* sideName(int t, int m) { return m == M_WAR ? t & 1 ? "Russia" : "United States" : TEAMS[t & 1].name; }
 
 static std::string two(int n) { char b[8]; std::snprintf(b, sizeof b, "%02d", n); return b; }
 static std::string three(int n) { char b[8]; std::snprintf(b, sizeof b, "%03d", clampv(n, 0, 999)); return b; }
@@ -65,6 +67,7 @@ static float fat(float x, float y, const std::string& t, float size, Ink c, Alig
   return w;
 }
 void Hud::top(Play& p) {
+  if (p.mode == M_WAR) { warTop(p); ready(p); return; }
   const float X = ui.W / 2, Y = 19;
   bool ffa = p.mode == M_FFA;
   int a = p.board.score[0], b = p.board.score[1];
@@ -107,7 +110,11 @@ void Hud::top(Play& p) {
   float left = p.board.phase == Match::WARMUP ? p.board.phaseT : p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? p.board.bomb.t : p.board.clock;
   Ink ci = p.mode == M_BOMB && p.board.bomb.s == Match::Bomb::ARMED ? Ink(0xff6a4a) : left < 30 && p.board.phase == Match::PLAY ? Ink(0xffc44d) : WHITE;
   fat(X, Y + 47.6f, clockText(left), 15.6f, ci, MID_, -0.02f, 0);
-  // how long everybody still has to stand where they are
+  ready(p);
+}
+// how long everybody still has to stand where they are
+void Hud::ready(Play& p) {
+  const float X = ui.W / 2;
   if (p.board.phase == Match::WARMUP && !p.board.waits && p.show == Play::LIVE) {
     float n = std::ceil(p.board.phaseT), u = n - p.board.phaseT, in = 1 - smooth(0, 0.22f, u), a = sat(u * 9) * (1 - 0.45f * smooth(0.6f, 1, u)), y = ui.H * 0.36f;
     ui.text(X, y - 62, "GET READY", F_OSWALD_LIGHT, 19, Ink(0xe6f3f8, 0.92f), MID_, 0.12f, 1.2f);
@@ -165,74 +172,6 @@ void Hud::bombs(Play& p) {
   }
   if (B.s == Match::Bomb::LIES && attack) { float x, y, l; if (spot(p, B.p + vec3(0, 0.6f, 0), x, y, &l)) { ui.panel({x - 5, y - 5, 10, 10}, {Ink(0xffb02e), Ink(0xffb02e), 0, 0, {}, 0, PI / 4}); ui.text(x, y + 18, std::to_string((int)l) + "m", F_SAIRA, 10, WHITE, MID_, 0, 1); } }
 }
-// ---------------------------------------------------------------- the big war: whose each of the places is, the one we stand in, where they are
-static const Ink OURS{0x2f8dff}, THEIRS{0xf0382a}, NOBODYS{0x9aa6ad};
-void Hud::frontMark(float x, float y, float r, const FrontNow& f, int us, float a, bool picked) {
-  const Ink c = f.owner < 0 ? NOBODYS : f.owner == us ? OURS : THEIRS;
-  const float lit = f.fought ? 0.62f + 0.38f * std::sin(ui.time * 9) : 1;
-  if (picked) { ui.glow({x - r - 5, y - r - 5, 2 * r + 10, 2 * r + 10}, Ink(0xffffff, 0.55f * a), 9, r + 5); ui.ring(x, y, r + 5.2f, 1.8f, Ink(0xffffff, a)); }
-  ui.ring(x, y, r + 1.6f, r + 1.6f, Ink(0x050a0e, 0.80f * a));
-  ui.ring(x, y, r - 2.2f, r - 2.2f, c.mixed(Ink(0x0a141b), f.owner < 0 ? 0.55f : 0.30f).fade(a * (0.55f + 0.45f * lit)));
-  // (how far it is whose it is; and what the others have of it already)
-  const float h = std::fabs(f.hold);
-  if (h > 0.004f) ui.ring(x, y, r, 2.3f, (f.hold > 0) == (us == 1) ? OURS.mixed(WHITE, 0.25f).fade(a * lit) : THEIRS.mixed(WHITE, 0.20f).fade(a * lit), -PI / 2, -PI / 2 + TAU * std::min(1.0f, h));
-  ui.textIn({x - r, y - r, 2 * r, 2 * r}, f.letter, F_SAIRA_BOLD, r * 1.28f, Ink(0xffffff, a));
-}
-void Hud::war(Play& p) {
-  if (p.fronts.empty()) return;
-  const float X = ui.W / 2, Y = 19;
-  const int us = p.mine.team;
-  // ---- all of them, in a row under the score
-  const float r = 10.5f, step = 28, x0 = X - step * (p.fronts.size() - 1) / 2, y0 = Y + 66;
-  for (size_t k = 0; k < p.fronts.size(); k++) frontMark(x0 + k * step, y0, r * ((int)k == p.mine.front ? 1.18f : 1.0f), p.fronts[k], us);
-  float y = y0 + 20;
-  const bool in = p.show == Play::LIVE && p.mine.front >= 0 && p.mine.front < (int)p.fronts.size();
-  if (in) {
-    // ---- the one we stand in: whose it gets to be, and how far that is
-    const FrontNow& f = p.fronts[p.mine.front];
-    const float hold = (us ? 1 : -1) * f.hold, w = 176;
-    const bool full = f.owner == us && hold > 0.995f;
-    const std::string say = f.fought && f.in[0] == f.in[1] ? "Fight for " + f.name : f.gains == us && !full ? "Taking " + f.name : f.gains >= 0 && f.gains != us ? "Losing " + f.name : f.owner == us ? f.name + " is ours" : f.name;
-    ui.text(X, y + 9, say, F_SAIRA_BOLD, 13.5f, WHITE, MID_, 0, 1.2f);
-    y += 14;
-    if (!full) {
-      ui.rect({X - w / 2 - 1, y - 1, w + 2, 6}, Ink(0x050a0e, 0.78f));
-      const float k = std::fabs(hold);
-      ui.rect({X - w / 2, y, w * k, 4}, hold > 0 ? OURS.mixed(WHITE, 0.15f) : THEIRS.mixed(WHITE, 0.10f));
-      y += 10;
-    } else y += 3;
-  }
-  // ---- one of them has changed hands
-  if (p.frontT < 3.4f && !p.frontSay.empty()) {
-    const float a = sat(p.frontT * 7) * sat((3.4f - p.frontT) * 2.4f), tw = ui.width(p.frontSay, F_SAIRA_BOLD, 14.5f) + 54;
-    const Ink c = p.frontTeam == us ? OURS.mixed(WHITE, 0.42f) : THEIRS.mixed(WHITE, 0.38f);
-    ui.shade({X - tw / 2, y + 1, tw / 2, 21}, Ink(0x06141a, 0), Ink(0x06141a, 0.66f * a)); ui.shade({X, y + 1, tw / 2, 21}, Ink(0x06141a, 0.66f * a), Ink(0x06141a, 0));
-    ui.text(X, y + 16.5f, p.frontSay, F_SAIRA_BOLD, 14.5f, c.fade(a), MID_, 0, 1.2f);
-  }
-  if (p.show != Play::LIVE) return;
-  // ---- where they are, over the land: the letter, how far it is
-  const float aim = 1 - 0.78f * sat(stage.ads * 1.4f);
-  for (size_t k = 0; k < p.fronts.size(); k++) {
-    const FrontNow& f = p.fronts[k];
-    if ((int)k == p.mine.front) continue;
-    float x, y_, l;
-    if (!spot(p, f.at + vec3(0, 9 + 0.035f * std::min(400.0f, dist(f.at, stage.cam.eye)), 0), x, y_, &l)) continue;
-    // (not over what is in the middle of the screen, nor over the bar at its top)
-    const float off = std::hypot(x - X, y_ - ui.H / 2), a = aim * (0.30f + 0.62f * smooth(50, 150, off)) * smooth(Y + 74, Y + 104, y_ + std::max(0.0f, std::fabs(x - X) - 130)), rr = clampv(11.0f - l * 0.006f, 7.6f, 10.5f);
-    if (a < 0.03f) continue;
-    frontMark(x, y_, rr, f, us, a);
-    ui.text(x, y_ + rr + 12, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10, Ink(0xeaf2f6, a), MID_, 0, 1);
-  }
-  // ---- off the field: back, or else
-  if (p.mine.strayT > 0.15f) {
-    const int n = std::max(0, (int)std::ceil(10 - p.mine.strayT));
-    const float b = 0.75f + 0.25f * std::sin(ui.time * 8), yy = ui.H * 0.33f;
-    ui.rect({0, 0, ui.W, ui.H}, Ink(0.25f, 0.02f, 0.0f, 0.10f + 0.022f * p.mine.strayT));
-    ui.panel({X - 210, yy - 34, 420, 78}, {Ink(0x14090a, 0.80f), Ink(0x14090a, 0.80f), 0, 1.2f, Ink(0xff5a48, 0.7f * b)});
-    ui.text(X, yy - 6, "BACK TO THE BATTLE", F_OSWALD, 27, Ink(0xff7a66, b), MID_, 0.04f, 1.5f);
-    ui.text(X, yy + 29, "You have left the field: " + std::to_string(n), F_SAIRA_BOLD, 17, WHITE, MID_, 0, 1.2f);
-  }
-}
 void Hud::info(Play& p, float fps) {
   int n = 0;
   for (auto& q : p.pl) n += q.used;
@@ -277,11 +216,13 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     // (how far each of them reaches, and its letter: at the edge, for those that lie further off)
     for (auto& f : p.fronts) {
       const bool in = at(f.at, x, y);
-      const Ink c = f.owner < 0 ? NOBODYS : f.owner == p.mine.team ? OURS : THEIRS;
+      const Ink c = f.owner < 0 ? Ink(0xc6d1d8) : f.owner == p.mine.team ? Ink(0x62b6ff) : Ink(0xff6250);
       const float R = f.r / mx * b.w;
       if (R > 4) { ui.ring(x, y, R, R, c.fade(0.13f)); ui.ring(x, y, R, 1.1f, c.mixed(WHITE, 0.2f).fade(0.75f)); }
       const float rr = all ? 11.0f : in ? 8.5f : 7.2f;
-      frontMark(clampv(x, b.x + rr + 3, b.x + b.w - rr - 3), clampv(y, b.y + rr + 3, b.y + b.h - rr - 3), rr, f, p.mine.team, in ? 1 : 0.8f);
+      const float qx = clampv(x, b.x + rr + 3, b.x + b.w - rr - 3), qy = clampv(y, b.y + rr + 3, b.y + b.h - rr - 3);
+      frontMark(qx, qy, rr, f, p.mine.team, in ? 1 : 0.88f);
+      if (p.order >= 0 && p.order < (int)p.fronts.size() && &f == &p.fronts[p.order]) orders(qx, qy, rr);
     }
   };
   // an arrow the way one looks
@@ -298,7 +239,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     bool shot = i < p.shotAt.size() && p.shotAt[i] < 0.25f;
     bool pal = p.pl[i].pal;
     const bool four = p.mode == M_WAR && p.pl[i].squad == p.mine.squad;
-    arrow(o.yaw, (all ? 6.2f : 5.4f) * (four ? 1 : small), shot ? Ink(0xffd34d) : four ? Ink(0xffffff, 0.95f) : pal ? Ink(0x04240f, 0.95f) : Ink(0x06182c, 0.95f), pal ? Ink(0x35f07c) : Ink(0x4aa6ff));
+    arrow(o.yaw, (all ? 6.2f : 5.4f) * (four ? 1 : small), shot ? Ink(0xffd34d) : pal || four ? Ink(0x04240f, 0.95f) : Ink(0x06182c, 0.95f), pal || four ? Ink(0x4df06a) : Ink(0x4aa6ff));
   }
   // those of the other side somebody of ours has marked
   if (p.show == Play::LIVE) for (size_t i = 0; i < stage.now.size() && i < p.pl.size(); i++) {
@@ -322,7 +263,7 @@ bool Hud::onMap(vec3 q, float& x, float& y) const {
 
 // ---------------------------------------------------------------- who got whom
 void Hud::feed(Play& p) {
-  float y = 128;
+  float y = p.mode == M_WAR ? 156 : 128;   // (under our four)
   for (auto& f : p.feed) {
     float a = sat((6 - f.t) * 2.5f) * sat(f.t * 8 + 0.2f), x = 16;
     if (f.mine) ui.shade({x - 8, y - 12, 300, 17}, Ink(0x0c2a34, 0.62f * a), Ink(0x0c2a34, 0));
@@ -576,7 +517,7 @@ void Hud::heads(Play& p) {
     if (p.mode == M_WAR && !foe && l > (four ? 400.0f : 95.0f)) continue;
     float a = foe ? 1 - sat((p.seenT[i] - 0.12f) * 6) : p.mode == M_WAR && !four ? 0.85f * sat((95 - l) / 40) : l > 60 ? 0.65f : 0.95f, s = clampv(7.5f - l * 0.045f, 4.2f, 7.0f);
     const bool pal = !foe && p.pl[i].pal;
-    Ink c = foe ? Ink(0xff2f22, a) : pal ? Ink(0x35f07c, a) : Ink(0x3f9dff, a);   // (enemies red, our own blue, friends green)
+    Ink c = foe ? Ink(0xff2f22, a) : pal || four ? Ink(0x35f07c, a) : Ink(0x3f9dff, a);   // (enemies red, our own blue, friends green)
     tri(x, y - s * 1.5f, s, c);
     float off = std::hypot(x - ui.W / 2, y + 18 - ui.H / 2);
     bool near = off < (foe ? 46 : 95) || (!foe && l < 7);
@@ -586,7 +527,7 @@ void Hud::heads(Play& p) {
     if (na < 0.03f) continue;
     std::string lv = std::to_string(q.level);
     float nw = ui.width(q.name, F_SAIRA_BOLD, 12), lw = ui.width(lv, F_SAIRA_BOLD, 10), all = nw + 5 + 12 + 3 + lw, tx = x - all / 2, ty = y - s * 1.5f - 6;
-    ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : pal ? Ink(0xd8ffe6, na) : Ink(0xe0efff, na), LEFT_, 0, 1);
+    ui.text(tx, ty, q.name, F_SAIRA_BOLD, 12, foe ? Ink(0xffd0c8, na) : pal || four ? Ink(0xd8ffe6, na) : Ink(0xe0efff, na), LEFT_, 0, 1);
     rank(tx + nw + 5, ty - 10.5f, 12, q.level, na);
     ui.text(tx + nw + 20, ty - 0.5f, lv, F_SAIRA_BOLD, 10, Ink(0xe8eef0, na), LEFT_, 0, 1);
   }
@@ -614,6 +555,7 @@ void Hud::heads(Play& p) {
       const float s = clampv(175.0f / std::max(l, 0.8f), 14.0f, 78.0f), a = 0.92f * (0.94f + 0.06f * std::sin(ui.time * 9));
       const Box e{x - s / 2, y - s / 2, s, s};
       if (p.mode == M_FFA) { ui.pic(e, "sign-0", Ink(0.86f, 0.92f, 0.88f, a)); continue; }
+      if (p.mode == M_WAR) { ui.panel({x - s * 0.50f, y - s * 0.30f, s, s * 0.60f}, {Ink(0, 0, 0, 0.4f * a), Ink(0, 0, 0, 0.4f * a), 0, 0, {}, 5}); flag({x - s * 0.46f, y - s * 0.26f, s * 0.92f, s * 0.52f}, side, a); if (t.by == eyes && l > 6) ui.text(x, y + s * 0.3f + 13, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1); continue; }
       ui.glow(e.in(s * 0.24f), Ink(0.01f, 0.05f, 0.02f, 0.42f * a), s * 0.34f, s * 0.24f); ui.pic({e.x + s * 0.02f, e.y + s * 0.03f, s, s}, "sign-" + std::to_string(side), Ink(0.01f, 0.05f, 0.02f, 0.75f * a)); ui.pic(e, "sign-" + std::to_string(side), Ink(0.88f, 0.94f, 0.90f, a));
       if (t.by == eyes && l > 6) ui.text(x, y + s / 2 + 11, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1);
       continue;
@@ -812,86 +754,18 @@ void Hud::recorder(Play& p) {
   }
 }
 
-// ---------------------------------------------------------------- everybody, side by side
-void Hud::scoreboard(Play& p, float a) {
-  if (a < 0.01f) return;
-  bool ffa = p.mode == M_FFA;
-  std::vector<const Player*> l[2];
-  int first = ffa ? 0 : p.mine.team;                       // (our own side is the left one)
-  for (auto& q : p.pl) if (q.used) l[ffa ? 0 : q.team == first ? 0 : 1].push_back(&q);
-  for (auto& v : l) std::sort(v.begin(), v.end(), [](const Player* m, const Player* n) { return m->kills != n->kills ? m->kills > n->kills : m->deaths != n->deaths ? m->deaths < n->deaths : m->id < n->id; });
-  size_t rows = std::max(l[0].size(), l[1].size());
-  bool end = p.show == Play::ENDED;
-  // (sixty a side: two columns for each, and at the end the best of them, ourselves always among those)
-  const bool many = !ffa && rows > 20;
-  if (many && end) for (auto& v : l) if (v.size() > 40) { const Player* us = nullptr; for (size_t k = 40; k < v.size(); k++) if (v[k]->id == p.me) us = v[k]; v.resize(40); if (us) v[39] = us; }
-  if (many) rows = (std::max(l[0].size(), l[1].size()) + 1) / 2;
-  const float W = std::min(ui.W - 40, ffa ? 620.0f : 1110.0f), x = (ui.W - W) / 2;
-  float rh = std::min(ffa ? 36.0f : 39.0f, (ui.H - (end ? 330 : 190)) / std::max<size_t>(1, rows)), all = 42 + 8 + 3 + 48 + rows * rh + 8;
-  float y = std::max(end ? 92.0f : 74.0f, ui.H * (end ? 0.45f : 0.43f) - all / 2);
-  ui.panel({x, y, W, 42}, {Ink(0x20384b, 0.98f * a), Ink(0x101d29, 0.98f * a), 0, 1, Ink(0x446a86, a)});
-  ui.text(x + 18, y + 27, std::string(MODES[p.mode].name) + " \xC2\xB7 " + p.mapName, F_OSWALD_LIGHT, 17, Ink(1, 1, 1, a));
-  ui.text(x + W - 18, y + 26.5f, MODES[p.mode].goal, F_OSWALD_LIGHT, 14.5f, Ink(0x8fb0c6, a), RIGHT_);
-  y += 50;
-  const float cw = ffa ? W : (W - 10) / 2;
-  for (int s = 0; s < (ffa ? 1 : 2); s++) {
-    float cx = x + s * (cw + 10), cy = y;
-    int team = ffa ? 0 : s ? 1 - first : first;
-    Ink t = ffa ? Ink(0x4fc3f2) : teamInk(team);
-    ui.panel({cx, cy, cw, 3 + 48 + rows * rh + 8}, {Ink(0x080e15, 0.93f * a), Ink(0x080e15, 0.93f * a), 0, 1, Ink(0x2c4458, a)});
-    ui.rect({cx, cy, cw, 3}, t.fade(a));
-    cy += 3;
-    if (!ffa) { ui.glow({cx + 20, cy + 10, 30, 28}, t.fade(0.5f * a), 14, 8); ui.pic({cx + 14, cy + 3, 42, 42}, "sign-" + std::to_string(team), Ink(0xffffff, a)); }
-    ui.text(cx + (ffa ? 16 : 85), cy + 32, ffa ? std::string("Free-for-all") : std::string(TEAMS[team].name) + " \xC2\xB7 " + std::to_string(p.board.score[team]), F_OSWALD, 20, t.fade(a));
-    if (many) {
-      const float half_ = cw / 2;
-      ui.rect({cx + 1, cy + 47, cw - 2, 1}, Ink(0x2c4458, a));
-      static const char* H3[3] = {"K", "A", "D"};
-      for (int c = 0; c < 2; c++) for (int i = 0; i < 3; i++) ui.text(cx + (c + 1) * half_ - 14 - (2 - i) * 31.0f, cy + 41, H3[i], F_OSWALD_LIGHT, 12, Ink(0x8fb0c6, a), RIGHT_);
-      const float fs = clampv(rh * 0.74f, 9.5f, 13.0f);
-      for (size_t k = 0; k < l[s].size(); k++) {
-        const Player* q = l[s][k];
-        const int c = (int)(k / rows);
-        const float bx = cx + c * half_, by = cy + 48 + (k % rows) * rh, na = q->alive || end ? a : a * 0.5f, ty = by + rh / 2 + fs * 0.36f, is = rh * 0.72f;
-        const bool me = q->id == p.me, four = p.mode == M_WAR && s == 0 && q->squad == p.mine.squad;
-        if (me) { ui.shade({bx + 1, by, half_ - 2, rh}, Ink(0x1b4663, a), Ink(0x173a53, a)); ui.rect({bx + 1, by, 3, rh}, Ink(0x4fc3f2, a)); }
-        else if (four) ui.rect({bx + 1, by, half_ - 2, rh}, Ink(0x1d5a3a, 0.55f * a));
-        else if (!(k % rows & 1)) ui.rect({bx + 1, by, half_ - 2, rh}, Ink(0x203446, 0.4f * a));
-        rank(bx + 9, by + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
-        ui.text(bx + 15 + is, ty, ui.cut(q->name, F_OSWALD_LIGHT, fs, half_ - 125 - is), F_OSWALD_LIGHT, fs, Ink(1, 1, 1, na));
-        const int V[3] = {q->kills, q->assists, q->deaths};
-        for (int i = 0; i < 3; i++) ui.text(bx + half_ - 14 - (2 - i) * 31.0f, ty, std::to_string(V[i]), F_OSWALD_LIGHT, fs, Ink(1, 1, 1, na), RIGHT_);
-      }
-      continue;
-    }
-    static const char* H[4] = {"Ping", "Kills", "Assists", "Deaths"};
-    auto col = [&](int i) { return cx + cw - 16 - (3 - i) * 54.0f; };
-    for (int i = 0; i < 4; i++) ui.text(col(i), cy + 30, H[i], F_OSWALD_LIGHT, 13, Ink(0x8fb0c6, a), RIGHT_);
-    ui.rect({cx + 1, cy + 47, cw - 2, 1}, Ink(0x2c4458, a));
-    cy += 48;
-    int n = 0;
-    for (auto* q : l[s]) {
-      bool me = q->id == p.me;
-      if (me) { ui.shade({cx + 1, cy, cw - 2, rh}, Ink(0x1b4663, a), Ink(0x173a53, a)); ui.rect({cx + 1, cy, 3, rh}, Ink(0x4fc3f2, a)); }
-      else if (!(n & 1)) ui.rect({cx + 1, cy, cw - 2, rh}, Ink(0x203446, 0.4f * a));
-      n++;
-      float ty = cy + rh / 2 + 5.8f, na = q->alive || end ? a : a * 0.5f, is = std::min(24.0f, rh * 0.64f);
-      rank(cx + 12, cy + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
-      ui.text(cx + 50, ty, ui.cut(q->name, F_OSWALD_LIGHT, 16.5f, cw - 300), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na));
-      const int V[4] = {q->ping, q->kills, q->assists, q->deaths};
-      for (int i = 0; i < 4; i++) ui.text(col(i), ty, std::to_string(V[i]), F_OSWALD_LIGHT, 16.5f, Ink(1, 1, 1, na), RIGHT_);
-      cy += rh;
-    }
-  }
-}
-
 void Hud::draw(Play& p, float fps) {
   if (p.show == Play::NONE || p.show == Play::LOADING || !p.map()) return;
   if (p.then()) { recorder(p); return; }
   if (p.show == Play::ENDED || p.gm.clean) return;
+  // everybody side by side: what it would lie on steps back while it is up
+  boardA += ((p.boardUp && !p.classScreen ? 1 : 0) - boardA) * ease(20, ui.dt);
+  const float aside = boardCovers(p) ? 1 - boardA : 1, over = 1 - boardA;
+  ui.veil = over;
   if (p.show != Play::FALLING && p.show != Play::JOIN) heads(p);
-  if (p.show == Play::LIVE) { aim(p); hurt(p); }
-  if (!p.classScreen) { top(p); bombs(p); if (p.mode == M_WAR) war(p); info(p, fps); }
+  if (p.show == Play::LIVE) { aim(p); ui.veil = 1; hurt(p); }
+  ui.veil = 1;
+  if (!p.classScreen) { top(p); bombs(p); if (p.mode == M_WAR) war(p); ui.veil = 1; info(p, fps); }
   // (one of ours at our feet)
   if (p.show == Play::LIVE && !p.classScreen && p.mine.kit.medic && (p.mine.helpT > 0 || p.board.help != NOONE)) {
     const int k_ = p.mine.helpT > 0 ? p.mine.helps : p.board.help;
@@ -920,6 +794,7 @@ void Hud::draw(Play& p, float fps) {
   }
   if (!p.classScreen) {
     // the map round the top right corner
+    ui.veil = aside;
     const float s = 162;
     Box m{ui.W - 14 - s, 14, s, s};
     ui.panel({m.x - 2.4f, m.y - 2.4f, s + 4.8f, s + 4.8f}, {Ink(0x060c10, 0.92f), Ink(0x060c10, 0.92f), 0, 0.9f, Ink(0x4e8c9e, 0.75f)});
@@ -953,7 +828,9 @@ void Hud::draw(Play& p, float fps) {
     }
     feed(p); chat(p);
     if (p.show == Play::LIVE) { panel(p); carried(p); }
+    ui.veil = over;
     gains(p); banner(p);
+    ui.veil = 1;
   }
   if (p.spect && p.show == Play::WATCH && p.watching != NOONE && p.watching < (int)p.pl.size()) {
     // whom we have come to see
@@ -987,13 +864,23 @@ void Hud::draw(Play& p, float fps) {
     ui.text(X, y + 34, q.name, F_SAIRA_BOLD, 18, p.mode == M_FFA ? WHITE : teamInk(q.team).mixed(WHITE, 0.2f), MID_, 0, 1);
     if (p.mode == M_BOMB) ui.text(X, y + 56, "Click for the next one. You are back next round", F_SAIRA, 11, Ink(0xcfdade), MID_, 0, 1);
   }
-  if (p.bigMap && !p.classScreen) {
+  if (p.bigMap && !p.classScreen && p.mode == M_WAR) {
+    const Json& A = p.map()->meta["arena"];
+    const float h = ui.H - 176, w = std::min(ui.W - 80, h * (A["hx"].f(60) * 2 + 44) / (A["hz"].f(60) * 2 + 36));
+    const Box b{ui.W / 2 - w / 2, 92, w, h};
+    ui.panel({b.x - 3, b.y - 3, b.w + 6, b.h + 6}, {Ink(0x0a1119, 0.94f), Ink(0x0a1119, 0.94f), 0, 1, Ink(0x3c5364, 0.9f)});
+    MapView v;
+    v.across = std::max(A["hx"].f(60) * 2 + 40, (A["hz"].f(60) * 2 + 32) * b.w / b.h);
+    field(p, b, v);
+    float x, y;
+    for (size_t k = 0; k < p.fronts.size(); k++) if (onMap(p.fronts[k].at, x, y)) { frontMark(x, y, 12.5f, p.fronts[k], p.mine.team); if ((int)k == p.order) orders(x, y, 13.5f); }
+  } else if (p.bigMap && !p.classScreen) {
     float s = std::min(ui.H - 120, ui.W - 120), sw = p.map()->country() ? std::min(ui.W - 80, (s - 30) * 1.322f) : s;
     Box b{ui.W / 2 - sw / 2, p.map()->country() ? 100.0f : 70.0f, sw, p.map()->country() ? s - 30 : s};
     ui.panel({b.x - 3, b.y - 3, b.w + 6, b.h + 6}, {Ink(0x060c10, 0.95f), Ink(0x060c10, 0.95f), 0, 1, Ink(0x4e8c9e, 0.8f)});
     minimap(p, b, 0, true, true);
     ui.text(b.x + 10, b.y + 22, p.mapName, F_SAIRA_BOLD, 15, WHITE, LEFT_, 0, 1);
   }
-  boardA += ((p.boardUp ? 1 : 0) - boardA) * ease(24, ui.dt);
+  ui.veil = 1;
   scoreboard(p, boardA);
 }

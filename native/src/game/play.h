@@ -95,6 +95,8 @@ class Play {
   // ---- the big war
   std::vector<FrontNow> fronts;            // the places it is for, as of the last step
   int tickets = 0;                         // each side's when it began
+  int order = -1;                          // which of them our squad is to take or to hold
+  int asked = -2;                          // ...what we have told it since the last step (-2: nothing)
   int deployAt = AT_BASE;                  // where we come in next: in our camp, at one of them, beside one of our four (AT_MATE + who)
   bool canIn(int where) const;             // ...may we there, now
   std::string frontSay; int frontTeam = -1; float frontT = 99;   // one of them has changed hands

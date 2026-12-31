@@ -45,7 +45,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   rec = {}; recRow = recLives = 0; recHit = -1;
   rec.map = map_; rec.mode = MODES[md].id; rec.level0 = profile.level();
   klass = profile.klass;
-  fronts.clear(); tickets = 0; deployAt = AT_BASE; frontT = 99;
+  fronts.clear(); tickets = 0; order = -1; asked = -2; deployAt = AT_BASE; frontT = 99;
   clearOut();
   def = {};
   def.mode = md; def.skill = skill; def.players = players; def.seed = (u32)(now() * 1000) ^ 0x5bd1e995;
@@ -320,7 +320,7 @@ void Play::happened(double t, const Ev& e) {
         for (auto& [at, q] : said) if (q.k == Ev::MARK && q.who == e.by && q.by == me && at > cameT) killedHits++;
         diedT = t; deadAt = d.p; deadYaw = yaw; myEnd = {e.item, d.diedOf, d.p, yaw};
         if (m.def.mode == M_WAR) nearest();
-        wantIn = false; watching = NOONE; bigMap = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
+        wantIn = false; watching = NOONE; bigMap = false; if (mode == M_WAR) classScreen = false; dropHold = 0; prone = crouchOn = aimOn = sprintOn = false;
         profile.st.deaths++; rec.d++; recRow = 0;
         if (killer != NOONE) crowd.sees(Crowd::DOWN, 0, m.pl[killer].name);
         if (!over()) state(FALLING);
@@ -475,7 +475,8 @@ void Play::tell(RoomOf& r) const {
 void Play::deploy(int k) {
   klass = profile.klass = clampv(k, 0, 4);
   wantIn = true;
-  classScreen = false;
+  // (in the big war one waits on the chart, and may still change one's mind)
+  classScreen = mode == M_WAR && show != LIVE && m.phase != Match::OVER;
   sound.here("ui_click", {.vol = 0.7f, .bus = BUS_SCREEN});
 }
 bool Play::canIn(int where) const { return me < (int)m.pl.size() && m.canDeploy(m.pl[me], where); }
@@ -872,6 +873,7 @@ bool Play::frame(float dt, bool keys) {
   if (wantIn) p.picked = true;
   if (mode == M_WAR && deployAt != AT_BASE && !canIn(deployAt)) nearest();
   p.deployAt = deployAt;
+  if (const int T = mode == M_WAR ? m.troopOf(p) : -1; T >= 0) { if (asked > -2) m.war.troops[T].order = asked; order = asked > -1 ? asked : m.war.troops[T].goal; asked = -2; } else order = -1;
   if (!p.alive && !m.rounds_()) { if (wantIn && p.respawnT <= 0.05f && m.phase != Match::OVER) { p.kit = profile.kitOf(klass); p.ready = true; } }
   else if (wantIn) { p.kit = profile.kitOf(klass); wantIn = false; }
   shownK = acc / TICK;
@@ -1057,6 +1059,7 @@ std::string Play::gmDo(const std::string& w, int who, float x) {
 void Play::dev(const std::string& w, float x, float y, float z) {
   sim->wait();
   Player& p = m.pl[me];
+  if (w == "front" && (size_t)x < m.war.fronts.size()) { const vec3 q = m.war.fronts[(size_t)x].at; p.p = {q.x + 4, m.world.ground(q.x + 4, q.z + 3, q.y + 1.0f, 0.2f) + 0.02f, q.z + 3}; p.v = {}; }   // to one of the points
   if (w == "tocar") {   // beside one of the cars, looking at its flank
     int k = 0;
     for (auto& c : data->meta["cars"].list()) if (k++ == (int)x) {

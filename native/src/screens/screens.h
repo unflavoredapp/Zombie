@@ -26,7 +26,11 @@ class Screens {
   void leaveLoad();
   void intro(float dt);
   void deploy(float dt);
-  void front(Box m);                      // (the big war: the map one picks a way in on)
+  void kitPlate(Box L, float dt);         // the soldier and what he carries
+  void kitFly(Box L);                     // ...and what there is to pick from
+  // the big war's: the land on a chart, where one may come in on it, our squad, what one carries (front.cpp)
+  void battle(float dt);
+  struct { float x = 0, z = 0, zoom = 1, fromX = 0, fromZ = 0, mx = 0, my = 0, seen = 0; bool held = false, moved = false; int tab = 1; bool kit = false; } chart;
   void pause();
   void settings_();
   void ended(float dt);

@@ -25,11 +25,14 @@ class Ui {
   float W = 1280, H = 720, U = 1;    // the screen in units, and how many dots one is
   float time = 0, dt = 0;
   bool dry = false;                  // nothing is drawn (it is only being tried out)
+  float veil = 1;                    // how much of what is drawn from now on is seen
 
   void rect(Box b, Ink c) { panel(b, {c, c}); }
   void panel(Box b, const PanelLook& l);
   void shade(Box b, Ink left, Ink right);           // from side to side
   void glass(Box b, Ink tint, float round = 0, float alpha = 1);  // what is behind, blurred
+  void pane(Box b, Ink left, Ink right, vec4 fades, float alpha = 1);   // the same, but fading out: over how much of its left, its top, its right, its foot
+  void band(Box b, Ink left, Ink right, vec4 fades);                       // a plain colour, or two, fading out the same way
   void glow(Box b, Ink c, float soft, float round = 0) { panel(b, {c, c, round, 0, {}, soft}); }
   void ring(float x, float y, float r, float w, Ink c, float from = 0, float to = 6.2832f);
   void line(float x0, float y0, float x1, float y1, float w, Ink c);
