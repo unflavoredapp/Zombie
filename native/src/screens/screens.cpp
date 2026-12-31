@@ -205,6 +205,7 @@ void Screens::loading() {
     const float a = sat(play.showT * 2);
     for (int k = 0; k < 2; k++) {
       if (s[k].empty()) continue;
+      const bool more = s[k].size() > most;      // (sixty of them do not fit: the last row says how many more there are)
       const size_t n = std::min(most, s[k].size());
       const Ink tone(ffa ? 0xffc542 : k ? 0xff7a66 : BRIGHT);
       Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
@@ -215,6 +216,7 @@ void Screens::loading() {
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
         const float y = b.y + 34 + i * rh;
+        if (more && i == n - 1) { ui.textIn({b.x + 12, y, b.w - 24, rh}, "and " + std::to_string(s[k].size() - n + 1) + " more", F_SAIRA, 13, Ink(DIM, a), LEFT_); break; }
         if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
         Hud::rank(b.x + 10, y + 3, 19, q.level, a);
         ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
