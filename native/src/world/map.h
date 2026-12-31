@@ -126,6 +126,7 @@ struct MapData {
   vec3 openLight(vec3 p, vec3 n, float* sun = nullptr) const;
   void openAt(vec3 p, float out[7]) const;
   float groundAt(float x, float z) const;
+  void floored();                             // nothing grows up through a floor: the ground under one, and a step round it, is bare earth
   float river = -99, lake = -99, dam = 0;     // how high the water stands below the dam and behind it, and where that is (z)
   float arch[2] = {0, 0};                     // ...it bends back into the lake: half as wide as it is, how far in its middle
   float damAt(float x) const { return arch[0] > 0 && x > -arch[0] && x < arch[0] ? dam - arch[1] * (1 - x * x / (arch[0] * arch[0])) : dam; }

@@ -74,7 +74,30 @@ bool MapData::load(Reader r) {
     else break;
   }
   { const Json& w = meta["arena"]["water"]; river = w["y"].f(-99); lake = w["lake"].f(-99); dam = w["dam"].f(0); arch[0] = w["arch"][0].f(0); arch[1] = w["arch"][1].f(0); }
+  if (country()) floored();
   return !r.bad;
+}
+void MapData::floored() {
+  constexpr float ROUND = 0.9f;
+  const int n = (int)gridN;
+  for (auto& p : parts) {
+    if (!(p.flags & PF_SOLID) || p.flags & PF_GLASS || p.shape != BOX) continue;
+    // which of its sides is its height, and how far it goes along the other two: a wall is none
+    vec3 ax[3] = {p.rot * vec3(1, 0, 0), p.rot * vec3(0, 1, 0), p.rot * vec3(0, 0, 1)};
+    const float e[3] = {p.half.x, p.half.y, p.half.z};
+    int up = 0;
+    for (int k = 1; k < 3; k++) if (std::fabs(ax[k].y) > std::fabs(ax[up].y)) up = k;
+    const int u = (up + 1) % 3, v = (up + 2) % 3;
+    if (std::fabs(ax[up].y) < 0.97f || e[u] < 0.6f || e[v] < 0.6f) continue;
+    const float r = std::sqrt(sq(e[u]) + sq(e[v])) + ROUND;
+    const int i0 = std::max(0, (int)std::ceil((p.pos.x - r + gridHalf) / gridStep)), i1 = std::min(n - 1, (int)std::floor((p.pos.x + r + gridHalf) / gridStep)), j0 = std::max(0, (int)std::ceil((p.pos.z - r + gridHalf) / gridStep)), j1 = std::min(n - 1, (int)std::floor((p.pos.z + r + gridHalf) / gridStep));
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
+      const size_t k = (size_t)j * n + i;
+      if (p.pos.y - e[up] > heights[k] + 1 || p.pos.y + e[up] < heights[k] - 0.05f) continue;
+      const vec3 d(i * gridStep - gridHalf - p.pos.x, 0, j * gridStep - gridHalf - p.pos.z);
+      if (std::fabs(dot(d, ax[u])) < e[u] + ROUND && std::fabs(dot(d, ax[v])) < e[v] + ROUND) cover[0][k] |= 255;
+    }
+  }
 }
 void MapData::save(Writer& w) const {
   w.put(MAGIC); w.str(id);
