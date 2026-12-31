@@ -1,4 +1,6 @@
 #include "hud.h"
+#include "social.h"
+#include "crowd.h"
 #include "settings.h"
 #include "gallery.h"
 
@@ -59,7 +61,8 @@ void Hud::top(Play& p) {
   bool ffa = p.mode == M_FFA;
   int a = p.board.score[0], b = p.board.score[1];
   const Player* rival = nullptr;
-  if (ffa) { a = p.mine.kills; for (auto& q : p.pl) if (q.used && q.id != p.me && (!rival || q.kills > rival->kills)) rival = &q; b = rival ? rival->kills : 0; }
+  const Player* seen = ffa && p.spect && p.watching != NOONE && p.watching < (int)p.pl.size() ? &p.pl[p.watching] : nullptr;   // (who only watches: the one he looks at)
+  if (ffa) { a = seen ? seen->kills : p.mine.kills; for (auto& q : p.pl) if (q.used && q.id != p.me && &q != seen && (!rival || q.kills > rival->kills)) rival = &q; b = rival ? rival->kills : 0; }
   ui.shade({X - 194, Y, 110, 40}, Ink(0x104a56, 0), Ink(0x104a56, 0.62f)); ui.rect({X - 84, Y, 168, 40}, Ink(0x104a56, 0.62f)); ui.shade({X + 84, Y, 110, 40}, Ink(0x104a56, 0.62f), Ink(0x104a56, 0));
   // each side's number, and its sign beside it: ours lit. Everyone for themselves: ourselves, and the best of the others by name
   for (int s = 0; s < 2; s++) {
@@ -67,7 +70,7 @@ void Hud::top(Play& p) {
     bool ours = ffa ? s == 0 : p.mine.team == s;
     std::string n = three(s ? b : a);
     if (ffa) {
-      std::string who = s ? rival ? rival->name : "" : "You";
+      std::string who = s ? rival ? rival->name : "" : seen ? seen->name : p.spect ? "" : "You";
       float w = ui.width(who, F_SAIRA_BOLD, 11.2f);
       if (w > 64) { while (who.size() > 1 && ui.width(who + "...", F_SAIRA_BOLD, 11.2f) > 64) who.pop_back(); who += "..."; w = ui.width(who, F_SAIRA_BOLD, 11.2f); }
       ui.text(X + dir * 56, Y + 22.5f, who, F_SAIRA_BOLD, 11.2f, Ink(s ? 0xffc42e : 0x3fd49a), s ? LEFT_ : RIGHT_, 0, 1);
@@ -337,12 +340,16 @@ void Hud::chat(Play& p) {
     if (a <= 0) break;
     std::string say = (it->side ? "[Team] " : "") + it->text;
     auto rows = ui.wrap(say, F_SAIRA, 11.5f, 300);
-    float h = 16.0f * rows.size() + 2, nw = ui.width(it->name, F_SAIRA_BOLD, 11.5f), w = nw + 14;
+    const bool badge = it->level > 0 && !it->system;
+    const float in = badge ? 17 : 0, tag = it->watcher ? ui.width("WATCHING", F_SAIRA_BOLD, 8.5f) + 11 : 0;
+    float h = 16.0f * rows.size() + 3, nw = ui.width(it->name, F_SAIRA_BOLD, 11.5f) + in + tag, w = nw + 14;
     for (auto& r : rows) w = std::max(w, nw + 18 + ui.width(r, F_SAIRA, 11.5f));
     y -= h + 2;
     ui.shade({x, y, w + 24, h}, Ink(0x0a0f12, 0.62f * a), Ink(0x0a0f12, 0.05f * a));
-    Ink ni = it->system ? Ink(0xe2d94a, a) : p.mode == M_FFA ? Ink(0xf0dca0, a) : teamInk(it->team).mixed(WHITE, 0.35f).fade(a);
-    ui.text(x + 6, y + 13, it->name + ":", F_SAIRA_BOLD, 11.5f, ni, LEFT_, 0, 1);
+    Ink ni = it->system ? Ink(0xe2d94a, a) : it->watcher ? Ink(0xb9a6ff, a) : p.mode == M_FFA ? Ink(0xf0dca0, a) : teamInk(it->team).mixed(WHITE, 0.35f).fade(a);
+    if (badge) rank(x + 5, y + 1.6f, 13, it->level, a, dashesOf(it->xp));
+    if (tag > 0) { ui.panel({x + 5 + in, y + 3.5f, tag - 4, 11}, {Ink(0x4b3a8f, 0.9f * a), Ink(0x4b3a8f, 0.9f * a), 2}); ui.textIn({x + 5 + in, y + 3.5f, tag - 4, 11}, "WATCHING", F_SAIRA_BOLD, 8.5f, Ink(0xe6defF, a)); }
+    ui.text(x + 6 + in + tag, y + 13, it->name + ":", F_SAIRA_BOLD, 11.5f, ni, LEFT_, 0, 1);
     for (size_t i = 0; i < rows.size(); i++) ui.text(x + 12 + nw, y + 13 + 16 * i, rows[i], F_SAIRA, 11.5f, Ink(0xf2f5f6, a), LEFT_, 0, 1);
   }
 }
@@ -616,6 +623,18 @@ void Hud::card(Play& p, const Player& q, float x, float bottom, float s, float a
   rank(rx - 17 * s, cy + 3 * s, 34 * s, q.level, a, dashesOf(q.xpAll));
   ui.text(rx, cy + 63 * s, std::to_string(q.level), F_OSWALD, 20 * s, (p.mode == M_FFA ? Ink(0xffc542) : teamInk(q.team)).fade(a), MID_, 0, 1.2f);
 }
+// How many look on: ourselves, and those of the lobby who have picked the same one. Each of them looks for a minute or two and then at somebody else, and whoever plays
+// well has more of them.
+static int viewers(const Player& q) {
+  const int odds = clampv(5 + q.kills * 2 - q.deaths / 2, 3, 38);
+  int n = 1;
+  for (auto& who : social.here) {
+    const u32 h = hashU32((u32)hashStr(who));
+    const float every = 70 + (float)(h % 60);
+    n += who != q.name && (int)(hashU32(h ^ (u32)hashStr(q.name) ^ ((u32)((ui.time + (float)(h % 997)) / every) * 2654435761u)) % 100) < odds;
+  }
+  return n;
+}
 void Hud::recorder(Play& p) {
   float W = ui.W, H = ui.H, k = sat(p.replayAt);
   if (p.show != Play::REPLAY) {
@@ -787,11 +806,51 @@ void Hud::draw(Play& p, float fps) {
     x = m.x + s - 1 - kw - 4 - w;
     ui.text(x, y + 12, em, F_SAIRA, 9.6f, Ink(0xdfe8ec)); x += w + 4;
     cap(settings.label(A_MAP));
+    // who looks on while we play: how many, and for a while after one of them has come or gone, who
+    if (!crowd.here.empty()) {
+      float cy = y + 25;
+      const std::string n = std::to_string(crowd.here.size()) + " watching you";
+      const float cw = ui.width(n, F_SAIRA_BOLD, 11.5f) + 28, a = std::max(p.boardUp ? 1.0f : 0.0f, sat((7 - crowd.since) * 2)), r = m.x + s + 2.4f;
+      ui.panel({r - cw, cy, cw, 18}, {Ink(0x4b3a8f, 0.88f), Ink(0x33276a, 0.88f), 2});
+      ui.pic({r - cw + 7, cy + 3.5f, 11, 11}, "ico-eye", WHITE); ui.textIn({r - cw + 22, cy, cw - 26, 18}, n, F_SAIRA_BOLD, 11.5f, WHITE, LEFT_);
+      cy += 22;
+      if (a > 0.01f) for (auto it = crowd.here.rbegin(); it != crowd.here.rend(); ++it) {
+        const float nw = ui.width(it->name, F_SAIRA_BOLD, 11.5f);
+        ui.shade({r - nw - 46, cy, nw + 46, 18}, Ink(0x0a0f12, 0), Ink(0x0a0f12, 0.7f * a));
+        rank(r - nw - 26, cy + 1.6f, 13, people.level(it->name), a, dashesOf(people.xpOf(it->name)));
+        ui.text(r - 6, cy + 13, it->name, F_SAIRA_BOLD, 11.5f, Ink(0xd9cfff, a), RIGHT_, 0, 1);
+        cy += 19;
+      }
+    }
     feed(p); chat(p);
     if (p.show == Play::LIVE) { panel(p); carried(p); }
     gains(p); banner(p);
   }
-  if (p.show == Play::WATCH && !p.classScreen && p.watching != NOONE && p.watching < (int)p.pl.size()) {
+  if (p.spect && p.show == Play::WATCH && p.watching != NOONE && p.watching < (int)p.pl.size()) {
+    // whom we have come to see
+    const Player& q = p.pl[p.watching];
+    const float X = ui.W / 2, H = ui.H, s = 0.86f, w = 468.8f * s, l = X - w / 2, wide = w / 2 + 70;
+    ui.shade({X - wide, H - 170, wide, 138}, Ink(0x06141a, 0), Ink(0x06141a, 0.74f)); ui.shade({X, H - 170, wide, 138}, Ink(0x06141a, 0.74f), Ink(0x06141a, 0));
+    card(p, q, X, H - 76, s);
+    // (over it at the right: what he holds, or that he is down)
+    const GunDef* d = guns.of(q.held().item);
+    ui.text(l + w, H - 147, q.alive ? d ? d->name : "" : p.mode == M_BOMB ? "Down for this round" : "Down. Back in a moment", F_SAIRA_BOLD, 13, Ink(q.alive ? 0xcfdade : 0xff9d84), RIGHT_, 0, 1);
+    // under it: how he does, and how many look on
+    const struct { const char* what; int n; Ink c; } CELLS[3] = {{"KILLS", q.kills, Ink(0x7fe8ff)}, {"DEATHS", q.deaths, Ink(0xff9d84)}, {"VIEWERS", viewers(q), Ink(0xffd97a)}};
+    const float cw = (w - 12) / 3;
+    for (int i = 0; i < 3; i++) {
+      Box b{l + i * (cw + 6), H - 70, cw, 32};
+      ui.panel(b, {Ink(0x0b1c25, 0.92f), Ink(0x0b1c25, 0.92f), 2, 1, Ink(0x3a6170, 0.8f)});
+      ui.rect({b.x, b.y, 2.5f, b.h}, CELLS[i].c);
+      if (i == 2) ui.pic({b.x + 11, b.y + 10, 12, 12}, "ico-eye", Ink(0xb9ccd8));
+      ui.textIn({b.x + (i == 2 ? 28.0f : 11.0f), b.y, b.w - 40, b.h}, CELLS[i].what, F_SAIRA_BOLD, 11.5f, Ink(0xb9ccd8), LEFT_, 0.04f);
+      ui.textIn({b.x, b.y, b.w - 11, b.h}, std::to_string(CELLS[i].n), F_OSWALD, 20, CELLS[i].c, RIGHT_);
+    }
+    const std::string t = "Left click: next player   Right click: the one before   " + settings.label(A_CHAT) + ": chat   Esc: leave";
+    const float tw = ui.width(t, F_SAIRA, 12) / 2 + 40;
+    ui.shade({X - tw, H - 30, tw, 21}, Ink(0x06141a, 0), Ink(0x06141a, 0.72f)); ui.shade({X, H - 30, tw, 21}, Ink(0x06141a, 0.72f), Ink(0x06141a, 0));
+    ui.text(X, H - 15.5f, t, F_SAIRA, 12, Ink(0xd3e0e6), MID_, 0, 1);
+  } else if (p.show == Play::WATCH && !p.classScreen && p.watching != NOONE && p.watching < (int)p.pl.size()) {
     const Player& q = p.pl[p.watching];
     float X = ui.W / 2, y = ui.H - 74;
     ui.shade({X - 170, y, 170, 44}, Ink(0x06141a, 0), Ink(0x06141a, 0.7f)); ui.shade({X, y, 170, 44}, Ink(0x06141a, 0.7f), Ink(0x06141a, 0));

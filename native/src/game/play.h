@@ -43,7 +43,7 @@ class Worker {
 
 struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
 struct ScoreLine { std::string text; int n = 0; bool big = false; float t = 0; };
-struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; };
+struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; int level = 0; u32 xp = 0; bool watcher = false; };   // watcher: has no place in the match
 struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; bool place = false; };
 struct HurtFrom { vec3 at; float t = 0, much = 0; };
 
@@ -52,7 +52,10 @@ class Play {
   enum Show { NONE, LOADING, JOIN, LIVE, FALLING, REPLAY, WATCH, FINAL, MVP, ENDED } show = NONE;  // FINAL: the kill that ended it, MVP: the best few seconds of whoever did most
   // ---- in and out
   void open(const Pack* assets, const Pack* maps);
-  void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr);  // into: a match that is on already
+  void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr, bool look = false, const std::string& whom = "");  // into: a match that is on already; look: only to watch it, whom first of all
+  bool spect = false;                      // we have no place in it: we watch
+  std::string follow;                      // whom
+  void again_();                           // ...and the next one with the same people
   bool frame(float dt, bool keys);         // keys: they are the game's now, not a screen's
   void draw(View& v);
   void leave();
@@ -208,6 +211,8 @@ class Play {
   void keep(MatchRec::Result r);
   Rng rng{17};
   float seeT = 0;
+  int heldEye = NOONE; float heldT = 0;
+  float lostT = 0, faultT = 0;             // how long he whom we watch has been down; until our aim is looked at again
 };
 extern Play play;
 std::string mapTitle(const std::string& id);
