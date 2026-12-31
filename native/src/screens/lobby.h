@@ -3,6 +3,7 @@
 #include "parts.h"
 #include "../game/hud.h"
 #include "../game/people.h"
+#include "../game/career.h"
 #include "../base/rng.h"
 
 class Lobby {
@@ -35,7 +36,13 @@ class Lobby {
   void create(Box b);
   void room(Box b);
   void naming();
-  void self(Box b);
+  void self(Box b);                  // (self.cpp: the player's own profile)
+  void overview(Box b);
+  void matches(Box b);
+  void oneMatch(Box b, const MatchRec& m);
+  int selfTab = 0, selfMode = 0;
+  std::string selfAt;                // which match is open ("": the list of them)
+  Scroll selfGuns, selfList, selfUse;
   void ranks(Box b);
   void best(Box b);
   void shop(Box b, bool own, float dt);

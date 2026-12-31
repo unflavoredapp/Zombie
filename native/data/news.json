@@ -14,6 +14,18 @@
  [
   "30.12.2026",
   "Game",
+  "A new launcher and loading screen",
+  "The launcher shows the maps in full and who you are, and its options have picture and sound in them. The loading screen shows both teams, what you carry and what is being loaded. When the map is ready, press SPACE and you are in."
+ ],
+ [
+  "30.12.2026",
+  "Profile",
+  "Your record, match by match",
+  "Your profile in the lobby has more of your numbers now, and a page with every match you play from here on: the score, your kills, how well you shot and what each weapon did."
+ ],
+ [
+  "30.12.2026",
+  "Game",
   "New loading screens",
   "When the game starts it shows what it is about. Before a match you see the map, where its sites are, and something worth knowing about it."
  ],

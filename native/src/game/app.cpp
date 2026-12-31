@@ -3,6 +3,7 @@
 #include "../base/json.h"
 #include "../base/version.h"
 #include "social.h"
+#include "career.h"
 #include "app.h"
 #include "../engine/land.h"
 #include "../screens/screens.h"
@@ -28,6 +29,7 @@ bool App::open(const Pack* a, const Pack* m) {
   sound.open(*assets);
   apply();
   profile.load(besideExe("data\\profile.json"));
+  career.load(besideExe("data\\"));
   people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
   { Blob w = assets->get("words.json"); social.load(besideExe("data\\friends.json"), Json::parse(std::string_view((const char*)w.p, w.n))); }
@@ -359,7 +361,7 @@ void App::script() {
     std::string c = w[0];
     auto keyOf = [](const std::string& k) { if (k == "lmb") return (int)K_MOUSE1; if (k == "rmb") return (int)K_MOUSE2; if (k == "space") return VK_SPACE; if (k == "shift") return VK_LSHIFT; if (k == "ctrl") return VK_LCONTROL; if (k == "tab") return VK_TAB; if (k == "esc") return VK_ESCAPE; if (k == "down") return (int)K_WHEELDOWN; if (k == "enter") return VK_RETURN; if (k == "f12") return VK_F12; return (int)toupper(k[0]); };
     if (c == "start") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); }   // (as a player does it: with its loading screen)
-    if (c == "play") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); while (play.show == Play::LOADING) { play.frame(0.001f, false); Sleep(5); } }
+    if (c == "play") { Mode m = M_TDM; for (int k = 0; k < MODE_COUNT; k++) if (MODES[k].id == std::string(w[1])) m = (Mode)k; play.start(m, w[2], n > 3 ? atoi(w[3]) : 16, 0.5f); while (play.show == Play::LOADING) { play.enter(); play.frame(0.001f, false); Sleep(1); } }
     else if (c == "ok") play.deploy(atoi(w[1]));
     else if (c == "hold") { int k = keyOf(w[1]); held[k] = 1; window.down[k] = true; window.pressed.push_back((u16)k); }
     else if (c == "let") { int k = keyOf(w[1]); held[k] = 0; window.down[k] = false; }
