@@ -28,15 +28,6 @@ static const Offer OFFERS[] = {
     {"frostpeak", "Kill Confirmed", "Frostpeak Station", "8 v 8. Whoever goes down drops their tags. Pick them up to score.", 0, false},
     {"pelican", "Lockdown", "Pelican Rock", "Squads of four drop onto a prison island. Be the last one standing.", 0, false}};
 static std::string pictureOf(const Offer& o) { const std::string n = "load-" + std::string(o.map) + "-" + std::to_string(o.pic); return ui.picture(n) ? n : "map-" + std::string(o.map); }
-// (what is newer than the news in look.dll: for a build that cannot make that anew)
-static const std::vector<News> FRESH = {
-    {"30.12.2026", "Chat", "Game masters are watching", "A [GM] can ban, mute, reset a player to level 1 or give VIP for a day or longer. Everybody in the lobby sees it when it happens."},
-    {"30.12.2026", "Chat", "World chat talks back", "Write something and they answer what you wrote, in the lobby and in a match. Some of them only want to get you going."},
-    {"30.12.2026", "Class", "Snipers carry binoculars", "Press 9 and hold fire to look through them. Whoever you spot gets a red box in your binoculars and a red arrow for your whole team, for eight seconds. Slot 5 has two claymores."},
-    {"30.12.2026", "Class", "Heavies carry a rocket launcher", "It is on 9, with three rockets. Slot 5 has two bouncing betties."},
-    {"30.12.2026", "Slots", "Every class has its own guns", "Main guns belong to their class. Slot 5 takes what your class has or a submachine gun. Slots 6, 7 and 8 come with VIP."},
-    {"30.12.2026", "Class", "Assault is now the Mechanic", "He puts an ammo box or armor plates on the ground for his side, or both if he has a slot open. Whenever a teammate helps himself, the Mechanic is paid 250 XP. Armor takes the hits to the body before your health does. His blowtorch is on 9: it is for vehicles, once there are any."},
-    {"30.12.2026", "Class", "Medics carry a defibrillator", "Press 9 to take it out. Stand over a teammate who is down and hold E or fire: it charges for three seconds, and one shock puts them back on their feet. Let go early and it starts again. You need it in your hands: a medic can no longer bring anybody back without it."}};
 // who plays here: out of their own file, only to be shown
 struct Me { bool is = false, vip = false; std::string name; u32 xp = 0; int pic = 0, border = 0, kills = 0, deaths = 0, wins = 0, matches = 0; };
 static Me whoIsIt() {
@@ -194,13 +185,12 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR line, int) {
   if (const char* e = getenv("OG_SIZE")) sscanf(e, "%dx%d", &W, &H);
 #endif
   static Pack pack, pics;
-  if (!mount(pack, "look.dll") || !mount(pics, "screens.dll")) { MessageBoxW(nullptr, L"look.dll or screens.dll is missing or damaged. Put the game's files back into this folder.", GAME_WIDE, MB_ICONERROR); return 1; }
+  if (!mount(pack, "gear.dll") || !mount(pics, "screens.dll")) { MessageBoxW(nullptr, L"gear.dll or screens.dll is missing or damaged. Put the game's files back into this folder.", GAME_WIDE, MB_ICONERROR); return 1; }
   pack.next = &pics;
   if (!window.open(GAME_NAME " launcher", W, H, Window::WINDOWED)) return 1;
   if (!gpu.open(window.wnd, window.w, window.h) || !gpu.shaders(pack.get("shaders.bin")) || !ui.open(pack)) { MessageBoxW(window.wnd, L"This graphics card has no Direct3D 11. The game needs it.", GAME_WIDE, MB_ICONERROR); return 1; }
   std::vector<News> news;
   { Blob b = pack.get("news.json"); Json j = Json::parse(std::string_view((const char*)b.p, b.n)); for (auto& n : j.list()) news.push_back({n[0].str(), n[1].str(), n[2].str(), n[3].str()}); }
-  news.insert(news.begin(), FRESH.begin(), FRESH.end());
   const Me me = whoIsIt();
   if (me.vip) ui.vip(me.name);
   std::vector<const Offer*> offers;

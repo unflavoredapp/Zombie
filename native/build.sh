@@ -11,7 +11,7 @@ FLAGS="-std=c++20 -O2 -msse4.2 -mavx -mfma -mf16c -ffast-math -Wall -Wextra -Wno
 CORE="base/base world/map world/materials world/surfaces world/plants"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
 ENGINE="engine/gpu engine/render engine/land engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
-MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft"
+MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft match/charges"
 GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/self screens/people screens/shop screens/gm"
 LAUNCHER="launcher/main"
 MAPS="valley harrow meridian kestrel frostpeak pelican"
@@ -58,7 +58,8 @@ game)
   LIBS="-ld3d11 -ldxgi -luuid -lgdi32 -lole32 -ldwmapi -lavrt -lwinmm -lshell32"
   C=$COOKED
   # (what changes often lies apart from what is large)
-  data look news.json=data/news.json tips.json=data/tips.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/plants.tex $C/tints.bin
+  data gear news.json=data/news.json tips.json=data/tips.json $C/shaders.bin $C/words.json $C/tints.bin $C/kit.bin $C/kit.tex
+  data look $C/burst.tex $C/puff.tex $C/more.tex $C/plants.tex
   data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
   data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex

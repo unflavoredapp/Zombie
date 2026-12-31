@@ -61,7 +61,9 @@ struct Player {
   float hp = 0, hurtT = 99, respawnT = 0, guardT = 0, aliveT = 0, shotT = 99;
   float armor = 0, ammoT = 0, plateT = 0;   // what his plates still take; until he may help himself again
   float spotT = 0, spyT = 0; int spotBy = NOONE; double spotPaid = -99;   // how long the other side still knows where he is, and who told them; how long he has been looking through his own scope
+  float blowT = -1;                     // (his firing device: until the lever is in)
   bool torch = false;                   // his blowtorch burns
+  float mended = 0;                     // (what he has put back into a vehicle with it since he was last paid for that)
   bool alive = false, ready = false;    // ready: has picked a class and wants in
   bool picked = false;                  // has picked one at all: a match does not begin before
   int killer = NOONE, killedBy = 0, lastFoe = NOONE;
@@ -101,13 +103,15 @@ struct Ev {
   Stuff stuff = Stuff::EARTH;
   std::string text;
 };
-enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK, PAY_FRONT, PAY_CLEAR, PAY_SUPPLY, PAY_PLATE };
+enum PayWhy : u8 { PAY_KILL, PAY_HEAD, PAY_MULTI, PAY_REVIVE, PAY_TAKE, PAY_HELP, PAY_WIN, PAY_MATCH, PAY_MVP, PAY_CHALLENGE, PAY_ASSIST, PAY_SPOT, PAY_HELPED, PAY_PLAYED, PAY_ROUND, PAY_ARM, PAY_CUT, PAY_HOT, PAY_BLOWN, PAY_CONFIRM, PAY_DENY, PAY_KNOCK, PAY_FRONT, PAY_CLEAR, PAY_SUPPLY, PAY_PLATE, PAY_MEND };
 
 struct Thrown {
   int item = 0, by = NOONE; vec3 p, v; quat q; vec3 spin; float t = 0, fuse = 3; bool live = false, rest = false; u32 id = 0;
   // put down, not thrown (a claymore, a betty): which way it looks, the ground under it, how long until it goes off once somebody has set it off
   bool set = false; float yaw = 0, foot = 0, goT = 0;
   int left = 0;                         // (a box, plates: for how many more)
+  vec3 n{0, 1, 0};                      // C4: which way what it is on looks; the vehicle that is (-1: none), and where on it
+  int on = -1; vec3 at; quat own;
 };
 // a claymore's two beams: how long, how far either side of straight ahead (radians), how near one's middle comes to it that is in it
 constexpr float BEAM = 1.7f, BEAM_A = 0.5f, BEAM_R = 0.36f, CHARGE_ARM = 1.4f;
@@ -202,6 +206,8 @@ class Match {
   War war;
   bool canDeploy(const Player& p, int where) const;
   void midway();                        // it has been going on for a while: the places near each camp are taken, one or two in the middle fought for
+  int own(const Player& p) const;       // which of `thrown` is his, before him, to be taken up again (-1)
+  bool charged(const Player& p) const { return c4Out(p); }
   int troopOf(const Player& p) const;   // which of War::troops is his (-1: none)
   std::vector<Craft> craft;
   struct Dug { int i0 = 0, j0 = 0, i1 = 0, j1 = 0; };
@@ -262,7 +268,15 @@ class Match {
   void fireCraft(Player& p, const GunDef& d, float spread);
   void dig(vec3 at, float r, float depth);
   bool insertion(const Player& p, vec3& at, float& yaw) const;
-  bool c4Out(const Player& p) const;
+  // ---- charges.cpp
+  bool c4Out(const Player& p) const;    // is any of his C4 out
+  void weld(Player& p);                 // a blowtorch on a vehicle
   void blowC4(Player& p);
+  void hurl(Player& p);                 // a pack of it
+  void stick(Thrown& t, vec3 at, vec3 n, int on = -1);
+  bool flies(Thrown& t, vec3 dir, float far);
+  void sits(Thrown& t);
+  void burst(Thrown& t);
+  bool takeUp(Player& p);
   std::vector<float> heightsWere;
 };

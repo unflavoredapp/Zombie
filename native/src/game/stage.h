@@ -96,6 +96,8 @@ class Stage {
   bool mute = false;
   bool lastCut = true;           // the picture has nothing to do with the one before
   int teamOf = 0;                // our side (whose steps are softer)
+  bool sides = true;             // there are any: not everyone for himself
+  bool friendly(int by) const;   // whoever that is: of the side of whom we look through
 
  private:
   bool shown = false;            // (its cars are there to be looked at: washed and polished)
@@ -108,9 +110,15 @@ class Stage {
   std::vector<float> workWas;
   // a defibrillator: what is heard of each while it charges; where one has just gone off
   std::vector<u32> whine;
-  struct Burn { u32 id = 0; float t = 0; };
+  struct Burn { u32 id = 0; float t = 0, seen = 0; };
   std::vector<Burn> burn;                        // ...of each blowtorch while it burns
   void torches(float dt);
+  std::unordered_map<u32, Burn> hiss;            // ...and of each flare that lies somewhere
+  float struck[128];                             // since each last struck one
+  bool welds[128] = {};                          // whose blowtorch is on metal
+  std::vector<Burn> crack;                       // ...and what is heard of that
+  mat4 flareIn(const Thing1& t) const;
+  void flares(float dt);
   struct Shock { vec3 at; float yaw, t; };
   std::vector<Shock> shocks;
   vec3 chestBy(const One& o) const;              // of whoever lies before him

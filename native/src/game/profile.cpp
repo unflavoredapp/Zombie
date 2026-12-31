@@ -27,7 +27,7 @@ int Profile::extra(const Json& o) {
   return guns.blasts(i) ? i : 0;
 }
 const Json& Profile::c4Gear() {
-  static const Json j = Json::parse("{\"name\":\"C4\",\"key\":\"c4\",\"price\":8500,\"level\":10,\"n\":2,\"item\":9008,\"blurb\":\"Two charges. Put one down, then blow it. It opens the ground.\"}");
+  static const Json j = Json::parse("{\"name\":\"C4\",\"key\":\"c4\",\"price\":8500,\"level\":10,\"n\":2,\"item\":9008,\"blurb\":\"Two packs. Throw one: it stays on whatever it hits, a wall, a floor, a jeep. Then squeeze the clacker. [E] takes it up again.\"}");
   return j;
 }
 const Json& Profile::insertGear() {

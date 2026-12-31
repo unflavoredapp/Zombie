@@ -4,7 +4,7 @@
 #include "render.h"
 
 struct Thing {
-  int bank = 0, mesh = -1;      // of: 0 weapons and hands, 1 soldiers, 2 cars and what else has pictures of its own
+  int bank = 0, mesh = -1;      // of: 0 weapons and hands, 1 soldiers, 2 cars and what else has pictures of its own, 3 what is held and has sheets painted for it (tools/kit.cpp)
   u32 bones = 0, was = 0;       // where its bones begin (Models::bone gives them out)
   u8 kind = 0;                  // 0 solid, 1 clear glass, 2 what shines in a sight
   u8 flags = 0;                 // 1 a hand, 2 our own weapon
@@ -34,7 +34,7 @@ class Models {
   void put();                                      // the frame's bones to the card
   LitAt litAt(vec3 p) const;
   void hook();                                     // into the renderer's passes
-  MeshBank banks[3];
+  MeshBank banks[4];
   float time = 0;
   // what has been added since begin(), by itself, for the screens: onto a picture of its own (made w x h if it is not), clear where there is nothing
   void portrait(Tex& to, int w, int h, const mat4& viewProj, vec3 eye, vec3 sunDir, vec3 sun);
@@ -47,13 +47,15 @@ class Models {
   CBuf<mat4> cast;
   CBuf<ThingData> data;
   CBuf<LookData> looks;
-  Buf vb[3], ib[3], bones;
-  Tex gunCol, gunWay, bodyCol, bodyWay, rideCol, rideWay;
+  Buf vb[4], ib[4], bones;
+  Tex gunCol, gunWay, bodyCol, bodyWay, rideCol, rideWay, kitCol, kitWay, kitMix;
   ID3D11InputLayout* in = nullptr;
   struct Row { vec4 r[3]; };
   std::vector<Row> list;
   std::vector<Thing> things, own;
   bool loadSet(Blob b, Tex& col, Tex& way, std::vector<vec3>* means);
+  bool loadKit(Blob b);
+  void bindKit();
   void draw(const Thing& t, bool full);
   void bind(int bank);
   void ownPass();

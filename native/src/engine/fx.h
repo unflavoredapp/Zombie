@@ -15,8 +15,9 @@ struct Spark { vec3 p, v; float t, life, width; vec3 col; float bright; bool fal
 struct Mark { vec3 p, n; float size, turn, t, life, a; vec3 light, col; float sun; u8 pic; };
 struct Streak { vec3 a, d; float len, at, speed, width; vec3 col; };
 struct Bit { vec3 p, v, spin; quat q; vec3 half; float t, life; u16 mat; vec3 tint; bool brass, rests; };
-struct Light_ { vec3 p, col; float reach, t, life; };
+struct Light_ { vec3 p, col; float reach, t, life; };    // (life below 0: only until it has been drawn)
 struct Beam { vec3 a, b, col; float width, bright; };
+struct Glow { vec3 p, col; float size, bright, soft; };   // (soft below 0: it shines over what is before it)
 struct Shatter { vec3 mid, u, v, way, hit, light; float t, floor, sun, life, seed; int n; };
 
 class Fx {
@@ -43,9 +44,16 @@ class Fx {
   void fire(vec3 at, float flames, float smoke, float dt, float& wait);   // something that burns there, for this frame (flames 0: it only smokes)
   float rand() { return rng.f(); }
   void sparkle(vec3 at, vec3 v, float life) { if (sparks.size() < 2600) sparks.push_back({at, v, 0, life, 0.0055f, {1.0f, 0.74f, 0.42f}, 8.5f, true}); }   // out of a pot on a stage: bright, and it falls
-  void glimmer(vec3 at, vec3 col, float reach) { lamps.push_back({at, col, reach, 0, 0.034f}); }                                                          // light, for this frame
+  void glimmer(vec3 at, vec3 col, float reach) { shines(at, col * 0.26f, reach); }                                                                       // light, for this frame
+  void shines(vec3 at, vec3 col, float reach) { lamps.push_back({at, col, reach, 0, -1}); }                                                                // ...as strong as it says
   void spray(vec3 p, vec3 v, float much, const LitAt& l);        // water thrown up: a breath of mist and what drops out of it
   void beam(vec3 a, vec3 b, vec3 col, float width, float bright) { beams.push_back({a, b, col, width, bright}); }   // a line of light, for this frame
+  void glow(vec3 at, vec3 col, float size, float bright, float soft) { glows.push_back({at, col, size, bright, soft}); }                        // what one cannot look into, for this frame
+  // a signal flare burns at the end of it, for this frame: its light, what it throws, its smoke. held: a jet out of a hand, no smoke before one's face
+  void flare(vec3 at, vec3 way, vec3 col, float power, float dt, bool held, bool own, vec3 vel = {});
+  // a blowtorch's flame, for this frame, and what it does to what it is held to (hot: metal, that throws sparks)
+  void burner(vec3 at, vec3 way, float l, bool own);
+  void weld(vec3 at, vec3 n, vec3 way, bool hot, float dt);
   void check(const PhysWorld& w, const Box3& b);  // marks there whose wall has gone
   float shake = 0;                 // how much the ground shakes under whoever looks (m near by)
   vec3 eye;
@@ -61,6 +69,7 @@ class Fx {
   std::vector<Bit> bits;
   std::vector<Light_> lamps;
   std::vector<Beam> beams;
+  std::vector<Glow> glows;
   std::vector<Shatter> shatters;
   struct ShardData { vec4 mid[48], u[48], v[48], way[48], hit[48], lit[48]; };
   CBuf<ShardData> shards;

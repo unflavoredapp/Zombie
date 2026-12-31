@@ -120,10 +120,11 @@ void Match::fire(Player& p, const GunDef& d) {
     }
     // a charge in its way goes off
     for (auto& t : thrown) if (t.set && t.live && t.goT <= 0 && !guns.lays(t.item)) {
-      vec3 q = t.p + vec3(0, t.item == guns.claymore ? 0.15f : 0.08f, 0) - o; float l = dot(q, dir);
-      if (l > 0.3f && l < dist(o, end) + 0.2f && length2(q - dir * l) < (t.item == guns.c4 || t.item == guns.insert ? 0.08f : 0.03f)) {
+      vec3 q = t.p + vec3(0, t.item == guns.claymore ? 0.15f : t.item == guns.c4 ? 0.0f : 0.08f, 0) - o; float l = dot(q, dir);
+      if (l > 0.3f && l < dist(o, end) + 0.2f && length2(q - dir * l) < (t.item == guns.insert ? 0.08f : 0.03f)) {
         if (t.item == guns.insert) t.live = false;
-        else if (t.item == guns.c4) { t.live = false; blast(t.p + vec3(0, 0.2f, 0), 7.2f, 55, p.id, guns.c4, 2.0f); dig(t.p, 3.2f, 1.65f); }
+        // (whoever sets it off has it, if it was not his to be hurt by)
+        else if (t.item == guns.c4) { if (t.by != NOONE && foes(p, pl[t.by])) t.by = p.id; t.goT = 0.004f; }
         else trip(t, 0.05f, p.id);
       }
     }
@@ -162,9 +163,10 @@ void Match::swing(Player& p, const GunDef& d, bool heavy) {
 void Match::toss(Player& p) {
   Carry& c = p.held();
   if (kindOf(c.item) != IK_THROW || c.spare <= 0) return;
+  if (c.item == guns.c4) { hurl(p); return; }
   if (guns.placed(c.item)) { if (!put(p, false)) return; }
   c.spare--;
-  if (guns.placed(c.item)) { p.guardT = 0; if (c.spare <= 0 && c.item != guns.c4) empty(p); return; }
+  if (guns.placed(c.item)) { p.guardT = 0; if (c.spare <= 0) empty(p); return; }
   Thrown t;
   t.item = c.item; t.by = p.id;
   vec3 dir = lookDir(p.yaw, std::min(1.45f, p.pitch + 0.16f)), side = cross(dir, vec3(0, 1, 0));
@@ -206,12 +208,14 @@ bool Match::put(Player& p, bool only) {
   int n = 0;
   const int what = p.held().item;
   const bool lays = guns.lays(what), one = what == guns.insert;
-  for (auto& t : thrown) if (t.live && t.set && t.by == p.id && (lays || one ? t.item == what : what == guns.c4 ? t.item == guns.c4 : guns.sets(t.item))) { n++; if (!old || t.id < old->id) old = &t; }
-  if (n >= (lays || one ? 1 : 2)) old->live = false;   // (one box, one insertion, two charges, two of C4)
+  for (auto& t : thrown) if (t.live && t.set && t.by == p.id && (lays || one ? t.item == what : guns.sets(t.item))) { n++; if (!old || t.id < old->id) old = &t; }
+  if (n >= (lays || one ? 1 : 2)) old->live = false;   // (one box, one insertion, two charges)
   Thrown t;
   t.item = p.held().item; t.by = p.id; t.p = at; t.foot = at.y; t.yaw = p.yaw; t.q = axisAngle({0, 1, 0}, p.yaw); t.set = t.rest = t.live = true; t.id = ids++; t.left = what == guns.ammobox ? 10 : 6;
+  // (a flare is let fall from the hand)
+  if (one) { const float up = std::min(0.62f, p.tall() * 0.42f), T = std::sqrt(2 * up / 12.0f); t.p = mix(p.p, at, 0.45f); t.p.y = at.y + up; t.v = {(at.x - t.p.x) / T, 0, (at.z - t.p.z) / T}; }
   thrown.push_back(t);
-  emit({Ev::CHARGE, p.id, NOONE, t.item, 0, at});
+  if (!one) emit({Ev::CHARGE, p.id, NOONE, t.item, 0, at});
   return true;
 }
 // is any of them in one of its beams? They stand out from it a hand over the ground: a jump clears them
@@ -273,7 +277,18 @@ void Match::things() {
     bool rocket = d && d->rocketSpeed > 0;
     t.t += dt;
     if (guns.lays(t.item)) { supply(t); continue; }
-    if (t.set && (t.item == guns.c4 || t.item == guns.insert)) {
+    if (t.item == guns.c4 && t.goT > 0 && (t.goT -= dt) <= 0) { burst(t); continue; }
+    if (t.set && t.item == guns.c4) { sits(t); continue; }
+    if (t.set && t.item == guns.insert) {
+      if (t.p.y > t.foot + 1e-4f) {
+        // (down, and up again a little)
+        t.v.y -= 12 * dt; t.p += t.v * dt;
+        if (t.p.y > t.foot) continue;
+        t.p.y = t.foot; t.v = t.v.y < -2 ? vec3(0, -t.v.y * 0.24f, 0) : vec3();
+        emit({Ev::CHARGE, t.by, NOONE, t.item, 0, t.p});
+        if (t.v.y > 0) t.p.y += t.v.y * dt;
+        continue;
+      }
       float g = world.ground(t.p.x, t.p.z, t.foot + 0.2f, 0.06f);
       if (g < t.foot - 0.04f) { t.foot = std::max(g, t.foot - 5 * dt); t.p.y = t.foot; }
       continue;
@@ -289,6 +304,14 @@ void Match::things() {
       static thread_local std::vector<std::pair<float, u32>> gl;
       if (world.along(t.p, dir, l + 0.04f, P_PANE, gl)) for (auto& g : gl) if (!tankGlass(world.pieces[g.second].mat)) { vec3 q = t.p + dir * g.first; emit({Ev::PANE, NOONE, t.by, 0, 0, q, {}, dir}); world.pane(g.second, dir, t.by, &q); if (!rocket) t.v *= 0.72f; }
       if (rocket) for (auto& e : pl) { float q; bool hd; if (e.used && e.alive && e.id != t.by && rayBody(e, t.p, dir, l + 0.1f, q, hd)) body = true; }
+      if (t.item == guns.c4) {
+        if (flies(t, dir, l)) continue;
+        t.p += t.v * dt;
+        if (const float g = world.map->groundAt(t.p.x, t.p.z); t.p.y < g) { stick(t, {t.p.x, g, t.p.z}, {0, 1, 0}); continue; }
+        if (const float s = length(t.spin); s > 0.01f) t.q = normalize(axisAngle(t.spin / s, s * dt) * t.q);
+        if (t.t > 30) t.live = false;
+        continue;
+      }
       if (body) { t.t = t.fuse; }
       else if (world.ray(t.p, dir, l + 0.06f, h)) {
         if (rocket) { t.p += dir * std::max(0.0f, h.t - 0.05f); t.t = t.fuse; }
@@ -347,7 +370,7 @@ void Match::blast(vec3 at, float reach, float much, int by, int item, float hole
   wentOff = at;
   for (auto& t : thrown) if (t.set && t.live && dist(t.p, at) < reach * (guns.lays(t.item) ? 0.4f : 0.6f)) {
     if (guns.lays(t.item) || t.item == guns.insert) t.live = false;
-    else if (t.item == guns.c4) { t.live = false; dig(t.p, 3.2f, 1.65f); }
+    else if (t.item == guns.c4) { if (t.goT <= 0) t.goT = rng.f(0.07f, 0.16f); }
     else trip(t, 0.12f);
   }
   for (size_t i = 0; i < craft.size(); i++) if (craft[i].live && dist(craft[i].p, at) < reach + 2) craftHurt((int)i, much * 0.8f, by, at);

@@ -54,7 +54,8 @@ void Match::simulate(Player& p, const Cmd& c) {
   u32 b = c.b, pressed = b & ~p.was;
   p.yaw = c.yaw; p.pitch = clampv(c.pitch, -1.5f, 1.5f); p.torch = false;
   if (p.ride != 255) { craftRide(p, c); return; }
-  if ((pressed & BT_USE) && craftUse(p)) { p.was = c.b; return; }
+  if ((pressed & BT_USE) && (takeUp(p) || craftUse(p))) { p.was = c.b; return; }
+  if (p.blowT >= 0 && (p.blowT -= dt) < 0) blowC4(p);
   if (p.spotT > 0) p.spotT -= dt;
   if (p.gm & GMB_RUN) p.stamina = 100, p.tired = false;
   // (the water has him: he goes where it goes, and nothing he wants comes of it till it lets him)
@@ -303,14 +304,20 @@ void Match::hands(Player& p, u32 b, u32 pressed) {
   }
   if (k == IK_SHOT) {
     if (click && p.switchT <= 0) { if ((c.item == guns.hp && p.hp < 100) || (c.item == guns.sp && p.stamina < 95)) { p.useT = p.useAll = 1.6f; emit({Ev::HEAL, p.id, NOONE, c.item, 1}); } }
-  } else if (k == IK_TORCH) p.torch = fire_ && p.switchT <= 0 && !p.sprinting && !p.swim;
+  } else if (k == IK_TORCH) { p.torch = fire_ && p.switchT <= 0 && !p.sprinting && !p.swim; if (p.torch) weld(p); }
   else if (k == IK_SPY) { if (p.aiming) spy(p); else p.spyT = 0; }
-  else if (c.item == guns.c4 && c.spare <= 0 && click && p.coolT <= 0 && p.switchT <= 0) { blowC4(p); p.coolT = 0.6f; }
+  else if (c.item == guns.c4) {
+    // (a pack is thrown with the one button; the firing device is squeezed with the other, or with either once the last pack is out)
+    if (p.coolT <= 0 && p.switchT <= 0 && p.throwT < 0) {
+      if (pressed & BT_AIM || (click && c.spare <= 0)) { p.coolT = 0.42f; p.blowT = 0.06f; emit({Ev::CHARGE, p.id, p.id, c.item, 4, p.eyeAt()}); }
+      else if (click) { p.coolT = 0.78f; p.throwT = 0.30f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
+    }
+  }
   else if (k == IK_THROW) {
     if (click && p.coolT <= 0 && p.switchT <= 0 && c.spare > 0 && p.throwT < 0) {
       bool sets = guns.placed(c.item);
       if (sets && !put(p, true)) { p.coolT = 0.25f; emit({Ev::DRY, p.id, NOONE, c.item}); }   // (no room for it there)
-      else { p.coolT = sets ? 1.3f : 1.1f; p.throwT = sets ? 0.62f : 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
+      else { const bool lit = c.item == guns.insert; p.coolT = lit ? 1.7f : sets ? 1.3f : 1.1f; p.throwT = lit ? 1.15f : sets ? 0.62f : 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
     }
   } else if (k == IK_MELEE) {
     bool alt = b & BT_AIM;

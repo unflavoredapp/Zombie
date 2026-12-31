@@ -81,12 +81,6 @@ void Screens::intro(float dt) {
   struct Item { std::string date, kind, title, text; };
   static std::vector<Item> news;
   if (news.empty() && app.assets) {
-    static const Item FRESH[] = {
-        {"30.12.2026", "Chat", "Game masters are watching", "A [GM] can ban, mute, reset a player to level 1 or give VIP for a day or longer. Everybody in the lobby sees it when it happens."},
-        {"30.12.2026", "Chat", "World chat talks back", "Write something and they answer what you wrote, in the lobby and in a match. Some of them only want to get you going."},
-        {"30.12.2026", "Class", "Snipers carry binoculars", "Press 9 and hold fire to look through them. Whoever you spot gets a red box in your binoculars and a red arrow for your whole team, for eight seconds. Slot 5 has two claymores."},
-        {"30.12.2026", "Class", "Heavies carry a rocket launcher", "It is on 9, with three rockets. Slot 5 has two bouncing betties."}};
-    for (auto& n : FRESH) news.push_back(n);
     Blob b = app.assets->get("news.json");
     if (b.p && b.n) {
       const Json all = Json::parse(std::string_view((const char*)b.p, b.n));

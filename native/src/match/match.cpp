@@ -250,7 +250,7 @@ void Match::spawn(Player& p, bool) {
   p.p.y = world.ground(p.p.x, p.p.z, p.p.y + 0.4f, 0.2f) + 0.01f;
   p.v = {}; p.yaw = yaw; p.pitch = 0; p.cmd.yaw = yaw; p.cmd.pitch = 0; p.cmd.b = 0;
   p.st = STANDS_UP; p.ground = true; p.slideT = 0; p.sweptT = p.dryT = 0; p.stamina = 100; p.tired = false; p.sprinting = false; p.was = 0;
-  p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = -1; p.coolT = 0; p.actT = 0; p.row = 0; p.armor = p.ammoT = p.plateT = 0; p.torch = false; p.spotT = p.spyT = 0; p.spotBy = NOONE;
+  p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = p.blowT = -1; p.coolT = 0; p.actT = 0; p.row = 0; p.armor = p.ammoT = p.plateT = 0; p.torch = false; p.spotT = p.spyT = 0; p.spotBy = NOONE;
   for (auto& h : p.hurts) h = {};
   p.downT = 99; p.helpT = 0; p.helps = p.helpedBy = NOONE; p.dropId = 0;
   give(p);
@@ -466,7 +466,7 @@ void Match::step() {
     if (p.guardT > 0 && phase != WARMUP) p.guardT -= TICK;
     if (p.ammoT > 0) p.ammoT -= TICK;
     if (p.plateT > 0) p.plateT -= TICK;
-    for (auto& s : p.slot) if (guns.lays(s.item) && s.spare < s.full && (s.backT += TICK) >= LAY_BACK) s.spare++, s.backT = 0;
+    for (auto& s : p.slot) if ((guns.lays(s.item) || (s.item == guns.c4 && !c4Out(p))) && s.spare < s.full && (s.backT += TICK) >= LAY_BACK) s.spare++, s.backT = 0;
     if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
     Cmd c = p.cmd;
     if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT | BT_MELEE), c.free = false;

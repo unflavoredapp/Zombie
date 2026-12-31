@@ -127,20 +127,6 @@ struct Maker {
       for (u32 q = 0; q < (u32)n; q++) { const u32 e = at + q * 2; face(e, e + 1, e + 3); face(e, e + 3, e + 2); }
     }
   }
-  // a pistol grip, its bottle under it, a brass pipe out of the head of it
-  void blowtorch() {
-    const vec3 red(1.25f, 0.16f, 0.08f), blue(0.16f, 0.42f, 1.05f), brass(1.55f, 1.10f, 0.42f), dark(0.9f);
-    block({0, 0.004f, 0.006f}, {0.0145f, 0.018f, 0.054f}, 0.010f, dark, GM_POLYMER);
-    block({0, -0.012f, -0.062f}, {0.0205f, 0.044f, 0.020f}, 0.009f, red, GM_PLAIN);
-    block({0, -0.030f, -0.034f}, {0.0040f, 0.0065f, 0.011f}, 0.003f, dark, GM_POLYMER);
-    // (the bottle: its neck, its shoulder, its foot)
-    turned({0, 0.004f, 0.056f}, {0, 0, 1}, {{0, 0.013f}, {0.012f, 0.013f}, {0.012f, 0.018f}, {0.020f, 0.018f}, {0.028f, 0.030f}, {0.040f, 0.036f}, {0.165f, 0.036f}, {0.176f, 0.031f}, {0.178f, 0.0f}}, 28, blue, GM_PLAIN);
-    turned({0, 0.004f, 0.128f}, {0, 0, 1}, {{0, 0.0366f}, {0.036f, 0.0366f}}, 28, vec3(1.5f), GM_PLAIN);
-    // (the pipe and the bell at its end)
-    turned({0, -0.052f, -0.062f}, {0, -1, 0}, {{0, 0.012f}, {0.012f, 0.012f}, {0.016f, 0.0066f}, {0.092f, 0.0066f}, {0.098f, 0.0125f}, {0.142f, 0.0140f}, {0.142f, 0.0105f}, {0.110f, 0.0085f}, {0.110f, 0.0f}}, 22, brass, GM_STEEL);
-    // (what it is turned up with)
-    turned({0, 0.030f, -0.062f}, {0, 1, 0}, {{0, 0.0125f}, {0.014f, 0.0125f}, {0.016f, 0.0105f}, {0.016f, 0.0f}}, 14, vec3(1.3f, 1.1f, 0.2f), GM_PLAIN);
-  }
   // binoculars: the hand is round the right of the two barrels, the left one beside it, a bridge and its wheel between them
   void spy() {
     const vec3 olive(0.40f, 0.46f, 0.28f), dark(0.75f), glass(0.16f, 0.50f, 0.95f);
@@ -155,21 +141,6 @@ struct Maker {
     block({-0.034f, 0.002f, 0.026f}, {0.020f, 0.0070f, 0.016f}, 0.004f, dark, GM_POLYMER);
     block({-0.034f, 0.002f, -0.044f}, {0.020f, 0.0065f, 0.012f}, 0.004f, dark, GM_POLYMER);
     turned({-0.034f, 0.004f, 0.020f}, {0, 0, -1}, {{0, 0.0f}, {0, 0.0110f}, {0.030f, 0.0110f}, {0.030f, 0.0050f}, {0.060f, 0.0050f}}, 20, dark, GM_POLYMER);
-  }
-  void c4() {
-    const vec3 olive(0.42f, 0.46f, 0.28f), dark(0.7f), wire(0.15f, 0.15f, 0.16f);
-    grip(0.050f, 0.046f);
-    block({0, -0.12f, 0}, {0.055f, 0.034f, 0.078f}, 0.006f, olive, GM_PLAIN);
-    block({0, -0.082f, 0}, {0.048f, 0.008f, 0.070f}, 0.003f, dark, GM_POLYMER);
-    block({0.0f, -0.078f, 0.02f}, {0.012f, 0.006f, 0.012f}, 0.002f, vec3(1.4f, 0.15f, 0.08f), GM_PLAIN, 4);
-    tube({{0.04f, -0.10f, 0.05f}, {0.05f, -0.04f, 0.08f}, {0.02f, 0.01f, 0.06f}}, 0.0035f, 8, wire, GM_POLYMER);
-  }
-  void insert() {
-    const vec3 tan(0.72f, 0.62f, 0.38f), dark(0.55f), lamp(0.2f, 1.1f, 0.35f);
-    grip(0.048f, 0.044f);
-    block({0, -0.11f, 0}, {0.028f, 0.055f, 0.028f}, 0.006f, tan, GM_PLAIN);
-    block({0, -0.048f, 0}, {0.022f, 0.012f, 0.022f}, 0.004f, dark, GM_POLYMER);
-    block({0, -0.030f, 0}, {0.010f, 0.008f, 0.010f}, 0.002f, lamp, GM_PLAIN, 5);
   }
   void grip(float half, float down) {
     turned({0, 0, -half}, {0, 0, 1}, {{0, 0}, {0, 0.0120f}, {half * 2, 0.0120f}, {half * 2, 0}}, 18, vec3(0.8f), GM_POLYMER);
@@ -257,7 +228,7 @@ void Armory::paddles(MeshBank& bank) {
 }
 
 void Armory::tools(MeshBank& bank) {
-  torchQ = eulerYXZ(1.66f, 0.42f, -0.06f); laysQ = eulerYXZ(0.34f, 0.30f, 0.05f); spyQ = eulerYXZ(0.16f, 0.0f, 0.0f);
+  laysQ = eulerYXZ(0.34f, 0.30f, 0.05f); spyQ = eulerYXZ(0.16f, 0.0f, 0.0f);
   auto add = [&](int id, const char* key, void (Maker::*how)()) {
     Maker m;
     (m.*how)();
@@ -268,13 +239,60 @@ void Armory::tools(MeshBank& bank) {
     const float hip[6] = {0, -0.17f, -0.40f, 0, 0, 0}, run[6] = {0, -0.07f, 0.03f, -0.30f, 0, 0};
     for (int k = 0; k < 6; k++) h.hip[k] = hip[k], h.sprint[k] = run[k];
     h.reach = 0.55f;
-    if (id == guns.torch) h.muzzle = torchP + rotate(torchQ, tip);
     if (id == guns.spy) h.scope = true, h.adsZ = -0.16f, h.adsFov = 40, h.sight = spyP + vec3(-0.034f, 0, 0.09f);
     at[id] = (int)list.size();
     list.push_back(h);
   };
-  add(guns.torch, "BLOWTORCH", &Maker::blowtorch); add(guns.ammobox, "AMMOBOX", &Maker::ammo); add(guns.plates, "PLATES", &Maker::armor); add(guns.spy, "BINOCULARS", &Maker::spy);
-  add(guns.c4, "C4", &Maker::c4); add(guns.insert, "INSERT", &Maker::insert);
+  add(guns.ammobox, "AMMOBOX", &Maker::ammo); add(guns.plates, "PLATES", &Maker::armor); add(guns.spy, "BINOCULARS", &Maker::spy);
+}
+
+void Gear::device(std::vector<Part>& out, const mat4& at, float in, float safe) const {
+  out.push_back({clacker, at});
+  out.push_back({lever, at * trs(pivot, axisAngle({0, 0, 1}, mixf(rest, shut, in)))});
+  out.push_back({bail, at * trs(bailAt, axisAngle({0, 0, 1}, 1.95f * safe) * axisAngle({0, 1, 0}, mixf(0.45f, 1.25f, safe)))});
+}
+// 'OGKB', the meshes, their names, places on them, how hands are bent round them (tools/kit.cpp)
+bool Armory::loadKit(Blob b, MeshBank& bank) {
+  Reader r = b.reader();
+  if (r.get<u32>() != 0x424b474f) { logf("armory: no kit"); return false; }
+  bank.load(r);
+  std::unordered_map<std::string, int> mesh;
+  std::unordered_map<std::string, vec3> place;
+  for (u32 n = r.get<u32>(); n-- && !r.bad;) { std::string s = r.str(); mesh[s] = r.get<i32>(); }
+  for (u32 n = r.get<u32>(); n-- && !r.bad;) { std::string s = r.str(); place[s] = r.get<vec3>(); }
+  for (u32 n = r.get<u32>(); n-- && !r.bad;) {
+    const std::string s = r.str();
+    Gear::Hold h;
+    h.side = r.get<float>(); h.p = r.get<vec3>(); h.q = r.get<quat>(); h.p2 = r.get<vec3>();
+    for (int* k : {&h.pose, &h.other}) {
+      *k = (int)poses.size();
+      poses.push_back({});
+      for (auto& m : poses.back()) for (int c = 0; c < 4; c++) { const vec3 v = r.get<vec3>(); m.m[c * 4] = v.x; m.m[c * 4 + 1] = v.y; m.m[c * 4 + 2] = v.z; m.m[c * 4 + 3] = c == 3; }
+    }
+    if (s == "squeeze") gear.squeeze = h; else if (s == "carry") gear.carry = h; else if (s == "stick") gear.stick = h; else if (s == "bottle") gear.bottle = h;
+  }
+  if (r.bad) { logf("armory: the kit is cut short"); return false; }
+  auto of = [&](const char* n) { auto it = mesh.find(n); return it == mesh.end() ? -1 : it->second; };
+  gear.pack[0] = of("pack"); gear.pack[1] = of("pack1"); gear.pack[2] = of("pack2"); gear.lamp = of("lamp"); gear.clacker = of("clacker"); gear.lever = of("lever"); gear.bail = of("bail");
+  gear.flare = of("flare"); gear.flarecap = of("flarecap"); gear.ember = of("ember"); gear.mouth = place["mouth"]; gear.torch = of("torch"); gear.flame = place["flame"]; gear.flameWay = place["flameWay"];
+  gear.pivot = place["pivot"]; gear.bailAt = place["bail"]; gear.half = place["pack"]; gear.rest = place["lever"].x; gear.shut = place["lever"].y;
+  Held h;
+  h.id = guns.c4; h.bank = 3; h.key = "C4"; h.name = guns.made(h.id); h.kind = HK_OTHER; h.whole.push_back(gear.pack[0]);
+  h.box = bank.list[gear.pack[0]].box;
+  const float run[6] = {0, -0.055f, 0.03f, -0.22f, 0, 0};
+  for (int k = 0; k < 6; k++) h.sprint[k] = run[k];
+  h.reach = 0.55f;
+  at[h.id] = (int)list.size();
+  list.push_back(h);
+  h.id = guns.insert; h.key = "INSERT"; h.name = guns.made(h.id); h.whole = {gear.flare, gear.flarecap};
+  h.box = bank.list[gear.flarecap].box;
+  at[h.id] = (int)list.size();
+  list.push_back(h);
+  h.id = guns.torch; h.key = "BLOWTORCH"; h.name = guns.made(h.id); h.whole = {gear.torch};
+  h.box = bank.list[gear.torch].box;
+  at[h.id] = (int)list.size();
+  list.push_back(h);
+  return true;
 }
 
 bool Armory::load(Blob b, MeshBank& bank) {

@@ -158,7 +158,7 @@ float4 world_ps(Mid i, bool front : SV_IsFrontFace) : SV_Target {
   float3 dx = ddx(i.wp), dy = ddy(i.wp), px = cross(dy, ng), py = cross(ng, dx);
   float2 ux = gx, uy = gy;
   float3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
-  float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+  float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20)) * (dot(dx, px) < 0 ? -1 : 1);   // (as in model.hlsl: or every joint would stand out and every brick lie sunk)
   float2 w = (surfWay.SampleGrad(smpAniso, uvl, gx, gy) * 2 - 1) * look.z;
 #ifndef LOW
   [branch] if (other >= 0) {

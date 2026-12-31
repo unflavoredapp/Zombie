@@ -9,6 +9,7 @@ static constexpr float CLIMB_UP = 45, CLIMB_DOWN = 16;
 
 bool Stage::open(const Pack& assets) {
   if (!armory.load(assets.get("arms.bin"), models.banks[0]) || !bodies.load(assets.get("bodies.bin"), models.banks[1])) { logf("stage: no weapons or no soldiers"); return false; }
+  armory.loadKit(assets.get("kit.bin"), models.banks[3]);
   Reader r = assets.get("rides.bin").reader();
   if (const u8* h = r.take(4); h && !std::memcmp(h, "OGRI", 4)) {
     models.banks[2].load(r);
@@ -27,6 +28,8 @@ void Stage::begin(const MapData* m, const PhysWorld* w, u32 seed) {
   storm.begin(m, seed);
   flights.begin(m); reef.begin(m); yard.begin(m); hall.begin(m); wild.begin(m); lifts.assign(128, 0.0f); powerT = 0; powerS = 99;
   map = m; world = w;
+  for (float& t : struck) t = 9;
+  hiss.clear();
   shocks.clear(); men.assign(128, Man()); dead.clear(); rubble.clear(); now.clear(); lastShot.assign(128, -9);
   fx.clear();
   // the cars left in its streets
@@ -111,8 +114,8 @@ void Stage::event(const Ev& e, const PhysWorld* w) {
       shocks.push_back({e.at + vec3(0, 0.32f, 0), e.by != NOONE && e.by < (int)now.size() ? now[e.by].yaw : e.a, 0});
       if (dist(e.at, cam.eye) < 60) for (int k = 0; k < 16; k++) fx.sparkle(e.at + vec3(0, 0.34f, 0), vec3(rng.f(-1.6f, 1.6f), rng.f(0.6f, 2.6f), rng.f(-1.6f, 1.6f)), rng.f(0.2f, 0.5f));
       break;
-    case Ev::THROW: if (e.n == 1) { if (own) { if (!guns.lays(e.item)) arms.toss(); } else if (m) { if (guns.placed(e.item)) m->put(); else m->toss(); } } break;
-    case Ev::CHARGE: if (e.n == 2 && e.item == guns.betty) for (int k = 0; k < 3; k++) fx.impact(e.at + vec3((k - 1) * 0.1f, 0.04f, (k - 1) * 0.06f), {0, 1, 0}, {0, 1, 0}, Stuff::EARTH, 1.4f, 0, true); break;
+    case Ev::THROW: if (e.n == 1) { if (e.item == guns.insert && e.who < 128) struck[e.who] = 0; if (own) { if (!guns.lays(e.item)) arms.toss(); } else if (m) { if (e.item == guns.insert) {} else if (guns.placed(e.item)) m->put(); else m->toss(); } } break;
+    case Ev::CHARGE: if (e.n == 4) { if (own) arms.squeeze(); break; } if (e.n == 2 && e.item == guns.betty) for (int k = 0; k < 3; k++) fx.impact(e.at + vec3((k - 1) * 0.1f, 0.04f, (k - 1) * 0.06f), {0, 1, 0}, {0, 1, 0}, Stuff::EARTH, 1.4f, 0, true); break;
     case Ev::SWING: if (own) arms.melee(e.n == 2); else if (m) m->blow(); break;
     case Ev::SWINGHIT: if (own) arms.hit(); if (e.by != NOONE && e.by < (int)men.size()) { men[e.by].struck(e.dir, e.n ? 2.4f : 1.4f, false); fx.flesh(e.at, e.dir, 0.7f, false, w); } break;
     case Ev::VAULT: if (own) arms.vault(); break;
@@ -229,8 +232,13 @@ void Stage::sounds(const Ev& e, const PhysWorld*) {
     case Ev::DRY: if (own) say("fol_dry", e.at, 1, 8, 0.6f); break;
     case Ev::SWITCH: say("fol_draw", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.2f, 0) : e.at, 1.5f, 13, own ? 0.42f : 0.3f); break;
     case Ev::TOOK: if (own) { Say_ s; s.vol = 0.6f; s.echo = 0.4f; sound.here(e.item == guns.plates ? "clink" : "fol_click", s); s.delay = 0.12f; s.vol = 0.5f; sound.here("cloth", s); } else say("fol_click", e.at, 1.5f, 14, 0.6f, 0.8f, 0.9f); break;
-    case Ev::CHARGE: if (e.n == 0 && guns.lays(e.item)) say("land", e.at, 2, 20, 0.6f, 0.95f, 1.05f); else if (e.n == 0) say("clink", e.at, 1.5f, 14, 0.5f, 0.6f, 0.7f); else if (e.n == 1) say("beep", e.at, 1.5f, 12, 0.3f, 1.2f, 1.25f); else { say("pin", e.at, 3, 34, 1.0f, 0.75f, 0.85f); if (e.item == guns.betty) say("land", e.at, 3, 34, 0.9f, 1.5f, 1.6f); } break;
-    case Ev::THROW: if (e.n == 1) { if (e.item == guns.grenade || e.item == guns.pipe) say("pin", own ? cam.eye : e.at, 1.5f, 18, 0.55f); } else say("swing", own ? cam.eye : e.at, 2, 18, 0.5f); break;
+    case Ev::CHARGE:
+      if (e.n == 4) { say("clacker", own ? cam.eye : e.at, 2, 26, own ? 0.75f : 0.8f, 0.97f, 1.03f); break; }
+      if (e.n == 3) { say("cloth", own ? cam.eye : e.at, 1.8f, 14, 0.6f, 0.85f, 0.95f); say("fol_click", own ? cam.eye : e.at, 1.5f, 14, 0.45f, 0.9f, 1.0f, 0.1f); break; }
+      if (e.item == guns.insert) { say("clink", e.at, 1.5f, 14, 0.4f, 0.55f, 0.65f); break; }
+      if (e.item == guns.c4) { say("c4_set", e.at, 2.2f, 26, 0.9f, 0.94f, 1.06f); break; }
+      if (e.n == 0 && guns.lays(e.item)) say("land", e.at, 2, 20, 0.6f, 0.95f, 1.05f); else if (e.n == 0) say("clink", e.at, 1.5f, 14, 0.5f, 0.6f, 0.7f); else if (e.n == 1) say("beep", e.at, 1.5f, 12, 0.3f, 1.2f, 1.25f); else { say("pin", e.at, 3, 34, 1.0f, 0.75f, 0.85f); if (e.item == guns.betty) say("land", e.at, 3, 34, 0.9f, 1.5f, 1.6f); } break;
+    case Ev::THROW: if (e.n == 1) { if (e.item == guns.insert) say("flare_lit", own ? cam.eye : e.at, 2.2f, 34, own ? 0.62f : 0.8f, 0.97f, 1.04f, 0.16f); if (e.item == guns.grenade || e.item == guns.pipe) say("pin", own ? cam.eye : e.at, 1.5f, 18, 0.55f); } else say("swing", own ? cam.eye : e.at, 2, 18, 0.5f); break;
     case Ev::BOUNCE: { Say_ s = from(e.at, 2.5f, 36, clampv(e.a * 0.09f, 0.15f, 0.7f)); s.rate = rng.f(0.92f, 1.08f); sound.at("clink", e.at, s); break; }
     case Ev::SWING: say("swing", own ? cam.eye : e.who < (int)now.size() ? now[e.who].p + vec3(0, 1.3f, 0) : e.at, 2, 18, 0.6f, 0.9f, 1.1f); break;
     case Ev::SWINGHIT: say(e.by != NOONE ? "hit_flesh" : "hit_wood", e.at, 2, 22, 0.8f, 0.85f, 0.95f); break;
@@ -283,8 +291,9 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     if ((x.f & O_ALIVE) == (y.f & O_ALIVE) && length2(y.p - x.p) < 9) { o.p = mix(x.p, y.p, k); o.v = mix(x.v, y.v, k); o.yaw = turnTo(x.yaw, y.yaw, k); o.pitch = mixf(x.pitch, y.pitch, k); o.heat = mixf(x.heat, y.heat, k); if (x.what == y.what) o.work = mixf(x.work, y.work, k); }
   }
   thrown = b.thrown; lying = b.lying; craft = b.craft;
-  for (auto& c : craft) for (auto& s : a.craft) if (&c - craft.data() < a.craft.size() && a.craft[&c - craft.data()].kind == c.kind) {
-    const Craft& was = a.craft[&c - craft.data()];
+  for (size_t i = 0; i < std::min(craft.size(), a.craft.size()); i++) if (a.craft[i].kind == craft[i].kind) {
+    Craft& c = craft[i];
+    const Craft& was = a.craft[i];
     if (was.live == c.live && length2(c.p - was.p) < 400) { c.p = mix(was.p, c.p, k); c.yaw = was.yaw + std::remainder(c.yaw - was.yaw, TAU) * k; c.rotor = mixf(was.rotor, c.rotor, k); }
     break;
   }
@@ -321,7 +330,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     if (k_ > 0) for (auto& s : scraps) if (s.car == p.car) { const std::string& n_ = rides[p.ride].parts[s.part].name; if (n_ == "front" || n_ == "cabin") fx.fire(s.p + vec3(0, 0.25f, 0), k_ * (n_ == "front" ? 1.0f : 0.75f), k_, dt * 0.5f * slow, p.fire); }
   }
   fx.eye = cam.eye;
-  arcs(dt); torches(dt);
+  arcs(dt); torches(dt); flares(dt);
   for (auto& t : thrown) if (t.item == guns.rpg && !t.how && dist(t.p, cam.eye) < 260) {
     const vec3 back = rotate(t.q, {0, 0, 1}), tail = t.p + back * 0.30f;
     fx.beam(tail, tail + back * rng.f(0.5f, 0.8f), {1.0f, 0.55f, 0.18f}, 0.055f, 9);
@@ -345,7 +354,7 @@ void Stage::show(const Moment& a, const Moment& b, float k, float dt, const Eyes
     if (o.f & O_ALIVE) {
       if (!flights.belts.empty() && i < lifts.size()) { float up = o.f & O_GROUND ? flights.under(o.p) : 0; lifts[i] += (up - lifts[i]) * ease(14, dt); }
       in.pos = o.p + vec3(0, i < lifts.size() ? lifts[i] : 0.0f, 0); in.yaw = o.yaw; in.pitch = o.pitch; in.vel = o.v; in.ground = o.f & O_GROUND; in.crouch = o.st == CROUCHES; in.prone = o.st == LIES_DOWN; in.sprint = o.f & O_SPRINT; in.slide = o.f & O_SLIDE; in.swim = o.f & O_SWIM; in.dead = false; in.work = o.what != 0; in.aim = o.f & O_AIM; if (o.what == 3) in.over = chestBy(o), in.full = sat(o.work / HELP_T);
-      in.item = o.item; in.parts = o.parts; in.paint = o.paint;
+      in.item = o.item; in.parts = o.parts; in.paint = o.paint; in.left = o.item == guns.c4 ? o.mag & 15 : 0; in.torch = o.f & O_TORCH;
     } else {
       if (!in.dead) in.pos = o.p, in.yaw = o.yaw;   // (seen for the first time since a replay, say: where he lies)
       in.dead = true; in.vel = {};
@@ -423,6 +432,28 @@ void Stage::workAt(size_t n) {
       b.t = time;
     } else if (!on && b.id) sound.stop(b.id, 0.08f), b.id = 0;
   }
+  // (...and crackles on metal)
+  if (crack.size() != n) crack.assign(n, {});
+  for (size_t i = 0; i < n && i < 128; i++) {
+    Burn& b = crack[i];
+    const bool on = welds[i] && now[i].f & O_TORCH && now[i].f & O_ALIVE && !mute;
+    if (on && (!b.id || time - b.t > 2.75f)) {
+      const vec3 at = now[i].p + vec3(0, 1.1f, 0) + lookDir(now[i].yaw, 0);
+      if ((int)i == eyes.who) { Say_ s; s.vol = 0.60f; s.echo = 0.3f; b.id = sound.here("weld_burn", s); } else b.id = sound.at("weld_burn", at, from(at, 2.5f, 38, 0.8f));
+      if (!b.id) b.id = ~0u;
+      b.t = time;
+    } else if (!on && b.id) sound.stop(b.id, 0.08f), b.id = 0;
+  }
+  // (a flare: it hisses where it lies)
+  for (auto& t : thrown) if (t.item == guns.insert && t.how && !mute) {
+    Burn& b = hiss[t.id];
+    b.seen = time;
+    if (b.id && time - b.t < 3.7f) continue;
+    b.id = sound.at("flare_burn", t.p + vec3(0, 0.1f, 0), from(t.p, 1.6f, 22, 0.5f));
+    if (!b.id) b.id = ~0u;
+    b.t = time;
+  }
+  std::erase_if(hiss, [&](auto& q) { if (!mute && q.second.seen >= time - 1e-3f) return false; if (q.second.id) sound.stop(q.second.id, 0.12f); return true; });
   // (its clock, the quicker the less is left)
   if (bomb == Match::Bomb::ARMED) {
     float p = beatOf(bombT);
@@ -476,28 +507,62 @@ void Stage::arcs(float dt) {
   }
   std::erase_if(shocks, [](const Shock& s) { return s.t > 0.3f; });
 }
-// a blowtorch: a short blue flame, and sparks off whatever it is held to
+// a blowtorch: a short blue flame, and what it does to whatever it is held to
 void Stage::torches(float dt) {
-  (void)dt;
-  for (size_t i = 0; i < now.size() && i < men.size(); i++) {
+  for (size_t i = 0; i < now.size() && i < men.size() && i < 128; i++) {
     const One& o = now[i];
-    if (!(o.f & O_TORCH) || !(o.f & O_ALIVE) || dist(o.p, cam.eye) > 60) continue;
+    welds[i] = false;
+    if (!(o.f & O_TORCH) || !(o.f & O_ALIVE) || dist(o.p, cam.eye) > 90) continue;
     const bool own = (int)i == eyes.who;
-    const mat4 m = men[i].gun * armory.zap.inFist;
-    const vec3 from_ = own ? arms.muzzle(cam.eye, cam.rot) : point(m, armory.tip), way = own ? normalize(rotate(cam.rot, rotate(armory.torchQ, {0, -1, 0}))) : normalize(dirOf(m, {0, -1, 0}));
-    float l = 0.24f + rng.f(-0.02f, 0.02f);
+    vec3 from_, way;
+    if (own) { if (!arms.flameAt(cam.eye, cam.rot, cam.fov, from_, way)) continue; }
+    else { const mat4 m = men[i].torch(); from_ = point(m, armory.gear.flame); way = normalize(dirOf(m, armory.gear.flameWay)); }
+    float l = 0.20f;
+    // (where he looks is what he holds it to: the match goes by that too)
+    const vec3 o_ = own ? cam.eye : o.p + vec3(0, o.st == LIES_DOWN ? 0.3f : o.st == CROUCHES ? 1.1f : 1.55f, 0), w_ = lookDir(o.yaw, o.pitch);
     RayHit h;
-    const vec3 o_ = own ? cam.eye : from_, w_ = own ? rotate(cam.rot, {0, 0, -1}) : way;
-    if (world && world->ray(o_, w_, own ? 1.25f : 0.5f, h)) {
-      const vec3 at = o_ + w_ * h.t + h.n * 0.01f;
-      fx.glimmer(at + h.n * 0.06f, vec3(1.0f, 0.62f, 0.25f) * rng.f(2.2f, 3.4f), 2.6f);
-      if (rng.chance(0.7f)) fx.sparkle(at, h.n * rng.f(0.6f, 2.2f) + vec3(rng.f(-1, 1), rng.f(-0.2f, 1.4f), rng.f(-1, 1)), rng.f(0.15f, 0.5f));
-      if (!own) l = std::min(l, h.t);
+    float far = WELD_FAR;
+    vec3 n;
+    bool on = false, hot = false;
+    if (world && world->ray(o_, w_, far, h)) on = true, far = h.t, n = h.n, hot = h.stuff == Stuff::METAL || h.stuff == Stuff::TIN;
+    for (auto& c : craft) { float t; vec3 q; if (c.live && hitCraft(c, o_, w_, far, t, &q)) on = hot = true, far = t, n = q; }
+    if (on && far < (hot ? WELD_FAR : 1.35f)) {
+      const vec3 at = o_ + w_ * far;
+      fx.weld(at, n, w_, hot, dt);
+      welds[i] = hot;
+      l = std::max(l, std::min(0.75f, dist(from_, at)));
+      way = normalize(at - from_);
     }
-    fx.beam(from_, from_ + way * l, {0.05f, 0.20f, 1.0f}, 0.0115f, 5);
-    fx.beam(from_, from_ + way * (l * 0.66f), {0.12f, 0.45f, 1.0f}, 0.0075f, 7);
-    fx.beam(from_, from_ + way * (l * 0.34f), {0.85f, 0.95f, 1.0f}, 0.0036f, 9);
-    fx.glimmer(from_ + way * 0.14f, vec3(0.35f, 0.6f, 1.2f) * rng.f(0.8f, 1.1f), 2.2f);
+    fx.burner(from_, way, l, own);
+  }
+}
+// ---- flares: the one in a hand while it burns there, those that lie somewhere
+bool Stage::friendly(int by) const {
+  if (by == eyes.who) return true;
+  return by < (int)now.size() && eyes.who < (int)now.size() && sides && now[by].team == now[eyes.who].team;
+}
+mat4 Stage::flareIn(const Thing1& t) const {
+  // (on its side, as it came down; the end that burns a little up, on the rim of its mouth)
+  return trs(t.p + vec3(0, 0.0130f, 0), axisAngle({0, 1, 0}, t.yaw + 0.62f + (t.id % 7) * 0.13f) * axisAngle({1, 0, 0}, 2.2f));
+}
+void Stage::flares(float dt) {
+  for (size_t i = 0; i < now.size() && i < 128; i++) {
+    float& t = struck[i];
+    if (t > 8) continue;
+    const float was_ = t;
+    t += dt;
+    const One& o = now[i];
+    if (was_ < 0.60f && t >= 0.60f && (int)i != eyes.who && i < men.size()) men[i].put();
+    if (!(o.f & O_ALIVE) || o.item != guns.insert || t > 1.15f) { t = 9; continue; }
+    if ((int)i == eyes.who || t < 0.20f || i >= men.size() || dist(o.p, cam.eye) > 110) continue;
+    const mat4 m = men[i].stick();
+    fx.flare(point(m, armory.gear.mouth), normalize(dirOf(m, {1, 0, 0})), FLARE_LIGHT[!friendly((int)i)], sat((t - 0.20f) * 12), dt, true, false, o.v);
+  }
+  vec3 at, way;
+  if (eyes.who < (int)now.size()) if (const float k = arms.flareAt(cam.eye, cam.rot, cam.fov, at, way); k > 0) fx.flare(at, way, FLARE_LIGHT[0], k, dt, true, true, now[eyes.who].v);
+  for (auto& t : thrown) if (t.item == guns.insert && t.how && dist(t.p, cam.eye) < 240) {
+    const mat4 m = flareIn(t);
+    fx.flare(point(m, armory.gear.mouth), normalize(dirOf(m, {1, 0, 0})), FLARE_LIGHT[!friendly(t.by)], 1, dt, false, false);
   }
 }
 void Stage::eye(float dt) {
@@ -591,7 +656,7 @@ void Stage::eye(float dt) {
   in.speed = ground ? sp : 0; in.moveF = -me.v.x * sy - me.v.z * cy; in.moveR = right; in.moveY = me.v.y;
   in.lookX = -std::remainder(me.yaw - lastYaw, TAU); in.lookY = me.pitch - lastPitch;
   lastYaw = me.yaw; lastPitch = me.pitch;
-  in.ground = ground; in.aim = aim; in.sprint = run && !aim; in.crouch = me.st == CROUCHES; in.prone = me.st == LIES_DOWN; in.loaded = me.mag > 0; in.parts = me.parts; in.paint = me.paint;
+  in.ground = ground; in.aim = aim; in.sprint = run && !aim; in.crouch = me.st == CROUCHES; in.prone = me.st == LIES_DOWN; in.loaded = me.mag > 0; in.parts = me.parts; in.paint = me.paint; in.left = item == guns.c4 ? me.mag & 15 : 0; in.out = item == guns.c4 && me.mag & 16; in.burns = item == guns.torch && me.f & O_TORCH;
   if (world) {
     vec3 f = rotate(cam.rot, {0, 0, -1}), r = rotate(cam.rot, {1, 0, 0}), q = rotate(cam.rot, {0, 1, 0});
     RayHit h;
@@ -606,7 +671,7 @@ void Stage::eye(float dt) {
 // ---------------------------------------------------------------- and drawn
 void Stage::weapon(const Held& h, const mat4& m, int parts, int paint, const LitAt& l, float radius) {
   Thing t;
-  t.bank = 0; t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = m.pos(); t.radius = radius; t.paint = paint;
+  t.bank = h.bank; t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = m.pos(); t.radius = radius; t.paint = paint;
   t.bones = t.was = models.bone(&m, 1);
   for (int k : h.whole) { t.mesh = k; models.add(t); }
   for (auto& f : h.fits) {
@@ -635,6 +700,7 @@ void Stage::draw(View& v) {
     const vec3 to_ = men[i].in.pos - cam.eye;
     const float l_ = length(to_);
     if (l_ > 700 || (l_ > 50 && !own && dot(to_, fwd_) < l_ * edge_ - 3)) continue;
+    men[i].foe = !friendly((int)i);
     men[i].draw(cam.eye, zoom, 0, own);
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);
@@ -708,6 +774,31 @@ void Stage::draw(View& v) {
       q.bank = 0; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = g.pos(); q.radius = 0.3f; q.bones = q.was = models.bone(&g, 1);
       for (int k : armory.stood) { q.mesh = k; models.add(q); }
       for (int i = 0; i < 2; i++) if (t.beam[i] > 0) { vec3 a, d; beamOf(t, i, a, d); fx.beam(a, a + d * t.beam[i], {1, 0.05f, 0.03f}, 0.0042f, 7); }
+      continue;
+    }
+    // (C4, as large as it is: its lamp blinks, now and then)
+    if (t.item == guns.c4 && armory.gear) {
+      const float d = dist(t.p, cam.eye) / std::max(1.0f, zoom);
+      if (d > 110) continue;
+      const mat4 g = trs(t.p, t.q);
+      const LitAt l = models.litAt(t.p + rotate(t.q, {0, 0.18f, 0}));
+      Thing q;
+      q.bank = 3; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = t.p; q.radius = 0.25f; q.bones = q.was = models.bone(&g, 1);
+      q.mesh = armory.gear.pack[d < 4.5f ? 0 : d < 14 ? 1 : 2]; models.add(q);
+      const bool lit = std::fmod(clock + (t.id % 16) * 0.21, 1.6) < 0.10;
+      if (d < 26) { q.mesh = armory.gear.lamp; q.shine = lit ? 2.6f : 0.10f; q.shadow = false; models.add(q); }
+      if (lit && d < 40) fx.glimmer(point(g, models.banks[3].list[armory.gear.lamp].box.mid()) + rotate(t.q, {0, 0.006f, 0}), vec3(1.0f, 0.05f, 0.03f) * 1.2f, 0.9f);
+      continue;
+    }
+    if (t.item == guns.insert && armory.gear) {
+      if (dist(t.p, cam.eye) > 60 * std::max(1.0f, zoom)) continue;
+      const mat4 g = flareIn(t);
+      const LitAt l = models.litAt(t.p + vec3(0, 0.15f, 0));
+      const int f = !friendly(t.by);
+      Thing q;
+      q.bank = 3; q.light = l.light; q.way = l.way; q.sun = l.sun; q.open = l.open; q.at = t.p; q.radius = 0.2f; q.bones = q.was = models.bone(&g, 1);
+      q.mesh = armory.gear.flarecap; models.add(q); q.mesh = armory.gear.flare; q.tint = FLARE_TUBE[f]; models.add(q);
+      q.mesh = armory.gear.ember; q.tint = mix(FLARE_LIGHT[f], vec3(1.0f), 0.35f); q.shine = 6; q.shadow = false; models.add(q);
       continue;
     }
     if (t.item == guns.rpg && !t.how) {

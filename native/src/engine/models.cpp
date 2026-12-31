@@ -1,4 +1,5 @@
 #include "models.h"
+#include <algorithm>
 
 Models models;
 
@@ -27,13 +28,30 @@ bool Models::loadSet(Blob b, Tex& col, Tex& way, std::vector<vec3>* means) {
   way = gpu.texture(n >> skip, n >> skip, DXGI_FORMAT_BC5_UNORM, TU_SHOW, layers, mips - skip, c.data());
   return true;
 }
+bool Models::loadKit(Blob b) {
+  Reader r = b.reader();
+  if (r.get<u32>() != 0x544b474f) return false;
+  const int n = (int)r.get<u32>(), mips = (int)r.get<u32>(), sheets = (int)r.get<u32>();
+  std::vector<D3D11_SUBRESOURCE_DATA> d[3];
+  for (int s = 0; s < sheets; s++) for (int m = 0; m < mips; m++) {
+    const int rows = (n >> m) / 4;
+    for (auto& q : d) q.push_back({r.take((size_t)rows * rows * 16), (UINT)rows * 16, 0});
+  }
+  if (r.bad) return false;
+  kitCol = gpu.texture(n, n, DXGI_FORMAT_BC7_UNORM_SRGB, TU_SHOW, sheets, mips, d[0].data());
+  kitWay = gpu.texture(n, n, DXGI_FORMAT_BC5_UNORM, TU_SHOW, sheets, mips, d[1].data());
+  kitMix = gpu.texture(n, n, DXGI_FORMAT_BC5_UNORM, TU_SHOW, sheets, mips, d[2].data());
+  return true;
+}
+void Models::bindKit() { gpu.psTex(31, kitCol.srv); gpu.psTex(32, kitWay.srv); gpu.psTex(33, kitMix.srv); }
 bool Models::open(const Pack& assets) {
   std::vector<vec3> means;
   if (!loadSet(assets.get("guns.tex"), gunCol, gunWay, &means)) { logf("models: no surfaces for the weapons"); return false; }
   if (!loadSet(assets.get("soldiers.tex"), bodyCol, bodyWay, nullptr)) { logf("models: no pictures of the soldiers"); return false; }
   if (!loadSet(assets.get("rides.tex"), rideCol, rideWay, nullptr)) logf("models: no pictures of the cars");
+  if (!loadKit(assets.get("kit.tex"))) logf("models: no sheets for what is held");
   in = gpu.layout("model_vs", MODEL_IN, countOf(MODEL_IN));
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < 4; k++) {
     if (banks[k].v.empty()) continue;
     vb[k] = gpu.buffer(banks[k].v.data(), (u32)(banks[k].v.size() * sizeof(SVert)), D3D11_BIND_VERTEX_BUFFER);
     ib[k] = gpu.buffer(banks[k].i.data(), (u32)(banks[k].i.size() * 4), D3D11_BIND_INDEX_BUFFER);
@@ -161,9 +179,10 @@ void Models::hook() {
     pass.v.vp = F.viewProj; pass.v.steady = F.steady; pass.v.last = F.last;
     pass.put(1);
     gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_AGAINBOTH);
-    gpu.psTex(4, rideCol.srv); gpu.psTex(5, rideWay.srv);
-    static const char* const PS[3][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}};
-    for (int b = 2; b >= 0; b--) {
+    gpu.psTex(4, rideCol.srv); gpu.psTex(5, rideWay.srv); bindKit();
+    static const char* const PS[4][2] = {{"gun_ps", "gun_ps:LOW=1"}, {"body_ps", "body_ps:LOW=1"}, {"ride_ps", "ride_ps:LOW=1"}, {"kit_ps", "kit_ps:LOW=1"}};
+    for (int b = 3; b >= 0; b--) {
+      if (b >= 2 && std::none_of(things.begin(), things.end(), [b](const Thing& t) { return t.bank == b; })) continue;
       gpu.use(gpu.vs("model_vs"), gpu.ps(PS[b][low]), in);
       for (auto& t : things) if (t.bank == b && t.kind == 0 && t.seen && renderer.eyeSees.sees(t.at, t.radius)) draw(t, true);
     }
@@ -172,8 +191,11 @@ void Models::hook() {
     ownPass();
     D3D11_VIEWPORT vp{0, 0, (float)renderer.rw, (float)renderer.rh, 0.75f, 1};
     gpu.ctx->RSSetViewports(1, &vp);
-    gpu.use(gpu.vs("model_vs"), gpu.ps(low ? "gun_ps:LOW=1" : "gun_ps"), in);
-    for (auto& t : own) if (t.kind == 0) { Thing q = t; q.flags |= ownIn ? 6 : 4; draw(q, true); }
+    for (int b : {3, 0}) {
+      if (b && std::none_of(own.begin(), own.end(), [](const Thing& t) { return t.bank == 3; })) continue;
+      gpu.use(gpu.vs("model_vs"), gpu.ps(PS[b][low]), in);
+      for (auto& t : own) if (t.kind == 0 && t.bank == b) { Thing q = t; q.flags |= ownIn ? 6 : 4; draw(q, true); }
+    }
     gpu.targets(renderer.color.rtv[0], renderer.depth.dsv[0], renderer.rw, renderer.rh);
   };
   renderer.moreClear = [this] {
@@ -239,13 +261,13 @@ void Models::portrait(Tex& to, int w, int h, const mat4& vp, vec3 eye, vec3 sunD
   gpu.ctx->ClearDepthStencilView(shotDepth.dsv[0], D3D11_CLEAR_DEPTH, 0, 0);
   gpu.targets(shotCol.rtv[0], shotDepth.dsv[0], W, H);
   gpu.vsTex(12, bones.srv);
-  gpu.psTex(0, gunCol.srv); gpu.psTex(1, gunWay.srv); gpu.psTex(2, bodyCol.srv); gpu.psTex(3, bodyWay.srv); gpu.psTex(9, studio.srv); gpu.psTex(10, white.srv); gpu.psTex(11, white.srv);
+  gpu.psTex(0, gunCol.srv); gpu.psTex(1, gunWay.srv); gpu.psTex(2, bodyCol.srv); gpu.psTex(3, bodyWay.srv); bindKit(); gpu.psTex(9, studio.srv); gpu.psTex(10, white.srv); gpu.psTex(11, white.srv);
   looks.put(4);
   pass.v.vp = pass.v.steady = pass.v.last = vp;
   pass.put(1);
   bound = -1;
   gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
-  for (int b = 1; b >= 0; b--) { gpu.use(gpu.vs("model_vs"), gpu.ps(b ? "body_ps" : "gun_ps"), in); for (auto& t : things) if (t.bank == b && t.kind == 0) draw(t, true); }
+  for (int b : {3, 1, 0}) { gpu.use(gpu.vs("model_vs"), gpu.ps(b == 3 ? "kit_ps" : b ? "body_ps" : "gun_ps"), in); for (auto& t : things) if (t.bank == b && t.kind == 0) draw(t, true); }
   gpu.targets(to.rtv[0], nullptr, w, h);
   gpu.clearTex(0, 12);
   gpu.psTex(0, shotCol.srv);

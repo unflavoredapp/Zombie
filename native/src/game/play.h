@@ -91,7 +91,7 @@ class Play {
   const MapData* map() const { return data.get(); }
   std::vector<Player> pl;                  // as of the last step
   Player mine;
-  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; int help = NOONE; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; int help = NOONE, take = 0; bool charged = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
   // ---- the big war
   std::vector<FrontNow> fronts;            // the places it is for, as of the last step
   int tickets = 0;                         // each side's when it began

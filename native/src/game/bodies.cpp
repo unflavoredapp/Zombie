@@ -295,6 +295,31 @@ void Man::step(float dt, const BodyIn& s) {
     }
     gun = trs(mid + rotate(way, vec3(0.034f, 0, 0)), way);
   }
+  // ---- C4: the firing device in his right hand, a pack in the left while he has one
+  if (s.item && s.item == guns.c4 && !s.dead && !s.swim && !act) {
+    const mat4 c = bone[B_CHEST];
+    const float low = 0.10f * runW;
+    reach(B_UARMR, B_FARMR, B_HANDR, point(c, vec3(0.17f, -0.13f - low, -0.33f)), point(c, vec3(0.70f, -0.60f, 0.10f)));
+    reach(B_UARML, B_FARML, B_HANDL, s.left > 0 ? point(c, vec3(-0.21f, -0.20f - low, -0.27f)) : point(c, vec3(-0.27f, -0.42f, -0.06f)), point(c, vec3(-0.72f, -0.55f, 0.15f)));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  }
+  // ---- a blowtorch: before him in the right, held out while it burns
+  if (s.item && s.item == guns.torch && !s.dead && !s.swim && !act) {
+    const mat4 c = bone[B_CHEST];
+    const float low = 0.10f * runW;
+    reach(B_UARMR, B_FARMR, B_HANDR, point(c, s.torch ? vec3(0.11f, -0.06f, -0.47f) : vec3(0.18f, -0.16f - low, -0.36f)), point(c, vec3(0.72f, -0.55f, 0.10f)));
+    reach(B_UARML, B_FARML, B_HANDL, point(c, vec3(-0.27f, -0.42f, -0.06f)), point(c, vec3(-0.72f, -0.55f, 0.15f)));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  }
+  // ---- a flare: held out in the left, away from his face
+  if (s.item && s.item == guns.insert && !s.dead && !s.swim && !act) {
+    const mat4 c = bone[B_CHEST];
+    const float low = 0.10f * runW;
+    reach(B_UARML, B_FARML, B_HANDL, point(c, vec3(-0.27f, -0.10f - low, -0.38f)), point(c, vec3(-0.75f, -0.55f, 0.10f)));
+    reach(B_UARMR, B_FARMR, B_HANDR, point(c, vec3(0.27f, -0.42f, -0.06f)), point(c, vec3(0.72f, -0.55f, 0.15f)));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  }
+  off = bone[B_HANDL] * trs({-L.gunP.x, L.gunP.y, L.gunP.z}, {L.gunQ.x, -L.gunQ.y, -L.gunQ.z, L.gunQ.w});
   // ---- a box or plates: down at his side, by the handle
   if (guns.lays(s.item) && !s.dead && !s.swim && act != 4) {
     const mat4 c = bone[B_CHEST];
@@ -320,6 +345,12 @@ void Man::reach(int up, int fore, int hand, vec3 to, vec3 pole) {
   turn(up, S, fromTo(normalize(E - S), normalize(e - S)));
   H = bone[hand].pos();
   turn(fore, bone[fore].pos(), fromTo(normalize(H - bone[fore].pos()), normalize(S + d * l - bone[fore].pos())));
+}
+mat4 Man::torch() const { return gun * trs({-0.018f, 0.062f, -0.022f}, quat()); }
+mat4 Man::stick() const {
+  // (through a fist that is closed as round a pistol: out of it by the thumb)
+  static const mat4 HELD = [] { mat3 r; r.c[0] = {0, 1, 0}; r.c[1] = {0, 0, 1}; r.c[2] = {1, 0, 0}; return trs({0.004f, 0.012f, 0.004f}, toQuat(r)); }();
+  return off * HELD;
 }
 vec3 Man::muzzleAt() const { const Held* h = armory.held(in.item); return h ? point(gun, h->muzzle) : bone[B_HANDR].pos(); }
 
@@ -370,8 +401,32 @@ void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
       t.tint = vec3(1.0f); t.shadow = true;
     }
   }
-  if (hasGun && !in.swim && d < 90 && guns.made(in.item) && in.item != guns.zap) if (const Held* w = armory.held(in.item)) {
-    const mat4 f = gun * armory.zap.inFist, at = in.item == guns.torch ? f : in.item == guns.spy ? gun : trs(f.pos(), axisAngle({0, 1, 0}, in.yaw));
+  if (hasGun && !in.swim && d < 90 && in.item && in.item == guns.c4 && armory.gear) {
+    // (how each lies in a fist that is closed as round a pistol)
+    static const mat4 DEVICE = [] { mat3 r; r.c[0] = {0, 0, 1}; r.c[1] = {0, 1, 0}; r.c[2] = {-1, 0, 0}; return trs({-0.002f, -0.030f, 0.004f}, toQuat(r)); }();
+    static const mat4 PACK = [] { mat3 r; r.c[0] = {0, 0, -1}; r.c[1] = {1, 0, 0}; r.c[2] = {0, -1, 0}; return trs({0.018f, -0.030f, -0.105f}, toQuat(r)); }();
+    const Gear& k = armory.gear;
+    auto one = [&](int mesh, const mat4& at) { if (mesh < 0) return; t.bones = t.was = models.bone(&at, 1); t.mesh = mesh; models.add(t); };
+    t.bank = 3; t.layer = 0; t.radius = 0.4f; t.hurt = 0; t.paint = 0;
+    const bool throws = act == 3;
+    if (throws ? actT < 0.30f : in.left > 0) one(k.pack[d < 7 ? 0 : d < 20 ? 1 : 2], (throws ? gun : off) * PACK);
+    if (d < 26 && !throws) { std::vector<Gear::Part> l; k.device(l, gun * DEVICE, 0, 0); for (auto& e : l) one(e.mesh, e.at); }
+  }
+  if (hasGun && !in.swim && d < 90 && in.item && in.item == guns.torch && armory.gear) {
+    const mat4 at = torch();
+    t.bank = 3; t.layer = 0; t.radius = 0.4f; t.hurt = 0; t.paint = 0;
+    t.bones = t.was = models.bone(&at, 1);
+    t.mesh = armory.gear.torch; models.add(t);
+  }
+  if (hasGun && !in.swim && d < 60 && in.item && in.item == guns.insert && armory.gear) {
+    const mat4 at = stick();
+    t.bank = 3; t.layer = 0; t.radius = 0.3f; t.hurt = 0; t.paint = 0;
+    t.bones = t.was = models.bone(&at, 1);
+    t.mesh = armory.gear.flarecap; models.add(t);
+    t.mesh = armory.gear.flare; t.tint = FLARE_TUBE[foe]; models.add(t); t.tint = vec3(1.0f);
+  }
+  if (hasGun && !in.swim && d < 90 && guns.made(in.item) && in.item != guns.zap && in.item != guns.c4 && in.item != guns.insert && in.item != guns.torch) if (const Held* w = armory.held(in.item)) {
+    const mat4 f = gun * armory.zap.inFist, at = in.item == guns.spy ? gun : trs(f.pos(), axisAngle({0, 1, 0}, in.yaw));
     t.bank = 0; t.layer = 0; t.radius = 0.5f; t.hurt = 0; t.paint = 0;
     t.bones = t.was = models.bone(&at, 1);
     for (int k : w->whole) { t.mesh = k; models.add(t); }

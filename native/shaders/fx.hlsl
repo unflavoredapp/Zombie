@@ -2,6 +2,7 @@
 //! vs_5_0 fx_vs
 //! ps_5_0 fx_ps
 //! ps_5_0 streak_ps
+//! ps_5_0 glow_ps
 //! ps_5_0 mark_ps
 //! vs_5_0 shard_vs
 //! ps_5_0 shard_ps
@@ -117,6 +118,13 @@ float4 fx_ps(Mid i) : SV_Target {
   float hot = i.kind.y * saturate(t.b * 1.25 - 0.1);
   c += float3(1.0, 0.42, 0.10) * hot + float3(0.5, 0.5, 0.32) * hot * hot * 0.35;
   return sane(float4(c * a, a * (1 - saturate(i.kind.y * 0.12))));
+}
+// what is too bright to look into, and the air round it: white in its middle, its own colour outside. (soft below 0: whatever is before it, it shines over)
+float4 glow_ps(Mid i) : SV_Target {
+  float r2 = dot(i.c, i.c);
+  clip(1 - r2);
+  float3 c = i.col.rgb * (sq(1 - r2) * 0.09 + exp(-r2 * 8) * 0.55 * (1 - r2)) + lerp(i.col.rgb, 1, 0.8) * exp(-r2 * 60) * 5;
+  return sane(float4(c * (i.col.a * i.kind.y * (i.kind.z < 0 ? 1 : behind(i, i.kind.z))), 0));
 }
 float4 streak_ps(Mid i) : SV_Target {
   float w = saturate(1 - abs(i.c.x)), e = saturate(1 - abs(i.c.y));

@@ -29,7 +29,7 @@ class Guns {
   int fists = 0, knife = 0, grenade = 0, hp = 0, sp = 0, zap = 9003, torch = 9004, ammobox = 9005, plates = 9006, spy = 9007, c4 = 9008, insert = 9009, rpg = 0, ak = 0, claymore = 0, betty = 0, pipe = 0;
   bool sets(int item) const { return item && (item == claymore || item == betty); }                      // put down, not thrown
   bool lays(int item) const { return item && (item == ammobox || item == plates); }                      // a mechanic's: put down for his own side
-  bool placed(int item) const { return sets(item) || lays(item) || item == c4 || item == insert; }
+  bool placed(int item) const { return sets(item) || lays(item) || item == insert; }
   // what the armory has no table for: made by the game itself (nullptr: nothing of that kind)
   const char* made(int item) const { return !item ? nullptr : item == zap ? "Defibrillator" : item == torch ? "Blowtorch" : item == ammobox ? "Ammo box" : item == plates ? "Armor plates" : item == spy ? "Binoculars" : item == c4 ? "C4" : item == insert ? "Tactical insertion" : nullptr; }
   bool blasts(int item) const { return item && (item == grenade || item == pipe || item == c4 || sets(item)); }

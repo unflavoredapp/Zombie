@@ -8,6 +8,8 @@
 //! ps_5_0 body_ps LOW=1
 //! ps_5_0 ride_ps
 //! ps_5_0 ride_ps LOW=1
+//! ps_5_0 kit_ps
+//! ps_5_0 kit_ps LOW=1
 //! ps_5_0 lens_ps
 //! ps_5_0 lit_ps
 #include "common.hlsli"
@@ -30,6 +32,9 @@ Texture2DArray<float4> bodyCol : register(t2);
 Texture2DArray<float2> bodyWay : register(t3);
 Texture2DArray<float4> rideCol : register(t4);
 Texture2DArray<float2> rideWay : register(t5);
+Texture2DArray<float4> kitCol : register(t31);    // what is held and has sheets of its own: colour, how rough
+Texture2DArray<float2> kitWay : register(t32);    // ...its slope
+Texture2DArray<float2> kitMix : register(t33);    // ...how much of it is bare metal, how much light its hollows get
 cbuffer Looks : register(b4) { float4 lookA[16]; float4 lookB[16]; };  // its colour, its surface | f0, rough, relief, 0
 
 struct In { float3 pos : POSITION; float3 n : NORMAL; float2 uv : UV; uint4 bone : BONE; float4 w : WEIGHT; float4 col : COLOR; uint4 id : IDS; };
@@ -234,7 +239,7 @@ float3 bumped(float3 ng, float3 wp, float2 uv, float2 w) {
   float3 dx = ddx(wp), dy = ddy(wp), px = cross(dy, ng), py = cross(ng, dx);
   float2 ux = ddx(uv), uy = ddy(uv);
   float3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
-  float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-24));
+  float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-24)) * (dot(dx, px) < 0 ? -1 : 1);   // (down the screen is how dy runs: both come out turned about for what faces us)
   float3 n = normalize(ng * sqrt(saturate(1 - dot(w, w))) + (T * w.x + B * w.y) * inv);
   return all(abs(n) < 2) ? n : ng;
 }
@@ -260,11 +265,11 @@ Out gun_ps(Mid i) {
     bool thumb = i.id.z > 0;
     float3 rest = i.own;
     float edge = thumb ? 1.45 : 0.86, cut = hA - edge;
-    float3 skin = lerp(float3(0.52, 0.27, 0.17), float3(0.64, 0.36, 0.235), cNoise(rest * 160));
+    float3 skin = lerp(float3(0.555, 0.300, 0.192), float3(0.610, 0.338, 0.220), cNoise(rest * 160));
     float cr = exp(-sq((hA - 2.0) * 14)) + 0.7 * exp(-sq((hA - 1.0) * 14));
     skin *= 1 - 0.30 * cr * (0.4 + 0.6 * step(0.0, back));
     skin.gb *= 1 - 0.12 * smoothstep(2.2, 2.9, hA);
-    skin *= 0.80 + 0.28 * cNoise(rest * 60 + 9);
+    skin *= 0.88 + 0.13 * cNoise(rest * 60 + 9);
     float nail = smoothstep(2.42, 2.50, hA) * smoothstep(0.55, 0.72, back);
     skin = lerp(skin, float3(0.70, 0.45, 0.36), nail * 0.8);
     float th = sin(rest.y * 2600) * sin(rest.z * 2600), leather = smoothstep(-0.05, -0.35, back);
@@ -281,7 +286,9 @@ Out gun_ps(Mid i) {
 #ifndef LOW
     float h0 = cNoise(rest * 420) * lerp(0.22, 0.12, bare) + cr * 0.4 * bare + smoothstep(-0.03, 0.03, cut) * -1.2;
     float3 dp = ddx(i.rel), dq = ddy(i.rel), rx = cross(dq, ng), ry = cross(ng, dp);
-    float3 gr = (ddx(h0) * rx + ddy(h0) * ry) / max(dot(dp, rx), 1e-12);
+    // (down the screen is how the second way of it runs: what is turned to us has this below 0)
+    const float area = dot(dp, rx);
+    float3 gr = (ddx(h0) * rx + ddy(h0) * ry) * (area < 0 ? -1 : 1) / max(abs(area), 1e-12);
     n = normalize(ng - clamp(gr * 0.00022, -0.5, 0.5));
     if (!all(abs(n) < 2)) n = ng;
 #endif
@@ -354,6 +361,27 @@ Out body_ps(Mid i) {
   return o;
 }
 // a car, and whatever else has a sheet of pictures of its own: paint, glass, the rest of it, and what the street has left on it
+// a thing with a sheet painted for it (tools/kit.cpp)
+Out kit_ps(Mid i) {
+  Out o;
+  o.mv = went(i);
+  float3 V = -i.rel;
+  V *= rsqrt(max(dot(V, V), 1e-12));
+  float3 ng = normalize(i.n), at = float3(i.uv, i.id.x);
+  float4 t = kitCol.Sample(smpAniso, at);
+  float2 w = kitWay.Sample(smpAniso, at) * 2 - 1, m = kitMix.Sample(smpAniso, at);
+  float3 c = t.rgb * tint.rgb;
+  Skin s;
+  s.albedo = c * (1 - m.x); s.f0 = lerp(0.04, c, m.x); s.metal = 0;
+  s.rough = clamp(t.a, 0.09, 1);
+  s.n = bumped(ng, i.rel, i.uv, w);
+  if (dot(s.n, V) < 0) s.n = normalize(s.n - V * dot(s.n, V) * 1.02);
+  s.ao = i.col.a * m.y;
+  float3 l = shaded(s, ng, V, i.rel, i.at.xy);
+  o.c = float4(sane(fogged(l, i.rel + eye) * expose + c * (i.id.y / 12.0 * tint.a)), 1);
+  return o;
+}
+
 Out ride_ps(Mid i) {
   Out o;
   o.mv = went(i);

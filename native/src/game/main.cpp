@@ -44,7 +44,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
   CreateMutexW(nullptr, TRUE, GAME_WIDE L"-game");
   if (GetLastError() == ERROR_ALREADY_EXISTS) { if (HWND w = FindWindowW(GAME_WIDE, GAME_WIDE)) { ShowWindow(w, SW_SHOW); SetForegroundWindow(w); } return 0; }
   static Pack p[16];
-  static const char* DLLS[] = {"look.dll", "screens.dll", "textures.dll", "models.dll", "sounds.dll"};
+  static const char* DLLS[] = {"gear.dll", "look.dll", "screens.dll", "textures.dll", "models.dll", "sounds.dll"};
   static const char* PLACES[] = {"harrow", "meridian", "kestrel", "frostpeak", "pelican", "valley"};
   int n = 0;
   for (const char* d : DLLS) {

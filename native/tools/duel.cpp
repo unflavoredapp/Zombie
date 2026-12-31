@@ -49,6 +49,7 @@ int main(int argc, char** argv) {
   int healed = 0; float lastT = 0, lastN = 0, lastBegan = -1;
   int taken = 0, armed = 0, begun = 0, cut = 0, steps = (int)(secs * 60), hits = 0, shots = 0, stuck = 0;
   std::map<std::string, int> by;
+  std::map<int, int> laid;   // (thrown; and of C4: stuck somewhere, set off)
   std::map<std::string, std::array<float, 2>> far_;
   std::map<std::array<int, 3>, int> stuckAt;
   std::vector<float> lives;
@@ -71,9 +72,11 @@ int main(int argc, char** argv) {
       if (e.k == Ev::SAY && talk-- > 0) std::printf("  %5.0f %s%s: %s\n", M.time, M.pl[e.who].name.c_str(), e.n ? " (team)" : "", e.text.c_str());
       if (e.k == Ev::FRONT) { taken++; if (getenv("FRONT")) std::printf("  %4.0f s %s %s  (%d:%d)\n", M.time, M.war.fronts[e.item].letter.c_str(), e.n < 0 ? "nobody's" : e.n ? "to 1" : "to 0", M.score[0], M.score[1]); }
       if (e.k == Ev::SHOT) shots++;
+      if (e.k == Ev::THROW && e.n == 2) laid[e.item]++;
+      if (e.k == Ev::CHARGE && e.item == guns.c4 && (e.n == 4 || e.n == 0)) laid[-1 - e.n]++;
       if (e.k == Ev::HEAL && !e.n) healed++;
       if (e.k == Ev::MARK) hits++;
-      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : e.dir.y < -0.99f ? "(rubble)" : e.by == NOONE ? "(nobody)" : "(car or the like)"]++; lives.push_back(M.pl[e.who].aliveT); if (g && e.by != NOONE) { auto& w = far_[g->name]; const float l = dist(M.pl[e.by].p, M.pl[e.who].p); w[0] += l; w[1] = std::max(w[1], l); } }
+      if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : guns.made(e.item) ? std::string(guns.made(e.item)) : e.dir.y < -0.99f ? "(rubble)" : e.by == NOONE ? "(nobody)" : "(car or the like)"]++; lives.push_back(M.pl[e.who].aliveT); if (g && e.by != NOONE) { auto& w = far_[g->name]; const float l = dist(M.pl[e.by].p, M.pl[e.who].p); w[0] += l; w[1] = std::max(w[1], l); } }
       if (e.k == Ev::ROUND) std::printf("  round %d at %.0f s, %d:%d\n", e.n, M.time, M.rounds[0], M.rounds[1]);
       auto up = [&](int side) { int n = 0; for (auto& p : M.pl) n += p.used && p.alive && p.team == side; return n; };
       if (e.k == Ev::ARMED && e.n) std::printf("  armed at %.0f, %d against %d\n", M.time, up(M.attackers), up(M.attackers ^ 1)), armed++;
@@ -112,6 +115,7 @@ int main(int argc, char** argv) {
   for (double x : cost) sum += x;
   std::printf("%.0f s of it in %.1f s: a step %.2f ms, 99%% under %.2f, worst %.2f\n", M.time, now() - t0, sum / cost.size() * 1000, cost[cost.size() * 99 / 100] * 1000, worst * 1000);
   std::printf("score %d:%d, winner %d, phase %d, shots %d, struck %d (%.0f%%), inside something %d\n", M.score[0], M.score[1], M.winner, M.phase, shots, hits, 100.0 * hits / std::max(1, shots), stuck);
+  std::printf("C4: thrown %d, stuck %d, levers squeezed %d\n", laid[guns.c4], laid[-1], laid[-5]);
   std::printf("healed %d, places %zu\n", healed, M.places.size());
   if (lastN > 0) std::printf("one left: %.0f times, over after %.0f s\n", lastN, lastT / lastN);
   if (d.mode == M_BOMB) std::printf("armed %d, undoing begun %d, cut %d, rounds %d:%d\n", armed, begun, cut, M.rounds[0], M.rounds[1]);

@@ -28,7 +28,7 @@ struct HeldClip {
 };
 enum HoldKind : u8 { HK_RIFLE, HK_SHOTGUN, HK_PISTOL, HK_MELEE, HK_THROW, HK_FISTS, HK_OTHER };
 struct Held {
-  int id = 0;
+  int id = 0, bank = 0;               // (which of Models::banks it is in)
   std::string key, name;
   HoldKind kind = HK_OTHER;
   std::vector<HeldPart> parts;
@@ -68,9 +68,34 @@ struct Paddles {
   mat4 inFist;                       // where a paddle is in a hand that holds a pistol
 };
 
+// What tools/kit.cpp has made (kit.bin, bank 3): a satchel of C4, the firing device that goes with it, and the hands round them
+struct Gear {
+  // a hand round a thing: how it is bent (one way and the other), its wrist from the thing's middle (each way), how it lies, which hand it is (-1: the left)
+  struct Hold { int pose = -1, other = -1; vec3 p, p2; quat q; float side = 1; };
+  struct Part { int mesh; mat4 at; };
+  int flare = -1, flarecap = -1, ember = -1;                                    // a signal flare: its tube (pale, to be coloured), its ends, what burns in it. Along x, to the end that burns
+  vec3 mouth;
+  Hold stick;
+  int torch = -1;                     // a blowtorch: y up its bottle, 0 where its valve begins. Where its flame comes out, and which way
+  vec3 flame, flameWay;
+  Hold bottle;
+  int pack[3] = {-1, -1, -1}, lamp = -1, clacker = -1, lever = -1, bail = -1;   // (the pack: near, further off, far off)
+  vec3 pivot, bailAt, half;
+  float rest = 0, shut = 0;           // its lever: let go, squeezed (radians)
+  Hold squeeze, carry;
+  explicit operator bool() const { return clacker >= 0; }
+  // the firing device: in 0..1 how far it is squeezed, safe 0..1 its bail swung in under the lever
+  void device(std::vector<Part>& out, const mat4& at, float in, float safe) const;
+};
+
+// a flare, one's own side's (and one's own) and the other's: the colour it burns in, that of its tube
+constexpr vec3 FLARE_LIGHT[2] = {{0.22f, 1.0f, 0.16f}, {1.0f, 0.10f, 0.04f}}, FLARE_TUBE[2] = {{0.10f, 0.46f, 0.10f}, {0.72f, 0.05f, 0.035f}};
+
 class Armory {
  public:
   bool load(Blob b, MeshBank& bank);
+  bool loadKit(Blob b, MeshBank& bank);
+  Gear gear;
   const Held* held(int id) const { auto it = at.find(id); return it == at.end() ? nullptr : &list[it->second]; }
   int idOf(std::string_view key) const { for (auto& h : list) if (h.key == key) return h.id; return 0; }
   std::vector<Held> list;
@@ -81,9 +106,9 @@ class Armory {
   std::vector<int> stood;            // a claymore on its two legs
   Bombpack bomb;
   Paddles zap;
-  // the blowtorch, the box, the plates: each about its grip as a paddle is. Where they are before us, and where the torch's flame begins
-  vec3 torchP{0.185f, 0.040f, -0.130f}, laysP{0.165f, 0.070f, -0.030f}, tip{0, -0.196f, -0.062f}, spyP{0.066f, 0.022f, -0.110f};
-  quat torchQ, laysQ, spyQ;
+  // the box, the plates, the binoculars: each about its grip as a paddle is. Where they are before us
+  vec3 laysP{0.165f, 0.070f, -0.030f}, spyP{0.066f, 0.022f, -0.110f};
+  quat laysQ, spyQ;
   Json info;                         // everything else it says of them
 
  private:

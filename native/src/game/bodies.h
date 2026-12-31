@@ -32,6 +32,8 @@ struct BodyIn {
   float yaw = 0, pitch = 0;
   vec3 vel;
   bool ground = true, crouch = false, prone = false, sprint = false, slide = false, swim = false, dead = false, down = false, work = false, aim = false;   // (work: both hands on something on the ground before them)
+  int left = 0;                      // (C4: how many packs he has)
+  bool torch = false;                // (his blowtorch burns)
   vec3 over; float full = 0;         // (with a defibrillator: the chest it is put on, how far it is charged)
   int item = 0, parts = 0, paint = 0;
 };
@@ -54,6 +56,9 @@ class Man {
   float late = 0;                   // how long he has only been carried on
   vec3 headAt() const { return bone[B_HEAD].pos(); }
   vec3 muzzleAt() const;
+  mat4 stick() const;                // a flare in his left hand
+  mat4 torch() const;                // a blowtorch in his right
+  bool foe = false;                  // (of the other side: what is coloured by sides)
   mat4 bone[BONES], gun, off;   // off: what the left hand has, when each has one
   bool hasGun = true;
   BodyIn in;

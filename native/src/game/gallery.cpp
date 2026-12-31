@@ -7,7 +7,7 @@ static mat4 flipped(const mat4& proj) { mat4 f; f.m[10] = -1; f.m[14] = 1; retur
 
 void Gallery::put(const Held& h, int parts, int paint) {
   Thing t;
-  t.bank = 0; t.light = vec3(0.30f, 0.32f, 0.35f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.paint = paint; t.radius = 9;
+  t.bank = h.bank; t.light = vec3(0.30f, 0.32f, 0.35f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.paint = paint; t.radius = 9;
   mat4 one;
   t.bones = t.was = models.bone(&one, 1);
   for (int k : h.id == guns.claymore && !armory.stood.empty() ? armory.stood : h.whole) { t.mesh = k; models.add(t); }
@@ -28,6 +28,44 @@ const Tex* Gallery::weapon(int item, int parts, int paint) {
   Shot& s = shots[key];
   s.used = time;
   models.begin();
+  // (C4: a pack, tipped up to be looked at, and before it the device that sets it off)
+  if (item == guns.c4 && armory.gear) {
+    Thing t;
+    t.bank = 3; t.light = vec3(0.34f, 0.36f, 0.39f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.radius = 9;
+    const mat4 a = trs({-0.040f, 0.004f, 0}, eulerYXZ(0.86f, 0.20f, 0.10f)), b = trs({0.112f, -0.040f, 0.16f}, eulerYXZ(0.10f, -0.42f, -0.34f), vec3(1.35f));
+    std::vector<Gear::Part> l{{armory.gear.pack[0], a}, {armory.gear.lamp, a}};
+    armory.gear.device(l, b, 0, 0);
+    for (auto& e : l) { t.bones = t.was = models.bone(&e.at, 1); t.mesh = e.mesh; models.add(t); }
+    const float hh = 0.118f, hw = hh * GW / GH;
+    const vec3 eye{0.012f, 0.0f, 3};
+    models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * lookAt(eye, {0.012f, 0, 0}, {0, 1, 0}), eye, normalize(vec3(-0.55f, 0.85f, 0.65f)), vec3(2.5f, 2.4f, 2.25f));
+    return &s.tex;
+  }
+  // (a blowtorch: leaning, as it is held, its label to us)
+  if (item == guns.torch && armory.gear) {
+    Thing t;
+    t.bank = 3; t.light = vec3(0.34f, 0.36f, 0.39f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.radius = 9;
+    const mat4 a = trs({0, 0, 0}, axisAngle({0, 0, 1}, 1.22f) * axisAngle({0, 1, 0}, 0.75f)) * translation({0, 0.022f, 0});
+    t.bones = t.was = models.bone(&a, 1);
+    t.mesh = armory.gear.torch; models.add(t);
+    const float hh = 0.078f, hw = hh * GW / GH;
+    const vec3 eye{0, 0, 3};
+    models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * lookAt(eye, {0, 0, 0}, {0, 1, 0}), eye, normalize(vec3(-0.55f, 0.85f, 0.65f)), vec3(2.5f, 2.4f, 2.25f));
+    return &s.tex;
+  }
+  // (a flare: aslant, burning)
+  if (item == guns.insert && armory.gear) {
+    Thing t;
+    t.bank = 3; t.light = vec3(0.34f, 0.36f, 0.39f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.radius = 9;
+    const mat4 a = trs({0, 0, 0}, eulerYXZ(0.0f, 0.30f, 0.42f));
+    t.bones = t.was = models.bone(&a, 1);
+    t.mesh = armory.gear.flarecap; models.add(t); t.mesh = armory.gear.flare; t.tint = FLARE_TUBE[0]; models.add(t);
+    t.mesh = armory.gear.ember; t.tint = mix(FLARE_LIGHT[0], vec3(1.0f), 0.35f); t.shine = 5; models.add(t);
+    const float hh = 0.056f, hw = hh * GW / GH;
+    const vec3 eye{0.002f, 0.002f, 3};
+    models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * lookAt(eye, {0.002f, 0.002f, 0}, {0, 1, 0}), eye, normalize(vec3(-0.55f, 0.85f, 0.65f)), vec3(2.5f, 2.4f, 2.25f));
+    return &s.tex;
+  }
   put(*h, parts, paint);
   Box3 b = h->box;
   if (b.lo.x > b.hi.x) b.lo = vec3(-0.2f), b.hi = vec3(0.2f);

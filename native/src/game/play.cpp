@@ -168,6 +168,7 @@ void Play::moment(Moment& o) const {
     q.p = p.p; q.v = p.v; q.yaw = p.yaw; q.pitch = p.pitch; q.hp = p.hp; q.heat = p.heat;
     const Carry& c = p.held();
     q.item = c.item; q.parts = c.parts; q.paint = c.paint; q.mag = (i16)c.mag; q.st = p.st; q.team = (u8)p.team; q.look = (u8)p.look; q.cur = (u8)p.cur; q.ride = p.ride;
+    if (c.item == guns.c4) q.mag = (i16)(std::clamp(c.spare, 0, 15) | (m.charged(p) ? 16 : 0));   // (how many packs he has; is any of his out)
     q.what = p.actT > 0 ? (u8)p.doing : p.helpT > 0 ? 3 : 0; q.work = p.actT > 0 ? p.actT : p.helpT; q.code = p.code;
 auto on = [](bool y, OneFlag f) { return y ? (u32)f : 0u; };
     q.f = on(p.used, O_USED) | on(p.alive, O_ALIVE) | on(p.ground, O_GROUND) | on(p.sprinting, O_SPRINT) | on(p.aiming, O_AIM) | on(p.slideT > 0, O_SLIDE) | on(p.bomb, O_BOMB) | on(p.reloadT > 0, O_LOADS) | on(p.actT > 0 || p.helpT > 0, O_BUSY) | on(p.swim, O_SWIM) | on(p.torch, O_TORCH);
@@ -285,6 +286,7 @@ void Play::collect() {
   pl = m.pl;
   if (me < (int)pl.size()) mine = pl[me];
   board.score[0] = m.score[0]; board.score[1] = m.score[1]; board.goal = m.goal; board.round = m.round; board.winner = m.winner; board.attackers = m.attackers; board.clock = m.clock; board.phaseT = m.phaseT; board.phase = m.phase; board.waits = m.waits; board.bomb = m.bomb; board.panel = me < (int)m.pl.size() && m.pl[me].alive && m.atPanel(m.pl[me]); board.help = me < (int)m.pl.size() && m.pl[me].used ? m.toHelp(m.pl[me]) : NOONE;
+  { const int k = me < (int)m.pl.size() && m.pl[me].used ? m.own(m.pl[me]) : -1; board.take = k < 0 ? 0 : m.thrown[(size_t)k].item; board.charged = me < (int)m.pl.size() && m.charged(m.pl[me]); }
   fronts.assign(m.war.fronts.begin(), m.war.fronts.end()); tickets = m.war.tickets;
   if (seen.size() < pl.size()) seen.resize(pl.size()), seenT.resize(pl.size(), 99), shotAt.resize(pl.size(), 99);
 }
@@ -373,10 +375,10 @@ void Play::happened(double t, const Ev& e) {
         if (why == PAY_MVP) rec.mvp = true;
         // (a third kill makes a triple out of the double: each of them stands only under the most it came to)
         if (why == PAY_MULTI) { const int k = e.n / (500 * std::max(1, m.pl[me].gain)); if (k >= 2 && k <= 5) { rec.multi[k - 2]++; if (k > 2 && rec.multi[k - 3] > 0) rec.multi[k - 3]--; } }
-        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down", "Point taken", "Point cleared", "Teammate resupplied", "Teammate armored"};
+        static const char* PAID[] = {"Enemy killed", "Headshot", "Multi-kill", "Teammate revived", "Flag taken", "Flag pulled down", "Victory", "Match played", "MVP", "Challenge", "Kill assist", "Enemy spotted", "Spot assist", "Performance", "Round won", "Bomb armed", "Bomb defused", "Hot zone", "Target destroyed", "Kill confirmed", "Kill denied", "Enemy down", "Point taken", "Point cleared", "Teammate resupplied", "Teammate armored", "Vehicle repaired"};
         static const char* ROW[] = {"", "", "Double kill", "Triple kill", "Quad kill", "Penta kill", "Killing spree"};
         ScoreLine l;
-        l.text = why == PAY_MULTI ? ROW[clampv(m.pl[me].multi, 2, 6)] : PAID[clampv(why, 0, 25)];
+        l.text = why == PAY_MULTI ? ROW[clampv(m.pl[me].multi, 2, 6)] : PAID[clampv(why, 0, (int)std::size(PAID) - 1)];
         l.n = e.n;
         l.big = why == PAY_KILL || why == PAY_CONFIRM || why == PAY_KNOCK || why == PAY_BLOWN || why == PAY_CUT || why == PAY_FRONT || why == PAY_WIN || why == PAY_MVP;
         if (gainT > 4.2f) { gains.clear(); gainSum = gainKills = 0; gainShown = 0; xpWas = profile.xp; }
@@ -724,7 +726,7 @@ bool Play::frame(float dt, bool keys) {
     clearOut();
     floodWas = -9; if (m.world.flood.any) { out.flood = std::make_unique<FloodNow>(); out.flood->take(m.world.flood); }
     collect();
-    stage.teamOf = mine.team;
+    stage.teamOf = mine.team; stage.sides = mode != M_FFA;
     loading = 1;
     state(JOIN);
     classScreen = !m.rounds_() || m.phase == Match::WARMUP;
@@ -1055,6 +1057,15 @@ std::string Play::gmDo(const std::string& w, int who, float x) {
 void Play::dev(const std::string& w, float x, float y, float z) {
   sim->wait();
   Player& p = m.pl[me];
+  if (w == "tocar") {   // beside one of the cars, looking at its flank
+    int k = 0;
+    for (auto& c : data->meta["cars"].list()) if (k++ == (int)x) {
+      const float a = c["ry"].f();
+      const vec3 side{std::cos(a), 0, -std::sin(a)}, at = vec3(c["x"].f(), c["y"].f(), c["z"].f()) + side * 2.05f;
+      p.p = {at.x, m.world.ground(at.x, at.z, at.y + 0.6f, 0.2f) + 0.02f, at.z}; p.v = {};
+      yaw = std::atan2(side.x, side.z); pitch = -0.42f; p.yaw = yaw; p.pitch = pitch;
+    }
+  }
   if (w == "tp") { p.p = {x, m.world.ground(x, z, y + 0.4f, 0.2f) + 0.02f, z}; p.v = {}; }
   if (w == "die") { int k = (int)x; m.pl[me].guardT = 0; m.phase = Match::PLAY; m.hurt(m.pl[me], 200, k, m.pl[k].held().item, y > 0, normalize(m.pl[me].p - m.pl[k].p + vec3(0, 0.01f, 0)), m.pl[me].eyeAt()); }
   if (w == "look") yaw = x * PI / 180, pitch = y * PI / 180, p.yaw = yaw, p.pitch = pitch;
@@ -1087,10 +1098,24 @@ void Play::dev(const std::string& w, float x, float y, float z) {
     logf("foe: %s (%d)", q.name.c_str(), q.id);
     break;
   }
+  // somebody so far before us with this in his hands (3 C4, 4 a flare), one of theirs (y 1); a flare of theirs, lit, so far before us
+  if (w == "with") for (auto& q : m.pl) if (q.used && q.bot && q.alive && (q.team != p.team) == (z > 0)) {
+    const vec3 to = p.p + lookDir(p.yaw, 0) * x + lookDir(p.yaw - PI / 2, 0) * (y < 4 ? -0.6f : 0.6f);
+    q.p = {to.x, m.world.ground(to.x, to.z, p.p.y + 0.5f, 0.2f) + 0.02f, to.z}; q.v = {}; q.guardT = 0; q.yaw = p.yaw + PI * 0.8f; q.pitch = 0;
+    for (auto& s : q.slot) s = {}, s.item = y < 4 ? guns.c4 : guns.insert, s.spare = s.full = 2;
+    break;
+  }
+  if (w == "theirs") for (auto& q : m.pl) if (q.used && q.team != p.team) {
+    Thrown t;
+    const vec3 to = p.p + lookDir(p.yaw, 0) * x;
+    t.item = guns.insert; t.by = q.id; t.p = {to.x, m.world.ground(to.x, to.z, p.p.y + 0.5f, 0.2f), to.z}; t.foot = t.p.y; t.yaw = p.yaw; t.set = t.rest = t.live = true; t.id = 900000;
+    m.thrown.push_back(t);
+    break;
+  }
   if (w == "drain") for (auto& s : p.slot) if (s.full > 0 && m.kindOf(s.item) == IK_GUN) s.spare = s.full / 4;
   if (w == "safe") devSafe = x > 0;
   if (w == "own") { if ((size_t)x < m.war.fronts.size()) { Front& f = m.war.fronts[(size_t)x]; f.owner = (int)y; f.hold = y < 0 ? 0 : y > 0 ? 1.0f : -1.0f; f.since = 30; } }   // one of the places the war is for: whose
-  if (w == "pack") { p.slot[5] = {}; p.slot[5].item = x < 1 ? guns.claymore : x < 2 ? guns.betty : guns.pipe; p.slot[5].spare = 2; }   // a charge into the sixth slot
+  if (w == "pack") { p.slot[5] = {}; p.slot[5].item = x < 1 ? guns.claymore : x < 2 ? guns.betty : x < 3 ? guns.pipe : x < 4 ? guns.c4 : guns.insert; p.slot[5].spare = p.slot[5].full = x < 4 ? 2 : 1; if (x > 3) p.kit.klass = 3; }   // a charge into the sixth slot
   if (w == "bomb" && x > 2.5f) {   // 3: one of our side with it in his hands, two metres before us
     m.phase = Match::PLAY; m.phaseT = 0; m.clock = 170; m.attackers = p.team; m.bomb = {};
     for (auto& q : m.pl) q.bomb = false;

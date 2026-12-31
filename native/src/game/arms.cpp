@@ -4,6 +4,8 @@
 static const float VM_FOV = 68, ADS_DOWN = 0.14f, AWAY = 0.17f;
 static const vec3 SHOULDER[2] = {{0.2f, -0.29f, 0.1f}, {-0.12f, -0.31f, -0.06f}}, SWAY_PIVOT{0.1f, -0.14f, -0.32f}, CHEST{0.02f, -0.28f, 0.14f};
 static const float L1 = 0.34f, L2 = 0.3f;
+static const float LIT_AT = 0.20f, DROP_AT = 1.15f;   // s from the click to a flare's burning, and to its leaving the hand (move.cpp)
+static const float TOSS_AT = 0.30f;       // s from the beginning of a throw to the pack's leaving the hand (Match::toss)
 static const float MUZZLE_LONG[4] = {0, 0.14f, 0.055f, 0.13f};
 static const float TUCK[5][6] = {{-0.03f, -0.02f, 0.13f, 0.55f, 0.3f, 0.3f}, {-0.03f, -0.02f, 0.13f, 0.55f, 0.3f, 0.3f}, {-0.01f, -0.03f, 0.1f, 0.65f, 0.15f, 0.1f}, {0.02f, -0.04f, 0.1f, 0.35f, 0.15f, 0}, {0, -0.05f, 0.08f, 0.2f, 0, 0}};
 
@@ -14,7 +16,7 @@ static float ez(float u, int e) { return e == 1 ? u : e == 2 ? 1 - (1 - u) * (1 
 // turned about Y, then X, then Z (three.js' 'YXZ')
 
 void Arms::set(int id, bool now) {
-  if (now) { cur = armory.held(id); want = 0; itemNow = id; awayT = -1; drawT = 0; act.kind = 0; fireT = 9; lastBones.clear(); return; }
+  if (now) { cur = armory.held(id); want = 0; itemNow = id; awayT = -1; drawT = 0; act.kind = 0; fireT = 9; lastBones.clear(); packW = 1; packT = 9; sqT = 9; return; }
   if (id == item()) return;
   want = id;
   act.kind = 0;
@@ -71,7 +73,7 @@ void Arms::toss() {
   act = {};
   act.kind = 3; act.clip = "throw";
   const HeldClip* c = cur->clip("throw");
-  act.dur = c ? c->secs : 0.6f;
+  act.dur = c ? c->secs : cur->id == guns.c4 ? 0.62f : cur->id == guns.insert ? 1.42f : 0.6f;
 }
 void Arms::jolt(float p) {
   float k = std::min(2.2f, 0.5f + p * 0.5f);
@@ -155,6 +157,16 @@ void Arms::update(float dt, const ArmsIn& s) {
   moveT += ((s.ground ? std::min(1.0f, s.speed / 4.3f) : 0) - moveT) * ease(12, dt);
   drawT = std::min(1.0f, drawT + dt / 0.35f);
   zapW += ((zapOn ? 1 : 0) - zapW) * ease(zapOn ? 8 : 6, dt); zapT += dt;
+  weldW += ((s.burns ? 1 : 0) - weldW) * ease(s.burns ? 13 : 7, dt);
+  if (cur && cur->id == guns.c4) {
+    // (the next pack comes up once the last has left the hand)
+    sqT += dt; packT += dt;
+    const bool has = s.left > 0 && act.kind != 3;
+    if (act.kind == 3) packT = act.t < TOSS_AT ? 9 : 0;
+    packW = clampv(packW + (has && packT > 0.10f ? dt / 0.34f : act.kind == 3 && act.t < TOSS_AT ? 0 : -dt / 0.20f), 0.0f, 1.0f);
+    bailW += ((s.out ? 1 : 0) - bailW) * ease(7, dt);
+    loneW += ((s.left > 0 ? 0 : 1) - loneW) * ease(5, dt);
+  }
   fireT += dt;
   if (s.ground && !wasGround) land.v -= 0.9f;
   wasGround = s.ground;
@@ -275,15 +287,123 @@ static void ik(vec3 s, vec3 t, vec3 pole, quat& qu, quat& ql) {
   ql = axisAngle({1, 0, 0}, std::acos(clampv(dot(u, f), -1.0f, 1.0f)));
 }
 
+// C4: the firing device in the right hand, a pack of it in the left for as long as there is one
+void Arms::charge(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]) {
+  const Gear& k = armory.gear;
+  const float still = 1 - 0.7f * sprintT, a = time * 1.35f;
+  // ---- the right: squeezed quickly, let go slowly; nearer the middle once it is alone
+  const float in = st(0, 0.055f, sqT) * (1 - st(0.17f, 0.42f, sqT)), push = st(0, 0.05f, sqT) * (1 - st(0.10f, 0.40f, sqT)), lone = ez(loneW, 0);
+  {
+    vec3 p = mix(vec3(0.112f, -0.101f, -0.264f), vec3(0.088f, -0.090f, -0.256f), lone) + vec3(std::sin(a * 0.7f + 0.4f) * 0.0008f, std::sin(a + 1.1f) * 0.0011f, 0) * still;
+    p = p + vec3(-0.004f, 0.006f, -0.018f) * push;
+    const quat q = eulerYXZ(0.21f + 0.06f * push, -0.35f + 0.06f * lone, -0.52f - 0.05f * push);
+    std::vector<Gear::Part> l;
+    k.device(l, root * trs(p, q), in, 1 - bailW);
+    for (auto& e : l) put(e.mesh, e.at, vec3(1.0f), 1);
+    h[0] = {k.squeeze.pose, p + rotate(q, mix(k.squeeze.p, k.squeeze.p2, in)), q * k.squeeze.q, vec3(0.46f, -0.36f, 0.10f)}; poseB[0] = k.squeeze.other; poseMix[0] = in;
+  }
+  // ---- the left: up from below with a pack; back, and thrown; empty, and down
+  const bool tossed = act.kind == 3;
+  const float t = tossed ? act.t : 0, up = ez(packW, 0);
+  if (!tossed && up <= 0.001f) { h[1].pose = -1; return; }
+  vec3 p{-0.160f, -0.150f, -0.395f};
+  quat q = eulerYXZ(0.88f, 0.38f, 0.31f);
+  p = p + vec3(std::sin(a * 0.6f + 2.1f) * 0.0010f, std::sin(a * 0.9f + 0.2f) * 0.0016f, 0) * still;
+  float open = 0;
+  bool has = true;
+  if (tossed) {
+    const float back = st(0, 0.17f, t) * (1 - st(0.17f, TOSS_AT, t)), go = st(0.15f, TOSS_AT + 0.04f, t), after = st(TOSS_AT + 0.02f, act.dur, t);
+    p = p + vec3(-0.030f, -0.050f, 0.085f) * back + vec3(0.075f, 0.105f, -0.150f) * go + vec3(-0.14f, -0.42f, 0.12f) * after;
+    q = eulerYXZ(-0.42f * back + 0.34f * go, 0.16f * back - 0.30f * go, -0.14f * go) * q;
+    open = st(TOSS_AT - 0.04f, TOSS_AT + 0.05f, t);
+    has = t < TOSS_AT;
+  } else { p = p + vec3(-0.060f, -0.33f, 0.06f) * (1 - up); q = eulerYXZ(-0.70f * (1 - up), 0, 0.25f * (1 - up)) * q; }
+  if (has) {
+    const mat4 m = root * trs(p, q);
+    put(k.pack[0], m, vec3(1.0f), 1);
+    put(k.lamp, m, vec3(1.0f), std::fmod(time, 1.6f) < 0.10f ? 2.2f : 0.10f);
+  }
+  h[1] = {k.carry.pose, p + rotate(q, k.carry.p), q * k.carry.q, vec3(-0.44f, -0.40f, 0.02f)}; poseB[1] = k.carry.other; poseMix[1] = open;
+}
+
+// a flare in the left hand: struck, held out while it catches, laid down
+void Arms::signal(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]) {
+  const Gear& k = armory.gear;
+  const float still = 1 - 0.7f * sprintT, a = time * 1.30f, t = act.kind == 3 ? act.t : -1;
+  static const quat LIES = [] { mat3 r; r.c[0] = normalize(vec3(0.80f, 0.17f, -0.57f)); r.c[2] = normalize(cross(r.c[0], vec3(0.50f, -0.35f, 0.79f))); r.c[1] = cross(r.c[2], r.c[0]); return toQuat(r); }();
+  vec3 p = vec3(-0.075f, -0.098f, -0.310f) + vec3(std::sin(a * 0.6f + 2.1f) * 0.0011f, std::sin(a * 0.9f + 0.2f) * 0.0017f, 0) * still;
+  quat q = LIES;
+  float open = 0;
+  bool has = true;
+  stickLit = 0;
+  if (t >= 0) {
+    // (back and across, quickly forward: that strikes it. It kicks as it catches. Then down before the feet, and let go)
+    const float back = st(0, 0.11f, t) * (1 - st(0.12f, 0.19f, t)), kick = st(LIT_AT - 0.01f, LIT_AT + 0.03f, t) * std::exp(-std::max(0.0f, t - LIT_AT - 0.03f) * 7), down = st(DROP_AT - 0.24f, DROP_AT + 0.03f, t), off = st(DROP_AT + 0.02f, act.dur, t);
+    const float shiver = (t > LIT_AT ? 1 - down : 0) * 0.0009f;
+    p = p + vec3(-0.055f, -0.020f, 0.055f) * back + vec3(-0.018f, 0.020f, 0.020f) * kick + vec3(0.030f, -0.085f, -0.110f) * down + vec3(-0.10f, -0.36f, 0.16f) * off;
+    p = p + vec3(std::sin(time * 71), std::sin(time * 83 + 1), std::sin(time * 97 + 2)) * shiver;
+    q = eulerYXZ(0.38f * back + 0.10f * kick - 0.10f * down, 0.14f * kick - 0.62f * down, 0.10f * kick - 0.20f * down) * q;
+    open = st(DROP_AT - 0.03f, DROP_AT + 0.07f, t);
+    has = t < DROP_AT;
+    if (has && t > LIT_AT) stickLit = st(LIT_AT, LIT_AT + 0.05f, t) * (1 + 0.9f * std::exp(-(t - LIT_AT) * 6));
+  }
+  const mat4 m = trs(p, q);
+  if (has) {
+    const vec3 tone = FLARE_TUBE[0];
+    put(k.flare, root * m, tone, 1); put(k.flarecap, root * m, vec3(1.0f), 1);
+    if (stickLit > 0) put(k.ember, root * m, mix(FLARE_LIGHT[0], vec3(1.0f), 0.35f), 6 * stickLit);
+  }
+  stick = root * m;
+  h[1] = {k.stick.pose, p + rotate(q, k.stick.p), q * k.stick.q, vec3(-0.40f, -0.36f, 0.12f)}; poseB[1] = k.stick.other; poseMix[1] = open;
+  h[0].pose = -1;
+}
+// a blowtorch in the right: before us, its nozzle to the side; lit, it is held out, the nozzle to where we look
+void Arms::torch(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]) {
+  const Gear& k = armory.gear;
+  // (a turn that takes one pair of directions into another)
+  auto turned = [](vec3 a0, vec3 b0, vec3 a1, vec3 b1) {
+    auto of = [](vec3 a, vec3 b) { mat3 r; r.c[0] = normalize(a); r.c[2] = normalize(cross(r.c[0], b)); r.c[1] = cross(r.c[2], r.c[0]); return toQuat(r); };
+    return normalize(of(a1, b1) * conj(of(a0, b0)));
+  };
+  static const quat REST = turned({0, 1, 0}, {1, 0, 0}, {-0.16f, 0.95f, -0.22f}, {0.60f, 0.16f, -0.78f});
+  static const quat WORK = turned(k.flameWay, {0, 1, 0}, {-0.075f, 0.050f, -0.99f}, {-0.30f, 0.80f, -0.52f});
+  const float still = 1 - 0.7f * sprintT, a = time * 1.30f, w = ez(weldW, 0), shiver = w * 0.0006f;
+  vec3 p = mix(vec3(0.098f, -0.080f, -0.322f), vec3(0.070f, -0.118f, -0.365f), w) + vec3(std::sin(a * 0.6f + 0.6f) * 0.0010f, std::sin(a * 0.9f + 1.2f) * 0.0016f, 0) * still;
+  p = p + vec3(std::sin(time * 61), std::sin(time * 77 + 1), std::sin(time * 89 + 2)) * shiver;
+  const quat q = slerp(REST, WORK, w);
+  stick = root * trs(p, q);
+  put(k.torch, stick, vec3(1.0f), 1);
+  h[0] = {k.bottle.pose, p + rotate(q, k.bottle.p), q * k.bottle.q, mix(vec3(0.50f, -0.26f, 0.06f), vec3(0.46f, -0.34f, 0.04f), w)}; poseB[0] = -1;
+  h[1].pose = -1;
+}
+bool Arms::flameAt(vec3 eye, quat cam, float worldFov, vec3& at, vec3& way) const {
+  if (!visible || !cur || cur->id != guns.torch || !armory.gear) return false;
+  lensed(eye, cam, worldFov, point(stick, armory.gear.flame), point(stick, armory.gear.flame + armory.gear.flameWay * 0.1f), at, way);
+  return true;
+}
+// (what draw() has, turned with the world but from the eye, through our own lens: to where the world's shows it)
+void Arms::lensed(vec3 eye, quat cam, float worldFov, vec3 from, vec3 on, vec3& at, vec3& way) const {
+  vec3 a = rotate(conj(cam), from), b = rotate(conj(cam), on);
+  const float k = std::tan(worldFov / 2) / std::tan(fov / 2);
+  a.x *= k; a.y *= k; b.x *= k; b.y *= k;
+  at = eye + rotate(cam, a); way = normalize(rotate(cam, b - a));
+}
+float Arms::flareAt(vec3 eye, quat cam, float worldFov, vec3& at, vec3& way) const {
+  if (!visible || !cur || cur->id != guns.insert || stickLit <= 0) return 0;
+  lensed(eye, cam, worldFov, point(stick, armory.gear.mouth), point(stick, armory.gear.mouth + vec3(0.1f, 0, 0)), at, way);
+  return stickLit;
+}
+
 void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve) {
   (void)eye;
   if (!visible || scope) { lastBones.clear(); return; }
   std::vector<mat4> bones;
   std::vector<Thing> out;
+  int bank = 0;
   auto put = [&](int mesh, const mat4& m, vec3 paintAt, int paint, u8 kind = 0, vec3 tint = vec3(1.0f), float shine = 1) {
     if (mesh < 0) return;
     Thing t;
-    t.bank = 0; t.mesh = mesh; t.kind = kind; t.bones = (u32)bones.size();
+    t.bank = bank; t.mesh = mesh; t.kind = kind; t.bones = (u32)bones.size();
     t.light = light.light; t.way = light.way; t.sun = light.sun; t.open = light.open; t.paintAt = paintAt; t.paint = paint; t.tint = tint; t.shine = shine; t.hurt = hurt;
     bones.push_back(m);
     out.push_back(t);
@@ -354,12 +474,23 @@ void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve)
       for (int e = 0; e < lit; e++) put(z.led[e], m, {}, 0, 0, lamp);
       h[s] = {z.pose, p + rotate(q, {z.wrist.x * g, z.wrist.y, z.wrist.z}), q, vec3(0.40f * g, -0.26f, 0.28f)}; poseB[s] = -1;
     }
+  } else if (cur && cur->id == guns.c4 && armory.gear) {
+    bank = 3;
+    charge([&](int mesh, const mat4& m, vec3 tint, float shine) { put(mesh, m, {}, 0, 0, tint, shine); }, base * trs(rootP, rootQ), h);
+    bank = 0;
+  } else if (cur && cur->id == guns.torch && armory.gear) {
+    bank = 3;
+    torch([&](int mesh, const mat4& m, vec3 tint, float shine) { put(mesh, m, {}, 0, 0, tint, shine); }, base * trs(rootP, rootQ), h);
+    bank = 0;
+  } else if (cur && cur->id == guns.insert && armory.gear) {
+    bank = 3;
+    signal([&](int mesh, const mat4& m, vec3 tint, float shine) { put(mesh, m, {}, 0, 0, tint, shine); }, base * trs(rootP, rootQ), h);
+    bank = 0;
   } else if (cur && guns.made(cur->id)) {
-    // the blowtorch, a box, plates: in the right hand alone
-    const bool burns = cur->id == guns.torch;
+    // a box, plates: in the right hand alone
     const bool looks = cur->id == guns.spy;
-    const vec3 p = burns ? armory.torchP : looks ? armory.spyP : armory.laysP;
-    const quat q = burns ? armory.torchQ : looks ? armory.spyQ : armory.laysQ;
+    const vec3 p = looks ? armory.spyP : armory.laysP;
+    const quat q = looks ? armory.spyQ : armory.laysQ;
     const mat4 m = base * trs(rootP, rootQ) * trs(p, q);
     for (int k : cur->whole) put(k, m, {}, 0);
     h[0] = {armory.zap.pose, p + rotate(q, armory.zap.wrist), q, vec3(0.42f, -0.30f, 0.26f)}; poseB[0] = -1;
@@ -388,7 +519,7 @@ void Arms::draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve)
   for (int s = 0; s < 2; s++) {
     if (h[s].pose < 0) continue;
     vec3 p = hp + rotate(hq, h[s].p), el = hp + rotate(hq, h[s].elbow), sh = SHOULDER[s];
-    if (job || (cur && cur->kind == HK_FISTS && shotNow < 0 && s == 1)) sh = {s ? -0.2f : 0.2f, -0.29f, 0.1f};
+    if (job || (cur && (cur->kind == HK_FISTS || cur->id == guns.c4 || cur->id == guns.insert) && shotNow < 0 && s == 1)) sh = {s ? -0.2f : 0.2f, -0.29f, 0.1f};
     quat q = hq * h[s].q, qu, ql;
     vec3 way = p - sh;
     float far = length(way), most = L1 + L2 - 0.004f;

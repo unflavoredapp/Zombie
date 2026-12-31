@@ -381,7 +381,7 @@ void Hud::panel(Play& p) {
   // what is held, and what is in it
   const Carry& c = m.held();
   const GunDef* d = guns.of(c.item);
-  ItemKind k = p.pl.empty() ? IK_NONE : !c.item ? IK_NONE : c.item == guns.hp || c.item == guns.sp ? IK_SHOT : c.item == guns.zap ? IK_ZAP : c.item == guns.torch ? IK_TORCH : c.item == guns.spy ? IK_SPY : guns.placed(c.item) ? IK_THROW : d && d->melee ? IK_MELEE : d && d->thrown ? IK_THROW : IK_GUN;
+  ItemKind k = p.pl.empty() ? IK_NONE : !c.item ? IK_NONE : c.item == guns.hp || c.item == guns.sp ? IK_SHOT : c.item == guns.zap ? IK_ZAP : c.item == guns.torch ? IK_TORCH : c.item == guns.spy ? IK_SPY : guns.placed(c.item) || c.item == guns.c4 ? IK_THROW : d && d->melee ? IK_MELEE : d && d->thrown ? IK_THROW : IK_GUN;
   std::string name = c.item == guns.hp ? "HP shot" : c.item == guns.sp ? "SP shot" : guns.made(c.item) ? guns.made(c.item) : c.item == guns.grenade ? "Frag grenade" : d ? d->name : "";
   float ns = 10;
   while (ns > 7 && ui.width(name, F_MICHROMA, ns) > 140) ns -= 0.5f;
@@ -607,9 +607,20 @@ void Hud::heads(Play& p) {
   for (auto& t : stage.thrown) {
     if (!t.how || t.how > 2 || t.by >= p.pl.size() || (t.by != eyes && (p.mode == M_FFA || p.pl[t.by].team != ours))) continue;
     float x, y, l;
+    // (over a flare, their own sign: whoever put it there comes back there)
+    if (t.item == guns.insert) {
+      if (!spot(p, t.p + vec3(0, 0.74f, 0), x, y, &l) || l > 120) continue;
+      const int side = p.pl[t.by].team & 1;
+      const float s = clampv(175.0f / std::max(l, 0.8f), 14.0f, 78.0f), a = 0.92f * (0.94f + 0.06f * std::sin(ui.time * 9));
+      const Box e{x - s / 2, y - s / 2, s, s};
+      if (p.mode == M_FFA) { ui.pic(e, "sign-0", Ink(0.86f, 0.92f, 0.88f, a)); continue; }
+      ui.glow(e.in(s * 0.24f), Ink(0.01f, 0.05f, 0.02f, 0.42f * a), s * 0.34f, s * 0.24f); ui.pic({e.x + s * 0.02f, e.y + s * 0.03f, s, s}, "sign-" + std::to_string(side), Ink(0.01f, 0.05f, 0.02f, 0.75f * a)); ui.pic(e, "sign-" + std::to_string(side), Ink(0.88f, 0.94f, 0.90f, a));
+      if (t.by == eyes && l > 6) ui.text(x, y + s / 2 + 11, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1);
+      continue;
+    }
     if (!spot(p, t.p + vec3(0, t.item == guns.claymore ? 0.44f : 0.30f, 0), x, y, &l) || l > 25) continue;
     float s = clampv(1.1f - l / 45, 0.62f, 1.1f);
-    gunPic({x - 15 * s, y - 17 * s, 30 * s, 17 * s}, t.item, Ink(0x9dffc9, 0.92f * sat((25 - l) / 4)), 0.6f);
+    gunPic({x - 15 * s, y - 17 * s, 30 * s, 17 * s}, t.item, t.item == guns.c4 ? Ink(1, 1, 1, 0.92f * sat((25 - l) / 4)) : Ink(0x9dffc9, 0.92f * sat((25 - l) / 4)), t.item == guns.c4 ? 0.0f : 0.6f);
   }
 }
 
@@ -900,9 +911,10 @@ void Hud::draw(Play& p, float fps) {
   if (p.show == Play::LIVE && !p.classScreen && p.tookT < 2.4f) ui.text(ui.W / 2, ui.H * 0.845f, p.tookText, F_SAIRA_BOLD, 14, Ink(0xbdf3d2, sat((2.4f - p.tookT) * 2)), MID_, 0, 1.5f);
   if (p.show == Play::WATCH && !p.classScreen) down(p, ui.H * 0.7f);
   // (what is there to be used, where one stands and looks)
-  if (p.show == Play::LIVE && !p.classScreen && p.board.panel) {
-    const std::string k = settings.label(A_USE), t = "Cut the power";
-    const float a = ui.width(k, F_SAIRA_BOLD, 14) + 14, w = a + 9 + ui.width(t, F_SAIRA_BOLD, 14), x = ui.W / 2 - w / 2, y = ui.H * 0.62f;
+  const bool blows = p.board.charged && p.mine.held().item == guns.c4 && p.mine.switchT <= 0;
+  if (p.show == Play::LIVE && !p.classScreen && (p.board.panel || p.board.take || blows)) {
+    const std::string k = settings.label(p.board.panel || p.board.take ? A_USE : p.mine.held().spare > 0 ? A_AIM : A_FIRE), t = p.board.panel ? "Cut the power" : p.board.take == guns.c4 ? "Pick up C4" : p.board.take ? "Pick up the flare" : "Detonate";
+    const float a = ui.width(k, F_SAIRA_BOLD, 14) + 14, w = a + 9 + ui.width(t, F_SAIRA_BOLD, 14), x = ui.W / 2 - w / 2, y = ui.H * (p.board.take == guns.insert ? 0.70f : 0.62f);
     ui.panel({x, y, a, 22}, {Ink(0xf2f6f8, 0.95f), Ink(0xf2f6f8, 0.95f), 3}); ui.textIn({x, y, a, 22}, k, F_SAIRA_BOLD, 14, Ink(0x101a20));
     ui.text(x + a + 9, y + 16, t, F_SAIRA_BOLD, 14, WHITE, LEFT_, 0, 1.5f);
   }

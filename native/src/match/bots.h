@@ -32,6 +32,9 @@ struct BotMind {
   float mendT = 0, mendGo = 0, mendBadT = 0;
   int tends(Match& m, Player& p);
   float nextLay = 0, lackT = 0; float toolT = 0, nextTool = 0;         // a mechanic: when he next thinks of putting something down; anybody: not before then to a box again
+  // C4: what he wants with a pack (1 where somebody will come by, 2 onto a vehicle), where, until when; one of them is at one of his, and when he has seen it
+  int c4Want = 0; vec3 c4At; float c4T = 0, c4GoT = 0, c4Till = 0, nextC4 = 0; bool c4Go = false;
+  void satchels(Match& m, Player& p, Cmd& c, bool fight);
   const Thrown* boxFor(const Match& m, const Player& p) const;   // one of ours near by with what he lacks
   int job = 0;                          // in a round: which site, which way
   void begin(Match& m, Player& p);

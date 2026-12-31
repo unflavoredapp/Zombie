@@ -55,7 +55,7 @@ void Fx::dust(vec3 at, vec3 v, float size, float a, vec3 col, float life) { puff
 
 void Fx::fire(vec3 at, float flames, float smoke, float dt, float& wait) {
   wait -= dt;
-  if (flames > 0) lamps.push_back({at + vec3(rng.f(-0.1f, 0.1f), 0.7f, rng.f(-0.1f, 0.1f)), vec3(1.0f, 0.42f, 0.11f) * (9 * flames * rng.f(0.75f, 1.2f)), 9, 0, 0.02f});
+  if (flames > 0) shines(at + vec3(rng.f(-0.1f, 0.1f), 0.7f, rng.f(-0.1f, 0.1f)), vec3(1.0f, 0.42f, 0.11f) * (3.0f * flames * rng.f(0.8f, 1.15f)), 9);
   if (wait > 0) return;
   bool rich = renderer.q.rich;
   wait = rich ? 0.036f : 0.06f;
@@ -88,6 +88,62 @@ void Fx::tracer(vec3 a, vec3 b, float bright) {
   float l = dist(a, b);
   if (l < 4) return;
   streaks.push_back({a, (b - a) / l, l, 0, 420, 0.012f, vec3(1.0f, 0.78f, 0.45f) * bright});
+}
+void Fx::burner(vec3 at, vec3 way, float l, bool own) {
+  const float f = rng.f(0.90f, 1.08f), soft = own ? -1.0f : 0.05f;
+  beam(at, at + way * (l * 1.15f * f), {0.05f, 0.20f, 1.0f}, 0.0130f, 6);
+  beam(at, at + way * (l * 0.70f * f), {0.10f, 0.42f, 1.0f}, 0.0090f, 8);
+  beam(at, at + way * (l * 0.32f), {0.80f, 0.93f, 1.0f}, 0.0046f, 10);
+  glow(at + way * 0.012f, {0.22f, 0.55f, 1.0f}, 0.042f, 0.34f * f, soft); glow(at + way * (l * 0.30f), {0.16f, 0.42f, 1.0f}, 0.12f, 0.22f * f, soft);
+  shines(at + way * 0.16f + vec3(0, 0.03f, 0), vec3(0.30f, 0.55f, 1.15f) * (0.35f * f), 2.4f);
+}
+void Fx::weld(vec3 at, vec3 n, vec3 way, bool hot, float dt) {
+  // (it does not burn evenly: it jumps from one frame to the next, as an arc does)
+  const float f = rng.f() < 0.12f ? 0.35f : rng.f(0.72f, 1.18f), far_ = dist(at, eye), near = far_ < 14 ? 1.0f : 0.4f;
+  if (!hot) {
+    glow(at + n * 0.02f, {1.0f, 0.50f, 0.16f}, 0.16f, 0.30f * f, 0.05f);
+    shines(at + n * 0.10f, vec3(1.0f, 0.58f, 0.24f) * (0.55f * f), 2.4f);
+  } else {
+    glow(at + n * 0.03f, {0.62f, 0.95f, 1.0f}, 0.34f * std::sqrt(f), 2.6f * f, 0.06f); glow(at + n * 0.05f, {0.40f, 0.86f, 0.92f}, 0.95f * std::sqrt(f), 0.75f * f, 0.35f);
+    shines(at + n * 0.22f, vec3(0.72f, 0.95f, 1.12f) * (4.2f * f), 8);
+  }
+  const float rate = (hot ? 270.0f : 14.0f) * near * dt;
+  for (int i = (int)rate + (rng.f() < rate - std::floor(rate)); i--;) {
+    vec3 d = normalize(n * 0.75f + reflectOff(way, n) * 0.45f + rng.inBall() * 1.05f);
+    if (dot(d, n) < 0.05f) d = normalize(d + n * (0.1f - dot(d, n)));
+    const bool long_ = rng.f() < 0.55f;
+    sparks.push_back({at + n * 0.015f, d * (long_ ? rng.f(4.5f, 11.0f) : rng.f(0.8f, 3.0f)), 0, long_ ? rng.f(0.14f, 0.55f) : rng.f(0.30f, 0.90f), rng.f(0.0030f, 0.0056f), mix(vec3(1.0f, 0.36f, 0.09f), vec3(1.0f, 0.74f, 0.40f), rng.f()), 11, true});
+  }
+  if (rng.f() < dt * (hot ? 5 : 9)) { Puff& p = puff(at + n * 0.08f, n * 0.25f + vec3(0, 0.55f, 0), 0.07f, 0.40f, rng.f(0.9f, 1.6f), 0.16f, vec3(hot ? 0.55f : 0.30f), rng.i(4, 7)); p.rise = 0.6f; p.soft = 0.15f; }
+}
+void Fx::flare(vec3 at, vec3 way, vec3 col, float power, float dt, bool held, bool own, vec3 vel) {
+  const float far_ = dist(at, eye), f = power * rng.f(0.84f, 1.10f), near = far_ < 14 ? 1.0f : far_ < 40 ? 0.45f : 0.12f;
+  const vec3 pale = mix(col, vec3(1.0f), 0.55f);
+  auto many = [&](float rate) { const float n = rate * dt * power * near; return (int)n + (rng.f() < n - std::floor(n) ? 1 : 0); };
+  // (its light from a little before it, or it would only light the hand, or the ground right under it)
+  shines(held ? at + way * 0.40f + vec3(0, 0.05f, 0) : at + way * 0.10f + vec3(0, 0.50f, 0), col * ((held ? 4.6f : 6.4f) * f), held ? 9.0f : 11.0f);
+  if (held) {
+    const float soft = own ? -1.0f : 0.06f;
+    glow(at + way * 0.026f, col, 0.095f * std::sqrt(f), 0.8f * f, soft); glow(at + way * 0.055f, col, 0.115f * std::sqrt(f), 0.45f * f, soft); glow(at + way * 0.075f, col, 0.27f * f, 0.20f * f, soft);
+    for (int i = many(520); i--;) {
+      const vec3 d = normalize(way + rng.inBall() * (rng.f() < 0.22f ? 0.55f : 0.17f));
+      sparks.push_back({at + way * 0.006f + rng.inBall() * 0.004f, d * rng.f(2.2f, 7.5f) + vel, 0, rng.f(0.04f, 0.20f), rng.f(0.0016f, 0.0034f), rng.f() < 0.45f ? pale : col, 9, true});
+    }
+    for (int i = many(own ? 5 : 9); i--;) { Puff& p = puff(at + way * 0.22f + vec3(0, 0.05f, 0), way * 0.9f + vec3(0, 0.55f, 0) + vel, 0.07f, 0.38f, rng.f(0.8f, 1.3f), 0.10f, mix(vec3(0.7f), col, 0.6f), rng.i(4, 7)); p.rise = 0.5f; p.soft = 0.3f; }
+    return;
+  }
+  const vec3 mid = at + way * 0.015f + vec3(0, 0.012f, 0);
+  glow(mid + vec3(0, 0.03f, 0), col, 0.40f * std::sqrt(f), 1.8f * f, 0.10f); glow(mid + vec3(0, 0.14f, 0), col, 1.15f * std::sqrt(f), 0.50f * f, 0.40f);
+  for (int i = many(46); i--;) {
+    vec3 d = normalize(way * 0.8f + vec3(0, 0.75f, 0) + rng.inBall() * 1.05f);
+    d.y = std::fabs(d.y);
+    sparks.push_back({mid, d * rng.f(0.5f, 3.4f), 0, rng.f(0.18f, 0.75f), 0.0032f, rng.f() < 0.6f ? pale : col, 8, true});
+  }
+  for (int i = many(150); i--;) { const vec3 d = normalize(way + vec3(0, 0.25f, 0) + rng.inBall() * 0.45f); sparks.push_back({at, d * rng.f(1.0f, 4.0f), 0, rng.f(0.03f, 0.10f), 0.0030f, pale, 9, false}); }
+  if (far_ < 90) for (int i = many(far_ < 40 ? 11 : 26); i--;) {
+    Puff& p = puff(mid + vec3(rng.f(-0.05f, 0.05f), 0.07f, rng.f(-0.05f, 0.05f)), vec3(rng.f(-0.12f, 0.12f), rng.f(0.35f, 0.75f), rng.f(-0.12f, 0.12f)), 0.10f, rng.f(0.38f, 0.62f), rng.f(1.7f, 3.0f), 0.30f, mix(vec3(0.72f), col, 0.55f), rng.i(4, 7));
+    p.rise = 0.55f; p.drag = 1.6f; p.soft = 0.25f;
+  }
 }
 void Fx::impact(vec3 at, vec3 n, vec3 way, Stuff s, float power, float hole, bool falling) {
   const StuffDef& d = stuffDef(s);
@@ -266,7 +322,7 @@ void Fx::step(float dt, const PhysWorld* w) {
   for (auto& m : marks) m.t += dt;
   marks.erase(std::remove_if(marks.begin(), marks.end(), [](const Mark& p) { return p.t >= p.life; }), marks.end());
   for (auto& l : lamps) l.t += dt;
-  lamps.erase(std::remove_if(lamps.begin(), lamps.end(), [](const Light_& p) { return p.t >= p.life; }), lamps.end());
+  lamps.erase(std::remove_if(lamps.begin(), lamps.end(), [](const Light_& p) { return p.life > 0 && p.t >= p.life; }), lamps.end());
   for (auto& b : bits) {
     b.t += dt;
     if (b.rests) continue;
@@ -295,7 +351,8 @@ void Fx::draw(View& v) {
   eye = v.cam.eye;
   // the eight brightest from here
   std::sort(lamps.begin(), lamps.end(), [&](const Light_& a, const Light_& b) { return a.reach / (1 + dist(a.p, eye)) > b.reach / (1 + dist(b.p, eye)); });
-  for (auto& l : lamps) { if (v.lights.size() >= 8) break; float k = 1 - l.t / l.life; Flash f; f.at = l.p; f.reach = l.reach; f.color = l.col * (k * k); v.lights.push_back(f); }
+  for (auto& l : lamps) { if (v.lights.size() >= 8) break; float k = l.life > 0 ? 1 - l.t / l.life : 1; Flash f; f.at = l.p; f.reach = l.reach; f.color = l.col * (k * k); v.lights.push_back(f); }
+  std::erase_if(lamps, [](const Light_& l) { return l.life < 0; });
   // bits: little boxes among what is loose
   static const u16 brassMat = (u16)matOf("brass");
   for (auto& b : bits) {
@@ -340,11 +397,11 @@ void Fx::put(const std::vector<Inst>& l, const char* ps, Gpu::Blend b) {
   renderer.draws++;
 }
 void Fx::paint() {
-  struct Off { std::vector<Beam>& b; ~Off() { b.clear(); } } off{beams};
+  struct Off { std::vector<Beam>& b; std::vector<Glow>& g; ~Off() { b.clear(); g.clear(); } } off{beams, glows};
 #if defined(DEV)
   if (getenv("FXLOG") && !puffs.empty()) { float a = 0, z = 0; for (auto& p : puffs) a = std::max(a, p.a), z = std::max(z, p.size); logf("fx: %d puffs (up to %.2f thick, %.2f m), %d sparks, %d marks, first at %.1f %.1f %.1f light %.2f %.2f %.2f", (int)puffs.size(), a, z, (int)sparks.size(), (int)marks.size(), puffs[0].p.x, puffs[0].p.y, puffs[0].p.z, puffs[0].light.x, puffs[0].light.y, puffs[0].light.z); }
 #endif
-  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty() && beams.empty() && shatters.empty()) return;
+  if (puffs.empty() && sparks.empty() && marks.empty() && streaks.empty() && beams.empty() && shatters.empty() && glows.empty()) return;
   gpu.targets(renderer.color.rtv[0], nullptr, renderer.rw, renderer.rh);
   gpu.psTex(0, sheet.srv); gpu.psTex(1, renderer.depth.srv);
   for (int k = 0; k < 2; k++) gpu.psTex(2 + k, burst[k].srv), gpu.psTex(4 + k, roll[k].srv);
@@ -411,6 +468,9 @@ void Fx::paint() {
   }
   for (auto& b : beams) l.push_back({{(b.a + b.b) * 0.5f, b.width * (1 + dist((b.a + b.b) * 0.5f, eye) * 0.12f)}, {b.b - b.a, 0}, {b.col, 1}, {}, {0, b.bright, 0, 1}});
   put(l, "streak_ps", Gpu::ADD);
+  l.clear();
+  for (auto& g : glows) if (F.sees(g.p, g.size)) l.push_back({{g.p, g.size}, {0, 0, 0, 0}, {g.col, 1}, {}, {0, g.bright, g.soft, 0}});
+  put(l, "glow_ps", Gpu::ADD);
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   gpu.clearTex(0, 6);
 }

@@ -3,6 +3,7 @@
 #include "armory.h"
 #include "../engine/models.h"
 #include "../base/rng.h"
+#include <functional>
 
 // (stepped as if sixty times a second whatever the frame, or a slow one would throw it about)
 struct Spring {
@@ -21,6 +22,9 @@ struct ArmsIn {
   int parts = 0;                                     // what is on it: two bits a slot (optic, muzzle, grip, magazine)
   int paint = 0;
   bool torch = false;
+  int left = 0;                                      // C4: how many packs of it he still has
+  bool out = false;                                  // ...and whether one of his lies somewhere
+  bool burns = false;                                // his blowtorch
 };
 enum ArmsCue : u8 { CUE_NONE, CUE_CASE, CUE_VIAL, CUE_THROW };
 
@@ -34,6 +38,7 @@ class Arms {
   void melee(bool heavy);
   void hit();                      // the blow landed
   void toss();
+  void squeeze() { sqT = 0; recZ.v += 0.10f; }       // the firing device
   void jolt(float power);
   void vault() { vaultT = 0; }
   void useShot(int which, float secs);   // the injector: 0 health, 1 wind
@@ -49,6 +54,9 @@ class Arms {
   bool scoped() const { return scope; }
   bool busy() const { return act.kind != 0; }
   vec3 muzzle(vec3 eye, quat cam) const;       // where shots leave it, in the world (seen through its own lens: for the flash)
+  // our own flare while it burns in the hand: the end of it and its way, in the world, moved to where our own lens shows it in the world's
+  float flareAt(vec3 eye, quat cam, float worldFov, vec3& at, vec3& way) const;
+  bool flameAt(vec3 eye, quat cam, float worldFov, vec3& at, vec3& way) const;   // ...of the blowtorch
   vec3 ejectAt(vec3 eye, quat cam, vec3& way) const;
   bool caseOut = false;            // a case is thrown out this frame
   bool visible = true;
@@ -65,6 +73,14 @@ class Arms {
   int job = 0; float jobT = 0, jobClock = -1; u32 jobCode = 0;
   float shotT = 0;
   bool zapOn = false; float zapFull = 0, zapW = 0, zapT = 9;
+  // C4: since the lever was squeezed, since the pack in the left hand began to come up, how far that is up; how far the bail is out of the way
+  float sqT = 9, packT = 9, packW = 0, bailW = 0, loneW = 0;
+  void charge(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]);
+  void signal(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]);
+  void torch(const std::function<void(int, const mat4&, vec3, float)>& put, const mat4& root, HandAt h[2]);
+  float weldW = 0;                                   // how far the blowtorch is held out
+  void lensed(vec3 eye, quat cam, float worldFov, vec3 from, vec3 on, vec3& at, vec3& way) const;
+  mat4 stick; float stickLit = 0;                    // the flare in the left hand, about the eye; how brightly it burns (0: not lit)
   Rng rng{99};
   ArmsIn in;
   // where everything is, about the eye

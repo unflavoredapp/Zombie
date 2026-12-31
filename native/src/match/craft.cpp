@@ -1,4 +1,4 @@
-// The war's vehicles, the sniper's insertion and his C4, and the holes C4 opens in the land.
+// The war's vehicles, the sniper's insertion, and the holes C4 opens in the land.
 #include "match.h"
 #include "bots.h"
 #include "../base/log.h"
@@ -7,21 +7,6 @@
 static vec3 flat(float yaw) { return {-std::sin(yaw), 0, -std::cos(yaw)}; }
 static float wrapA(float a) { return std::remainder(a, TAU); }
 
-static bool hitCraft(const Craft& c, vec3 o, vec3 d, float far, float& t) {
-  const vec3 h = craftHalf(c.kind), f = flat(c.yaw), r{f.z, 0, -f.x};
-  const vec3 q = o - (c.p + vec3(0, h.y * 0.5f, 0));
-  const float lo[3] = {dot(q, r), q.y, dot(q, f)}, ld[3] = {dot(d, r), d.y, dot(d, f)}, hh[3] = {h.z, h.y * 0.5f, h.x};
-  float t0 = 0, t1 = far;
-  for (int k = 0; k < 3; k++) {
-    if (std::fabs(ld[k]) < 1e-6f) { if (std::fabs(lo[k]) > hh[k]) return false; continue; }
-    float a = (-hh[k] - lo[k]) / ld[k], b = (hh[k] - lo[k]) / ld[k];
-    if (a > b) std::swap(a, b);
-    t0 = std::max(t0, a); t1 = std::min(t1, b);
-    if (t0 > t1) return false;
-  }
-  t = t0;
-  return true;
-}
 static float craftHp(CraftKind k) { return k == CK_BIKE ? 160 : k == CK_HUMMER ? 700 : k == CK_APACHE ? 900 : 650; }
 
 void Match::craftBegin() {
@@ -163,6 +148,22 @@ void Match::craftHurt(int i, float much, int by, vec3 at) {
   }
   c.seat[0] = c.seat[1] = 255;
   blast(c.p + vec3(0, 0.6f, 0), 8, 140, by, guns.grenade, 1.5f);
+}
+// a mechanic's torch, held to it: one of his own side's is mended, one of theirs burnt through
+void Match::weld(Player& p) {
+  if (!p.torch || craft.empty()) return;
+  const vec3 o = p.eyeAt(), d = lookDir(p.yaw, p.pitch);
+  float t = 0;
+  int k = -1;
+  if (!craftShot(o, d, WELD_FAR, t, k) || !world.clear(o, o + d * std::max(0.0f, t - 0.08f))) return;
+  Craft& c = craft[(size_t)k];
+  bool theirs = c.team != p.team;
+  for (int s : c.seat) if (s != 255 && s < (int)pl.size()) theirs = foes(p, pl[s]);
+  if (theirs) { p.guardT = 0; craftHurt(k, 70 * TICK, p.id, o + d * t); return; }
+  const float most = craftHp(c.kind), add = std::min(65 * TICK, most - c.hp);
+  if (add <= 0) return;
+  c.hp += add; p.mended += add;
+  if (p.mended >= most * 0.25f) { p.mended = 0; pay(p, PAY_MEND, 250); }
 }
 void Match::craftStep() {
   if (craft.empty()) return;
@@ -314,19 +315,4 @@ void Match::heightsBack() {
 bool Match::insertion(const Player& p, vec3& at, float& yaw) const {
   for (auto& t : thrown) if (t.live && t.set && t.item == guns.insert && t.by == p.id) { at = t.p; yaw = t.yaw; return true; }
   return false;
-}
-bool Match::c4Out(const Player& p) const {
-  for (auto& t : thrown) if (t.live && t.set && t.item == guns.c4 && t.by == p.id) return true;
-  return false;
-}
-void Match::blowC4(Player& p) {
-  bool any = false;
-  for (auto& t : thrown) if (t.live && t.set && t.item == guns.c4 && t.by == p.id) {
-    t.live = false; any = true;
-    blast(t.p + vec3(0, 0.25f, 0), 7.2f, 55, p.id, guns.c4, 2.0f);
-    dig(t.p, 3.2f, 1.65f);
-  }
-  if (!any) return;
-  emit({Ev::CHARGE, p.id, p.id, guns.c4, 2, p.p});
-  for (auto& s : p.slot) if (s.item == guns.c4) { s.spare = s.full > 0 ? s.full : 2; break; }
 }

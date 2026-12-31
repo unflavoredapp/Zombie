@@ -573,6 +573,73 @@ const Thrown* BotMind::boxFor(const Match& m, const Player& p) const {
   }
   return k;
 }
+// ---------------------------------------------------------------- C4: where one of them will come by, or onto a vehicle of theirs; and set off once they are at it
+void BotMind::satchels(Match& m, Player& p, Cmd& c, bool fight) {
+  const float t = (float)m.time;
+  int s = -1;
+  for (int k = 4; k < ZAP_SLOT; k++) if (p.slot[k].item == guns.c4) s = k;
+  if (s < 0 || m.phase != Match::PLAY || p.actT > 0 || p.helpT > 0 || p.useT > 0 || p.bomb || p.ride != 255) { c4Want = 0; return; }
+  if (t > c4T) {
+    c4T = t + 0.10f;
+    bool go = false;
+    for (auto& b : m.thrown) {
+      if (!b.live || !b.set || b.item != guns.c4 || b.by != p.id || b.goT > 0 || dist(b.p, p.p) < 6.4f) continue;
+      for (auto& e : m.pl) if (e.used && e.alive && e.id < 128 && m.foes(p, e) && dist(e.p + vec3(0, 0.8f, 0), b.p) < 4.0f && (t - foes[e.id].t < 3 || rng.chance(0.08f + 0.14f * skill))) go = true;
+      for (auto& q : m.craft) if (q.live && dist(q.p, b.p) < 4.5f) for (int w : q.seat) if (w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w])) go = true;
+    }
+    if (go && !c4Go) c4GoT = t + rng.f(0.10f, 0.45f) * (1.3f - skill);
+    c4Go = go;
+  }
+  if (c4Go && t > c4GoT && (!fight || (target != NOONE && dist(m.pl[target].p, p.p) > 9))) {
+    if (p.cur != s) { if (p.switchT <= 0 && p.throwT < 0) c.slot = s; }
+    else if (p.switchT <= 0 && p.coolT <= 0 && !(p.was & BT_AIM)) c.b |= BT_AIM;
+    c.b &= ~(u32)BT_FIRE; wantSlotT = std::max(wantSlotT, t + 0.5f);
+    return;
+  }
+  if (fight) { c4Want = 0; if (p.cur == s && p.throwT < 0 && p.switchT <= 0) c.slot = 0; return; }
+  if (!c4Want && t > nextC4 && p.slot[s].spare > 0) {
+    nextC4 = t + rng.f(0.5f, 1.0f);
+    for (auto& q : m.craft) {
+      if (!q.live || q.kind == CK_JET || dist(q.p, p.p) > 13 || dist(q.p, p.p) < 4) continue;
+      bool theirs = false;
+      for (int w : q.seat) theirs |= w != NOONE && w < (int)m.pl.size() && m.foes(p, m.pl[w]);
+      if (!theirs || !m.world.clear(p.eyeAt(), q.p + vec3(0, 1.3f, 0))) continue;
+      c4At = q.p + vec3(0, 1.0f, 0) + q.v * 0.55f; c4Want = 2;
+    }
+    // (one of theirs has gone behind something near by: after him with it)
+    if (!c4Want && p.ground && p.reloadT <= 0) for (auto& e : m.pl) {
+      if (!e.used || !e.alive || e.id >= 128 || !m.foes(p, e)) continue;
+      const float ago = t - foes[e.id].t, l = dist(foes[e.id].p, p.p);
+      if (ago < 0.4f || ago > 3 || l < 6.6f || l > 14 || std::fabs(foes[e.id].p.y - p.p.y) > 2.5f || !rng.chance(0.16f + 0.20f * skill)) continue;
+      c4At = foes[e.id].p; c4Want = 2;
+      break;
+    }
+    // (where he waits: before him, to the side somebody would come from)
+    if (!c4Want && holding && !m.c4Out(p) && t - heardT > 1.0f && length2(p.v) < 0.1f && p.ground && p.reloadT <= 0 && rng.chance(0.30f + 0.35f * skill)) {
+      const vec3 to = hasWatch ? watch : p.p + lookDir(yaw, 0) * 9, q{to.x - p.p.x, 0, to.z - p.p.z};
+      if (const float l = length(q); l > 6) {
+        c4At = p.p + q / l * clampv(l - 1, 6.6f, 9.5f);
+        c4At.y = m.world.ground(c4At.x, c4At.z, p.p.y + 1, 0.1f);
+        if (std::fabs(c4At.y - p.p.y) < 2.5f && m.world.clear(p.eyeAt(), c4At + vec3(0, 0.3f, 0))) c4Want = 1, holdT = std::max(holdT, t + 4);
+      }
+    }
+    if (c4Want) c4Till = t + 3;
+  }
+  if (c4Want) {
+    if (t > c4Till || p.slot[s].spare <= 0) c4Want = 0;
+    else if (p.cur != s) { if (p.switchT <= 0 && p.throwT < 0) c.slot = s; wantSlotT = t + 2; }
+    else {
+      // (thrown so that it comes down there)
+      const vec3 q = c4At - p.eyeAt();
+      const float l = std::hypot(q.x, q.z), v = 11.5f, g = 13, rt = v * v * v * v - g * (g * l * l + 2 * q.y * v * v);
+      wantYaw = std::atan2(-q.x, -q.z); wantPitch = rt > 0 ? std::atan2(v * v - std::sqrt(rt), g * l) - 0.10f : 0.55f;
+      c.b &= ~(u32)(BT_FIRE | BT_AIM | BT_SPRINT);
+      if (p.switchT <= 0 && p.throwT < 0 && p.coolT <= 0 && std::fabs(wrapA(yaw - wantYaw)) < 0.09f && std::fabs(pitch - wantPitch) < 0.09f && !(p.was & BT_FIRE)) { c.b |= BT_FIRE; c4Want = 0; wantSlotT = t + 1.0f; nextC4 = t + rng.f(6, 14); }
+      return;
+    }
+  }
+  if (p.cur == s && p.throwT < 0 && t > wantSlotT) c.slot = 0;
+}
 void BotMind::think(Match& m, Player& p) {
   Cmd& c = p.cmd;
   float t = (float)m.time;
@@ -712,7 +779,7 @@ void BotMind::think(Match& m, Player& p) {
       if (guns.lays(h.item) && k == NOONE) { wantPitch = -0.45f; if (p.switchT <= 0 && p.throwT < 0 && p.coolT <= 0 && !(p.was & BT_FIRE)) c.b |= BT_FIRE; }
       if (h.item == guns.spy && p.switchT <= 0) c.b |= BT_AIM;
       if ((guns.sets(h.item) || h.item == guns.insert) && k == NOONE) { wantPitch = -0.35f; if (holding && hasWatch) wantYaw = yawTo(p.p, watch); if (p.switchT <= 0 && p.throwT < 0 && p.coolT <= 0 && std::fabs(wrapA(yaw - wantYaw)) < 0.2f && !(p.was & BT_FIRE)) c.b |= BT_FIRE; }
-      if (m.kindOf(h.item) == IK_THROW && !guns.placed(h.item) && p.switchT <= 0 && p.throwT < 0 && k != NOONE) {
+      if (m.kindOf(h.item) == IK_THROW && h.item != guns.c4 && !guns.placed(h.item) && p.switchT <= 0 && p.throwT < 0 && k != NOONE) {
         // (thrown so that it comes down there)
         vec3 q = foes[k].p - p.eyeAt();
         float l = std::hypot(q.x, q.z), v = 15.5f, g = 13, rt = v * v * v * v - g * (g * l * l + 2 * q.y * v * v);
@@ -720,9 +787,10 @@ void BotMind::think(Match& m, Player& p) {
         wantPitch = rt > 0 ? std::atan2(v * v - std::sqrt(rt), g * l) - 0.16f : 0.6f;
         if (std::fabs(wrapA(yaw - wantYaw)) < 0.08f && std::fabs(pitch - wantPitch) < 0.08f && !(p.was & BT_FIRE)) c.b |= BT_FIRE;
       }
-      if (m.kindOf(h.item) == IK_THROW && p.throwT < 0 && (guns.placed(h.item) ? k != NOONE || (t > wantSlotT && p.coolT <= 0) : k == NOONE && t > wantSlotT)) c.slot = 0;
+      if (m.kindOf(h.item) == IK_THROW && h.item != guns.c4 && p.throwT < 0 && (guns.placed(h.item) ? k != NOONE || (t > wantSlotT && p.coolT <= 0) : k == NOONE && t > wantSlotT)) c.slot = 0;
     }
   }
+  satchels(m, p, c, fight);
   // (a slide: he was running, and the crouch starts it)
   if (t < slideUntil) { c.b |= BT_CROUCH; c.b &= ~(BT_SPRINT | BT_AIM); }
   else if (p.sprinting && p.ground && p.slideT <= 0 && p.stamina > 12 && t > nextSlide && std::hypot(p.v.x, p.v.z) > 5.7f) {

@@ -101,11 +101,99 @@ static std::vector<i16> burning(float rate, float secs) {
   return d;
 }
 
+// a firing device: its lever comes in on its stop, what it works on strikes, and it springs back
+static std::vector<i16> clacking(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{77};
+  float low = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    low += (n - low) * 0.30f;
+    float s = 0;
+    // (when, how loud, how high its metal rings, how much body there is to it)
+    static const float HIT[4][4] = {{0.004f, 0.55f, 1.12f, 0.25f}, {0.052f, 1.0f, 0.86f, 0.9f}, {0.066f, 0.35f, 1.3f, 0.1f}, {0.250f, 0.42f, 1.05f, 0.35f}};
+    for (auto& h : HIT) {
+      const float q = t - h[0];
+      if (q < 0) continue;
+      float m = 0;
+      static const float RING[5][3] = {{1430, 0.34f, 85}, {2310, 0.42f, 120}, {3470, 0.36f, 150}, {5180, 0.26f, 210}, {7640, 0.16f, 280}};
+      for (auto& k : RING) m += std::sin(TAU * k[0] * h[2] * q) * k[1] * std::exp(-q * k[2]);
+      m += (n - low) * 0.75f * std::exp(-q * 700) + low * 0.9f * std::exp(-q * 190) + std::sin(TAU * 235 * q) * h[3] * std::exp(-q * 62);
+      s += m * h[1];
+    }
+    s += (n - low) * 0.035f * (t > 0.10f && t < 0.25f ? std::sin(PI * (t - 0.10f) / 0.15f) : 0);   // (its spring)
+    d[i] = (i16)(clampv(std::tanh(s * 1.15f), -1.0f, 1.0f) * 29000);
+  }
+  return d;
+}
+// a heavy thing in canvas comes down on something, and stays there
+static std::vector<i16> patting(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{41};
+  float low = 0, mid = 0, gate = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    low += (n - low) * 0.055f; mid += (n - mid) * 0.32f;
+    if (i % 260 == 0) gate = 0.3f + 0.7f * r.f();
+    float s = low * 5.0f * std::exp(-t * 34) + std::sin(TAU * (92 + 60 * std::exp(-t * 60)) * t) * 0.85f * std::exp(-t * 26);
+    s += mid * 0.55f * std::exp(-t * 95) + (mid - low) * 0.20f * gate * std::exp(-t * 15) * std::min(1.0f, t / 0.02f);
+    s = std::tanh(s * 1.1f) * std::min(1.0f, (secs - t) / 0.05f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 28000);
+  }
+  return d;
+}
+
+// a flare: struck like a match (lit), then it hisses, spits and flutters, for as long as it is asked to
+static std::vector<i16> flaring(float rate, float secs, bool lit) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{lit ? 1931u : 1932u};
+  float low = 0, mid = 0, high = 0, slow = 0, to = 0, spit = 0, fl = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    if (i % 900 == 0) to = r.f() * 2 - 1;
+    slow += (to - slow) * 0.0011f;
+    if (r.f() < 11.0f / rate) spit = 0.5f + 0.7f * r.f();
+    spit *= 1 - 260.0f / rate;
+    low += (n - low) * 0.045f; mid += (n - mid) * 0.22f; high += (n - high) * 0.62f;
+    fl += (31 + 9 * slow) / rate;
+    const float flutter = 0.78f + 0.22f * std::sin(TAU * fl) * (0.6f + 0.4f * slow), on = lit ? smooth(0.045f, 0.12f, t) : 1.0f;
+    float s = ((n - high) * 0.42f + (high - mid) * 0.30f * flutter + low * 1.7f * flutter * (1 + 0.4f * slow)) * on + (n - mid) * spit * 0.75f * on;
+    if (lit) {
+      // (drawn over what strikes it; then the first of it, loud)
+      s += (high - mid) * 1.5f * smooth(0.0f, 0.01f, t) * smooth(0.062f, 0.045f, t) * (0.6f + 0.4f * std::sin(TAU * 210 * t));
+      s += (n * 0.8f + low * 3.2f) * smooth(0.055f, 0.075f, t) * std::exp(-std::max(0.0f, t - 0.075f) * 7.5f);
+    }
+    s = std::tanh(s * 0.85f) * std::min(1.0f, t / 0.004f) * std::min(1.0f, (secs - t) / 0.3f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 27000);
+  }
+  return d;
+}
+
+// what a torch does to metal: it spits and crackles
+static std::vector<i16> welding(float rate, float secs) {
+  std::vector<i16> d((size_t)(rate * secs));
+  Rng r{5077};
+  float low = 0, high = 0, spit = 0, buzz = 0, gate = 1, to = 1;
+  for (size_t i = 0; i < d.size(); i++) {
+    const float t = i / rate, n = r.f() * 2 - 1;
+    if (i % 300 == 0) to = r.f() < 0.16f ? 0.15f : 0.6f + 0.6f * r.f();
+    gate += (to - gate) * 0.012f;
+    if (r.f() < 75.0f / rate) spit = 0.3f + 1.0f * r.f() * r.f();
+    spit *= 1 - 900.0f / rate;
+    low += (n - low) * 0.10f; high += (n - high) * 0.50f;
+    buzz = std::fmod(t * 100, 1.0f) * 2 - 1;
+    float s = ((n - high) * 0.30f + (high - low) * 0.42f) * gate + n * spit * 1.1f + buzz * 0.10f * gate + low * 0.5f;
+    s = std::tanh(s * 1.05f) * std::min(1.0f, t / 0.02f) * std::min(1.0f, (secs - t) / 0.25f);
+    d[i] = (i16)(clampv(s, -1.0f, 1.0f) * 26000);
+  }
+  return d;
+}
+
 bool Sound::open(const Pack& assets) {
   Reader r = assets.get("sounds.bin").reader();
   if (r.get<u32>() != 0x4e53474f) { logf("sound: none"); return false; }
   u32 n = r.get<u32>();
-  clips.reserve(n + 3);
+  clips.reserve(n + 12);
   for (u32 k = 0; k < n && !r.bad; k++) {
     std::string name = r.str();
     Clip c;
@@ -122,6 +210,8 @@ bool Sound::open(const Pack& assets) {
   }
   auto made = [&](const char* name, std::vector<i16> d) { Clip c; c.rate = 32000; c.gain = 1; c.takes.push_back({0, (u32)d.size()}); c.d = std::move(d); find[name] = (int)clips.size(); clips.push_back(std::move(c)); };
   made("zap_charge", charging(32000, 3.3f)); made("zap_shock", shocking(32000, 0.75f)); made("torch_burn", burning(32000, 4.0f));
+  made("clacker", clacking(32000, 0.42f)); made("c4_set", patting(32000, 0.40f));
+  made("flare_lit", flaring(32000, 1.45f, true)); made("flare_burn", flaring(32000, 4.0f, false)); made("weld_burn", welding(32000, 3.0f));
   static const int LONG[8] = {1423, 1777, 2137, 2531, 2963, 3407, 3907, 4481};
   for (int i = 0; i < 8; i++) lines[i].b.assign((size_t)LONG[i], 0.0f);
   early.assign(8192, 0.0f);
