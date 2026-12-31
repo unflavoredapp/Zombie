@@ -56,6 +56,7 @@ struct RoomOf {
   std::vector<Seat> who;
   bool mine = false;
   int no = -1;                          // its place in the list
+  bool fresh = false; int side = 0;     // (not a match that is on: who is to be in one that begins now, and which side is ours)
   int goal() const { return mode == M_FFA ? 25 : mode == M_BOMB ? 5 : mode == M_WAR ? most * 6 : 75; }
   int players() const { return (int)who.size(); }
   void fill(Rng& r, int n);

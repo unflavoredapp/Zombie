@@ -209,7 +209,7 @@ void Social::tick(float dt, const std::vector<RoomOf>& r) {
   // somebody comes, somebody goes
   auto comes = [&] {
     for (int i = 0; i < 30 && !people.names.empty(); i++) {
-      auto f = i < 8 && rng.chance(0.5f) ? those(FRIENDS) : std::vector<std::string>();
+      auto f = i < 8 && rng.chance(0.5f) ? people.liked : std::vector<std::string>();     // (friends, and those of our clan)
       const std::string n = f.empty() ? people.names[(size_t)rng.i(0, (int)people.names.size() - 1)] : f[(size_t)rng.i(0, (int)f.size() - 1)];
       if (where(n) == AWAY && !people.banned(n)) { here.push_back(n); return; }
     }

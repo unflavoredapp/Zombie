@@ -1,6 +1,7 @@
 #include "hud.h"
 #include "social.h"
 #include "crowd.h"
+#include "clans.h"
 #include "settings.h"
 #include "gallery.h"
 
@@ -90,6 +91,7 @@ void Hud::top(Play& p) {
     }
     fat(X + dir * 96, Y + 32, n, 26, WHITE, s ? LEFT_ : RIGHT_, -0.05f);
     Box e{X + dir * 73 - 17, Y + 3, 34, 34};
+    if (p.ranked) if (const Clan* c = clans.get(ours ? clans.ours : p.foe)) { if (ours) ui.glow({e.x + 5, e.y + 5, 24, 24}, Ink(0xffd97a, 0.28f), 12, 12); c->em.draw(e, c->level(), ours ? 1 : 0.86f); continue; }
     if (ours) { Ink t = teamInk(s); ui.glow({e.x + 4, e.y + 4, 26, 26}, t.fade(0.34f), 12, 13); ui.pic(e, "sign-" + std::to_string(s), t.mixed(WHITE, 0.35f)); ui.pic(e.in(1.2f), "sign-" + std::to_string(s), WHITE); }
     else ui.pic(e, "sign-" + std::to_string(s), Ink(0x8fa2a8, 0.5f));
   }
@@ -603,7 +605,8 @@ static void skip(float x, float y) { x -= 34; x += keyCap(x, y - 15, "Space", 10
 void Hud::card(Play& p, const Player& q, float x, float bottom, float s, float a) {
   const float pw = 73.6f * s, aw = 320 * s, rw = 62.4f * s, gap = 6.4f * s, all = pw + gap + aw + gap + rw, cx = x - all / 2, cy = bottom - pw;
   Ink w = WHITE.fade(a);
-  ui.text(cx, cy - 9 * s, q.name, F_OSWALD, 17.6f * s, w, LEFT_, 0, 1.2f);
+  const Clan* own = clans.clanOf(q.name);
+  { const float gw = own ? ui.text(cx, cy - 9 * s, "[" + own->tag + "]", F_OSWALD, 17.6f * s, Ink(0xffd97a, a), LEFT_, 0, 1.2f) + 6 * s : 0; ui.text(cx + gw, cy - 9 * s, q.name, F_OSWALD, 17.6f * s, w, LEFT_, 0, 1.2f); }
   ui.pic({cx, cy, pw, pw}, "pic-" + std::to_string(clampv(q.pic, 0, 11)), w); ui.pic({cx, cy, pw, pw}, "border-" + std::to_string(clampv(q.border, 0, 9)), w);
   Box art{cx + pw + gap, cy, aw, pw};
   std::string strip = "strip-" + std::to_string(clampv(q.card, 0, 9));
@@ -611,6 +614,7 @@ void Hud::card(Play& p, const Player& q, float x, float bottom, float s, float a
   // (a light that goes across it now and then)
   float g = std::fmod(ui.time, 5.5f) / 5.5f;
   if (g > 0.55f && g < 0.85f) { float sx = art.x - 60 + (art.w + 60) * smooth(0.55f, 0.85f, g); ui.clip(art); ui.shade({sx, art.y, 26, art.h}, Ink(1, 1, 1, 0), Ink(1, 1, 1, 0.30f * a)); ui.shade({sx + 26, art.y, 26, art.h}, Ink(1, 1, 1, 0.30f * a), Ink(1, 1, 1, 0)); ui.unclip(); }
+  if (own) own->em.draw({art.x + art.w - 62 * s, art.y + (art.h - 54 * s) / 2, 54 * s, 54 * s}, own->level(), a);
   float rx = art.x + aw + gap + rw / 2;
   rank(rx - 17 * s, cy + 3 * s, 34 * s, q.level, a, dashesOf(q.xpAll));
   ui.text(rx, cy + 63 * s, std::to_string(q.level), F_OSWALD, 20 * s, (p.mode == M_FFA ? Ink(0xffc542) : teamInk(q.team)).fade(a), MID_, 0, 1.2f);

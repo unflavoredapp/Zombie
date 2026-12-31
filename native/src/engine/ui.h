@@ -38,6 +38,8 @@ class Ui {
   void line(float x0, float y0, float x1, float y1, float w, Ink c);
   void pic(Box b, const std::string& name, Ink c = {}, float round = 0, float grey = 0, Box part = {0, 0, 1, 1});
   void tex(Box b, ID3D11ShaderResourceView* s, Ink c = {}, float round = 0, float grey = 0, Box part = {0, 0, 1, 1});
+  void badge(Box b, int field, int cut, int sign, Ink one, Ink two, Ink mark, int metal, float alpha = 1);   // an emblem, as large as goes in (field 8: its sign alone; sign -1: without one)
+  int signs = 0;                                                                                  // how many signs there are for them
   void strip(Box b, const std::string& name, float slant, Ink c = {}, Box part = {0, 0, 1, 1});   // a picture in a frame that leans
   const Pic* picture(const std::string& name) const { auto it = pics.find(name); return it == pics.end() ? nullptr : &it->second; }
 
@@ -72,7 +74,7 @@ class Ui {
   std::unordered_map<std::string, Pic> pics;
   std::vector<Quad> quads;
   std::vector<Box> clips;
-  Tex letters;
+  Tex letters, badges;
   int shelfX = 1, shelfY = 1, shelfH = 0;
   ID3D11ShaderResourceView* bound = nullptr;
   Buf inst;

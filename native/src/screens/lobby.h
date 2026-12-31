@@ -3,6 +3,7 @@
 #include "parts.h"
 #include "../game/hud.h"
 #include "../game/people.h"
+#include "../game/clans.h"
 #include "../game/career.h"
 #include "../base/rng.h"
 
@@ -14,6 +15,7 @@ class Lobby {
   void live(float dt);               // the others go on, whatever is shown
   void dev(const std::string& c, const std::string& a, const std::string& b);
   int where() const { return page; }
+  void clanPage() { page = CLAN; cl.tab = 2; cl.see = -1; }              // (after a war)
   void show(const std::string& n) { if (page == SHOP || page == STORE) page = ROOMS; meet(n); }   // somebody's profile
 
  private:
@@ -28,11 +30,7 @@ class Lobby {
   bool modes[4] = {true, true, true, true};
   std::vector<bool> maps;
   int newMode = 0, newMap = 0, newMost = 1, newMany = 2, newSkill = 1;
-  std::string newName, clanName, clanTag;
-  bool clanNameFocus = false, clanTagFocus = false;
-  float seekT = -1;
-  std::string seekTag, seekClan;
-  int seekRank = 1000;
+  std::string newName;
   bool newFocus = false;
   void top(bool& sets);
   void left();
@@ -49,8 +47,35 @@ class Lobby {
   std::string selfAt;                // which match is open ("": the list of them)
   Scroll selfGuns, selfList, selfUse;
   void ranks(Box b);
+  // ---- the clans' page (clan.cpp)
+  struct {
+    int tab = 0, see = -1;                       // what of ours is open; which of the others is looked at
+    bool making = false;                         // one is being founded, or ours gets another emblem
+    Emblem draft;
+    std::string name, tag, motto, find, guest, say, man;                       // man: who of it is picked
+    bool nameF = false, tagF = false, mottoF = false, findF = false, guestF = false, sayF = false;
+    int entry = 1, from = 1, sure = 0, mode = 0;                               // sure: what has been pressed once; mode: of the next war
+    float sureT = 0;
+    float seekT = -1, need = 0;                  // a war is being looked for
+    int foe = -1, found = -1;
+    std::vector<std::string> us, them;
+    Scroll list, men, log, on, wars, said, signs;
+    size_t talkN = 0;
+  } cl;
+  bool twice(Box b, const char* t, int what, float size = 13);
+  float manAt(float x, float y, const std::string& n, float size, float most, bool tag = false, Ink c = {});
   void clan(Box b);
-  void findRanked();
+  void clanHead(Box h, const Clan& c);
+  void clanHome(Box b, const Clan& c);
+  void clanMen(Box b, const Clan& c);
+  void clanWars(Box b, const Clan& c);
+  void clanWarOn(Box b);
+  void clanList(Box b, bool joins);
+  void clanNone(Box b);
+  void clanOther(Box b);
+  void clanTalk(Box b, const Clan& c);
+  void clanMake(Box b);
+  void seekWar(int foe);
   void seekRanked(float dt);
   void best(Box b);
   void shop(Box b, bool own, float dt);
@@ -85,6 +110,7 @@ class Lobby {
   bool footTakes(float x, float w);
   void foot(float x, float w, float dt);
   void person(float dt);
+  static std::string mapPic(const std::string& id);
   static void sweep(Box b, const char* pic, float grey = 0, Ink c = {}, float zoom = 1);
 };
 extern Lobby lobby;

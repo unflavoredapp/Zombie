@@ -136,7 +136,6 @@ void Profile::load(const std::string& path) {
   vip = j["vip"].i() != 0;
   clan = j["clan"].str(); clanTag = j["tag"].str();
   clanRank = j["clanRank"].i(1000); clanWins = j["clanWins"].i(); clanLosses = j["clanLosses"].i();
-  if (clanTag.size() != 4) clanTag.clear();
   pic = j["pic"].i(); border = j["border"].i(); card = j["card"].i(1); klass = clampv(j["class"].i(), 0, 4);
   for (auto& s : j["setup"].list()) setup[s[0].i()] = {s[1].i(-1), s[2].i()};
   for (size_t k = 0; k < j["pick"].size() && k < 5; k++) { const Json& p = j["pick"][k]; pick[k].gun = p[0].i(); pick[k].side = p[1].i(); pick[k].melee = p[2].i(5); for (int i = 0; i < 3; i++) pick[k].extra[i] = p[3 + i].i(); pick[k].lay = p[6].i() == 1; pick[k].five = p[7].i();

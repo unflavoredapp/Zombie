@@ -3,6 +3,7 @@
 #include "../base/json.h"
 #include "../base/version.h"
 #include "social.h"
+#include "clans.h"
 #include "career.h"
 #include "app.h"
 #include "../engine/land.h"
@@ -34,6 +35,7 @@ bool App::open(const Pack* a, const Pack* m) {
   people.load(besideExe("data\\players.json"));
   play.open(assets, maps);
   { Blob w = assets->get("words.json"); social.load(besideExe("data\\friends.json"), Json::parse(std::string_view((const char*)w.p, w.n))); }
+  clans.load(besideExe("data\\clans.json"));
   { Blob t = assets->get("tips.json"); screens_.open(Json::parse(std::string_view((const char*)t.p, t.n))); }
   logf("app: %s, %u MB, %d x %d at %d Hz, quality %d", gpu.card.c_str(), gpu.cardMemory, window.w, window.h, window.refresh(), settings.quality);
   timeBeginPeriod(1);
@@ -56,7 +58,7 @@ void App::apply() {
 }
 void App::close() {
   play.leave();
-  settings.save(); profile.save(); people.save(); social.save();
+  settings.save(); profile.save(); people.save(); social.save(); clans.save();
   sound.close();
   timeEndPeriod(1);
   renderer.close();

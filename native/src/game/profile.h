@@ -13,7 +13,7 @@ extern const ClassDef CLASSES_[5];
 
 struct Profile {
   std::string name;
-  std::string clan, clanTag;             // clan tag is exactly 4 letters or digits, or empty
+  std::string clan, clanTag;             // what our clan is called, its tag (clans.h has all the rest of it)
   int clanRank = 1000, clanWins = 0, clanLosses = 0;
   u32 xp = 0;
   long long spent = 0, extraDinar = 0;
@@ -32,7 +32,7 @@ struct Profile {
   void save() const;
   long long dinar() const { return (long long)(xp / 10) + extraDinar - spent; }
   int level() const { return levelAt(xp).level; }
-  bool inClan() const { return clanTag.size() == 4 && !clan.empty(); }
+  bool inClan() const { return !clanTag.empty() && !clan.empty(); }
   std::string shown() const { return inClan() ? name + "  [" + clanTag + "]" : name; }
   // ---- the shop's lists (out of the weapons' own file)
   static const Json& shop(const char* list);        // GUNS, SIDEARMS, MELEES, EXTRAS, SLOTS, CAMOS, PICS, BORDERS, CARDS, PACKS

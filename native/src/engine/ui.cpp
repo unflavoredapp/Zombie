@@ -64,6 +64,16 @@ bool Ui::open(const Pack& assets) {
       pics[name] = q;
     }
   }
+  // what emblems are put together from
+  Reader g = assets.get("badges.tex").reader();
+  h = g.take(4);
+  if (h && !std::memcmp(h, "OGSG", 4)) {
+    const int s = g.get<u16>(), l = g.get<u16>(), m = g.get<u16>();
+    signs = g.get<u16>();
+    std::vector<D3D11_SUBRESOURCE_DATA> d;
+    for (int k = 0; k < l; k++) for (int i = 0; i < m; i++) { const u32 w = (u32)(s >> i) / 4; const u8* q = g.take(w * w * 8); if (!q) break; d.push_back({q, w * 8, 0}); }
+    if (d.size() == (size_t)(l * m)) badges = gpu.texture(s, s, DXGI_FORMAT_BC4_UNORM, TU_SHOW, l, m, d.data()); else signs = 0;
+  }
   letters = gpu.texture(SHEET, SHEET, DXGI_FORMAT_R8_UNORM, TU_CHANGE);
   in = gpu.layout("ui_vs", UI_IN, countOf(UI_IN));
   num.make();
@@ -90,7 +100,7 @@ void Ui::flush() {
   num.put(0);
   gpu.state(Gpu::PREMUL, Gpu::D_OFF, Gpu::R_BOTH);
   gpu.use(gpu.vs("ui_vs"), gpu.ps("ui_ps"), in);
-  gpu.psTex(0, bound); gpu.psTex(1, letters.srv); gpu.psTex(2, renderer.blurred().srv);
+  gpu.psTex(0, bound); gpu.psTex(1, letters.srv); gpu.psTex(2, renderer.blurred().srv); gpu.psTex(3, badges.srv);
   UINT st = sizeof(Quad), off = 0;
   gpu.ctx->IASetVertexBuffers(0, 1, &inst.b, &st, &off);
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
@@ -179,6 +189,18 @@ void Ui::pic(Box b, const std::string& name, Ink c, float round, float grey, Box
   if (!p) return;
   float kx = (float)p->w / p->tex.w, ky = (float)p->h / p->tex.h;
   tex(b, p->tex.srv, c, round, grey, {part.x * kx, part.y * ky, part.w * kx, part.h * ky});
+}
+void Ui::badge(Box b, int field, int cut, int sign, Ink one, Ink two, Ink mark, int metal, float alpha) {
+  if (!signs) return;
+  const float s = std::min(b.w, b.h);
+  Quad q{};
+  q.rect = {(b.x + (b.w - s) / 2) * U, (b.y + (b.h - s) / 2) * U, s * U, s * U};
+  q.uv = {0, 0, 1, 1};
+  q.c0 = v4(one); q.c1 = v4(two); q.edge = v4(mark);
+  q.c0.w = alpha; q.c1.w = q.edge.w = 1;
+  q.shape = {(float)std::clamp(field, 0, 8), (float)(std::clamp(cut, 0, 15) + 16 * std::clamp(metal, 0, 3)), 0, 8};
+  q.turn = {0, 0, (float)std::clamp(sign, field > 7 ? 0 : -1, signs - 1), 1};
+  put(q);
 }
 void Ui::strip(Box b, const std::string& name, float slant, Ink c, Box part) {
   const Pic* p = picture(name);

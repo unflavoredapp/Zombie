@@ -1,6 +1,7 @@
 // Everybody in a match, side by side. It hangs from the bar at the top and is as see-through as that: no frame, its sides fade into the picture.
 #include "hud.h"
 #include "social.h"
+#include "clans.h"
 
 static const Ink WHITE{1, 1, 1, 1}, CAPTION{0x9fd3de}, LIT{0x43dcef};
 static std::string upper_(std::string s) { for (auto& c : s) if ((u8)c < 128) c = (char)toupper((u8)c); return s; }
@@ -44,9 +45,11 @@ void Hud::scoreboard(Play& p, float a) {
     if (!ffa) {
       const float is = HEAD > 40 ? 32 : 25;
       const float mx = cx + 19, my = hy - (HEAD > 40 ? 7 : 5.6f), nx = std::max(cx + 41, mx + is * 0.62f + 10);   // (over the badges, over the names)
-      if (war) flag({mx - is * 0.62f, my - is * 0.35f, is * 1.24f, is * 0.7f}, team, a);
+      const Clan* own = p.ranked ? clans.get(team == (p.mine.team & 1) ? clans.ours : p.foe) : nullptr;      // (one clan against another)
+      if (own) own->em.draw({mx - is * 0.6f, my - is * 0.6f, is * 1.2f, is * 1.2f}, own->level(), a);
+      else if (war) flag({mx - is * 0.62f, my - is * 0.35f, is * 1.24f, is * 0.7f}, team, a);
       else { ui.glow({mx - is * 0.36f, my - is * 0.36f, is * 0.72f, is * 0.72f}, t.fade(0.26f * a), 12, 12); ui.pic({mx - is / 2, my - is / 2, is, is}, "sign-" + std::to_string(team), t.mixed(WHITE, 0.42f).fade(a)); }
-      ui.text(nx, hy, upper_(sideName(team, p.mode)), F_SAIRA_BOLD, HEAD > 40 ? 19 : 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
+      ui.text(nx, hy, own ? upper_(own->name) : upper_(sideName(team, p.mode)), F_SAIRA_BOLD, HEAD > 40 ? 19 : 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
       if (end) wide(cx + w - 14, hy + 2.5f, std::to_string(p.board.score[team]), 24, WHITE.fade(a), RIGHT_);
     } else ui.text(cx + 14, hy, "FREE-FOR-ALL", F_SAIRA_BOLD, 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
     beam({cx - 12, y + HEAD - 4, w + 24, 1.3f}, t.fade(0.75f * a), 0.3f);
@@ -67,7 +70,9 @@ void Hud::scoreboard(Play& p, float a) {
       float nx = bx + 8;
       if (ffa) { ui.text(nx + 13, ty, std::to_string(k + 1), F_SAIRA_BOLD, fs - 1.5f, CAPTION.fade(0.75f * na), RIGHT_); nx += 22; }
       rank(nx, by + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
-      ui.text(nx + is + (many ? 7 : 11), ty, ui.cut(q->name, F_SAIRA_BOLD, fs, col(bx, 0) - nx - is - (many ? 28 : 36)), F_SAIRA_BOLD, fs, (four || pal ? Ink(0xb9ffc8) : WHITE).fade(na), LEFT_, 0, 1);
+      nx += is + (many ? 7 : 11);
+      if (const std::string g = clans.tagOf(q->name); !g.empty()) nx += ui.text(nx, ty, g, F_SAIRA_BOLD, fs, (clans.mate(q->name) || me ? Ink(0xffd97a) : CAPTION).fade(0.92f * na), LEFT_, 0, 1) + (many ? 3 : 5);
+      ui.text(nx, ty, ui.cut(q->name, F_SAIRA_BOLD, fs, col(bx, 0) - nx - (many ? 18 : 25)), F_SAIRA_BOLD, fs, (four || pal ? Ink(0xb9ffc8) : WHITE).fade(na), LEFT_, 0, 1);
       const int V[4] = {q->kills, q->assists, q->deaths, std::max(1, q->ping)};
       for (int i = 0; i < n; i++) ui.text(col(bx, i), ty, std::to_string(V[i]), i == 3 ? F_SAIRA : F_SAIRA_BOLD, i == 3 ? fs - 2 : fs, (i == 0 ? WHITE : i == 3 ? q->ping > 120 ? Ink(0xffb27a) : CAPTION : Ink(0xcfe3ea)).fade(na), RIGHT_, 0, 1);
     }

@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "social.h"
 #include "crowd.h"
+#include "clans.h"
 #include "../base/jobs.h"
 #include <ctime>
 #include <set>
@@ -45,6 +46,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   rec = {}; recRow = recLives = 0; recHit = -1;
   rec.map = map_; rec.mode = MODES[md].id; rec.level0 = profile.level();
   klass = profile.klass;
+  warDelta = bonus = bonusPct = 0;
   fronts.clear(); tickets = 0; order = -1; asked = -2; deployAt = AT_BASE; frontT = 99;
   clearOut();
   def = {};
@@ -57,6 +59,7 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
   for (auto& n : people.names) xpOf[n] = people.of(n).xp;
   std::set<std::string> friends;
   for (auto& n : social.those(FRIENDS)) friends.insert(n);
+  if (const Clan* c = clans.mine()) for (auto& q : c->men) if (!q.name.empty()) friends.insert(q.name);     // (and on the side of our clan mates)
   sim->go([this, kit, name, xp, players, xpOf, friends]() mutable {
     if (!data || data->id != mapId) {
       auto d = std::make_unique<MapData>();
@@ -72,21 +75,22 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     m.start(def);
     loading = 0.7f;
     // whoever is in it already, and a place for us on the side that is short
-    bool on = !into_.who.empty(), ffa = def.mode == M_FFA;
+    const bool seats = !into_.who.empty(), on = seats && !into_.fresh, ffa = def.mode == M_FFA;
     Rng r(def.seed);
     RoomOf room = into_;
-    if (on) while ((int)room.who.size() >= players + spect) room.who.pop_back();
+    if (seats) while ((int)room.who.size() >= players + spect) room.who.pop_back();
     else room.fill(r, players - 1 + spect);
     int n[2] = {0, 0};
     // (on the side our friends are on: if that one is full, one who is no friend goes over to the other)
     int side = 0, with[2] = {0, 0};
-    if (!ffa && !spect) {
+    if (!ffa && !spect && !room.fresh) {
       for (auto& s : room.who) if (friends.count(s.name)) with[s.team & 1]++;
       side = with[0] != with[1] ? with[1] > with[0] : 0;
     }
     for (auto& s : room.who) n[s.team]++;
     if (!ffa && with[0] != with[1]) { if (n[side] >= (players + 1) / 2) for (auto& s : room.who) if ((s.team & 1) == side && !friends.count(s.name)) { s.team ^= 1; n[side]--; n[side ^ 1]++; break; } }
     else side = n[0] <= n[1] ? 0 : 1;
+    if (room.fresh) side = room.side & 1;
     Player* p = m.add(name, ffa ? 0 : side, false);
     me = p->id;
     p->picked = on || spect;             // (what is on already waits for nobody)
@@ -124,7 +128,7 @@ void Play::leave() {
   } else m.heightsBack();
   if (ranked) {
     if (show != NONE && show != LOADING && !awarded && !spect) rankedDone(false);
-    ranked = false;
+    ranked = false; foe = -1;
   }
   if (show != NONE && show != LOADING) {
     if (!awarded && recLives > 0) keep(MatchRec::LEFT);
@@ -138,9 +142,12 @@ void Play::leave() {
     if (!spect && m.phase == Match::OVER && me < (int)m.pl.size()) {
       std::vector<std::string> ours, theirs;
       for (auto& p : m.pl) if (p.used && p.bot) (m.def.mode != M_FFA && p.team == m.pl[me].team ? ours : theirs).push_back(p.name);
-      social.played(m.def.mode == M_FFA ? theirs : ours, theirs, m.def.mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team);
+      const bool won = m.def.mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team;
+      social.played(m.def.mode == M_FFA ? theirs : ours, theirs, won);
+      clans.played(m.def.mode == M_FFA ? theirs : ours, won || rec.k > 1.4f * rec.d + 4);
     }
   }
+  clans.save();
   crowd.begin(false);
   stage.leave();
   sound.quiet();
@@ -429,12 +436,8 @@ void Play::happened(double t, const Ev& e) {
   }
 }
 void Play::rankedDone(bool won) {
-  if (!profile.inClan()) return;
-  const float expect = 1.0f / (1.0f + std::pow(10.0f, (foeRank - profile.clanRank) / 400.0f));
-  profile.clanRank = clampv(profile.clanRank + (int)std::lround(32.0f * ((won ? 1.0f : 0.0f) - expect)), 100, 3000);
-  if (won) profile.clanWins++; else profile.clanLosses++;
-  profile.save();
-  logf("clan: %s %s [%s], rating %d", won ? "beat" : "lost to", foeClan.c_str(), foeTag.c_str(), profile.clanRank);
+  const int us = me < (int)m.pl.size() ? m.pl[me].team & 1 : 0;
+  warDelta = clans.fought(foe, won, m.score[us], m.score[us ^ 1], mode);
 }
 void Play::award() {
   if (spect) { bestId = m.best; sound.here("win", {.vol = 0.6f, .delay = 0.4f, .bus = BUS_MUSIC}); return; }
@@ -442,6 +445,13 @@ void Play::award() {
   bool won = mode == M_FFA ? m.winner == me : m.winner == m.pl[me].team;
   if (won) profile.st.wins++; else if (m.winner >= 0) profile.st.losses++;
   if (ranked) rankedDone(won);
+  // (what our clan pays on top: by its level, and once more for a clan mate on our side)
+  if (const Clan* c = clans.mine()) {
+    bonusPct = c->perk();
+    for (auto& q : m.pl) if (q.used && q.id != me && (mode == M_FFA || q.team == m.pl[me].team) && clans.mate(q.name)) { bonusPct += Clans::WITH; break; }
+    bonus = rec.xp * bonusPct / 100;
+    rec.xp += bonus; profile.xp += (u32)bonus; xpNow = profile.xp;
+  }
   bestId = m.best;
   keep(won ? MatchRec::WON : m.winner >= 0 ? MatchRec::LOST : MatchRec::DRAWN);
   sound.here(won ? "win" : "lose", {.vol = 0.8f, .delay = 0.4f, .bus = BUS_MUSIC});

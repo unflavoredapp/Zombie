@@ -1,5 +1,6 @@
 #include "screens.h"
 #include "lobby.h"
+#include "../game/clans.h"
 #include "gm.h"
 #include "../game/people.h"
 #include "../game/app.h"
@@ -197,7 +198,8 @@ void Screens::loading(float veil) {
   // ---- what it is called, and what it takes to win
   const float foot = H - 78, side = 168, top = foot - 22 - side;
   ui.text(x, foot - 52, upper(play.mapName), F_OSWALD, 58, Ink(0xffffff, V), LEFT_, 0.02f, 2.2f);
-  ui.text(x + 2, foot - 22, play.ranked ? "Ranked  [" + profile.clanTag + "]  against  " + play.foeClan + "  [" + play.foeTag + "]" : MODES[play.mode].goal, F_SAIRA, 16, Ink(play.ranked ? GOLD : 0xd3e1e9, V), LEFT_, 0.01f, 1.1f);
+  const Clan *own = play.ranked ? clans.mine() : nullptr, *foe = play.ranked ? clans.get(play.foe) : nullptr;
+  ui.text(x + 2, foot - 22, own && foe ? "Clan war:  " + own->name + "  against  " + foe->name : MODES[play.mode].goal, F_SAIRA, 16, Ink(play.ranked ? GOLD : 0xd3e1e9, V), LEFT_, 0.01f, 1.1f);
   auto pane = [&](Box b, float a = 1) { ui.panel(b, {Ink(0x081018, 0.78f * a * V), Ink(0x050b10, 0.86f * a * V), 0, 1, Ink(LINE, 0.55f * a * V)}); };
   // ---- ...from above
   Box m{W - x - side, top, side, side};
@@ -258,7 +260,8 @@ void Screens::loading(float veil) {
       Box b{W - x - (2 - k) * cw - (1 - k) * 10, y0, cw, 34 + n * rh + 6};
       pane(b, a);
       ui.rect({b.x, b.y, b.w, 2.4f}, tone.fade(a));
-      ui.text(b.x + 12, b.y + 23, ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(sideName(k, play.mode)) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
+      if (own && foe) (k ? foe : own)->em.draw({b.x + b.w - 62, b.y + 5, 25, 25}, (k ? foe : own)->level(), a);
+      ui.text(b.x + 12, b.y + 23, own && foe ? ui.cut(upper((k ? foe : own)->name), F_SAIRA_BOLD, 12, b.w - 80) : ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(sideName(k, play.mode)) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
       if (!ffa) ui.text(b.x + b.w - 12, b.y + 23, std::to_string(s[k].size()), F_SAIRA_BOLD, 12, Ink(DIM, a), RIGHT_);
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
@@ -266,7 +269,9 @@ void Screens::loading(float veil) {
         if (more && i == n - 1) { ui.textIn({b.x + 12, y, b.w - 24, rh}, "and " + std::to_string(s[k].size() - n + 1) + " more", F_SAIRA, 13, Ink(DIM, a), LEFT_); break; }
         if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
         Hud::rank(b.x + 10, y + 3, 19, q.level, a);
-        ui.textIn({b.x + 37, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 80), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
+        const std::string g = clans.tagOf(q.name);
+        const float gw = g.empty() ? 0 : ui.textIn({b.x + 37, y, 80, rh}, g, F_SAIRA, 13.5f, Ink(0xffd97a, a), LEFT_) + 4;
+        ui.textIn({b.x + 37 + gw, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 72 - gw), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
         ui.textIn({b.x, y, b.w - 12, rh}, std::to_string(q.level), F_SAIRA, 12.5f, Ink(DIM, a), RIGHT_);
       }
     }
@@ -569,7 +574,8 @@ void Screens::ended(float dt) {
   float a = sat(t * 4);
   ui.text(W / 2, 62, title, F_OSWALD, 48, c.fade(a), MID_, 0.05f, 2);
   const Player* best = play.bestId >= 0 && play.bestId < (int)play.pl.size() ? &play.pl[play.bestId] : nullptr;
-  if (best) ui.text(W / 2, 82, "Best of the match: " + best->name + "  \xC2\xB7  " + std::to_string(best->kills) + " kills", F_SAIRA, 13.5f, Ink(0xcfe0e8, a), MID_, 0, 1);
+  if (play.ranked && clans.mine()) ui.text(W / 2, 82, "Clan rating " + thousands(clans.mine()->rating) + "  (" + (play.warDelta >= 0 ? "+" : "") + std::to_string(play.warDelta) + ")", F_SAIRA_BOLD, 14, Ink(play.warDelta >= 0 ? 0x7fe3a8 : 0xff9d8c, a), MID_, 0, 1);
+  else if (best) ui.text(W / 2, 82, "Best of the match: " + best->name + "  \xC2\xB7  " + std::to_string(best->kills) + " kills", F_SAIRA, 13.5f, Ink(0xcfe0e8, a), MID_, 0, 1);
   hud.scoreboard(play, sat(t * 3 - 0.3f));
   // what it brought
   if (!play.spect) {
@@ -578,14 +584,16 @@ void Screens::ended(float dt) {
   ui.pane({x - 46, y, w + 92, 58}, Ink(0x0a2c36, 0.86f), Ink(0x0a2c36, 0.86f), {76, 8, 76, 8}, a);
   hud.rank(x + 12, y + 8, 34, l.level, 1, dashesOf(profile.xp));
   ui.text(x + 58, y + 22, rankName(l.level), F_SAIRA_BOLD, 14, Ink(0xffffff, a));
-  ui.text(x + w - 14, y + 22, "+" + thousands(play.mine.xp) + " XP    +" + thousands(play.mine.xp / 10) + " dinar", F_SAIRA_BOLD, 13, Ink(GOLD, a), RIGHT_);
+  if (play.bonus > 0) ui.text(x + 58, y + 51, "With " + thousands(play.bonus) + " XP from your clan (" + std::to_string(play.bonusPct) + "%)", F_SAIRA, 12, Ink(0xffd97a, a), LEFT_, 0, 1);
+  ui.text(x + w - 14, y + 22, "+" + thousands(play.mine.xp + play.bonus) + " XP    +" + thousands((play.mine.xp + play.bonus) / 10) + " dinar", F_SAIRA_BOLD, 13, Ink(GOLD, a), RIGHT_);
   ui.rect({x + 58, y + 34, w - 72, 5}, Ink(0x22313c)); ui.rect({x + 58, y + 34, (w - 72) * l.frac() * smooth(0.4f, 1.8f, t), 5}, Ink(CYAN));
   }
-  bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, play.spect ? "Watch the next one" : "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
+  bool next = button({W / 2 - 214, ui.H - 52, 208, 36}, play.spect ? "Watch the next one" : play.ranked ? "Back to the clan" : "Next match", S_MAIN, 14), out = button({W / 2 + 6, ui.H - 52, 208, 36}, "Back to the lobby", S_PLAIN, 14);
   float left = 25 - t;
   if (play.bestReel()) { float rx = W / 2 - 414; rx += keyCap(rx, ui.H - 33.6f, "R", 10.5f) + 7; ui.text(rx, ui.H - 29, "Watch the best play", F_SAIRA, 13, Ink(0x9fb6c2), LEFT_, 0, 1); }
   if (left < 10 && left > 0) ui.text(W / 2 + 222, ui.H - 29, "Lobby in " + std::to_string((int)std::ceil(left)), F_SAIRA, 12, Ink(0x9fb6c2), LEFT_, 0, 1);
   if (next && play.spect) { play.again_(); return; }
+  if (next && play.ranked) { leaveMatch(); lobby.clanPage(); return; }
   if (next) { Mode m = play.mode; std::string id = play.mapId; int n = (int)play.pl.size(); play.start(m, id, n, 0.5f); return; }
   if (out || left <= 0) leaveMatch();
   (void)dt;

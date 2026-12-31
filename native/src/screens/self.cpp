@@ -33,7 +33,7 @@ void Lobby::self(Box b) {
   Box q{c.x + 10, c.y + 10, 84, 84};
   ui.pic(q, "pic-" + std::to_string(clampv(profile.pic, 0, 11))); ui.pic(q, "border-" + std::to_string(clampv(profile.border, 0, 9)));
   const float x = c.x + 112;
-  ui.text(x, c.y + 38, profile.name, F_SAIRA_BOLD, 26, Ink(0xffffff), LEFT_, 0, 1.4f);
+  { float nx = x; if (const Clan* o = clans.mine()) { nx += ui.text(x, c.y + 38, "[" + o->tag + "]", F_SAIRA_BOLD, 26, Ink(GOLD), LEFT_, 0, 1.4f) + 9; o->em.draw({c.x + c.w - 312, c.y + 9, 86, 86}, o->level()); } ui.text(nx, c.y + 38, profile.name, F_SAIRA_BOLD, 26, Ink(0xffffff), LEFT_, 0, 1.4f); }
   Hud::rank(x, c.y + 50, 34, l.level, 1, dashesOf(profile.xp));
   ui.text(x + 46, c.y + 64, rankName(l.level), F_SAIRA_BOLD, 15, Ink(0xffffff), LEFT_, 0, 1.2f);
   ui.text(x + 46, c.y + 81, "Level " + std::to_string(l.level) + "   " + thousands(l.into) + " / " + thousands(l.need) + " XP", F_SAIRA, 13, Ink(0xdbe7ee), LEFT_, 0, 1.2f);

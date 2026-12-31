@@ -54,8 +54,9 @@ class Play {
   void open(const Pack* assets, const Pack* maps);
   void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr, bool look = false, const std::string& whom = "");  // into: a match that is on already; look: only to watch it, whom first of all
   bool ranked = false;                     // a clan match: the rating moves when it ends
-  int foeRank = 1000;
-  std::string foeTag, foeClan;
+  int foe = -1;                            // against which clan
+  int warDelta = 0;                        // what it did to our rating
+  int bonus = 0, bonusPct = 0;             // what the clan has added to what we earned
   void rankedDone(bool won);
   bool spect = false;                      // we have no place in it: we watch
   std::string follow;                      // whom
