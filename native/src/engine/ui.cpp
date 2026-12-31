@@ -356,6 +356,20 @@ float Ui::textIn(Box b, std::string_view s, Fnt f, float size, Ink c, Align a, f
   float x = a == LEFT_ ? b.x : a == RIGHT_ ? b.x + b.w : b.x + b.w / 2;
   return text(x, b.y + (b.h + cap(f, size)) / 2, s, f, size, c, a, spread, shadow);
 }
+static float tagSize(float size) { return std::max(7.6f, size * 0.60f); }
+float Ui::namedWidth(std::string_view name, std::string_view tag, Fnt f, float size, float spread) {
+  return width(name, f, size, spread) + (tag.empty() ? 0 : size * 0.09f + width(tag, F_SAIRA_BOLD, tagSize(size)));
+}
+float Ui::named(float x, float y, std::string_view name, std::string_view tag, Fnt f, float size, Ink c, Ink t, Align a, float most, float spread, float shadow) {
+  const float ts = tagSize(size), tw = tag.empty() ? 0 : size * 0.09f + width(tag, F_SAIRA_BOLD, ts);
+  const std::string n = most > 0 ? cut(name, f, size, most - tw) : std::string(name);
+  const float nw = width(n, f, size, spread), all = nw + tw;
+  if (a == MID_) x -= all / 2; else if (a == RIGHT_) x -= all;
+  text(x, y, n, f, size, c, LEFT_, spread, shadow);
+  // (its head a little over the name's)
+  if (!tag.empty()) text(x + all - tw + size * 0.09f, y - cap(f, size) * 1.14f + cap(F_SAIRA_BOLD, ts), tag, F_SAIRA_BOLD, ts, t, LEFT_, 0, shadow);
+  return all;
+}
 std::string Ui::cut(std::string_view s, Fnt f, float size, float most) {
   if (width(s, f, size) <= most) return std::string(s);
   std::string o;

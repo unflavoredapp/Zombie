@@ -71,8 +71,7 @@ void Hud::scoreboard(Play& p, float a) {
       if (ffa) { ui.text(nx + 13, ty, std::to_string(k + 1), F_SAIRA_BOLD, fs - 1.5f, CAPTION.fade(0.75f * na), RIGHT_); nx += 22; }
       rank(nx, by + rh / 2 - is * 0.60f, is, q->level, na, dashesOf(q->xpAll));
       nx += is + (many ? 7 : 11);
-      if (const std::string g = clans.tagOf(q->name); !g.empty()) nx += ui.text(nx, ty, g, F_SAIRA_BOLD, fs, (clans.mate(q->name) || me ? Ink(0xffd97a) : CAPTION).fade(0.92f * na), LEFT_, 0, 1) + (many ? 3 : 5);
-      ui.text(nx, ty, ui.cut(q->name, F_SAIRA_BOLD, fs, col(bx, 0) - nx - (many ? 18 : 25)), F_SAIRA_BOLD, fs, (four || pal ? Ink(0xb9ffc8) : WHITE).fade(na), LEFT_, 0, 1);
+      ui.named(nx, ty, q->name, clans.tagOf(q->name), F_SAIRA_BOLD, fs, (four || pal ? Ink(0xb9ffc8) : WHITE).fade(na), (clans.mate(q->name) || me ? Ink(0xffd97a) : CAPTION).fade(0.95f * na), LEFT_, col(bx, 0) - nx - (many ? 18 : 25), 0, 1);
       const int V[4] = {q->kills, q->assists, q->deaths, std::max(1, q->ping)};
       for (int i = 0; i < n; i++) ui.text(col(bx, i), ty, std::to_string(V[i]), i == 3 ? F_SAIRA : F_SAIRA_BOLD, i == 3 ? fs - 2 : fs, (i == 0 ? WHITE : i == 3 ? q->ping > 120 ? Ink(0xffb27a) : CAPTION : Ink(0xcfe3ea)).fade(na), RIGHT_, 0, 1);
     }

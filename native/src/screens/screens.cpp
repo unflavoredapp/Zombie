@@ -269,9 +269,8 @@ void Screens::loading(float veil) {
         if (more && i == n - 1) { ui.textIn({b.x + 12, y, b.w - 24, rh}, "and " + std::to_string(s[k].size() - n + 1) + " more", F_SAIRA, 13, Ink(DIM, a), LEFT_); break; }
         if (q.me) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(CYAN, 0.26f * a)); else if (i & 1) ui.rect({b.x + 1, y, b.w - 2, rh}, Ink(0xffffff, 0.03f * a));
         Hud::rank(b.x + 10, y + 3, 19, q.level, a);
-        const std::string g = clans.tagOf(q.name);
-        const float gw = g.empty() ? 0 : ui.textIn({b.x + 37, y, 80, rh}, g, F_SAIRA, 13.5f, Ink(0xffd97a, a), LEFT_) + 4;
-        ui.textIn({b.x + 37 + gw, y, b.w - 80, rh}, ui.cut(q.name, q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, b.w - 72 - gw), q.me ? F_SAIRA_BOLD : F_SAIRA, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), LEFT_);
+        const Fnt f_ = q.me ? F_SAIRA_BOLD : F_SAIRA;
+        ui.named(b.x + 37, y + (rh + ui.cap(f_, 13.5f)) / 2, q.name, clans.tagOf(q.name), f_, 13.5f, Ink(play.spect && q.name == play.follow ? 0xffd97a : q.pal ? 0x7fe3a8 : 0xeaf2f6, a), Ink(0xffd97a, a), LEFT_, b.w - 72);
         ui.textIn({b.x, y, b.w - 12, rh}, std::to_string(q.level), F_SAIRA, 12.5f, Ink(DIM, a), RIGHT_);
       }
     }

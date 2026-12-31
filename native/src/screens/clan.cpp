@@ -42,8 +42,7 @@ void Lobby::clanHead(Box h, const Clan& c) {
   ui.unclip();
   c.em.draw({h.x + 16, h.y + 9, 98, 98}, lv);
   const float x = h.x + 134;
-  const float nw = ui.text(x, h.y + 44, c.name, F_OSWALD, 31, Ink(0xffffff), LEFT_, 0.01f, 1.4f);
-  ui.text(x + nw + 13, h.y + 43, "[" + c.tag + "]", F_SAIRA_BOLD, 19, Ink(GOLD), LEFT_, 0.01f, 1.2f);
+  ui.named(x, h.y + 44, c.name, "-" + c.tag, F_OSWALD, 31, Ink(0xffffff), Ink(GOLD), LEFT_, 0, 0.01f, 1.4f);
   ui.text(x, h.y + 66, ui.cut(c.motto.empty() ? "No motto yet" : c.motto, F_SAIRA, 14, 470), F_SAIRA, 14, Ink(0xdbe7ee, c.motto.empty() ? 0.5f : 1), LEFT_, 0, 1);
   const float w = ui.text(x, h.y + 93, "Level " + std::to_string(lv), F_SAIRA_BOLD, 14, Ink(0xffffff), LEFT_, 0, 1) + 12;
   ui.rect({x + w, h.y + 85, 220, 5}, Ink(0x0a1016, 0.75f)); ui.rect({x + w, h.y + 85, 220 * c.way(), 5}, Ink(CYAN));
@@ -424,8 +423,7 @@ void Lobby::clanList(Box b, bool joins) {
     const int no = clans.place(c.id);
     ui.text(r.x + C[0], ty, std::to_string(no), F_OSWALD, 16, Ink(no == 1 ? 0xffd23a : no == 2 ? 0xd5dee4 : no == 3 ? 0xd98b4e : 0xb4c8d3), MID_);
     c.em.draw({r.x + C[1] - 4, r.y + 4, 38, 38}, c.level());
-    const float gw = ui.text(r.x + C[1] + 45, ty, "[" + c.tag + "]", F_SAIRA_BOLD, 14, Ink(GOLD));
-    ui.text(r.x + C[1] + 52 + gw, ty, ui.cut(c.name, F_SAIRA_BOLD, 14.5f, C[2] - C[1] - 66 - gw), F_SAIRA_BOLD, 14.5f, Ink(0xffffff));
+    ui.named(r.x + C[1] + 45, ty, c.name, "-" + c.tag, F_SAIRA_BOLD, 14.5f, Ink(0xffffff), Ink(GOLD), LEFT_, C[2] - C[1] - 59);
     ui.text(r.x + C[2] + 4, ty, std::to_string(c.level()), F_SAIRA_BOLD, 14, Ink(0xe6eff4)); ui.text(r.x + C[3], ty, std::to_string(c.men.size()) + " / " + std::to_string(c.most()), F_SAIRA, 14, Ink(0xd6e3ea));
     ui.text(r.x + C[4], ty, std::to_string(c.wins) + " / " + std::to_string(c.losses), F_SAIRA, 14, Ink(0xd6e3ea)); ui.text(r.x + C[5], ty, thousands(c.rating), F_SAIRA_BOLD, 15, Ink(0xffd97a));
     ui.text(r.x + C[6], ty, entryOf(c), F_SAIRA, 13, Ink(c.entry == 0 ? 0x7fe3a8 : c.entry == 1 ? 0xd6e3ea : 0x8ea6b4)); if (c.entry < 2 && c.from > 1) ui.text(r.x + C[7], ty, "from level " + std::to_string(c.from), F_SAIRA, 12.5f, Ink(profile.level() < c.from ? 0xff9d8c : 0x8ea6b4));
@@ -459,7 +457,7 @@ void Lobby::clanNone(Box b) {
       Box q{b.x + i * (w + 10), y, w, 66};
       ui.panel(q, {Ink(0x33290f, 0.97f), Ink(0x1c160a, 0.97f), 0, 1.2f, Ink(0xb8923a, 0.9f)});
       c->em.draw({q.x + 9, q.y + 8, 50, 50}, c->level());
-      ui.text(q.x + 70, q.y + 27, ui.cut("[" + c->tag + "] " + c->name, F_SAIRA_BOLD, 14, w - 230), F_SAIRA_BOLD, 14, Ink(0xffffff)); ui.text(q.x + 70, q.y + 46, ui.cut(clans.offers[i].by + " invites you", F_SAIRA, 12.5f, w - 230), F_SAIRA, 12.5f, Ink(0xffd97a));
+      ui.named(q.x + 70, q.y + 27, c->name, "-" + c->tag, F_SAIRA_BOLD, 14, Ink(0xffffff), Ink(GOLD), LEFT_, w - 230); ui.text(q.x + 70, q.y + 46, ui.cut(clans.offers[i].by + " invites you", F_SAIRA, 12.5f, w - 230), F_SAIRA, 12.5f, Ink(0xffd97a));
       if (button({q.x + q.w - 156, q.y + 19, 72, 28}, "Join", S_GOLD, 13)) { clans.offer(i, true); return; }
       if (button({q.x + q.w - 80, q.y + 19, 70, 28}, "No", S_PLAIN, 13)) { clans.offer(i, false); return; }
     }
@@ -622,10 +620,9 @@ void Lobby::clanMake(Box b) {
     Box q{sx, ry + 9, sw, 2 * s - 4};
     ui.panel(q, {Ink(0x0a2c36, 0.95f), Ink(0x0a2c36, 0.95f), 0, 1, Ink(LINE, 0.45f)});
     e.draw({q.x + 14, q.y + 18, 54, 54}, c ? c->level() : 1);
-    const std::string g = "[" + (anew ? cl.tag.empty() ? "TAG" : cl.tag : c->tag) + "]";
+    const std::string g = "-" + (anew ? cl.tag.empty() ? std::string("TAG") : cl.tag : c->tag);
     Hud::rank(q.x + 82, q.y + 34, 19, profile.level(), 1, dashesOf(profile.xp));
-    const float gw = ui.text(q.x + 109, q.y + 49, g, F_SAIRA_BOLD, 14, Ink(GOLD));
-    ui.text(q.x + 114 + gw, q.y + 49, ui.cut(profile.name, F_SAIRA_BOLD, 14, sw - 126 - gw), F_SAIRA_BOLD, 14, Ink(0xffffff));
+    ui.named(q.x + 109, q.y + 49, profile.name, g, F_SAIRA_BOLD, 14, Ink(0xffffff), Ink(GOLD), LEFT_, sw - 121);
   }
   ry += 2 * s + 30;
   label(x, "Symbol"); ui.text(x + w, ry, "Symbols: game-icons.net by Lorc, Delapouite and others, CC BY 3.0", F_SAIRA, 10.5f, Ink(0x5f7a8a), RIGHT_);

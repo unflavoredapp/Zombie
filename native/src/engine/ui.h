@@ -48,6 +48,9 @@ class Ui {
   float cap(Fnt f, float size) const;              // how tall its capitals are
   float textIn(Box b, std::string_view s, Fnt f, float size, Ink c, Align a = MID_, float spread = 0, float shadow = 0);  // in the middle of its height
   std::string cut(std::string_view s, Fnt f, float size, float most);
+  // somebody's name, and at its upper corner, small, the tag of his clan ("-TAG"; none: the name alone). most: no wider than that (0: as wide as it is). Gives how wide
+  float named(float x, float y, std::string_view name, std::string_view tag, Fnt f, float size, Ink c, Ink t, Align a = LEFT_, float most = 0, float spread = 0, float shadow = 0);
+  float namedWidth(std::string_view name, std::string_view tag, Fnt f, float size, float spread = 0);
   std::vector<std::string> wrap(std::string_view s, Fnt f, float size, float most);
 
   void clip(Box b);

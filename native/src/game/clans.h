@@ -55,7 +55,7 @@ class Clans {
   const Clan* get(int id) const { return id >= 0 && id < (int)all.size() && !all[(size_t)id].name.empty() ? &all[(size_t)id] : nullptr; }
   int of(const std::string& n) const;                      // whose clan (-1: nobody's)
   const Clan* clanOf(const std::string& n) const { return get(of(n)); }
-  std::string tagOf(const std::string& n) const { const Clan* c = clanOf(n); return c ? "[" + c->tag + "]" : ""; }
+  std::string tagOf(const std::string& n) const { const Clan* c = clanOf(n); return c ? "-" + c->tag : ""; }        // (as it stands at the corner of a name: ui.named)
   bool mate(const std::string& n) const { return ours >= 0 && of(n) == ours; }
   ClanRank rank() const { const Clan* c = mine(); const ClanMan* m = c ? c->man("") : nullptr; return m ? m->rank : ROOKIE; }
   const std::vector<int>& ladder() const;                  // all of them, the best first

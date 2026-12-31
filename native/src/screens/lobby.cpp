@@ -171,15 +171,7 @@ void Lobby::top(bool& sets) {
   ui.panel({x, 0, 47, 58}, {Ink(0x1b2733), Ink(0x0b1118)});
   for (int i = 0; i < 6; i++) ui.rect({x + i * 3.9f, 58 + i * 1.3f, 47 - i * 7.8f, 1.5f}, Ink(0x0b1118));
   hud.rank(x + 7, 9, 33, l.level, 1, dashesOf(profile.xp));
-  {
-    float nx = x + 262;
-    if (profile.inClan()) {
-      const std::string tag = "[" + profile.clanTag + "]";
-      ui.text(nx, 18, tag, F_SAIRA_BOLD, 13, Ink(GOLD), RIGHT_, 0, 1);
-      nx -= ui.width(tag, F_SAIRA_BOLD, 13) + 6;
-    }
-    ui.text(nx, 18, ui.cut(profile.name, F_SAIRA_BOLD, 15, std::max(40.0f, nx - (x + 58))), F_SAIRA_BOLD, 15, Ink(0xffffff), RIGHT_, 0, 1);
-  }
+  ui.named(x + 262, 18, profile.name, profile.inClan() ? "-" + profile.clanTag : "", F_SAIRA_BOLD, 15, Ink(0xffffff), Ink(GOLD), RIGHT_, 204, 0, 1);
   char b[16];
   std::snprintf(b, sizeof b, "Lv.%02d", l.level);
   ui.text(x + 55, 33, b, F_SAIRA, 12, Ink(BRIGHT));
@@ -363,7 +355,7 @@ void Lobby::room(Box b) {
         if (social.bond(p.name) == FRIENDS) ui.pic({q.x + q.w - 112, y + 11 + c_, 13, 13}, "ico-star", Ink(GOLD));
         if (clicked(r)) meet(p.name);
         hud.rank(r.x + 12, y + 6 + c_, 18, lv, 1, dashesOf(people.xpOf(p.name)));
-        ui.text(r.x + 40, y + 22 + c_, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); { const std::string g = clans.tagOf(p.name); const float gw = g.empty() ? 0 : ui.text(r.x + 90, y + 22 + c_, g, F_SAIRA_BOLD, 14, Ink(GOLD)) + 5; ui.text(r.x + 90 + gw, y + 22 + c_, ui.cut(p.name, F_SAIRA_BOLD, 14, q.w - 206 - gw), F_SAIRA_BOLD, 14, Ink(0xffffff)); }
+        ui.text(r.x + 40, y + 22 + c_, "Lv." + std::string(lv < 10 ? "0" : "") + std::to_string(lv), F_SAIRA, 12.5f, Ink(BRIGHT)); ui.named(r.x + 90, y + 22 + c_, p.name, clans.tagOf(p.name), F_SAIRA_BOLD, 14, Ink(0xffffff), Ink(GOLD), LEFT_, q.w - 206);
         ui.text(q.x + q.w - 62, y + 22 + c_, std::to_string(p.kills), F_SAIRA_BOLD, 14, Ink(0xffffff), RIGHT_); ui.text(q.x + q.w - 18, y + 22 + c_, std::to_string(p.deaths), F_SAIRA, 14, Ink(0xa9c0cd), RIGHT_);
       } else if (s == mine && i == (int)row[s].size()) { ui.panel(r, {Ink(0x12384c, 0.6f), Ink(0x12384c, 0.6f), 0, 1, Ink(CYAN)}); ui.textIn(r, "Your place", F_SAIRA_BOLD, 14, Ink(BRIGHT)); }
       y += rh;
@@ -536,7 +528,7 @@ void Lobby::best(Box b) {
     std::snprintf(kd, sizeof kd, "%.2f", s.kills / (float)std::max(1, s.deaths));
     ui.text(x + C[0], ty, std::to_string(i + 1), F_SAIRA_BOLD, 14, Ink(i < 3 ? GOLD : 0xffffff), MID_);
     hud.rank(x + C[1], r.y + 6, 18, lv, 1, dashesOf(s.xp)); ui.text(x + C[1] + 26, ty, std::to_string(lv), F_SAIRA, 13.5f, Ink(BRIGHT));
-    { const std::string n = me ? profile.name : l[i].first; const Clan* o = clans.clanOf(n); float nx = x + C[2]; if (o) { o->em.draw({nx, r.y + 5, 24, 24}, o->level()); nx += 31; nx += ui.text(nx, ty, "[" + o->tag + "]", F_SAIRA_BOLD, 14, Ink(GOLD)) + 5; } ui.text(nx, ty, n, F_SAIRA_BOLD, 14, Ink(0xffffff)); }
+    { const std::string n = me ? profile.name : l[i].first; const Clan* o = clans.clanOf(n); float nx = x + C[2]; if (o) { o->em.draw({nx, r.y + 5, 24, 24}, o->level()); nx += 31; } ui.named(nx, ty, n, o ? "-" + o->tag : "", F_SAIRA_BOLD, 14, Ink(0xffffff), Ink(GOLD)); }
     const std::string V[4] = {thousands(s.kills), kd, std::to_string(s.wins), thousands(s.xp)};
     for (int k = 0; k < 4; k++) ui.text(col(k), ty, V[k], F_SAIRA, 13.5f, Ink(k == 3 ? 0xffffff : 0xc7d6de), MID_);
   }

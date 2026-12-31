@@ -103,7 +103,7 @@ void Lobby::foot(float x, float w, float dt) {
       const float SZ = 13.5f, RH = 19, PAD = 5, NAME = 25;
       if (channelN != social.channel.size() || (!social.channel.empty() && channelLast != social.channel.back().text) || channelRows.size() != social.channel.size()) {
         channelRows.clear();
-        for (auto& s : social.channel) { const std::string g = s.system ? "" : clans.tagOf(s.name); channelRows.push_back(ui.wrap(s.text, F_SAIRA, SZ, v.w - NAME - 24 - ui.width(s.name, F_SAIRA_BOLD, SZ) - (g.empty() ? 0 : ui.width(g, F_SAIRA_BOLD, SZ) + 5))); }
+        for (auto& s : social.channel) { const std::string g = s.system ? "" : clans.tagOf(s.name); channelRows.push_back(ui.wrap(s.text, F_SAIRA, SZ, v.w - NAME - 24 - ui.namedWidth(s.name, g, F_SAIRA_BOLD, SZ))); }
       }
       float all = 4;
       for (auto& r : channelRows) all += std::max<size_t>(1, r.size()) * RH + PAD;
@@ -124,7 +124,7 @@ void Lobby::foot(float x, float w, float dt) {
             continue;
           }
           const std::string g = s.system ? "" : clans.tagOf(s.name);
-          const float gw = g.empty() ? 0 : ui.width(g, F_SAIRA_BOLD, SZ) + 5, nw = ui.width(s.name, F_SAIRA_BOLD, SZ) + gw;
+          const float nw = ui.namedWidth(s.name, g, F_SAIRA_BOLD, SZ);
           Box nb{v.x, ly, nw + NAME + 4, RH + 2};
           bool hot = !s.mine && ui.hot(nb);
           // (what is said to us stands out)
@@ -132,8 +132,7 @@ void Lobby::foot(float x, float w, float dt) {
           else if (us.size() > 2 && lowered(s.text).find(us) != std::string::npos) { ui.rect({v.x - 4, ly - 1, v.w - 4, h}, Ink(0xffb02e, 0.13f)); ui.rect({v.x - 4, ly - 1, 2, h}, Ink(GOLD)); }
           const u32 xp = s.mine ? profile.xp : people.xpOf(s.name);
           Hud::rank(v.x + 2, ly + 0.5f, 17, levelAt(xp).level, 1, dashesOf(xp));
-          if (gw > 0) ui.text(v.x + NAME, ly + 14.5f, g, F_SAIRA_BOLD, SZ, Ink(GOLD));
-          ui.text(v.x + NAME + gw, ly + 14.5f, s.name, F_SAIRA_BOLD, SZ, Ink(s.mine ? 0xffffff : hot ? 0xd9f1ff : BRIGHT)); if (hot) ui.rect({v.x + NAME, ly + 17, nw, 1}, Ink(BRIGHT));
+          ui.named(v.x + NAME, ly + 14.5f, s.name, g, F_SAIRA_BOLD, SZ, Ink(s.mine ? 0xffffff : hot ? 0xd9f1ff : BRIGHT), Ink(GOLD)); if (hot) ui.rect({v.x + NAME, ly + 17, nw, 1}, Ink(BRIGHT));
           for (size_t k = 0; k < rows.size(); k++) ui.text(v.x + NAME + nw + 9, ly + 14.5f + k * RH, rows[k], F_SAIRA, SZ, Ink(0xdce8ee));
           if (!s.mine && clicked(nb)) meet(s.name);
           if (hot) { const std::string lv = "Level " + std::to_string(levelAt(xp).level); const float tw = ui.width(lv, F_SAIRA_BOLD, 11.5f) + 14; ui.panel({v.x + NAME + nw + 6, ly, tw, 18}, {Ink(0x1d4a66), Ink(0x12324a), 2, 1, Ink(CYAN)}); ui.textIn({v.x + NAME + nw + 6, ly, tw, 18}, lv, F_SAIRA_BOLD, 11.5f, Ink(0xffffff)); }
@@ -158,7 +157,7 @@ void Lobby::foot(float x, float w, float dt) {
         if (hot) ui.rect(r, Ink(0x1f5a80, 0.6f)); else ui.rect(r, Ink(0x122230, 0.6f));
         int lv = people.level(l[i].first);
         Hud::rank(r.x + 7, r.y + (rh - 3) / 2 - 8, 14, lv, 1, dashesOf(people.xpOf(l[i].first)));
-        { const std::string g = clans.tagOf(l[i].first); const float gy = r.y + (l[i].second ? 13.5f : 17), gw = g.empty() ? 0 : ui.text(r.x + 29, gy, g, F_SAIRA_BOLD, 13, Ink(GOLD)) + 4; ui.text(r.x + 29 + gw, gy, ui.cut(l[i].first, F_SAIRA_BOLD, 13, cw - 60 - gw), F_SAIRA_BOLD, 13, Ink(0xffffff)); }
+        ui.named(r.x + 29, r.y + (l[i].second ? 13.5f : 17), l[i].first, clans.tagOf(l[i].first), F_SAIRA_BOLD, 13, Ink(0xffffff), Ink(GOLD), LEFT_, cw - 60);
         if (l[i].second) ui.text(r.x + 29, r.y + 26, ui.cut(l[i].second->name, F_SAIRA, 11, cw - 60), F_SAIRA, 11, Ink(DIM));
         if (social.bond(l[i].first) == FRIENDS) ui.pic({r.x + r.w - 19, r.y + (rh - 3) / 2 - 6, 12, 12}, "ico-star", Ink(GOLD));
         if (clicked(r)) meet(l[i].first);
@@ -317,7 +316,7 @@ void Lobby::person(float dt) {
   ui.shade({top.x, top.y, top.w * 0.86f, top.h}, Ink(0x050a10, 0.93f), Ink(0x050a10, 0.15f)); ui.panel({top.x, top.y + 62, top.w, 64}, {Ink(0x050a10, 0), Ink(0x050a10, 0.78f)});
   Box pic{x + 18, y + 18, 92, 92};
   ui.pic(pic, "pic-" + std::to_string(f.pic)); ui.pic(pic, "border-" + std::to_string(f.border));
-  ui.text(x + 126, y + 52, n, F_SAIRA_BOLD, 26, Ink(0xffffff), LEFT_, 0, 1.4f);
+  ui.named(x + 126, y + 52, n, clans.tagOf(n), F_SAIRA_BOLD, 26, Ink(0xffffff), Ink(GOLD), LEFT_, 0, 0, 1.4f);
   Ink c;
   std::string at = whereIs(n, c);
   ui.panel({x + 127, y + 66, 8, 8}, {c, c, 4}); ui.text(x + 141, y + 75, at, F_SAIRA, 13.5f, Ink(0xdfeaf0), LEFT_, 0, 1.2f);
@@ -339,8 +338,7 @@ void Lobby::person(float dt) {
     ui.panel(q, {Ink(0x142534, 0.9f), Ink(0x0c1720, 0.9f), 0, 1, Ink(LINE, 0.5f)});
     if (o) {
       o->em.draw({q.x + 9, q.y + 4, 42, 42}, o->level());
-      const float gw = ui.text(q.x + 62, q.y + 22, "[" + o->tag + "]", F_SAIRA_BOLD, 14, Ink(GOLD));
-      ui.text(q.x + 68 + gw, q.y + 22, o->name, F_SAIRA_BOLD, 14, Ink(0xffffff));
+      ui.named(q.x + 62, q.y + 22, o->name, "-" + o->tag, F_SAIRA_BOLD, 14, Ink(0xffffff), Ink(GOLD));
       const ClanMan* m = o->man(n);
       ui.text(q.x + 62, q.y + 39, std::string(m ? CLAN_RANKS[m->rank] : "") + "  \xC2\xB7  clan level " + std::to_string(o->level()) + ", rating " + thousands(o->rating), F_SAIRA, 12.5f, Ink(DIM));
     } else ui.text(q.x + 14, q.y + 30, "In no clan", F_SAIRA, 13.5f, Ink(DIM));

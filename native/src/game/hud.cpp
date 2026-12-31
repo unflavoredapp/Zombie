@@ -606,7 +606,7 @@ void Hud::card(Play& p, const Player& q, float x, float bottom, float s, float a
   const float pw = 73.6f * s, aw = 320 * s, rw = 62.4f * s, gap = 6.4f * s, all = pw + gap + aw + gap + rw, cx = x - all / 2, cy = bottom - pw;
   Ink w = WHITE.fade(a);
   const Clan* own = clans.clanOf(q.name);
-  { const float gw = own ? ui.text(cx, cy - 9 * s, "[" + own->tag + "]", F_OSWALD, 17.6f * s, Ink(0xffd97a, a), LEFT_, 0, 1.2f) + 6 * s : 0; ui.text(cx + gw, cy - 9 * s, q.name, F_OSWALD, 17.6f * s, w, LEFT_, 0, 1.2f); }
+  ui.named(cx, cy - 9 * s, q.name, own ? "-" + own->tag : "", F_OSWALD, 17.6f * s, w, Ink(0xffd97a, a), LEFT_, 0, 0, 1.2f);
   ui.pic({cx, cy, pw, pw}, "pic-" + std::to_string(clampv(q.pic, 0, 11)), w); ui.pic({cx, cy, pw, pw}, "border-" + std::to_string(clampv(q.border, 0, 9)), w);
   Box art{cx + pw + gap, cy, aw, pw};
   std::string strip = "strip-" + std::to_string(clampv(q.card, 0, 9));

@@ -33,7 +33,7 @@ struct Profile {
   long long dinar() const { return (long long)(xp / 10) + extraDinar - spent; }
   int level() const { return levelAt(xp).level; }
   bool inClan() const { return !clanTag.empty() && !clan.empty(); }
-  std::string shown() const { return inClan() ? name + "  [" + clanTag + "]" : name; }
+  std::string shown() const { return inClan() ? name + " -" + clanTag : name; }
   // ---- the shop's lists (out of the weapons' own file)
   static const Json& shop(const char* list);        // GUNS, SIDEARMS, MELEES, EXTRAS, SLOTS, CAMOS, PICS, BORDERS, CARDS, PACKS
   static const Json& parts(int slot);               // optic muzzle grip mag
