@@ -48,6 +48,7 @@ static const struct { const char* what; std::vector<const char*> say; } MORE[] =
   {"gmEyes3", {"watch and learn {n}", "take notes {n}", "come in and stop me {n}"}},
   {"gmEyes4", {"{n} tell me what im doing wrong", "dont judge the aim today {n}"}},
   {"gmEyes5", {"hi {n}", "oh no the gm is looking", "act normal act normal"}},
+  {"helped", {"ty {n}", "thanks doc", "{n} you legend", "good medic", "back up, ty", "love a medic who actually revives", "saved me {n}"}},
   {"us0", {"fr", "so true", "W"}}, {"us1", {"nobody asked {n}", "less typing {n}", "ok {n}"}}, {"us2", {"is {n} ok", "thats what a bot would say"}}, {"us3", {"prove it {n}", "come at me {n}"}}, {"us4", {"eh not really", "source?"}}, {"us5", {"lol", "yeah", "haha true"}},
 };
 void Chat::load(const Json& w, const std::string& map) {
@@ -57,6 +58,7 @@ void Chat::load(const Json& w, const std::string& map) {
   for (auto& q : MORE) { for (auto* s : q.say) lines[q.what].push_back(s); if (!std::strncmp(q.what, "gm", 2)) hot.insert(q.what); }
   for (const char* q : {"dare", "bait", "bit", "cooking"}) hot.insert(q);
   for (auto& s : w["team"].list()) team.insert(s.str());
+  team.insert("helped");
   for (auto& s : w["sore"].list()) hot.insert(s.str());
   for (auto& p : w["places"][map].list()) places.push_back({p[0].f(), p[1].f(), p[2].f(), p[3].f(), p[4].str()});
 }
@@ -204,6 +206,7 @@ void Chat::fell(Player& p, Player* by, bool head, bool blast) {
   else if (head) say(by, "head", w, 0.16f);
   else say(by, w.p.empty() ? "got" : "gotAt", w, 0.16f);
 }
+void Chat::helped(Player& p, Player& by) { if (!m) return; Words w; w.n = by.name; int id = p.id; say(&p, "helped", w, by.bot ? 0.45f : 1.5f, [this, id] { return m->pl[id].alive; }); }
 void Chat::round(int won) { for (int t : {0, 1}) say(one(t), t == won ? "won" : "lost", {}, 0.55f); }
 void Chat::armed(Player* p, const std::string& where) {
   Words w;
