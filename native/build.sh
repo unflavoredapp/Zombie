@@ -8,13 +8,13 @@ here=$(cd "$(dirname "$0")" && pwd); cd "$here"
 OBJ=${OG_OBJ:-/tmp/og-obj}; COOKED=${OG_COOKED:-/tmp/cooked}
 T=x86_64-w64-mingw32; CXX=$T-g++-posix
 FLAGS="-std=c++20 -O2 -msse4.2 -mavx -mfma -mf16c -ffast-math -Wall -Wextra -Wno-cast-function-type -Wno-missing-field-initializers -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D__USE_MINGW_ANSI_STDIO=1 -D_WIN32_WINNT=0x0A00 -DLAID_OUT"
-CORE="base/base world/map world/materials world/surfaces"
+CORE="base/base world/map world/materials world/surfaces world/plants"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
-ENGINE="engine/gpu engine/render engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
-MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat"
-GAME="game/armory game/arms game/bodies game/profile game/people game/social game/stage game/storm game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/people screens/shop"
+ENGINE="engine/gpu engine/render engine/land engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
+MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war"
+GAME="game/armory game/arms game/bodies game/profile game/people game/social game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/people screens/shop"
 LAUNCHER="launcher/main"
-MAPS="harrow meridian kestrel frostpeak pelican"
+MAPS="valley harrow meridian kestrel frostpeak pelican"
 
 compile() {  # those older than their source or any header
   local newest=$(find src -name '*.h' -printf '%T@\n' | sort -n | tail -1) f o list=
@@ -58,7 +58,7 @@ game)
   LIBS="-ld3d11 -ldxgi -luuid -lgdi32 -lole32 -ldwmapi -lavrt -lwinmm -lshell32"
   C=$COOKED
   # (what changes often lies apart from what is large)
-  data look news.json=data/news.json tips.json=data/tips.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/tints.bin
+  data look news.json=data/news.json tips.json=data/tips.json $C/shaders.bin $C/words.json $C/burst.tex $C/puff.tex $C/more.tex $C/plants.tex $C/tints.bin
   data screens $C/fonts.bin $C/ui.pics
   data textures $C/surfaces.tex $C/guns.tex $C/soldiers.tex $C/fx.tex $C/tints.bin
   data models $C/models.bin $C/arms.bin $C/bodies.bin $C/rides.bin $C/rides.tex

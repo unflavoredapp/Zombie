@@ -629,6 +629,7 @@ bool Play::frame(float dt, bool keys) {
   if (show == JOIN) { e.cam = overview(); }
   if (show == LIVE) { e.who = me; e.live = true; }
 #if defined(DEV)
+  if (devSafe && me < (int)m.pl.size()) m.pl[me].guardT = 3;
   if (show == LIVE && devCam.fov > 0) { m.pl[me].guardT = 3; e.who = NOONE; e.live = false; e.cam = devCam; }
   else if (show == LIVE && tailOf >= 0 && tailOf < (int)b.all.size()) {
     m.pl[me].guardT = 3;
@@ -740,6 +741,8 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   if (w == "die") { int k = (int)x; m.pl[me].guardT = 0; m.phase = Match::PLAY; m.hurt(m.pl[me], 200, k, m.pl[k].held().item, y > 0, normalize(m.pl[me].p - m.pl[k].p + vec3(0, 0.01f, 0)), m.pl[me].eyeAt()); }
   if (w == "look") yaw = x * PI / 180, pitch = y * PI / 180, p.yaw = yaw, p.pitch = pitch;
   if (w == "goal") m.goal = (int)x;
+  if (w == "safe") devSafe = x > 0;
+  if (w == "own") { if ((size_t)x < m.war.fronts.size()) { Front& f = m.war.fronts[(size_t)x]; f.owner = (int)y; f.hold = y < 0 ? 0 : y > 0 ? 1.0f : -1.0f; f.since = 30; } }   // one of the places the war is for: whose
   if (w == "pack") { p.slot[5] = {}; p.slot[5].item = x < 1 ? guns.claymore : x < 2 ? guns.betty : guns.pipe; p.slot[5].spare = 2; }   // a charge into the sixth slot
   if (w == "bomb" && x > 2.5f) {   // 3: one of our side with it in his hands, two metres before us
     m.phase = Match::PLAY; m.phaseT = 0; m.clock = 170; m.attackers = p.team; m.bomb = {};

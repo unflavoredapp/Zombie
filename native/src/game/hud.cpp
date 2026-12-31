@@ -242,7 +242,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
   if (stage.eyes.live) me.yaw = stage.eyes.yaw;
   float cx = 0, cz = 0, mx = metres, mz = metres * b.h / b.w;
   const bool wide = p.map()->country();
-  if (all && wide) { mx = std::max(2 * A["hx"].f(60) + 8, (2 * A["hz"].f(60) + 30) * b.w / b.h); mz = mx * b.h / b.w; cx = 0; cz = -8; }
+  if (all && wide) { mx = std::max(2 * A["hx"].f(60) + (b.w < 1.3f * b.h ? -56 : 8), (2 * A["hz"].f(60) + 30) * b.w / b.h); mz = mx * b.h / b.w; cx = 0; cz = -8; }
   else if (all) { mx = mz = W; cx = cz = 0; }
   else { cx = clampv(me.p.x, -A["hx"].f(60) - 5 + mx / 2, A["hx"].f(60) + 5 - mx / 2); cz = clampv(me.p.z, -A["hz"].f(60) - 5 + mz / 2, A["hz"].f(60) + 5 - mz / 2); if (mx > 2 * A["hx"].f(60) + 10) cx = 0; if (mz > 2 * A["hz"].f(60) + 10) cz = 0; }
   auto at = [&](vec3 q, float& x, float& y) { x = b.x + ((q.x - cx) / mx + 0.5f) * b.w; y = b.y + ((q.z - cz) / mz + 0.5f) * b.h; return x > b.x + 2 && y > b.y + 2 && x < b.x + b.w - 2 && y < b.y + b.h - 2; };
@@ -262,7 +262,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     if (B.s == Match::Bomb::CARRIED && B.by < (int)stage.now.size()) q = stage.now[B.by].p;
     if (know && B.s <= Match::Bomb::ARMED && at(q, x, y)) ui.panel({x - 3.6f, y - 3.6f, 7.2f, 7.2f}, {Ink(0xff5a3a), Ink(0xff5a3a), 0, 0, {}, 0, PI / 4});
   }
-  if (p.mode == M_WAR) {
+  auto marks = [&] {
     // (how far each of them reaches, and its letter: at the edge, for those that lie further off)
     for (auto& f : p.fronts) {
       const bool in = at(f.at, x, y);
@@ -272,7 +272,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
       const float rr = all ? 11.0f : in ? 8.5f : 7.2f;
       frontMark(clampv(x, b.x + rr + 3, b.x + b.w - rr - 3), clampv(y, b.y + rr + 3, b.y + b.h - rr - 3), rr, f, p.mine.team, in ? 1 : 0.8f);
     }
-  }
+  };
   // an arrow the way one looks
   auto arrow = [&](float yaw, float s, Ink edge, Ink ink) {
     float c = std::cos(-yaw), sn = std::sin(-yaw);
@@ -289,6 +289,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     const bool four = p.mode == M_WAR && p.pl[i].squad == p.mine.squad;
     arrow(o.yaw, (all ? 6.2f : 5.4f) * (four ? 1 : small), shot ? Ink(0xffd34d) : four ? Ink(0xffffff, 0.95f) : pal ? Ink(0x04240f, 0.95f) : Ink(0x06182c, 0.95f), pal ? Ink(0x35f07c) : Ink(0x4aa6ff));
   }
+  if (p.mode == M_WAR) marks();
   if (p.show == Play::LIVE || (me.f & O_ALIVE && stage.eyes.who != NOONE && (p.mode != M_FFA && me.team == p.mine.team))) {
     at(me.p, x, y);
     arrow(me.yaw, all ? 8.0f : 7.0f, Ink(0x101a20, 0.95f), WHITE);
@@ -476,7 +477,7 @@ void Hud::aim(Play& p) {
       if (c.mag == 0 && c.spare == 0) ui.text(X, Y + 58, "NO AMMO", F_SAIRA_BOLD, 13, Ink(0xff6a55), MID_, 0.04f, 1);
       else if (c.mag <= std::max(1, guns.magOf(*d, c.parts) / 5)) { float a = 0.65f + 0.35f * std::sin(ui.time * 7); std::string t = "Reload"; float w = ui.width(t, F_SAIRA_BOLD, 13); keyCap(X - w / 2 - 20, Y + 54, settings.label(A_RELOAD), 10, a); ui.text(X - w / 2 + 2, Y + 58.5f, t, F_SAIRA_BOLD, 13, Ink(0xffe2b0, a), LEFT_, 0.02f, 1); }
     }
-    if (p.mine.guardT > 0 && p.mine.actT <= 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
+    if (p.mine.guardT > 0 && !p.devSafe && p.mine.actT <= 0 && p.board.phase != Match::WARMUP) ui.text(X, ui.H * 0.76f, "Protected " + std::to_string((int)std::ceil(p.mine.guardT)), F_SAIRA_BOLD, 13, Ink(0x9fe8ff), MID_, 0.02f, 1);
   }
 }
 // green over one's own, red over whoever is in sight; a name and a badge over the one looked at
@@ -799,7 +800,7 @@ void Hud::draw(Play& p, float fps) {
     if (p.mode == M_BOMB) ui.text(X, y + 56, "Click for the next one. You are back next round", F_SAIRA, 11, Ink(0xcfdade), MID_, 0, 1);
   }
   if (p.bigMap && !p.classScreen) {
-    float s = std::min(ui.H - 120, ui.W - 120), sw = p.map()->country() ? std::min(ui.W - 80, s * 1.40f) : s;
+    float s = std::min(ui.H - 120, ui.W - 120), sw = p.map()->country() ? std::min(ui.W - 80, (s - 30) * 1.322f) : s;
     Box b{ui.W / 2 - sw / 2, p.map()->country() ? 100.0f : 70.0f, sw, p.map()->country() ? s - 30 : s};
     ui.panel({b.x - 3, b.y - 3, b.w + 6, b.h + 6}, {Ink(0x060c10, 0.95f), Ink(0x060c10, 0.95f), 0, 1, Ink(0x4e8c9e, 0.8f)});
     minimap(p, b, 0, true, true);

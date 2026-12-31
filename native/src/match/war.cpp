@@ -306,6 +306,7 @@ void Match::troops() {
   if (war.troops.empty()) {
     int most = 0;
     for (auto& p : pl) most = std::max(most, p.squad + 1);
+    war.pushT[0] = t + rng.f(55, 80); war.pushT[1] = t + rng.f(55, 80);      // (first everybody takes what lies nearest)
     war.troops.assign((size_t)most * 2, {});
     for (size_t k = 0; k < war.troops.size(); k++) { war.troops[k].team = k >= (size_t)most; war.troops[k].kind = (int)(k % 3); war.troops[k].next = t + 0.05f * k; }
   }
@@ -356,7 +357,7 @@ void Match::troops() {
     const bool ours = F.owner == T.team;
     const float d = std::min(1200.0f, war.lanes.far((int)f, T.kind, T.mid));
     const bool push = (int)f == war.push[T.team];
-    float s = (ours ? F.in[T.team ^ 1] ? 88.0f : 18.0f : F.owner < 0 ? 104.0f : 98.0f) - d * (push ? 0.11f : 0.19f) - also * (ours ? 24.0f : push ? 4.0f : 15.0f) + (push ? 30 : 0) + rng.f(0, 26);
+    float s = (ours ? F.in[T.team ^ 1] ? 88.0f : 18.0f : F.owner < 0 ? 104.0f : 98.0f) - d * (push ? 0.11f : 0.19f) - (push ? also < 6 ? also * 4.0f : 24 + (also - 6) * 26.0f : also * (ours ? 24.0f : 15.0f)) + (push ? 30 : 0) + rng.f(0, 26);
     if ((int)f == T.goal && !done) s += 22;
     if (s > bs) bs = s, best = (int)f;
   }

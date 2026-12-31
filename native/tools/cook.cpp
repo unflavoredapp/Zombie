@@ -189,6 +189,8 @@ struct Cook {
   MapData& m;
   const Place& place;
   bool quick;
+  bool mid = false;      // (between quick and all of it)
+  template <class T> T much(T a, T b, T c) const { return quick ? a : mid ? b : c; }
   Sky sky;
   Tracer T;
   std::vector<Curve> curves;
@@ -300,7 +302,7 @@ struct Cook {
       }
     });
     std::vector<Rect> rects;
-    float all = place.density * (quick ? 0.5f : 1);
+    float all = place.density * much(0.5f, 0.75f, 1.0f);
     // (what lies past where anybody gets to is lit more coarsely, and so is what is out in the open, and what shines itself)
     std::vector<float> dense(n, all);
     const Json& ar = m.meta["arena"];
@@ -699,7 +701,7 @@ struct Cook {
     m.env.sunDir = sky.def.sun;
     m.env.sun = sky.sunLight();
     vec3 L = sky.def.sun;
-    int sunRays = quick ? 4 : 16, few = quick ? 16 : 64, many = quick ? 48 : 256, spp = quick ? 1 : 4;
+    int sunRays = much(4, 8, 16), few = much(16, 24, 64), many = much(48, 96, 256), spp = much(1, 2, 4);
     // ---- what is inside something else is no place for light
     std::atomic<int> bad{0};
     everyTexel([&](size_t k, Rng&) {
@@ -733,7 +735,7 @@ struct Cook {
     for (size_t k = 0; k < E.size(); k++) E[k] = lampE[k];
     for (size_t k = 0; k < vE.size(); k++) vE[k] = vLamp[k];
     hand();
-    int passes = quick ? 2 : 4;
+    int passes = much(2, 3, 4);
     for (int pass = 0; pass < passes; pass++) {
       bool last = pass == passes - 1;
       int rays = last ? many : few;
@@ -768,12 +770,12 @@ struct Cook {
         // (the middle of what is lit: a little towards the sun, out of its own crown)
         auto sun = [&](float h) {
           float s = 0;
-          const int n = quick ? 6 : 16;
+          const int n = much(6, 9, 16);
           for (int i = 0; i < n; i++) { float a = r.f() * TAU, o = std::sqrt(r.f()) * z.y * 0.8f; vec3 p{q[0] + std::cos(a) * o + S.x * z.y * 1.1f, q[1] + h + S.y * z.y * 0.7f, q[2] + std::sin(a) * o + S.z * z.y * 1.1f}; p.y = std::max(p.y, m.groundAt(p.x, p.z) + 0.3f); s += !T.blocked(p, S, 1500, &r); }
           return s / n;
         };
         float open = 0;
-        const int n = quick ? 12 : 32;
+        const int n = much(12, 20, 32);
         for (int i = 0; i < n; i++) { vec3 d = r.onBall(); d.y = std::fabs(d.y); vec3 p = vec3(q[0], q[1] + z.x * 0.6f, q[2]) + d * vec3(z.y * 1.25f, z.x * 0.5f, z.y * 1.25f); open += !T.blocked(p, d, 200, &r); }
         const float v[4] = {sun(z.x * 0.12f), sun(z.x * 0.5f), sun(z.x * 0.92f), open / n};
         u32 o = 0;
@@ -879,8 +881,8 @@ struct Cook {
     flashing = true;
     std::vector<vec3> e(E.size()), v(vE.size());
     Bf.assign(E.size(), {}); vBf.assign(vE.size(), {});
-    for (int pass = 0; pass < (quick ? 2 : 4); pass++) {
-      const int rays = pass == (quick ? 1 : 3) ? many : few;
+    for (int pass = 0; pass < much(2, 3, 4); pass++) {
+      const int rays = pass == much(1, 2, 3) ? many : few;
       everyTexel([&](size_t k, Rng& r) { vec3 d; gather(pos[k] + nrm[k] * 0.008f, nrm[k], rays, r, e[k], d); });
       everyVert([&](size_t k, Rng& r) { vec3 d; gather(vP[k] + vN[k] * 0.012f, vN[k], rays / 2, r, v[k], d); });
       for (size_t k = 0; k < Bf.size(); k++) Bf[k] = ok[k] == 1 ? alb[k] * e[k] : vec3();
@@ -897,7 +899,7 @@ struct Cook {
       vec3 p = g.from + vec3((i % g.nx) * g.step, ((i / g.nx) % g.ny) * g.stepY, (i / (g.nx * g.ny)) * g.step);
       if (T.inside(p, -0.02f)) { g.v[(size_t)i * 7 + 6] = -1; return; }
       float sum = 0;
-      const int n = quick ? 32 : 96;
+      const int n = much(32, 56, 96);
       for (int k = 0; k < n; k++) { float y = 1 - 2 * (k + r.f()) / n, a = k * 2.399963f, q = std::sqrt(std::max(0.0f, 1 - y * y)); sum += luma(seen(p, {std::cos(a) * q, y, std::sin(a) * q}, r)); }
       g.v[(size_t)i * 7 + 6] = std::sqrt(sat(sum / n * 1.4f));
     }, 32);
@@ -952,7 +954,7 @@ struct Cook {
     g.v.assign(n * 7, 0);
     std::vector<u8> good(n);
     if (counted) m.probeShare.assign(n, Share{});
-    int rays = quick ? 32 : 128;
+    int rays = much(32, 64, 128);
     jobs().each((int)n, [&](int i) {
       Rng r(i * 31ull + 5);
       vec3 p = g.from + vec3((i % g.nx) * g.step, ((i / g.nx) % g.ny) * g.stepY, (i / (g.nx * g.ny)) * g.step);
@@ -980,7 +982,7 @@ struct Cook {
       if (dl > 0.95f) d = d * (0.95f / dl);
       float* o = &g.v[(size_t)i * 7];
       o[0] = mean.x; o[1] = mean.y; o[2] = mean.z; o[3] = d.x; o[4] = d.y; o[5] = d.z;
-      o[6] = sunAtSpot(p, sky.def.sun, quick ? 4 : 12, r);
+      o[6] = sunAtSpot(p, sky.def.sun, much(4, 8, 12), r);
       good[i] = far > rays / 8;
     }, 32);
     // (inside a wall: as it is beside it)
@@ -1186,9 +1188,9 @@ struct Cook {
 int main(int argc, char** argv) {
   if (argc < 4) return 1;
   std::string raw = argv[1], sfc = argv[2], out = argv[3];
-  bool quick = false;
+  bool quick = false, mid = false;
   std::vector<std::string> want;
-  for (int i = 4; i < argc; i++) if (std::string(argv[i]) == "--quick") quick = true; else want.push_back(argv[i]);
+  for (int i = 4; i < argc; i++) if (std::string(argv[i]) == "--quick") quick = true; else if (std::string(argv[i]) == "--mid") mid = true; else want.push_back(argv[i]);
   readSurfaces(sfc);
   if (!readModels(raw + "/props.raw")) { std::printf("no models\n"); return 1; }
   // (each of them with less to it as well, for far off)
@@ -1225,6 +1227,7 @@ int main(int argc, char** argv) {
     std::printf("%s: %zu parts\n", p.id, m.parts.size());
     m.groundMat = (u16)matOf(p.ground);
     Cook c(m, p, quick);
+    c.mid = mid;
     c.skyTable();
     m.env.fogFar = p.fogFar; m.env.exposure = p.exposure;
     vec3 rim;

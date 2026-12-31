@@ -821,7 +821,7 @@ void Renderer::world(const View& v) {
   mark("world");
   if (reefSolid) reefSolid();
   if (moreSolid) { moreSolid(); mark("models"); }
-  if (land.on()) { land.solid(dark && !ways.ownDepth); mark("land"); }
+  if (land.on()) { land.solid(dark && !ways.ownDepth); mark("far"); }
   // ---- the sky behind it
   gpu.targets(color.rtv[0], depth.dsv[0], rw, rh);
   gpu.state(Gpu::SOLID, Gpu::D_TEST, Gpu::R_BOTH);

@@ -64,7 +64,7 @@ void Screens::intro(float dt) {
   auto rise = [&](float at, float long_) { float u = 1 - sat((nameT - at) / long_); return 1 - u * u * u; };
   ui.rect({0, 0, W, H}, Ink(0x05090d, 1 - sat(out * 1.4f)));
   static const struct { const char *pic, *title, *say; float middle; } P[3] = {
-      {"load-harrow-1", "EVERYTHING BREAKS", "Walls, roofs, cars. Make your own way in.", 0.45f}, {"intro-guns", "MAKE IT YOURS", "Camos and attachments on every gun you carry.", 0.5f}, {"load-meridian-2", "THREE WAYS TO FIGHT", "Team Deathmatch, Free For All, Search & Destroy.", 0.553f}};
+      {"load-valley-0", "60 AGAINST 60", "Seven points in one valley. Take them and hold them.", 0.5f}, {"intro-guns", "MAKE IT YOURS", "Camos and attachments on every gun you carry.", 0.5f}, {"load-harrow-1", "EVERYTHING BREAKS", "Walls, roofs, cars. Make your own way in.", 0.45f}};
   for (int k = 0; k < 3; k++) {
     const float in = rise(0.08f + 0.16f * k, 0.5f), way = k == 1 ? 1.0f : -1.0f;
     if (in <= 0) continue;

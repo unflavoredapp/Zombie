@@ -70,6 +70,7 @@ void App::tellPace(float dt) {
   auto at = [&](double k) { return took[std::min(n - 1, (size_t)(k * n))]; };
   std::string how;
   for (auto& s : gpu.spent) if (s.ms > 0.15f) { char b[64]; std::snprintf(b, sizeof b, " %s %.1f", s.what, s.ms); how += b; }
+  { const double n_ = std::max(1, spentN) / 1000.0; logf("pace: this processor: playing %.2f ms, who is where %.2f, telling the card %.2f, screens %.2f", spentOn[0] / n_, spentOn[1] / n_, spentOn[2] / n_, spentOn[3] / n_); for (double& s : spentOn) s = 0; spentN = 0; }
   logf("pace: %.0f a second, a frame %.1f ms, 99%% under %.1f, worst %.1f; card %.1f ms (%s), match %.2f ms, %d draws, %d triangles, %d x %d at %d%%, quality %d", 1000 * n / sum, sum / n, at(0.99), took.back(), gpu.spentAll, how.c_str(), play.simMs, renderer.draws, renderer.tris, window.w, window.h, renderer.q.scale, settings.quality);
   took.clear();
 }
@@ -197,6 +198,7 @@ bool App::frame() {
   bool busy = screens_.wantsMouse();
   bool on = play.show != Play::NONE && play.show != Play::LOADING;
   window.hold(on && !busy && window.front && !play.over());
+  const double p0 = now();
 #if defined(DEV)
   if (scene.on) {
     std::vector<std::pair<float, Ev>> now_, later;
@@ -209,6 +211,8 @@ bool App::frame() {
   } else
 #endif
   play.frame(dt, on && !busy && window.front);
+  const double p1 = now();
+  double p2 = p1, p3 = p1;
   on = play.show != Play::NONE && play.show != Play::LOADING;
 
   view.dt = dt; view.time += dt; view.cut = false;
@@ -219,6 +223,7 @@ bool App::frame() {
 #endif
   if (on && drawn) {
     play.draw(view);
+    p2 = now();
 #if defined(DEV)
     if (scene.on) { view.time = 100 + (float)(devT - scene.t0); view.look = scene.look; view.fixedExposure = scene.exposure; for (auto& f : scene.lamps) view.lights.push_back(f); }
 #endif
@@ -227,6 +232,7 @@ bool App::frame() {
     renderer.finish(view);
     for (auto& l : renderer.loose) { l.v.clear(); l.i.clear(); }
     renderer.soften();
+    p3 = now();
   } else if (drawn && play.warming()) {
     view.cut = true;
     play.draw(view);
@@ -262,7 +268,7 @@ bool App::frame() {
     std::snprintf(name_, sizeof name_, "pictures\\%04d-%02d-%02d %02d-%02d-%02d.bmp", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute, s.wSecond);
     if (renderer.picture(besideExe(name_))) { logf("app: %s", name_); sound.here("ui_click", {.vol = 0.8f, .echo = 0, .bus = BUS_SCREEN}); }
   }
-  if (on && drawn) gpu.timeEnd();
+  if (on && drawn) { gpu.timeEnd(); const double p4 = now(); spentOn[0] += p1 - p0; spentOn[1] += p2 - p1; spentOn[2] += p3 - p2; spentOn[3] += p4 - p3; spentN++; }
   // (a screen of the lobby is drawn as often as it is shown and no more: the machine is to keep quiet there)
   if (drawn) gpu.present(settings.vsync || !on ? 1 : 0);
   if (on) { pace(t0); tellPace(dt); keepUp(dt); }
@@ -365,7 +371,7 @@ void App::script() {
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "strip") { strip = w[1]; stripLeft = atoi(w[2]); stripEvery = std::max(1, n > 3 ? atoi(w[3]) : 3); stripAt = stripN = 0; look = true; }
     else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
-    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "pal" || c == "bomb" || c == "strike" || c == "skip" || c == "cam" || c == "lens") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
+    else if (c == "tp" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "pal" || c == "bomb" || c == "strike" || c == "safe" || c == "own" || c == "skip" || c == "cam" || c == "lens") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
     else if (c == "scene") pose(w[1]);
     else if (c == "rest") Sleep((DWORD)(atof(w[1]) * 1000));

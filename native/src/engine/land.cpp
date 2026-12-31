@@ -437,6 +437,7 @@ void Land::solid(bool again) {
   if (!map) return;
   bindPictures(0);
   drawPlants(plantInst, lots, 0, again);
+  renderer.mark("plants");
   // grass: over all of it, since what lies behind it need not be drawn then
   if (!tufts.empty()) {
     gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
@@ -448,7 +449,9 @@ void Land::solid(bool again) {
     gpu.ctx->DrawInstanced((UINT)many * 12, (UINT)tufts.size(), 0, 0);
     renderer.draws++; renderer.tris += many * 4 * (int)tufts.size();
   }
+  renderer.mark("grass");
   drawLand(false, again);
+  renderer.mark("ground");
   gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
   ID3D11Buffer* b[2] = {nullptr, plantInst.b};
   UINT st[2] = {0, sizeof(Inst)}, off[2] = {0, 0};

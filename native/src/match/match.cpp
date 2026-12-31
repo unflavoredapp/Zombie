@@ -62,7 +62,7 @@ void Match::start(const MatchDef& d) {
   // (and where all that leaves a gap, a square of the floor itself)
   if (!d.map->country()) for (float y : {lv, uy}) for (float x = -hx + 6; x < hx - 4; x += 9) for (float z = -hz + 6; z < hz - 4; z += 9) spot(x, y, z);
   war = {};
-  if (d.mode == M_WAR) warBegin();
+  if (d.mode == M_WAR) { warBegin(); places.clear(); for (int k = 0; k < 2; k++) for (auto& f : war.fronts) if ((int)f.ins.size() > k) places.push_back(f.ins[(size_t)k * 7 % f.ins.size()]); }
   chat.begin(this);
 }
 int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }

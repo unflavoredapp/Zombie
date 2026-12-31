@@ -67,6 +67,7 @@ class Play {
   void pals();                             // which of them are friends of ours: with one in it, everything counts twice
   float palsT = 0;
   u32 devPal = 0;
+  bool devSafe = false;                    // (DEV: nothing happens to us)
   int me = 0;
   Mode mode = M_TDM;
   std::string mapId, mapName;

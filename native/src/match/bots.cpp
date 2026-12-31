@@ -431,7 +431,7 @@ void BotMind::think(Match& m, Player& p) {
   if (!p.alive) { way.clear(); hasGoal = holding = false; target = aimAt = NOONE; yaw = p.yaw; pitch = 0; vy = vp = 0; quietT = t; if (rng.chance(0.002f)) p.kit = m.kitFor(p.kit.klass, rng); return; }
   if (p.aliveT < 0.05f) { yaw = p.yaw; pitch = 0; way.clear(); hasGoal = holding = false; nextGoal = 0; lastPos = p.p; stuckT = quietT = t; fleeT = 0; }
   if (t > nextLook) { nextLook = t + rng.f(0.08f, 0.14f); look(m, p); }
-  if (t > nextSweep) { nextSweep = t + rng.f(0.4f, 0.6f); sweep(m, p); }
+  if (t > nextSweep && !m.war.on()) { nextSweep = t + rng.f(0.4f, 0.6f); sweep(m, p); }
   Player* foe = target != NOONE ? &m.pl[target] : nullptr;
   bool fight = foe && foe->alive && foes[target].now;
   const Carry& h = p.held();

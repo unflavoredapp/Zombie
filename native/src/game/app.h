@@ -35,6 +35,7 @@ class App {
   void screens(float dt);
   void pace(double t0);
   void tellPace(float dt);                // how it runs, every so often, into the log
+  double spentOn[5] = {}; int spentN = 0;   // (this processor's time, by what it went on: the match's own part, who is where, telling the card, the screens over it, waiting)
   std::vector<float> took;
   float tookT = 0;
   void keepUp(float dt);                 // the size of the picture, so that it stays smooth (settings.scale 0)
