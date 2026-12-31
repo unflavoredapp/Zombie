@@ -19,7 +19,7 @@ class Hud {
   static void frontMark(float x, float y, float r, const FrontNow& f, int us, float a = 1, bool picked = false);
   static void corners(float x, float y, float r, float a = 1);                       // round the one that is picked
   static void orders(float x, float y, float r, float a = 1);                        // two green arrows at its sides: where our squad is to go
-  static void flag(Box b, int team, float a = 1);                                    // a side's, in the big war
+  static void flag(Box b, int team, float a = 1);                                    // a side's
   static const char* squadName(int k);
   struct MapView { float x = 0, z = 0, across = 1000; };                             // what of the land is seen: its middle, m from side to side
   void field(Play& p, Box M, const MapView& v, float a = 1);                         // the land the big war is fought over, and whom we know of on it
@@ -60,4 +60,4 @@ float keyCap(float x, float y, const std::string& k, float size = 11, float alph
 extern const u32 TEAL;
 Ink teamInk(int team);
 Ink tieInk(int tie);        // FeedLine::byTie
-const char* sideName(int team, int mode);
+const char* sideName(int team);

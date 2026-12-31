@@ -8,9 +8,9 @@
 Hud hud;
 const u32 TEAL = 0x43dcef;
 static const Ink WHITE{1, 1, 1, 1}, GLASS{0x0e3440, 0.72f}, GLASS2{0x1a5866, 0.42f}, EDGE{0x7fe3f2, 0.55f}, DARK{0x060d12, 0.8f};
-// (in the big war ours are blue and theirs red, whichever flag we are under)
-Ink teamInk(int t) { return play.mode == M_WAR && play.show != Play::NONE ? Ink((t & 1) == (play.mine.team & 1) ? 0x62b6ff : 0xff6250) : Ink(TEAMS[t & 1].color); }
-const char* sideName(int t, int m) { return m == M_WAR ? t & 1 ? "Russia" : "United States" : TEAMS[t & 1].name; }
+// (ours are blue and theirs red, whichever flag we are under; to whoever only looks on, the United States are blue)
+Ink teamInk(int t) { return play.show != Play::NONE && !play.spect ? Ink((t & 1) == (play.mine.team & 1) ? 0x62b6ff : 0xff6250) : Ink(TEAMS[t & 1].color); }
+const char* sideName(int t) { return TEAMS[t & 1].name; }
 
 static std::string two(int n) { char b[8]; std::snprintf(b, sizeof b, "%02d", n); return b; }
 static std::string three(int n) { char b[8]; std::snprintf(b, sizeof b, "%03d", clampv(n, 0, 999)); return b; }
@@ -92,8 +92,10 @@ void Hud::top(Play& p) {
     fat(X + dir * 96, Y + 32, n, 26, WHITE, s ? LEFT_ : RIGHT_, -0.05f);
     Box e{X + dir * 73 - 17, Y + 3, 34, 34};
     if (p.ranked) if (const Clan* c = clans.get(ours ? clans.ours : p.foe)) { if (ours) ui.glow({e.x + 5, e.y + 5, 24, 24}, Ink(0xffd97a, 0.28f), 12, 12); c->em.draw(e, c->level(), ours ? 1 : 0.86f); continue; }
-    if (ours) { Ink t = teamInk(s); ui.glow({e.x + 4, e.y + 4, 26, 26}, t.fade(0.34f), 12, 13); ui.pic(e, "sign-" + std::to_string(s), t.mixed(WHITE, 0.35f)); ui.pic(e.in(1.2f), "sign-" + std::to_string(s), WHITE); }
-    else ui.pic(e, "sign-" + std::to_string(s), Ink(0x8fa2a8, 0.5f));
+    // (its flag: a light behind ours)
+    const Box f{X + dir * 72 - 18, Y + 10, 36, 20.4f};
+    if (ours && !p.spect) ui.glow(f.in(-1), teamInk(s).fade(0.55f), 9, 3); else ui.glow(f.in(-0.5f), Ink(0, 0, 0, 0.35f), 5, 2);
+    flag(f, s, ours || p.spect ? 1 : 0.88f);
   }
   // what is played, to how many, how long is left: two plates with a corner off, the upper one's below, the lower one's above
   auto plate = [&](float y, float h, Ink t, Ink f, bool below) {
@@ -511,12 +513,7 @@ void Hud::heads(Play& p) {
       if (!spot(p, t.p + vec3(0, 0.74f, 0), x, y, &l) || l > 120) continue;
       const int side = p.pl[t.by].team & 1;
       const float s = clampv(175.0f / std::max(l, 0.8f), 14.0f, 78.0f), a = 0.92f * (0.94f + 0.06f * std::sin(ui.time * 9));
-      const Box e{x - s / 2, y - s / 2, s, s};
-      if (p.mode == M_FFA) { ui.pic(e, "sign-0", Ink(0.86f, 0.92f, 0.88f, a)); continue; }
-      if (p.mode == M_WAR) { ui.panel({x - s * 0.50f, y - s * 0.30f, s, s * 0.60f}, {Ink(0, 0, 0, 0.4f * a), Ink(0, 0, 0, 0.4f * a), 0, 0, {}, 5}); flag({x - s * 0.46f, y - s * 0.26f, s * 0.92f, s * 0.52f}, side, a); if (t.by == eyes && l > 6) ui.text(x, y + s * 0.3f + 13, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1); continue; }
-      ui.glow(e.in(s * 0.24f), Ink(0.01f, 0.05f, 0.02f, 0.42f * a), s * 0.34f, s * 0.24f); ui.pic({e.x + s * 0.02f, e.y + s * 0.03f, s, s}, "sign-" + std::to_string(side), Ink(0.01f, 0.05f, 0.02f, 0.75f * a)); ui.pic(e, "sign-" + std::to_string(side), Ink(0.88f, 0.94f, 0.90f, a));
-      if (t.by == eyes && l > 6) ui.text(x, y + s / 2 + 11, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1);
-      continue;
+      { ui.panel({x - s * 0.50f, y - s * 0.30f, s, s * 0.60f}, {Ink(0, 0, 0, 0.4f * a), Ink(0, 0, 0, 0.4f * a), 0, 0, {}, 5}); flag({x - s * 0.46f, y - s * 0.26f, s * 0.92f, s * 0.52f}, side, a); if (t.by == eyes && l > 6) ui.text(x, y + s * 0.3f + 13, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xd8ffe0, a), MID_, 0, 1); continue; }
     }
     if (!spot(p, t.p + vec3(0, t.item == guns.claymore ? 0.44f : 0.30f, 0), x, y, &l) || l > 25) continue;
     float s = clampv(1.1f - l / 45, 0.62f, 1.1f);

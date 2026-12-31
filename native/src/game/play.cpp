@@ -725,6 +725,7 @@ bool Play::frame(float dt, bool keys) {
       stage.fovBase = settings.fov;
       stage.begin(data.get(), &m.world, def.seed);
       moment(b);
+      lineTeam = m.pl[me].team & 1;
       for (auto& q : m.pl) if (q.used) line.push_back({q.name, q.level, q.team == m.pl[me].team, q.id == me, q.bot && social.bond(q.name) == FRIENDS});
       warm = 1;
       return true;

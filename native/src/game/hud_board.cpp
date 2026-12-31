@@ -47,9 +47,8 @@ void Hud::scoreboard(Play& p, float a) {
       const float mx = cx + 19, my = hy - (HEAD > 40 ? 7 : 5.6f), nx = std::max(cx + 41, mx + is * 0.62f + 10);   // (over the badges, over the names)
       const Clan* own = p.ranked ? clans.get(team == (p.mine.team & 1) ? clans.ours : p.foe) : nullptr;      // (one clan against another)
       if (own) own->em.draw({mx - is * 0.6f, my - is * 0.6f, is * 1.2f, is * 1.2f}, own->level(), a);
-      else if (war) flag({mx - is * 0.62f, my - is * 0.35f, is * 1.24f, is * 0.7f}, team, a);
-      else { ui.glow({mx - is * 0.36f, my - is * 0.36f, is * 0.72f, is * 0.72f}, t.fade(0.26f * a), 12, 12); ui.pic({mx - is / 2, my - is / 2, is, is}, "sign-" + std::to_string(team), t.mixed(WHITE, 0.42f).fade(a)); }
-      ui.text(nx, hy, own ? upper_(own->name) : upper_(sideName(team, p.mode)), F_SAIRA_BOLD, HEAD > 40 ? 19 : 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
+      else flag({mx - is * 0.62f, my - is * 0.35f, is * 1.24f, is * 0.7f}, team, a);
+      ui.text(nx, hy, own ? upper_(own->name) : upper_(sideName(team)), F_SAIRA_BOLD, HEAD > 40 ? 19 : 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
       if (end) wide(cx + w - 14, hy + 2.5f, std::to_string(p.board.score[team]), 24, WHITE.fade(a), RIGHT_);
     } else ui.text(cx + 14, hy, "FREE-FOR-ALL", F_SAIRA_BOLD, 15.5f, t.mixed(WHITE, 0.45f).fade(a), LEFT_, 0.035f, 1);
     beam({cx - 12, y + HEAD - 4, w + 24, 1.3f}, t.fade(0.75f * a), 0.3f);

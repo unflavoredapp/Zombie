@@ -74,6 +74,7 @@ class Play {
   void enter() { goIn = true; }
   struct Mate { std::string name; int level = 1; bool us = false, me = false, pal = false; };
   std::vector<Mate> line;                                         // who is in it, for the loading screen (empty: not known yet)
+  int lineTeam = 0;                                               // ...and which of the two sides is ours
 
   // ---- what the screens over it read
   void clearOut();

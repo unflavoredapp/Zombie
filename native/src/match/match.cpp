@@ -6,7 +6,7 @@
 const ModeInfo MODES[MODE_COUNT] = {{"tdm", "Team Deathmatch", "8v8", "First team to 75 kills"}, {"ffa", "Free-for-all", "FFA", "First to 25 kills"}, {"snd", "Search and Destroy", "8v8", "One life a round. Arm the bomb at A or B, or stop them"},
     {"dem", "Demolition", "8v8", "Blow up both missiles, or stop them"}, {"kc", "Kill Confirmed", "8v8", "Pick up the tags of whoever you drop"}, {"lock", "Lockdown", "26 squads", "The last squad up wins"},
     {"war", "Conquest", "60v60", "Take the points and hold them. The side that runs out of tickets loses"}};
-const TeamInfo TEAMS[2] = {{"Cutters", 0x3fd49a}, {"Salvors", 0xffc42e}};
+const TeamInfo TEAMS[2] = {{"United States", 0x62b6ff}, {"Russia", 0xff6250}};
 static constexpr float RESPAWN = 3, GUARD = 3, REGEN_AFTER = 4, REGEN_RATE = 30, TDM_TIME = 480, PREP = 7, COUNT = 5, ROUND_TIME = 180, FUSE = 40, ARM_T = 4.2f, WAR_TIME = 1500, WAR_BACK = 7, CUT_T = 6.4f, SITE_R = 2.7f, REACH = 1.7f, TAKE_R = 1.9f;
 
 Match::Match() = default;

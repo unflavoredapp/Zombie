@@ -261,7 +261,9 @@ void Screens::loading(float veil) {
       pane(b, a);
       ui.rect({b.x, b.y, b.w, 2.4f}, tone.fade(a));
       if (own && foe) (k ? foe : own)->em.draw({b.x + b.w - 62, b.y + 5, 25, 25}, (k ? foe : own)->level(), a);
-      ui.text(b.x + 12, b.y + 23, own && foe ? ui.cut(upper((k ? foe : own)->name), F_SAIRA_BOLD, 12, b.w - 80) : ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : play.spect ? upper(sideName(k, play.mode)) : std::string(k ? "ENEMY TEAM" : "YOUR TEAM"), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
+      const bool flags = !ffa && !(own && foe);
+      if (flags) Hud::flag({b.x + 11, b.y + 11, 26, 14.6f}, play.lineTeam ^ k, a);
+      ui.text(b.x + (flags ? 45 : 12), b.y + 23, own && foe ? ui.cut(upper((k ? foe : own)->name), F_SAIRA_BOLD, 12, b.w - 80) : ffa ? (k ? "" : "EVERYBODY FOR THEMSELVES") : upper(sideName(play.lineTeam ^ k)), F_SAIRA_BOLD, 12, tone.fade(a), LEFT_, 0.04f);
       if (!ffa) ui.text(b.x + b.w - 12, b.y + 23, std::to_string(s[k].size()), F_SAIRA_BOLD, 12, Ink(DIM, a), RIGHT_);
       for (size_t i = 0; i < n; i++) {
         const auto& q = *s[k][i];
@@ -568,7 +570,7 @@ void Screens::ended(float dt) {
   bool ffa = play.mode == M_FFA, won = ffa ? play.board.winner == play.me : play.board.winner == play.mine.team;
   ui.rect({0, 0, W, ui.H}, Ink(0x04080c, 0.62f * sat(t * 3)));
   std::string title = play.board.winner < 0 ? "DRAW" : won ? "VICTORY" : "DEFEAT";
-  if (play.spect && play.board.winner >= 0) title = (ffa ? play.board.winner < (int)play.pl.size() ? upper(play.pl[play.board.winner].name) : std::string("SOMEBODY") : upper(sideName(play.board.winner, play.mode))) + (ffa ? " WINS" : " WIN");
+  if (play.spect && play.board.winner >= 0) title = (ffa ? play.board.winner < (int)play.pl.size() ? upper(play.pl[play.board.winner].name) : std::string("SOMEBODY") : upper(sideName(play.board.winner))) + " WINS";
   Ink c = play.spect ? Ink(0xffd97a) : play.board.winner < 0 ? Ink(0xdfe7ea) : won ? Ink(0x7fe8ff) : Ink(0xff7a5c);
   float a = sat(t * 4);
   ui.text(W / 2, 62, title, F_OSWALD, 48, c.fade(a), MID_, 0.05f, 2);
