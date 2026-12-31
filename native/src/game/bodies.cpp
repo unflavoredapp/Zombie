@@ -85,7 +85,7 @@ void Man::step(float dt, const BodyIn& s) {
   if (act && (actT += dt) >= actDur) act = 0;
   float sy = std::sin(s.yaw), cy = std::cos(s.yaw), f = -s.vel.x * sy - s.vel.z * cy, r = s.vel.x * cy - s.vel.z * sy, speed = std::hypot(f, r);
   auto go = [&](float& w, float to, float rate) { if (first) w = to; else w += (to - w) * ease(rate, dt); };
-  go(crouchW, s.crouch && !s.prone && !s.slide, 10); go(proneW, s.prone, 7); go(airW, !s.ground && !s.swim, 12); go(runW, s.sprint && speed > 4 && f > 1, 10); go(slideW, s.slide, 13); go(workW, s.work, 9); go(moveW, sat(speed / 0.9f), 12); go(swimW, s.swim, 5);
+  go(crouchW, s.crouch && !s.prone && !s.slide, 10); go(proneW, s.prone, 7); go(airW, !s.ground && !s.swim, 12); go(runW, s.sprint && speed > 4 && f > 1, 10); go(slideW, s.slide, 13); go(workW, s.work, 9); go(eyesW, s.aim && s.item && s.item == guns.spy, 9); go(moveW, sat(speed / 0.9f), 12); go(swimW, s.swim, 5);
   for (auto [a, v] : {std::pair{&jerk.f, &jerk.vf}, std::pair{&jerk.r, &jerk.vr}, std::pair{&jerk.t, &jerk.vt}, std::pair{&jerk.h, &jerk.vh}}) { *v = (*v - *a * 120 * dt) * std::exp(-9 * dt); *a = clampv(*a + *v * dt, -0.5f, 0.5f); }
   jerk.k *= std::exp(-dt * 4);
   // ---- the feet stay where they are while he turns on the spot, until his hips have to follow: a step round
@@ -179,7 +179,7 @@ void Man::step(float dt, const BodyIn& s) {
     phase -= std::floor(phase);
 
     // ---- from the waist up: where they look, and what their hands do
-    const bool shot = s.item == guns.hp || s.item == guns.sp;   // (the injector is held as a pistol is)
+    const bool shot = s.item == guns.hp || s.item == guns.sp || guns.made(s.item);   // (the injector is held as a pistol is)
     int it = shot ? armory.idOf("G34") : get(s.item, "aim") ? s.item : armory.idOf("AK47");
     auto aimed = [&](const char* n, float lo, float hi, Pose& p) {
       auto* c = get(it, n);
@@ -265,6 +265,43 @@ void Man::step(float dt, const BodyIn& s) {
     gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
     turn(B_HEAD, bone[B_HEAD].pos(), slerp(quat(), axisAngle(normalize(rotate(axisAngle({0, 1, 0}, s.yaw), {1, 0, 0})), -0.5f), w));
   }
+  // ---- the defibrillator: a paddle in either hand, before him or down on that chest
+  if (s.item && s.item == guns.zap && !s.dead && !s.swim) {
+    const mat4 c = bone[B_CHEST];
+    const quat Y = axisAngle({0, 1, 0}, s.yaw);
+    for (int k = 0; k < 2; k++) {
+      const float g = k ? -1.0f : 1.0f;
+      const int up = k ? B_UARML : B_UARMR, lo = k ? B_FARML : B_FARMR, hand = k ? B_HANDL : B_HANDR;
+      const mat4 own = k ? trs({-L.gunP.x, L.gunP.y, L.gunP.z}, {L.gunQ.x, -L.gunQ.y, -L.gunQ.z, L.gunQ.w}) : trs(L.gunP, L.gunQ);
+      const vec3 rest = point(c, vec3(0.19f * g, -0.10f, -0.36f)), on = s.over + rotate(Y, vec3(0.11f * g, 0.17f, 0.03f));
+      reach(up, lo, hand, mix(rest, on, workW), point(c, vec3(0.75f * g, -0.55f, 0.05f)));
+      const vec3 at_ = bone[hand].pos(), way = normalize(dirOf(bone[hand] * own, {0, 0, -1})), want = normalize(mix(normalize(dirOf(c, vec3(-0.35f * g, -0.25f, -1))), vec3(0, -1, 0), workW));
+      turn(hand, at_, fromTo(way, want));
+      (k ? off : gun) = bone[hand] * own;
+    }
+  }
+  // ---- binoculars: a hand round either barrel, before his chest or up at his eyes
+  if (s.item && s.item == guns.spy && !s.dead && !s.swim && act != 4) {
+    const mat4 c = bone[B_CHEST];
+    const quat low = axisAngle({0, 1, 0}, s.yaw) * axisAngle({1, 0, 0}, -0.35f), high = axisAngle({0, 1, 0}, s.yaw) * axisAngle({1, 0, 0}, s.pitch), way = slerp(low, high, eyesW);
+    const vec3 mid = mix(point(c, vec3(0, -0.06f, -0.34f)), bone[B_HEAD].pos() + rotate(high, vec3(0, 0.075f, -0.215f)), eyesW);
+    for (int k = 0; k < 2; k++) {
+      const float g = k ? -1.0f : 1.0f;
+      const int up = k ? B_UARML : B_UARMR, lo = k ? B_FARML : B_FARMR, hand = k ? B_HANDL : B_HANDR;
+      const mat4 own = k ? trs({-L.gunP.x, L.gunP.y, L.gunP.z}, {L.gunQ.x, -L.gunQ.y, -L.gunQ.z, L.gunQ.w}) : trs(L.gunP, L.gunQ);
+      reach(up, lo, hand, mid + rotate(way, vec3(0.085f * g, -0.045f, 0.055f)), point(c, vec3(0.62f * g, -0.62f, -0.05f)));
+      const vec3 at_ = bone[hand].pos();
+      turn(hand, at_, fromTo(normalize(dirOf(bone[hand] * own, {0, 0, -1})), normalize(rotate(way, vec3(-0.45f * g, 0.35f, -1)))));
+    }
+    gun = trs(mid + rotate(way, vec3(0.034f, 0, 0)), way);
+  }
+  // ---- a box or plates: down at his side, by the handle
+  if (guns.lays(s.item) && !s.dead && !s.swim && act != 4) {
+    const mat4 c = bone[B_CHEST];
+    reach(B_UARMR, B_FARMR, B_HANDR, point(c, vec3(0.30f, -0.44f, -0.10f)), point(c, vec3(0.70f, -0.35f, 0.40f)));
+    reach(B_UARML, B_FARML, B_HANDL, point(c, vec3(-0.30f, -0.42f, -0.10f)), point(c, vec3(-0.70f, -0.35f, 0.40f)));
+    gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
+  }
 }
 // everything from bone b on, about a place
 void Man::turn(int b, vec3 at, quat q) {
@@ -290,7 +327,7 @@ void Man::shift(vec3 to) {
   const vec3 d = to - in.pos;
   in.pos = to;
   for (auto& m : bone) m.setPos(m.pos() + d);
-  gun.setPos(gun.pos() + d);
+  gun.setPos(gun.pos() + d); off.setPos(off.pos() + d);
 }
 void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
   vec3 mid = bone[B_CHEST].pos();
@@ -320,7 +357,26 @@ void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
       }
     }
   }
-  const Held* h = in.swim || !hasGun ? nullptr : armory.held(in.item);
+  if (hasGun && !in.swim && d < 90 && in.item && in.item == guns.zap) {
+    const Paddles& z = armory.zap;
+    t.bank = 0; t.layer = 0; t.radius = 0.4f; t.hurt = 0; t.paint = 0;
+    for (int k = 0; k < 2; k++) {
+      const mat4 at = (k ? off : gun) * z.inFist;
+      t.bones = t.was = models.bone(&at, 1); t.mesh = z.body; models.add(t);
+      if (d > 30) continue;
+      const int lit = in.work ? std::min(4, 1 + (int)(in.full * 4)) : 1;
+      t.tint = in.work && lit < 4 ? vec3(1.3f, 0.62f, 0.06f) : vec3(0.12f, 1.2f, 0.32f); t.shadow = false;
+      for (int e = 0; e < lit; e++) { t.mesh = z.led[e]; models.add(t); }
+      t.tint = vec3(1.0f); t.shadow = true;
+    }
+  }
+  if (hasGun && !in.swim && d < 90 && guns.made(in.item) && in.item != guns.zap) if (const Held* w = armory.held(in.item)) {
+    const mat4 f = gun * armory.zap.inFist, at = in.item == guns.torch ? f : in.item == guns.spy ? gun : trs(f.pos(), axisAngle({0, 1, 0}, in.yaw));
+    t.bank = 0; t.layer = 0; t.radius = 0.5f; t.hurt = 0; t.paint = 0;
+    t.bones = t.was = models.bone(&at, 1);
+    for (int k : w->whole) { t.mesh = k; models.add(t); }
+  }
+  const Held* h = in.swim || !hasGun || guns.made(in.item) ? nullptr : armory.held(in.item);
   if (h && h->kind != HK_FISTS && d < 200) {
     t.bank = 0; t.layer = 0; t.bones = now + BONES; t.was = was + BONES; t.radius = 0.8f; t.hurt = 0; t.paint = in.paint;
     if (d > 13 && h->less[1] >= 0) { t.mesh = h->less[d > 42]; t.shadow = d < 60; models.add(t); t.shadow = true; }

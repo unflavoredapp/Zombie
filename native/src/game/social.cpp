@@ -97,7 +97,7 @@ std::string Social::manner(const std::string& who, std::string s) const {
   if (k == 0) { s[0] = (char)toupper((u8)s[0]); if (!std::strchr(".!?", s.back())) s += '.'; }
   else if (k == 1) s[0] = (char)toupper((u8)s[0]);
   else if (k == 2 && !std::strchr(".!?", s.back())) s += "!";
-  else if (k == 3 && s.size() > 12) s += " lol";
+  else if (k == 3 && s.size() > 12 && s.size() < 60 && hashStr(s) % 3 == 0 && std::none_of(sores.begin(), sores.end(), [&](const Sore& q) { return q.who == who; })) s += " lol";   // (now and then; and not who is begging)
   return s;
 }
 std::string Social::answer(const std::string& who, const std::string& heard) {
@@ -157,7 +157,7 @@ void Social::write(const std::string& n, const std::string& text) {
   letter(n, answer(n, text), 2.2 + text.size() * 0.03 + rng.f(0, 5) + (at_ >= 0 ? rng.f(2, 12) : at_ == AWAY ? rng.f(40, 120) : 0));
 }
 void Social::say(const std::string& text) {
-  if (text.empty()) return;
+  if (text.empty() || order(text)) return;
   channel.push_back({profile.name, text, true, false});
   heardUs(text);
 }
@@ -211,7 +211,7 @@ void Social::tick(float dt, const std::vector<RoomOf>& r) {
     for (int i = 0; i < 30 && !people.names.empty(); i++) {
       auto f = i < 8 && rng.chance(0.5f) ? those(FRIENDS) : std::vector<std::string>();
       const std::string n = f.empty() ? people.names[(size_t)rng.i(0, (int)people.names.size() - 1)] : f[(size_t)rng.i(0, (int)f.size() - 1)];
-      if (where(n) == AWAY) { here.push_back(n); return; }
+      if (where(n) == AWAY && !people.banned(n)) { here.push_back(n); return; }
     }
   };
   bool begins = here.empty();
@@ -219,9 +219,11 @@ void Social::tick(float dt, const std::vector<RoomOf>& r) {
   // (it was going on before we came)
   if (begins) { for (int i = 0; i < 3; i++) scene(true), single(); nextLine = t + rng.f(3, 7); }
   if (t > nextMove) { nextMove = t + rng.f(9, 26); if (here.size() > 26 || rng.chance(0.45f)) here.erase(here.begin() + rng.i(0, (int)here.size() - 1)); else comes(); }
+  static double ranOut = 0;
+  if (t - ranOut > 1 || t < ranOut) ranOut = t, expire();
   // whoever was asked answers
   double now_ = clock();
-  for (auto& [n, w] : all) if (w.bond == ASKED && w.due > 0 && now_ >= w.due) {
+  for (auto& [n, w] : all) if (w.bond == ASKED && w.due > 0 && now_ >= w.due && !people.banned(n)) {
     w.bond = FRIENDS; w.since = now_; w.due = 0; dirty = true;
     if (where(n) == AWAY) here.push_back(n);
     news.push_back(n + " is your friend now");
@@ -231,6 +233,7 @@ void Social::tick(float dt, const std::vector<RoomOf>& r) {
     if (now_ < dues[i].at) continue;
     Due d = dues[i];
     dues.erase(dues.begin() + (long)i--);
+    if (people.banned(d.who) || (d.what == 2 && !may(d.who))) continue;
     if (d.what == 4) { int w = where(d.who); d.text = line("online", d.who, profile.name, w >= 0 ? &r[(size_t)w] : nullptr); d.what = 0; if (d.text.empty()) continue; }
     if (d.what == 0) {
       With& w = all[d.who];
@@ -255,6 +258,7 @@ void Social::think() {
     if (e.kind == People::STREAK && !here.empty() && rng.chance(0.3f)) { const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)]; dues.push_back({clock() + rng.f(2, 8), 2, who, line("streak", who, e.who, r)}); }
   }
   people.heard.clear();
+  if (hush) return;
   if (here.empty() || !rooms) return;
   if (!out && !greeted && t > 7 && isGM(profile.name)) { greeted = true; greet(); return; }
   if (!out && t > nextPoke) { nextPoke = t + rng.f(110, 230); if (!isGM(profile.name) || t > 40) poke(); nextLine = std::max(nextLine, t + 6); return; }
@@ -267,6 +271,7 @@ void Social::think() {
 void Social::single() {
   if (here.empty() || !rooms) return;
   const std::string& who = here[(size_t)rng.i(0, (int)here.size() - 1)];
+  if (!may(who)) return;
   std::vector<const RoomOf*> open;
   for (auto& q : *rooms) if (q.players() < q.most && !q.over) open.push_back(&q);
   const RoomOf* r = open.empty() || rng.chance(0.55f) ? nullptr : open[(size_t)rng.i(0, (int)open.size() - 1)];

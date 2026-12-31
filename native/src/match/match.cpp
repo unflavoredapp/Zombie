@@ -14,6 +14,7 @@ Match::~Match() = default;
 
 void Match::start(const MatchDef& d) {
   def = d;
+  heightsBack();
   rng = Rng(d.seed);
   time = 0; phase = WARMUP; phaseT = COUNT; waits = false; heldT = 0; winner = -1; round = 1;
   score[0] = score[1] = rounds[0] = rounds[1] = 0;
@@ -63,6 +64,7 @@ void Match::start(const MatchDef& d) {
   if (!d.map->country()) for (float y : {lv, uy}) for (float x = -hx + 6; x < hx - 4; x += 9) for (float z = -hz + 6; z < hz - 4; z += 9) spot(x, y, z);
   war = {};
   if (d.mode == M_WAR) { warBegin(); places.clear(); for (int k = 0; k < 2; k++) for (auto& f : war.fronts) if ((int)f.ins.size() > k) places.push_back(f.ins[(size_t)k * 7 % f.ins.size()]); }
+  craftBegin();
   chat.begin(this);
 }
 int Match::foeOf(int id) const { for (auto& q : minds) if (q->who == id) return q->target != NOONE && q->foes[q->target].now ? q->target : NOONE; return NOONE; }
@@ -94,7 +96,7 @@ static const char* CLASS_GUNS[5][3] = {{"AK47", "M4A1", "SAK21"}, {"MP5", "HONEY
 Kit Match::kitOf(const std::string& name) {
   Rng r(hashStr(name) ^ 0x51f7);
   float u = r.f();
-  return kitFor(u < 0.38f ? 0 : u < 0.62f ? 1 : u < 0.74f ? 2 : u < 0.87f ? 3 : 4, r);
+  return kitFor(u < 0.34f ? 0 : u < 0.54f ? 1 : u < 0.75f ? 2 : u < 0.87f ? 3 : 4, r);
 }
 Kit Match::kitFor(int k, Rng& r) {
   Kit o;
@@ -110,7 +112,10 @@ Kit Match::kitFor(int k, Rng& r) {
   o.ammo = k == 0 ? 1.5f : 1;
   if (r.chance(0.4f)) o.extra[0] = {guns.grenade, 2, 0, 0};
   o.extra[2] = {guns.hp, r.chance(0.4f) ? 2 : 1, 0, 0};
-  if (r.chance(k == 3 ? 0.6f : 0.35f)) o.extra[1] = {k == 3 || r.chance(0.45f) ? guns.claymore : guns.betty, 2, 0, 0};
+  if (k < 3 && r.chance(0.35f)) o.extra[1] = {r.chance(0.45f) ? guns.claymore : guns.betty, 2, 0, 0};
+  if (k == 4 && r.chance(0.35f)) o.extra[0] = {guns.id(r.chance(0.6f) ? "MP5" : "HONEY_BADGER"), 1, 0, 0};
+  if (k == 3) { o.extra[0] = {guns.c4, 2, 0, 0}; o.extra[1] = {guns.insert, 1, 0, 0}; }
+  if (k == 0) { const bool a = r.chance(0.55f); o.lay[0] = a ? guns.ammobox : guns.plates; if (r.chance(0.5f)) o.lay[1] = a ? guns.plates : guns.ammobox; }
   return o;
 }
 void Match::give(Player& p) {
@@ -129,14 +134,23 @@ void Match::give(Player& p) {
   p.slot[2] = gun(k.melee ? k.melee : guns.fists, 0, 0, 0);
   p.slot[3].item = guns.grenade; p.slot[3].spare = 2;
   if (k.medic) { p.slot[4].item = guns.hp; p.slot[4].spare = 2; }
+  if (k.lay[0]) { p.slot[4].item = k.lay[0]; p.slot[4].spare = 1; }
+  if (const int c = charges(k)) { p.slot[4].item = c; p.slot[4].spare = 2; }
+  if (k.five.item) p.slot[4] = gun(k.five.item, k.five.parts, k.five.paint, 4);
   int at = 5;
-  if (k.medic) { p.slot[at].item = guns.sp; p.slot[at].spare = 2; at++; }
-  for (auto& e : k.extra) if (e.item && at < SLOTS) {
+  // (a submachine gun is in the sixth, where he has put it: his SP shots after it)
+  const bool sub = k.extra[0].item && kindOf(k.extra[0].item) == IK_GUN;
+  if (k.medic && k.sp && !sub) { p.slot[at].item = guns.sp; p.slot[at].spare = 2; at++; }
+  for (auto& e : k.extra) if (e.item && at < ZAP_SLOT) {
     if (e.item == guns.grenade) { p.slot[3].spare += e.n; continue; }
     ItemKind kd = kindOf(e.item);
     if (kd == IK_GUN) p.slot[at] = gun(e.item, e.parts, e.paint, 4); else { p.slot[at].item = e.item; p.slot[at].spare = e.n; }
     at++;
   }
+  if (k.medic && k.sp && sub && at < ZAP_SLOT) { p.slot[at].item = guns.sp; p.slot[at].spare = 2; at++; }
+  if (k.lay[1] && at < ZAP_SLOT) { p.slot[at].item = k.lay[1]; p.slot[at].spare = 1; }
+  if (k.medic) p.slot[ZAP_SLOT].item = guns.zap; else if (k.klass == 0) p.slot[ZAP_SLOT].item = guns.torch; else if (k.klass == 3) p.slot[ZAP_SLOT].item = guns.spy; else if (k.klass == 4 && guns.rpg) p.slot[ZAP_SLOT] = gun(guns.rpg, 0, 0, 2);
+  for (auto& s : p.slot) s.full = s.spare;
   p.klass = k.klass;
 }
 
@@ -224,13 +238,21 @@ vec3 Match::spawnPlace(const Player& p, float& yaw) {
   return can[pick].first;
 }
 void Match::spawn(Player& p, bool) {
+  craftOut(p);
   float yaw = 0;
   p.p = spawnPlace(p, yaw);
+  vec3 nest; float nestYaw = 0;
+  if (p.kit.klass == 3 && insertion(p, nest, nestYaw)) {
+    p.p = nest; yaw = nestYaw;
+    logf("insert: %s comes back at %.0f %.0f", p.name.c_str(), nest.x, nest.z);
+    for (auto& t : thrown) if (t.live && t.set && t.item == guns.insert && t.by == p.id) t.live = false;
+  }
   p.p.y = world.ground(p.p.x, p.p.z, p.p.y + 0.4f, 0.2f) + 0.01f;
   p.v = {}; p.yaw = yaw; p.pitch = 0; p.cmd.yaw = yaw; p.cmd.pitch = 0; p.cmd.b = 0;
   p.st = STANDS_UP; p.ground = true; p.slideT = 0; p.sweptT = p.dryT = 0; p.stamina = 100; p.tired = false; p.sprinting = false; p.was = 0;
-  p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = -1; p.coolT = 0; p.actT = 0; p.row = 0;
+  p.hp = 100; p.hurtT = 99; p.alive = true; p.out = false; p.guardT = GUARD; p.aliveT = 0; p.heat = 0; p.reloadT = 0; p.useT = 0; p.meleeT = p.throwT = -1; p.coolT = 0; p.actT = 0; p.row = 0; p.armor = p.ammoT = p.plateT = 0; p.torch = false; p.spotT = p.spyT = 0; p.spotBy = NOONE;
   for (auto& h : p.hurts) h = {};
+  p.downT = 99; p.helpT = 0; p.helps = p.helpedBy = NOONE; p.dropId = 0;
   give(p);
   p.cur = 0; p.back = 1; p.switchT = 0.42f;
   emit({Ev::SPAWN, p.id, NOONE, p.slot[0].item, 0, p.p, {}, {}, yaw});
@@ -243,8 +265,12 @@ void Match::pay(Player& p, PayWhy why, int n) {
   emit({Ev::PAY, p.id, NOONE, 0, n, {}, {}, {}, (float)why});
 }
 void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, vec3 at) {
-  if (!p.alive || much <= 0 || phase == OVER || phase == WARMUP || p.guardT > 0) return;
+  if (!p.alive || much <= 0 || phase == OVER || phase == WARMUP || p.guardT > 0 || (p.gm & (GMB_GOD | GMB_FLY))) return;
   if (rounds_() && phase == ROUND_OVER) return;
+  if (by != NOONE && by != p.id && by < (int)pl.size() && (pl[by].gm & GMB_ONE)) much = p.hp + 1, p.armor = 0;
+  // (his plates first: they cover his body, not his head, and nothing against a fall)
+  const float all = much;
+  if (p.armor > 0 && !head && by != NOONE) { const float k = std::min(p.armor, much); p.armor -= k; much -= k; }
   p.hp -= much;
   p.hurtT = 0;
   if (by != NOONE && by != p.id) {
@@ -252,17 +278,22 @@ void Match::hurt(Player& p, float much, int by, int item, bool head, vec3 dir, v
     Player::Hurt* h = nullptr;
     for (auto& q : p.hurts) if (q.by == by) h = &q;
     if (!h) { h = &p.hurts[0]; for (auto& q : p.hurts) if (q.at < h->at) h = &q; *h = {by, 0, -99}; }
-    h->much += much; h->at = (float)time;
-    emit({Ev::MARK, by, p.id, item, p.hp <= 0 ? 2 : 1, at, {}, {}, head ? 1.0f : 0, much});
+    h->much += all; h->at = (float)time;
+    emit({Ev::MARK, by, p.id, item, p.hp <= 0 ? 2 : 1, at, {}, {}, head ? 1.0f : 0, all});
   }
-  emit({Ev::HURT, p.id, by, item, 0, at, {}, dir, much});
+  emit({Ev::HURT, p.id, by, item, 0, at, {}, dir, all});
   if (p.hp <= 0) die(p, by, item, head, dir);
 }
 void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
-  p.hp = 0; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.diedOf = wentOff; p.respawnT = def.mode == M_WAR ? WAR_BACK : RESPAWN; p.actT = 0; p.front = -1; p.strayT = 0;
+  craftOut(p);
+  p.hp = 0; p.armor = 0; p.torch = false; p.alive = false; p.deaths++; p.row = 0; p.killer = by; p.killedBy = item; p.killedHead = head; p.diedAt = p.p; p.diedOf = wentOff; p.respawnT = def.mode == M_WAR ? WAR_BACK : RESPAWN; p.actT = 0; p.front = -1; p.strayT = 0;
   p.aiming = false;
   if (rounds_()) p.out = true;
+  p.downT = 0; p.helpT = 0; p.helps = p.helpedBy = NOONE;
+  p.fell = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.2f), p.p.z};
+  const size_t lay = dropped.size();
   drop(p, p.cur < 2 ? p.cur : 0);
+  p.dropId = dropped.size() > lay ? dropped.back().id : 0;
   if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.fresh = false; bomb.yaw = p.yaw + 0.7f; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); chat.dropped(bomb.p); }
   nav.markDanger(p.p, 60);
   Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
@@ -279,12 +310,115 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
     if (head) pay(k, PAY_HEAD, 500);
     if (k.multi > 1) pay(k, PAY_MULTI, 500 * std::min(6, k.multi));
     if (def.mode == M_TDM) score[k.team]++;
+    // (whoever had marked him for the others)
+    if (p.spotT > 0 && p.spotBy != NOONE && p.spotBy != by && pl[p.spotBy].used && !foes(pl[p.spotBy], k)) pay(pl[p.spotBy], PAY_HELPED, 250);
     for (auto& h : p.hurts) if (h.by != NOONE && h.by != by && h.much > 8 && time - h.at < 8) { pl[h.by].assists++; pay(pl[h.by], PAY_ASSIST, 250); }
   } else if (def.mode == M_TDM && by == p.id) score[p.team ^ 1]++;
+  p.spotT = 0;
   if (def.mode == M_WAR && phase == PLAY) score[p.team] = std::max(0, score[p.team] - 1);
   for (auto& m : minds) m->heardDeath(*this, p, by);
   chat.fell(p, by != NOONE ? &pl[by] : nullptr, head, guns.blasts(item) || (d && d->rocketSpeed > 0));
   if (rounds_()) { int up = 0, left = 0; for (auto& q : pl) if (q.used && q.alive) (q.team == p.team ? up : left)++; if (up == 1) chat.alone(p.team, left); }
+}
+// ---------------------------------------------------------------- a medic, and those who are down
+bool Match::saves(const Player& p, const Player& q) const {
+  if (def.mode == M_FFA || phase != PLAY || !p.kit.medic || !p.used || !p.alive || !q.used || q.alive || q.id == p.id || q.team != p.team) return false;
+  return q.helpedBy == p.id || (q.helpedBy == NOONE && q.downT > 0.7f && q.downT < DOWN_T);
+}
+int Match::toHelp(const Player& p) const {
+  if (!p.kit.medic || !p.alive || !p.ground || p.swim || p.sweptT > 0 || p.actT > 0 || p.bomb) return NOONE;
+  // (the bomb first)
+  if (rounds_() && (bomb.s == Bomb::LIES || bomb.s == Bomb::ARMED) && dist(p.p, bomb.p) < TAKE_R) return NOONE;
+  int k = NOONE;
+  float best = HELP_R;
+  for (auto& q : pl) {
+    if (!saves(p, q)) continue;
+    vec3 d = q.fell - p.p;
+    const float l = std::hypot(d.x, d.z), at = l - (q.id == p.helps ? 0.5f : 0);
+    if (l > HELP_R || at > best || std::fabs(d.y) > 1.2f) continue;
+    if (l > 0.9f && dot(vec3(d.x, 0, d.z), lookDir(p.yaw, 0)) < 0.25f * l) continue;
+    if (!world.clear(p.p + vec3(0, 0.9f, 0), q.fell + vec3(0, 0.35f, 0))) continue;
+    best = at; k = q.id;
+  }
+  return k;
+}
+void Match::help(Player& p, bool use) {
+  const int k = use && zaps(p) ? toHelp(p) : NOONE;
+  if (p.helps != k && p.helps != NOONE) { if (pl[p.helps].helpedBy == p.id) pl[p.helps].helpedBy = NOONE; p.helpT = 0; }
+  p.helps = k;
+  if (k == NOONE) { p.helpT = 0; return; }
+  Player& q = pl[k];
+  if (p.helpT <= 0) { q.helpedBy = p.id; p.reloadT = p.useT = 0; emit({Ev::REVIVE, q.id, p.id, 0, 0, q.fell}); }
+  if ((p.helpT += TICK) < HELP_T) return;
+  // he is up again: with what he had, half well, where he fell
+  p.helpT = 0; p.helps = NOONE; p.revives++;
+  for (auto& d : dropped) if (d.live && q.dropId && d.id == q.dropId) d.live = false;
+  q.p = q.fell + vec3(0, 0.01f, 0); q.v = {}; q.st = CROUCHES; q.ground = true; q.slideT = 0; q.sweptT = q.dryT = 0; q.stamina = 60; q.tired = q.sprinting = q.swim = false; q.was = 0; q.cmd.b = 0; q.cmd.slot = -1;
+  q.alive = true; q.out = false; q.ready = q.bot; q.hp = 50; q.hurtT = 0; q.guardT = 1.5f; q.aliveT = 0; q.heat = q.reloadT = q.useT = q.coolT = q.actT = 0; q.meleeT = q.throwT = -1; q.switchT = 0.6f; q.killer = NOONE;
+  q.downT = 99; q.helpedBy = NOONE; q.dropId = 0;
+  for (auto& h : q.hurts) h = {};
+  emit({Ev::REVIVE, q.id, p.id, 0, 1, q.p, {}, {}, q.yaw});
+  pay(p, PAY_REVIVE, 1000);
+  chat.helped(q, p);
+}
+// ---------------------------------------------------------------- a mechanic, and what he puts down for the others
+bool Match::lacks(const Player& p, int item) const {
+  if (item == guns.plates) return p.plateT <= 0 && p.armor < ARMOR * 0.7f;
+  if (p.ammoT > 0) return false;
+  for (auto& s : p.slot) if (s.full > 0 && kindOf(s.item) == IK_GUN && s.spare <= s.full * 0.8f) return true;
+  if (charges(p.kit) && p.slot[4].spare < p.slot[4].full) return true;
+  return p.slot[3].full > 0 && p.slot[3].spare < p.slot[3].full;
+}
+void Match::supply(Thrown& t) {
+  // (what it stood on is gone: down with it)
+  const float g = world.ground(t.p.x, t.p.z, t.foot + 0.05f, 0.06f);
+  if (g < t.foot - 0.05f) { t.foot = std::max(g, t.foot - 5 * TICK); t.p.y = t.foot; }
+  if (t.t > LAY_T || t.left <= 0 || t.by == NOONE || !pl[t.by].used) { t.live = false; return; }
+  if (phase != PLAY || t.t < 0.7f) return;
+  for (auto& q : pl) {
+    if (!q.used || !q.alive || (q.id != t.by && foes(pl[t.by], q)) || std::fabs(q.p.y - t.foot) > 1.3f || std::hypot(q.p.x - t.p.x, q.p.z - t.p.z) > LAY_R || !lacks(q, t.item)) continue;
+    if (t.item == guns.plates) q.armor = ARMOR, q.plateT = TAKE_AGAIN;
+    else {
+      for (auto& s : q.slot) if (s.full > 0 && kindOf(s.item) == IK_GUN) s.spare = std::max(s.spare, s.full);
+      // (and one grenade)
+      if (Carry& s = q.slot[3]; s.full > 0 && s.spare < s.full) s.item = guns.grenade, s.spare++;
+      if (Carry& s = q.slot[4]; charges(q.kit) && s.spare < s.full) s.item = charges(q.kit), s.spare++;
+      q.ammoT = TAKE_AGAIN;
+    }
+    t.left--;
+    emit({Ev::TOOK, q.id, t.by, t.item, 0, t.p});
+    if (q.id != t.by) pay(pl[t.by], t.item == guns.plates ? PAY_PLATE : PAY_SUPPLY, 250);
+    if (t.left <= 0) break;
+  }
+}
+// ---------------------------------------------------------------- a sniper's scope: a moment on somebody, and all of his side see him, through walls too
+void Match::spy(Player& p) {
+  if ((p.spyT += TICK) < 0.35f || phase != PLAY) return;
+  p.spyT = 0.2f;
+  const vec3 o = p.eyeAt(), d = lookDir(p.yaw, p.pitch);
+  Player* k = nullptr;
+  float best = 1;
+  for (auto& q : pl) {
+    if (!q.used || !q.alive || !foes(p, q)) continue;
+    const vec3 m = q.p + vec3(0, q.tall() * 0.6f, 0) - o;
+    const float l = length(m);
+    if (l > SPOT_FAR || l < 1 || dot(m, d) <= 0) continue;
+    // (how far beside the middle of it he stands)
+    const float off = length(m - d * dot(m, d)) / (0.8f + l * 0.012f);
+    if (off < best && sees(p, q)) best = off, k = &q;
+  }
+  if (!k) return;
+  const bool anew = k->spotT <= 0;
+  k->spotT = SPOT_T; k->spotBy = p.id;
+  if (!anew) return;
+  emit({Ev::SPOTTED, k->id, p.id, guns.spy, 0, k->p});
+  if (time - k->spotPaid > 20) { k->spotPaid = time; pay(p, PAY_SPOT, 50); }
+}
+bool Match::stays(const Player& p) const {
+  if (p.helpedBy != NOONE) return true;
+  if (p.respawnT < -5 || p.downT >= DOWN_T) return false;
+  for (auto& q : pl) if (saves(q, p) && dist(q.p, p.fell) < 18) return true;
+  return false;
 }
 void Match::drop(Player& p, int s) {
   Carry& c = p.slot[s];
@@ -314,23 +448,30 @@ void Match::step() {
   }
   if (phase == WARMUP) {
     if (phaseT <= 0) { phase = PLAY; phaseT = 0; if (!rounds_()) clock = def.mode == M_WAR ? WAR_TIME : TDM_TIME; emit({Ev::GO}); if (rounds_()) { phase = WARMUP; nextRound(); } }
-  } else if (phase == PLAY) clock -= TICK;
+  } else if (phase == PLAY && !halted) clock -= TICK;
   bots();
+  craftStep();
   bool hold = phase == WARMUP || phase == OVER;              // (nobody goes before the clock has run down)
   for (auto& p : pl) {
     if (!p.used) continue;
     if (!p.alive) {
-      p.respawnT -= TICK;
-      if (phase != OVER && !rounds_() && p.respawnT <= 0 && (p.bot || p.ready)) { p.ready = p.bot; if (def.mode == M_WAR && p.bot) for (auto& m : minds) if (m->who == p.id) { p.deployAt = m->deploy(*this, p); break; } spawn(p); }
+      p.respawnT -= TICK; p.downT += TICK;
+      if (p.helpedBy != NOONE && (!pl[p.helpedBy].alive || pl[p.helpedBy].helps != p.id)) p.helpedBy = NOONE;
+      if (phase != OVER && !rounds_() && p.respawnT <= 0 && (p.bot ? !stays(p) : p.ready)) { p.ready = p.bot; if (def.mode == M_WAR && p.bot) for (auto& m : minds) if (m->who == p.id) { p.deployAt = m->deploy(*this, p); break; } spawn(p); }
       continue;
     }
     p.aliveT += TICK; p.hurtT += TICK; p.shotT += TICK;
+    if (p.gm & GMB_AMMO) for (auto& s : p.slot) if (const ItemKind k = kindOf(s.item); k == IK_GUN) { if (const GunDef* d = guns.of(s.item)) s.mag = guns.magOf(*d, s.parts), s.spare = std::max(s.spare, s.full); } else if (k == IK_THROW || k == IK_SHOT) s.spare = std::max(s.spare, std::max(2, s.full));
     if (!world.belts.empty()) world.rides(p.p);
     if (p.guardT > 0 && phase != WARMUP) p.guardT -= TICK;
+    if (p.ammoT > 0) p.ammoT -= TICK;
+    if (p.plateT > 0) p.plateT -= TICK;
+    for (auto& s : p.slot) if (guns.lays(s.item) && s.spare < s.full && (s.backT += TICK) >= LAY_BACK) s.spare++, s.backT = 0;
     if (p.hp < 100 && p.hurtT > REGEN_AFTER) p.hp = std::min(100.0f, p.hp + REGEN_RATE * TICK);
     Cmd c = p.cmd;
     if (hold) c.b &= ~(BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_JUMP | BT_FIRE | BT_SPRINT | BT_MELEE), c.free = false;
     if (c.b & BT_USE && !(p.was & BT_USE) && atPanel(p)) { powerT = DARK_T; powerS = 0; world.power = false; emit({Ev::POWER, p.id, NOONE, 0, 0, panelAt}); }
+    help(p, c.b & (BT_USE | BT_FIRE));   // (only with the defibrillator in his hands)
     simulate(p, c);
     p.cmd.slot = -1;
     u32 by = NOBODY, what = 0;
@@ -341,7 +482,7 @@ void Match::step() {
   // nobody stands in anybody
   for (size_t i = 0; i < pl.size(); i++) for (size_t j = i + 1; j < pl.size(); j++) {
     Player &a = pl[i], &b = pl[j];
-    if (!a.alive || !b.alive || std::fabs(a.p.y - b.p.y) > 1.3f) continue;
+    if (!a.alive || !b.alive || a.ride != 255 || b.ride != 255 || std::fabs(a.p.y - b.p.y) > 1.3f) continue;
     float dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, d2 = dx * dx + dz * dz;
     if (d2 > 0.36f || d2 < 1e-6f) continue;
     float d = std::sqrt(d2), k = (0.6f - d) * 0.12f / d;
@@ -361,6 +502,18 @@ void Match::step() {
   world.changed.clear();
   nav.mend(world, 26);
   rules();
+}
+bool Match::dark(bool off) {
+  if (!panel) return false;
+  powerT = off ? DARK_T : 0; powerS = 0; world.power = !off;
+  emit({Ev::POWER, NOONE, NOONE, 0, off ? 0 : 1, panelAt});
+  return true;
+}
+void Match::end() {
+  int who = -1;
+  if (def.mode == M_FFA) { for (auto& p : pl) if (p.used && p.kills > 0 && (who < 0 || p.kills > pl[who].kills)) who = p.id; }
+  else if (score[0] != score[1]) who = score[1] > score[0];
+  finish(who);
 }
 void Match::finish(int team) {
   if (phase == OVER) return;

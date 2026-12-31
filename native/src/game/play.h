@@ -53,6 +53,10 @@ class Play {
   // ---- in and out
   void open(const Pack* assets, const Pack* maps);
   void start(Mode mode, const std::string& map, int players, float skill, const RoomOf* into = nullptr, bool look = false, const std::string& whom = "");  // into: a match that is on already; look: only to watch it, whom first of all
+  bool ranked = false;                     // a clan match: the rating moves when it ends
+  int foeRank = 1000;
+  std::string foeTag, foeClan;
+  void rankedDone(bool won);
   bool spect = false;                      // we have no place in it: we watch
   std::string follow;                      // whom
   void again_();                           // ...and the next one with the same people
@@ -75,6 +79,11 @@ class Play {
   void pals();                             // which of them are friends of ours: with one in it, everything counts twice
   float palsT = 0;
   u32 devPal = 0;
+  // ---- a game master's own (screens/gm.cpp): all of it off again when the next match begins
+  struct Gm { bool god = false, ammo = false, run = false, fly = false, ghost = false, freeze = false, halt = false, stats = false, clean = false, grab = false, one = false, rapid = false, steady = false, quick = false; int esp = 0, skill = 0; float speed = 1, jump = 1, time = 1, pull = 1; } gm;
+  int gmHeld = NOONE, gmOver = NOONE;      // whom he has by the collar; whom he could take now
+  std::string gmDo(const std::string& what, int who, float x);     // gives what is to be said of it
+  std::vector<std::pair<std::string, vec3>> gmPlaces() const;      // what has a name here, and where that is
   bool devSafe = false;                    // (DEV: nothing happens to us)
   int me = 0;
   Mode mode = M_TDM;
@@ -82,7 +91,7 @@ class Play {
   const MapData* map() const { return data.get(); }
   std::vector<Player> pl;                  // as of the last step
   Player mine;
-  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
+  struct { int score[2] = {0, 0}, goal = 75, round = 1, winner = -1, attackers = 0; float clock = 0, phaseT = 0; bool waits = false, panel = false; int help = NOONE; Match::Phase phase = Match::WARMUP; Match::Bomb bomb; } board;
   // ---- the big war
   std::vector<FrontNow> fronts;            // the places it is for, as of the last step
   int tickets = 0;                         // each side's when it began
@@ -98,6 +107,7 @@ class Play {
   Banner banner;
   std::vector<HurtFrom> hurts;
   float markT = 99; int markKind = 0; bool markHead = false;   // 1 struck, 2 down
+  float tookT = 99; std::string tookText;  // what we have just helped ourselves to
   float listT = 99;                        // since the weapon list was last asked for
   float dropHold = 0;                      // how far the drop key has been held (0..1)
   bool bigMap = false, boardUp = false;
@@ -134,6 +144,14 @@ class Play {
   Camera devCam = [] { Camera c; c.fov = 0; return c; }();                              // (DEV: a place of its own to look from; fov 0: none)
 
  private:
+  struct Back { std::string who, text; double at; bool team; };
+  std::vector<Back> backs;                 // what somebody is about to say to what we have written
+  double cutT = 0;
+  bool gmPull = false, gmPulled = false, gmStuck = false; float gmFar = 5;   // the button; how far off he holds him; until the next click
+  void gmGrab();
+  bool gmFlew = false, gmKept = false; vec3 gmSpot; float gmYaw = 0;
+  bool gmPut(Player& q, vec3 at, int tries = 90);   // onto his feet, as near to there as there is room
+  void gmHold();
   bool warmUp();
   const Pack *assets = nullptr, *maps = nullptr;
   std::unique_ptr<MapData> data;

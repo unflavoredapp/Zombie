@@ -15,9 +15,12 @@ struct BotMind {
   std::vector<float> been;              // of the places worth a look (Match::places): when he, or one of his, last looked there
   int target = NOONE;
   float reactT = 0, nextLook = 0, nextGoal = 0, nextNade = 0, dodgeT = 0, dodge = 0, burst = 0, rest = 0, heardT = -99, lostT = 0, stuckT = 0, holdT = 0, crouchT = 0, wantSlotT = 0, peekT = 0, nextMine = 0;
-  float quietT = 0, hunchT = 0, nextSweep = 0, glanceT = 0, glance = 0, fleeT = 0, roundT = 0, againT = 0, offT = 0, nextOff = 0, offWay = 0, offY = 0;
-  vec3 heardAt, goal, watch, lastPos;
+  float quietT = 0, hunchT = 0, nextSweep = 0, glanceT = 0, glance = 0, glanceWant = 0, fleeT = 0, roundT = 0, againT = 0, offT = 0, nextOff = 0, offWay = 0, offY = 0;
+  float adsHold = 0, slideUntil = 0, nextSlide = 0, peekUntil = 0, aimOffYaw = 0, aimOffPitch = 0;
+  float lookYaw = 0, lookPitch = 0; bool lookReady = false;
+  vec3 heardAt, goal, watch, lastPos, hideAt, peekAt, peekFoe;
   bool hasGoal = false, hasWatch = false, holding = false, low = false, litWas = false, marching = false;   // marching: on a stretch of a long way
+  int peekStep = 0;                     // 1 to cover, 2 waiting there, 3 out to look, 4 back in
   std::vector<WayPoint> way;
   size_t at = 0;
   // ---- his aim: he sees where they were a moment ago, puts the sight about there, a little off, and again, and again
@@ -25,6 +28,11 @@ struct BotMind {
   int trailAt = 0, aimAt = NOONE;
   float aimT = 0, baseYaw = 0, basePitch = 0, swingYaw = 0, swingPitch = 0, holdYaw = 0, holdPitch = 0, driftYaw = 0, driftPitch = 0;
   float yaw = 0, pitch = 0, vy = 0, vp = 0, wantYaw = 0, wantPitch = 0;   // where the gun points, and how it gets to where it should
+  int mend = NOONE, mendBad = NOONE;    // a medic: whom he is on his way to; whom he could not get to
+  float mendT = 0, mendGo = 0, mendBadT = 0;
+  int tends(Match& m, Player& p);
+  float nextLay = 0, lackT = 0; float toolT = 0, nextTool = 0;         // a mechanic: when he next thinks of putting something down; anybody: not before then to a box again
+  const Thrown* boxFor(const Match& m, const Player& p) const;   // one of ours near by with what he lacks
   int job = 0;                          // in a round: which site, which way
   void begin(Match& m, Player& p);
   void newRound(Match& m);
@@ -45,5 +53,7 @@ struct BotMind {
   void fightOn(Match& m, Player& p, Cmd& c, Player& foe);
   bool go(Match& m, Player& p, vec3 to);
   bool cover(Match& m, Player& p, vec3 from);
+  bool corner(Match& m, Player& p, vec3 foe);   // a place out of his sight, and one beside it where he can look
+  void peeking(Match& m, Player& p, Cmd& c);    // cover, wait, look out, back in
   int kit(const Player& p) const;       // the slot with something to patch him up (-1: none)
 };

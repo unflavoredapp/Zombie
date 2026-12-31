@@ -60,6 +60,14 @@ struct Bombpack {
   int flat = -1;
 };
 
+// a medic's defibrillator: two paddles, each about its own grip (that along z, the thumb at -z; the plate below it, at -y)
+struct Paddles {
+  int body = -1, cable = -1, led[4] = {-1, -1, -1, -1};
+  int pose = -1;                     // a fist round a grip like that
+  vec3 wrist{0.032f, 0.083f, 0};     // ...and where its wrist is then (the right one's)
+  mat4 inFist;                       // where a paddle is in a hand that holds a pistol
+};
+
 class Armory {
  public:
   bool load(Blob b, MeshBank& bank);
@@ -72,9 +80,15 @@ class Armory {
   std::vector<Shown> shown;          // what goes on a weapon, by itself
   std::vector<int> stood;            // a claymore on its two legs
   Bombpack bomb;
+  Paddles zap;
+  // the blowtorch, the box, the plates: each about its grip as a paddle is. Where they are before us, and where the torch's flame begins
+  vec3 torchP{0.185f, 0.040f, -0.130f}, laysP{0.165f, 0.070f, -0.030f}, tip{0, -0.196f, -0.062f}, spyP{0.066f, 0.022f, -0.110f};
+  quat torchQ, laysQ, spyQ;
   Json info;                         // everything else it says of them
 
  private:
+  void paddles(MeshBank& bank);
+  void tools(MeshBank& bank);
   std::unordered_map<int, int> at;
   std::vector<float> moves;
 };

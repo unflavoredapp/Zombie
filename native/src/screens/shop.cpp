@@ -4,13 +4,14 @@
 #include "lobby.h"
 #include "../game/app.h"
 #include "../game/gallery.h"
+#include <functional>
 using namespace look;
 
 namespace {
 enum Kind : u8 { I_GUN, I_SIDE, I_MELEE, I_EXTRA, I_SLOT, I_PACK, I_OPTIC, I_MUZZLE, I_GRIP, I_MAG, I_CAMO, I_PIC, I_BORDER, I_CARD, I_NONE };
 const char* const KEY[] = {"gun", "side", "melee", "extra", "slot", "pack", "optic", "muzzle", "grip", "mag", "camo", "pic", "border", "card"};
 const char* const LIST[] = {"GUNS", "SIDEARMS", "MELEES", "EXTRAS", "SLOTS", "PACKS", "", "", "", "", "CAMOS", "PICS", "BORDERS", "CARDS"};
-const char* const WHERE[] = {"Slot 1, 6, 7, 8", "Slot 2, 6, 7, 8", "Slot 3", "Slot 6, 7, 8", "Extra slot", "Package", "Optic", "Muzzle", "Grip", "Magazine", "Camo", "Avatar", "Border", "Calling card"};
+const char* const WHERE[] = {"Slot 1", "Slot 2", "Slot 3", "VIP, slot 6, 7, 8", "Extra slot", "Package", "Optic", "Muzzle", "Grip", "Magazine", "Camo", "Avatar", "Border", "Calling card"};
 struct Item {
   Kind kind = I_NONE; int k = 0;
   bool operator==(const Item& o) const { return kind == o.kind && k == o.k; }
@@ -19,20 +20,34 @@ struct Item {
 bool isGun(Kind k) { return k == I_GUN || k == I_SIDE; }
 bool isPart(Kind k) { return k >= I_OPTIC && k <= I_MAG; }
 const Json& listOf(Kind k) { return isPart(k) ? profile.parts(k - I_OPTIC) : Profile::shop(LIST[k]); }
-const Json& of(Item i) { return listOf(i.kind)[(size_t)i.k]; }
-std::string keyOf(Item i) { return KEY[i.kind] + std::to_string(i.k); }
+const Json& of(Item i) {
+  if (i.kind == I_EXTRA && (i.k == Profile::EXTRA_C4 || i.k == Profile::EXTRA_INSERT)) return Profile::extraAt(i.k);
+  return listOf(i.kind)[(size_t)i.k];
+}
+void eachExtra(const std::function<void(int)>& f) {
+  for (int i = 0; i < (int)listOf(I_EXTRA).size(); i++) f(i);
+  f(Profile::EXTRA_C4);
+  f(Profile::EXTRA_INSERT);
+}
+std::string keyOf(Item i) { return i.kind == I_EXTRA && i.k == Profile::EXTRA_C4 ? std::string("c4") : KEY[i.kind] + std::to_string(i.k); }
 Item itemOf(const std::string& key) {
   size_t n = key.find_first_of("0123456789");
   for (int k = 0; k < I_NONE; k++) if (key.substr(0, n) == KEY[k]) return {(Kind)k, atoi(key.c_str() + n)};
   return {};
 }
+int cls = 0;
 bool sold(Item i) { return of(i).has("price"); }
 bool mine(Item i) {
   if (i.kind == I_PACK) { for (auto& k : of(i)["items"].list()) if (!profile.own.count(k.str())) return false; return true; }
+  if (i.kind == I_SLOT) return profile.isVip();
+  if (i.kind == I_EXTRA && i.k == Profile::EXTRA_INSERT) return cls == 3;
+  if (i.kind == I_EXTRA && i.k == Profile::EXTRA_C4) return cls == 3 || profile.own.count("c4") > 0;
   return !sold(i) || profile.own.count(keyOf(i)) > 0;
 }
 // (what this version has a use for: the rest is not shown)
 bool works(Item i) {
+  if (i.kind == I_SLOT) return false;   // (not for sale: they come with VIP)
+  if (i.kind == I_EXTRA && i.k == Profile::EXTRA_INSERT) return cls == 3;
   if (i.kind == I_EXTRA) { const Json& o = of(i); int it = o["item"].i(); return i.k == 0 || o.has("ammo") || Profile::extra(o) != 0; (void)it; }
   if (i.kind == I_PACK) { for (auto& k : of(i)["items"].list()) { Item q = itemOf(k.str()); if (!q || !works(q)) return false; } return true; }
   return true;
@@ -56,7 +71,7 @@ bool pay(Item i) {
 // ---------------------------------------------------------------- what is carried
 constexpr int EX = 5;                    // the first of the places that are bought
 struct Worn { Item it; int item = 0; explicit operator bool() const { return item != 0; } };
-int cls = 0, pg = 0, sub[5] = {-1, -1, -1, -1, -1}, slot = 0, sorting = 0;
+int pg = 0, sub[5] = {-1, -1, -1, -1, -1}, slot = 0, sorting = 0;
 bool flying = false, sortOpen = false;
 Item sel[2], asked;
 float spin = 0, spun = 0, badT = 9;
@@ -77,11 +92,12 @@ Item at(int place) {
   if (place == 0) return {I_GUN, mainGun()};
   if (place == 1) return {I_SIDE, mine({I_SIDE, pick().side}) ? pick().side : 0};
   if (place == 2) return {I_MELEE, mine({I_MELEE, pick().melee}) ? pick().melee : 5};
-  if (place >= EX) { Item i = placed(pick().extra[place - EX]); return mine(i) ? i : Item{I_EXTRA, 0}; }
+  if (place == 4) { Item i = placed(pick().five); return i.kind == I_GUN && mine(i) && !(i == Item{I_GUN, mainGun()}) ? i : Item{I_EXTRA, 0}; }
+  if (place >= EX) { int worn[3]; profile.wornExtra(cls, worn); Item i = placed(worn[place - EX]); return mine(i) ? i : Item{I_EXTRA, 0}; }
   return {};
 }
 int gunOf(Item i) { return isGun(i.kind) || i.kind == I_MELEE ? of(i)["gun"].i() : 0; }
-Item target() { Item i = slot < 2 || slot >= EX ? at(slot) : at(0); return isGun(i.kind) ? i : at(0); }   // whose attachments and paint are worked on
+Item target() { Item i = slot < 2 || slot >= 4 ? at(slot) : at(0); return isGun(i.kind) ? i : at(0); }   // whose attachments and paint are worked on
 bool fits(Item i) { return !isPart(i.kind) || !i.k || guns.takes(gunOf(target()), i.kind - I_OPTIC, i.k); }
 // where it is worn: the number of its place, 100 (it is on), or 0
 int used(Item i) {
@@ -90,7 +106,7 @@ int used(Item i) {
   if (i.kind == I_PIC) return profile.pic == i.k ? 100 : 0;
   if (i.kind == I_BORDER) return profile.border == i.k ? 100 : 0;
   if (i.kind == I_CARD) return profile.card == i.k ? 100 : 0;
-  for (int p : {0, 1, 2, 5, 6, 7}) if (at(p) == i && !(i.kind == I_EXTRA && !i.k)) return p + 1;
+  for (int p : {0, 1, 2, 4, 5, 6, 7}) if (at(p) == i && !(i.kind == I_EXTRA && !i.k)) return p + 1;
   return 0;
 }
 void say(const std::string& t) { bad = t; badT = 0; }
@@ -102,8 +118,13 @@ void wear(int place, Item i) {
   else if (place == 2) pick().melee = i.k;
   else {
     if (isGun(i.kind) && at(i.kind == I_GUN ? 0 : 1) == i) { say(std::string("That is already in slot ") + (i.kind == I_GUN ? "1" : "2")); return; }
+    if (i.kind == I_SIDE || (i.kind == I_GUN && (place > EX || !Profile::sub(i.k)))) { say("Only a submachine gun goes there, in slot 5 or 6"); return; }
+    // (one submachine gun: in the fifth or the sixth)
+    if (i.kind == I_GUN) { pick().five = 0; if (pick().extra[0] >= 64) pick().extra[0] = 0; }
+    if (place == 4) pick().five = i.kind == I_GUN ? codeOf(i) : 0;
+    else {
     for (int q = 0; q < 3; q++) if (q != place - EX && codeOf(i) && pick().extra[q] == codeOf(i)) pick().extra[q] = 0;
-    pick().extra[place - EX] = codeOf(i);
+    pick().extra[place - EX] = codeOf(i); }
   }
   slot = place;
   profile.klass = cls;
@@ -232,24 +253,24 @@ void Lobby::shop(Box, bool own, float dt) {
   // the eight places
   float px = lx + 334, pw = lw - 337, ph = (up - 35 - 4 - 7 * 3) / 8;
   Box flyBox{lx + lw + 6, top, 256, up};
-  for (int k = 0; k < 8; k++) {
-    Box b{px, top + 36 + k * (ph + 3), pw, ph};
-    bool shutIn = k >= EX && !mine({I_SLOT, k - EX}), fixed = k == 3 || k == 4, on = slot == k && flying, medic = cls == 2;
+  for (int k = 0, at_ = 0; k < 8; k++) {
+    if (k >= EX && !mine({I_SLOT, k - EX})) continue;   // (not theirs: it is only in the shop)
+    Box b{px, top + 36 + at_++ * (ph + 3), pw, ph};
+    bool fixed = k == 3, on = slot == k && flying, five = k == 4 && isGun(at(4).kind), medic = cls == 2 && !five;
     Item i = at(k);
-    bool none = (k == 4 && !medic) || (k >= EX && !shutIn && i == Item{I_EXTRA, 0});
+    const int lay = cls == 0 ? profile.kitOf(0).lay[0] : Match::charges(profile.kitOf(cls));
+    bool none = (k == 4 && !medic && !lay && !five) || (k >= EX && i == Item{I_EXTRA, 0});
     bool hot = !fixed && ui.hot(b);
-    ui.panel(b, {on ? Ink(0x2f7ba6, 0.95f) : Ink(hot ? 0x2a4a61 : 0x1d3445, shutIn ? 0.35f : 0.95f), on ? Ink(0x245f82, 0.95f) : Ink(hot ? 0x203c50 : 0x142633, shutIn ? 0.35f : 0.95f), 0, on ? 1.6f : 1, Ink(on ? 0xbfe8ff : 0x3b5c72, 0.8f)});
-    ui.text(b.x + 7, b.y + 15, std::to_string(k + 1), F_SAIRA, 13, Ink(shutIn ? 0x5f7785 : GOLD));
-    if (shutIn) { const Json& s = of({I_SLOT, k - EX}); ui.pic({b.x + 7, b.y + ph - 19, 13, 13}, "ico-lock", Ink(0xa9c0cd)); ui.textIn({b.x + 22, b.y, b.w - 22, b.h}, thousands(s["price"].i()) + " Dinar, level " + std::to_string(s["level"].i()), F_SAIRA, 12.5f, Ink(0x9db3c0)); }
-    else {
-      std::string n = k == 3 ? "Grenade" : k == 4 ? (medic ? "HP shot" : "Medics only") : none ? "Empty" : of(i)["name"].str();
+    ui.panel(b, {on ? Ink(0x2f7ba6, 0.95f) : Ink(hot ? 0x2a4a61 : 0x1d3445, 0.95f), on ? Ink(0x245f82, 0.95f) : Ink(hot ? 0x203c50 : 0x142633, 0.95f), 0, on ? 1.6f : 1, Ink(on ? 0xbfe8ff : 0x3b5c72, 0.8f)});
+    ui.text(b.x + 7, b.y + 15, std::to_string(k + 1), F_SAIRA, 13, Ink(GOLD));
+    {
+      std::string n = k == 3 ? "Grenade" : k == 4 && !five ? (medic ? "HP shot" : lay == guns.claymore ? "Claymores" : lay == guns.betty ? "Bouncing betties" : lay ? guns.made(lay) : "Empty") : none ? "Empty" : of(i)["name"].str();
       Box pb{b.x + 74, b.y + 2, b.w - 96, b.h - 4};
-      if (k == 3) photo(pb, gallery.weapon(guns.grenade, 0, 0), guns.grenade); else if (k == 4 && medic) Hud::gunPic(pb, guns.hp); else if (!none) art(pb, i, true);
+      if (k == 3) photo(pb, gallery.weapon(guns.grenade, 0, 0), guns.grenade); else if (k == 4 && medic) Hud::gunPic(pb, guns.hp); else if (k == 4 && lay && !five) Hud::gunPic(pb, lay); else if (!none) art(pb, i, true);
       ui.text(b.x + 7, b.y + ph - 7, n, F_SAIRA, 13, Ink(none ? 0x6f8896 : 0xffffff), LEFT_, 0, 0.8f);
       if (!fixed) { float ax = b.x + b.w - 11, ay = b.y + ph / 2; Ink c(on ? 0xffffff : CYAN); ui.line(ax - 2, ay - 4.5f, ax + 2.4f, ay, 1.8f, c); ui.line(ax + 2.4f, ay, ax - 2, ay + 4.5f, 1.8f, c); }
     }
     if (!fixed && clicked(b)) {
-      if (shutIn) { if (own) { page_(0); } pg = 1; sub[1] = 1; sel[0] = {I_SLOT, k - EX}; flying = false; return; }
       flying = !(slot == k && flying); slot = k; flyScroll = {};
       if (own && !none) sel[1] = i, pg = 0;
     }
@@ -274,7 +295,7 @@ void Lobby::shop(Box, bool own, float dt) {
   // which of them
   std::vector<std::pair<std::string, int>> subs{{"All", -1}};
   if (pg == 0) { for (int k = 0; k < 5; k++) subs.push_back({CLASSES_[k].name, k}); subs.push_back({"Sidearms", 5}); subs.push_back({"Melee", 6}); }
-  else if (PAGES[pg].kinds.size() > 1) for (int k = 0; k < (int)PAGES[pg].kinds.size(); k++) if (!own || PAGES[pg].kinds[k].first != I_SLOT) subs.push_back({PAGES[pg].kinds[k].second, k});
+  else if (PAGES[pg].kinds.size() > 1) for (int k = 0; k < (int)PAGES[pg].kinds.size(); k++) if (PAGES[pg].kinds[k].first != I_SLOT) subs.push_back({PAGES[pg].kinds[k].second, k});
   float sx = wx + 8;
   for (auto& [name, k] : subs) {
     float tw = ui.width(name, F_SAIRA, 13.5f);
@@ -302,7 +323,10 @@ void Lobby::shop(Box, bool own, float dt) {
     if (s < 0 || s < 5) for (int i = 0; i < (int)listOf(I_GUN).size(); i++) { bool in_ = s < 0; if (s >= 0) for (int q = 0; q < CLASSES_[s].count; q++) in_ |= CLASSES_[s].guns[q] == i; if (in_) put(I_GUN, i); }
     if (s < 0 || s == 5) for (int i = 0; i < (int)listOf(I_SIDE).size(); i++) put(I_SIDE, i);
     if (s < 0 || s == 6) for (int i = 0; i < (int)listOf(I_MELEE).size(); i++) put(I_MELEE, i);
-  } else for (int q = 0; q < (int)PAGES[pg].kinds.size(); q++) if (s < 0 || s == q) for (int i = 0; i < (int)listOf(PAGES[pg].kinds[q].first).size(); i++) put(PAGES[pg].kinds[q].first, i);
+  } else for (int q = 0; q < (int)PAGES[pg].kinds.size(); q++) if (s < 0 || s == q) {
+    if (PAGES[pg].kinds[q].first == I_EXTRA) eachExtra([&](int i) { put(I_EXTRA, i); });
+    else for (int i = 0; i < (int)listOf(PAGES[pg].kinds[q].first).size(); i++) put(PAGES[pg].kinds[q].first, i);
+  }
   if (!own) {
     if (sorting == 1) std::erase_if(list, [](Item i) { return whyNot(i) != MAY; });
     if (sorting == 4) std::erase_if(list, [](Item i) { return mine(i); });
@@ -333,7 +357,7 @@ void Lobby::shop(Box, bool own, float dt) {
     art({pb.x + (isGun(i.kind) ? 24 : 8), pb.y + 3, pb.w - (isGun(i.kind) ? 32 : 16), pb.h - 6}, i, own);
     if (!own && no == TOO_LOW) ui.rect(pb, Ink(0x060b10, 0.45f));
     float fy = c.y + ch - 8;
-    ui.text(c.x + 9, fy, WHERE[i.kind], F_SAIRA, 12.5f, Ink(0xb4c6d0));
+    ui.text(c.x + 9, fy, (i.kind == I_GUN && Profile::sub(i.k) ? "Slot 1, 5, 6" : WHERE[i.kind]), F_SAIRA, 12.5f, Ink(0xb4c6d0));
     int u = used(i);
     float fx = c.x + cw - 9;
     if (u) ui.text(fx, fy, u < 100 ? "In slot " + std::to_string(u) : "In use", F_SAIRA, 12.5f, Ink(GREEN), RIGHT_);
@@ -365,7 +389,10 @@ void Lobby::shop(Box, bool own, float dt) {
   for (Box b : {purse, it, says, deal}) panel(b);
   {
     int have = 0, n = 0;
-    for (int k = 0; k < I_NONE; k++) if (k != I_PACK) for (int i = 0; i < (int)listOf((Kind)k).size(); i++) if (works({(Kind)k, i}) && sold({(Kind)k, i})) n++, have += mine({(Kind)k, i});
+    for (int k = 0; k < I_NONE; k++) if (k != I_PACK) {
+      auto one = [&](int i) { if (works({(Kind)k, i}) && sold({(Kind)k, i})) n++, have += mine({(Kind)k, i}); };
+      if (k == I_EXTRA) eachExtra(one); else for (int i = 0; i < (int)listOf((Kind)k).size(); i++) one(i);
+    }
     const std::pair<const char*, std::string> L[3] = {{"Dinar", thousands(profile.dinar())}, {"Level", std::to_string(profile.level()) + ", " + rankName(profile.level())}, {"Owned", std::to_string(have) + " of " + std::to_string(n)}};
     for (int i = 0; i < 3; i++) { Box r{purse.x + 10, purse.y + 14 + i * 38.0f, purse.w - 20, 32}; ui.rect(r, Ink(0x142533, 0.9f)); ui.textIn({r.x + 10, r.y, 80, r.h}, L[i].first, F_SAIRA, 13, Ink(0xa9c0cd), LEFT_); ui.textIn({r.x + 60, r.y, r.w - 69, r.h}, ui.cut(L[i].second, F_SAIRA, 13, r.w - 74), F_SAIRA, 13, Ink(i ? 0xffffff : GOLD), RIGHT_); }
   }
@@ -410,7 +437,7 @@ void Lobby::shop(Box, bool own, float dt) {
     if (ammo) text = std::to_string(ammo) + " rounds a magazine. ";
     text += o.has("note") ? o["note"].str() : o.has("blurb") ? o["blurb"].str() + (o["blurb"].str().back() == '.' ? "" : ".") : "";
     if (cur.kind == I_EXTRA) text += " You have it every life. Goes in slot 6, 7 or 8.";
-    if (cur.kind == I_SLOT) text = "One more place to carry something: a second main weapon, a sidearm, or gear. It stays yours.";
+    if (cur.kind == I_SLOT) text = "One more place to carry gear. It stays yours.";
     if (cur.kind == I_CAMO) text = "For every gun you own.";
     if (cur.kind == I_PIC) text = "The picture others see on your card.";
     if (cur.kind == I_BORDER) text = "It goes round your picture.";
@@ -439,34 +466,35 @@ void Lobby::shop(Box, bool own, float dt) {
       int u = used(cur);
       bool on_ = isPart(cur.kind) || cur.kind == I_CAMO;
       int gun = gunOf(target()), parts = profile.partsOf(gun), paint = profile.paintOf(gun), z = (cur.kind - I_OPTIC) * 2;
-      int place = slot >= EX && (isGun(cur.kind) || cur.kind == I_EXTRA) ? slot : cur.kind == I_GUN ? 0 : cur.kind == I_SIDE ? 1 : cur.kind == I_MELEE ? 2 : EX;
+      int place = (slot == 4 || slot == EX) && cur.kind == I_GUN && Profile::sub(cur.k) ? slot : slot >= EX && cur.kind == I_EXTRA ? slot : cur.kind == I_GUN ? 0 : cur.kind == I_SIDE ? 1 : cur.kind == I_MELEE ? 2 : EX;
       if (cur.kind == I_EXTRA && slot < EX) { for (int q = 0; q < 3; q++) if (mine({I_SLOT, q}) && !pick().extra[q]) { place = EX + q; break; } }
       if (badT >= 4) { line(u && u < 100 ? "In slot " + std::to_string(u) : on_ ? "On your " + of(target())["name"].str() : u ? "You wear it" : "Yours", Ink(0xffffff), 14); if (!u && !on_ && cur.kind <= I_EXTRA) line("Goes into slot " + std::to_string(place + 1) + (place == 0 && !inClass(cur.k) ? " of the class that carries it." : "."), Ink(0xa9c0cd)); }
-      bool off = u && (on_ || u > EX);
+      bool off = u && (on_ || (u >= EX && u < 100));
       if (button(act, off ? "TAKE OFF" : u ? "IN USE" : "USE", off ? S_PLAIN : S_MAIN, 16, off || !u) || (doit && !u)) {
         if (isPart(cur.kind)) set(gun, (parts & ~(3 << z)) | (u ? 0 : cur.k) << z, paint);
         else if (cur.kind == I_CAMO) set(gun, parts, u ? 0 : cur.k);
         else if (cur.kind == I_PIC) profile.pic = cur.k, profile.save();
         else if (cur.kind == I_BORDER) profile.border = cur.k, profile.save();
         else if (cur.kind == I_CARD) profile.card = cur.k, profile.save();
-        else if (off) pick().extra[u - 1 - EX] = 0, profile.save();
+        else if (off) (u == 5 ? pick().five : pick().extra[u - 1 - EX]) = 0, profile.save();
         else wear(place, cur);
       }
     }
   }
 
   // ---------------------------------------------------------------- what may go into the place that is pressed
-  if (flying && slot != 3 && slot != 4) {
+  if (flying && slot != 3) {
     ui.glow(flyBox, Ink(0, 0, 0, 0.7f), 18);
     ui.panel(flyBox, {Ink(0x0c1822, 0.99f), Ink(0x0c1822, 0.99f), 0, 1.4f, Ink(0xbfe8ff, 0.9f)});
     ui.panel({flyBox.x + 1, flyBox.y + 1, flyBox.w - 2, 32}, {Ink(0x2f7ba6), Ink(0x245f82)});
     ui.text(flyBox.x + 13, flyBox.y + 22, "SLOT " + std::to_string(slot + 1) + ": ITEM LIST", F_SAIRA, 13.5f, Ink(0xffffff));
     std::vector<Item> l;
     if (slot == 2) for (int i = 0; i < (int)listOf(I_MELEE).size(); i++) l.push_back({I_MELEE, i});
-    if (slot >= EX) for (int i = 0; i < (int)listOf(I_EXTRA).size(); i++) l.push_back({I_EXTRA, i});
+    if (slot >= EX) eachExtra([&](int i) { l.push_back({I_EXTRA, i}); });
     if (slot == 0) for (int i = 0; i < CLASSES_[cls].count; i++) l.push_back({I_GUN, CLASSES_[cls].guns[i]});
-    if (slot >= EX) for (int i = 0; i < (int)listOf(I_GUN).size(); i++) l.push_back({I_GUN, i});
-    if (slot == 1 || slot >= EX) for (int i = 0; i < (int)listOf(I_SIDE).size(); i++) l.push_back({I_SIDE, i});
+    if (slot == 4) l.push_back({I_EXTRA, 0});
+    if (slot == 4 || slot == EX) for (int i = 0; i < (int)listOf(I_GUN).size(); i++) if (Profile::sub(i) && i != mainGun()) l.push_back({I_GUN, i});
+    if (slot == 1) for (int i = 0; i < (int)listOf(I_SIDE).size(); i++) l.push_back({I_SIDE, i});
     std::erase_if(l, [](Item i) { return !mine(i) || !works(i); });
     Box in_{flyBox.x + 6, flyBox.y + 39, flyBox.w - 12, flyBox.h - 45};
     float rh = 60;
@@ -478,7 +506,7 @@ void Lobby::shop(Box, bool own, float dt) {
       bool on = at(slot) == i, hot = ui.hot(b);
       ui.panel(b, {Ink(hot ? 0x25475c : 0x182b3a), Ink(hot ? 0x1b3546 : 0x111f2a), 0, on ? 1.8f : 1, Ink(on ? CYAN : 0x2c4555)});
       if (i.kind != I_EXTRA || i.k) art({b.x + 88, b.y + 3, b.w - 94, rh - 12}, i, true);
-      ui.text(b.x + 9, b.y + rh - 9, of(i)["name"].str(), F_SAIRA, 14, Ink(0xffffff), LEFT_, 0, 1);
+      ui.text(b.x + 9, b.y + rh - 9, slot == 4 && i.kind == I_EXTRA && cls != 1 ? "What your class has" : of(i)["name"].str(), F_SAIRA, 14, Ink(0xffffff), LEFT_, 0, 1);
       int u = used(i);
       if (on) ui.text(b.x + b.w - 7, b.y + 14, "In use", F_SAIRA, 12, Ink(GREEN), RIGHT_, 0, 1); else if (u) ui.text(b.x + b.w - 7, b.y + 14, "In slot " + std::to_string(u), F_SAIRA, 12, Ink(GOLD), RIGHT_, 0, 1);
       if (clicked(b)) { flying = false; if (!on) wear(slot, i); if (own) sel[1] = i.kind == I_EXTRA && !i.k ? at(0) : i; }

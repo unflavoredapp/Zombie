@@ -1,6 +1,7 @@
 // Who else there is: the two bars along the foot of the lobby and what opens out of them (the channel, who plays, friends, letters, who is about), and the
 // window with somebody's profile, from which one writes to them or asks them to be a friend.
 #include "lobby.h"
+#include "gm.h"
 #include "../game/app.h"
 #include "../game/gallery.h"
 #include "../game/social.h"
@@ -13,6 +14,7 @@ std::string Lobby::whereIs(const std::string& n, Ink& c) const {
   if (const RoomOf* r = roomOf(n)) { c = Ink(0x35d84a); return "Playing in " + r->name; }
   bool in_ = social.where(n) == Social::IN_LOBBY;
   c = Ink(in_ ? BRIGHT : 0x6f8794);
+  if (people.banned(n)) { c = Ink(0xe0392e); return "Banned" + (people.soul(n).ban > 8e9 ? std::string(" forever") : ", " + lasts(people.soul(n).ban - (double)std::time(nullptr)) + " left"); }
   return in_ ? "In the lobby" : "Not here right now";
 }
 void Lobby::meet(const std::string& n) { if (n.empty() || n == profile.name) return; who = n; sure = false; const Social::With* w = social.with(n); whoTalks = w && w->unread > 0; talkText.clear(); talkFocus = whoTalks; ui.sound = "ui_click"; }
@@ -22,6 +24,7 @@ void Lobby::join(const std::string& n) {
 // what goes on whether we look or not; what is new is said where we are: here, or in the match's own chat
 void Lobby::live(float dt) {
   social.out = play.show != Play::NONE;
+  seekRanked(dt);
   if (play.show == Play::NONE) for (auto& r : rooms) r.step(std::min(dt, 0.2f), rng);
   social.tick(dt, rooms);
   static size_t many = 0;
@@ -112,6 +115,13 @@ void Lobby::foot(float x, float w, float dt) {
         const auto& rows = channelRows[i];
         const float h = std::max<size_t>(1, rows.size()) * RH + PAD;
         if (ly + h > v.y - 6 && ly < v.y + v.h + 6) {
+          if (s.big) {   // (a game master has done something: nobody misses it)
+            const Ink c(s.big == 1 ? 0xe0392e : s.big == 2 ? 0xffc21a : 0x3fa9e0);
+            ui.rect({v.x - 4, ly - 1, v.w - 4, h - 1}, c.fade(0.20f)); ui.rect({v.x - 4, ly - 1, 3, h - 1}, c);
+            for (size_t k = 0; k < rows.size(); k++) ui.text(v.x + 10, ly + 14.5f + k * RH, rows[k], F_SAIRA_BOLD, SZ, Ink(0xffffff));
+            ly += h;
+            continue;
+          }
           float nw = ui.width(s.name, F_SAIRA_BOLD, SZ);
           Box nb{v.x, ly, nw + NAME + 4, RH + 2};
           bool hot = !s.mine && ui.hot(nb);
@@ -250,7 +260,14 @@ void Lobby::foot(float x, float w, float dt) {
   float rx = x + w - 126;
   tab(1, 0, rx - 260, "Friends", about, social.asking(), GOLD); tab(1, 1, rx - 130, "Messages", 0, social.unread(), 0xe0432f); tab(1, 2, rx, "In the lobby", (int)social.here.size(), 0, 0);
   // the last thing that was said
-  if (!social.channel.empty()) {
+  if (!social.channel.empty() && social.channel.back().big) {
+    auto& s = social.channel.back();
+    Box b{x + 266, y + 4, rx - 260 - x - 266 - 12, 27};
+    const Ink c(s.big == 1 ? 0xe0392e : s.big == 2 ? 0xffc21a : 0x3fa9e0);
+    ui.rect(b, c.fade(0.22f)); ui.rect({b.x, b.y, 3, b.h}, c);
+    ui.text(b.x + 12, b.y + 18, ui.cut(s.text, F_SAIRA_BOLD, 12.5f, b.w - 20), F_SAIRA_BOLD, 12.5f, Ink(0xffffff));
+    if (clicked(b)) up[0] = 0, up[1] = -1, sayFocus = true;
+  } else if (!social.channel.empty()) {
     auto& s = social.channel.back();
     Box b{x + 266, y + 4, rx - 260 - x - 266 - 12, 27};
     const u32 xp = s.mine ? profile.xp : people.xpOf(s.name);
@@ -302,6 +319,7 @@ void Lobby::person(float dt) {
   std::string at = whereIs(n, c);
   ui.panel({x + 127, y + 66, 8, 8}, {c, c, 4}); ui.text(x + 141, y + 75, at, F_SAIRA, 13.5f, Ink(0xdfeaf0), LEFT_, 0, 1.2f);
   if (bond == FRIENDS) { ui.pic({x + 127, y + 86, 13, 13}, "ico-star", Ink(GOLD)); ui.text(x + 146, y + 97, "Your friend", F_SAIRA_BOLD, 13, Ink(GOLD), LEFT_, 0, 1.2f); }
+  if (isGM(profile.name) && button({x + pw - 262, y + 80, 116, 28}, "GM options", S_RED, 13)) gmPanel.about(n);
   Hud::rank(x + pw - 126, y + 22, 52, l.level, 1, dashesOf(s.xp));
   ui.text(x + pw - 100, y + 103, "Level " + std::to_string(l.level), F_SAIRA_BOLD, 14, Ink(0xffffff), MID_, 0, 1.2f);
   // ---- how far they are

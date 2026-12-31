@@ -40,6 +40,8 @@ class Arms {
   void holdShot(int which) { shotWant = which; }  // -1: put away
   // at the bomb: what (0 nothing, 1 arming, 2 undoing it), how long already, the number that is typed, what its clock says (s; below 0: it does not run)
   void work(int what, float t, u32 code, float clock) { job = what; jobT = t; jobCode = code; jobClock = clock; }
+  void zap(bool on, float full) { zapOn = on; zapFull = full; }   // the defibrillator: down on somebody, how far it is charged (0..1)
+  void shock() { zapT = 0; recZ.v += 0.9f; recX.v += 0.8f; land.v -= 0.5f; }
   void update(float dt, const ArmsIn& in);
   void draw(vec3 eye, quat cam, const LitAt& light, float hurt, vec3 sleeve);
   float fov = 1.187f;              // the lens it is seen through
@@ -62,6 +64,7 @@ class Arms {
   int shotNow = -1, shotWant = -1;
   int job = 0; float jobT = 0, jobClock = -1; u32 jobCode = 0;
   float shotT = 0;
+  bool zapOn = false; float zapFull = 0, zapW = 0, zapT = 9;
   Rng rng{99};
   ArmsIn in;
   // where everything is, about the eye

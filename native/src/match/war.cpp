@@ -383,6 +383,22 @@ void BotMind::march(Match& m, Player& p) {
   const float t = (float)m.time;
   const int T = m.troopOf(p);
   marching = false; hasWatch = false;
+  // (a sniper goes up into the woods and the high ground, and stays there)
+  if (p.kit.klass == 3) {
+    if (holding && t < holdT) return;
+    vec3 best = p.p; float bs = -1e9f; bool got = false;
+    for (int k = 0; k < 16; k++) {
+      vec3 r;
+      if (!m.nav.random(rng, p.p, 90, r)) continue;
+      const float leaves = m.war.leaves(r + vec3(0, 1.5f, 0), r + vec3(0, 1.5f, 0) + vec3(18, 0, 8));
+      const float s = r.y * 0.45f + leaves * 14 + rng.f(0, 5);
+      if (s > bs) bs = s, best = r, got = true;
+    }
+    if (got && std::hypot(best.x - p.p.x, best.z - p.p.z) > 7 && go(m, p, best)) return;
+    holding = true; hasGoal = false; holdT = t + rng.f(16, 32);
+    watch = p.p + vec3(-std::sin(p.yaw), 0, -std::cos(p.yaw)) * 40 + vec3(0, 1.2f, 0); hasWatch = true;
+    return;
+  }
   holdT = camps ? rng.f(3, 9) : rng.f(0, 1.2f);
   // somebody near by he knows of: after him, as long as that is not far
   int near_ = NOONE;

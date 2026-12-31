@@ -18,7 +18,18 @@ enum Tie : u8 { NOTHING, ASKED, ASKS, FRIENDS };       // we asked them, they as
 class Social {
  public:
   struct With { Tie bond = NOTHING; double since = 0, due = 0; std::vector<Letter> talk; int unread = 0; };
-  struct Said { std::string name, text; bool mine = false, system = false; };
+  struct Said { std::string name, text; bool mine = false, system = false; int big = 0; };   // big: something a game master has done: 1 red, 2 gold, 3 blue
+  // ---- what a game master may do (deeds.cpp)
+  enum Deed : u8 { BAN, UNBAN, MUTE, UNMUTE, WARN, VIP, NOVIP, LEVEL, SAY, VIPALL, GIFT, LOCK, WIPE, RESET, RESTORE };
+  std::string deed(Deed d, const std::string& n, double secs = 0, const std::string& why = "");   // gives what is to be said of it to him
+  struct Big { int kind = 0; std::string head, text; } big; float bigT = 99;   // right across the screen, and since when
+  bool hush = false;                                       // only he may write
+  std::function<void(const std::string&)> kick;            // out of whatever room they are in
+  std::vector<std::string> playing() const;
+  // ---- what they say to what somebody types (talk.cpp): in the lobby, and in a match
+  struct Retort { std::string who, text; double in; };
+  std::vector<Retort> retorts(const std::string& text, const std::vector<std::string>& crowd, bool gm);
+  static bool means(const std::string& low, const std::string& name);
   void load(const std::string& path, const Json& words);
   void save();
   void tick(float dt, const std::vector<RoomOf>& rooms);   // the lobby lives on, whatever we do
@@ -75,6 +86,20 @@ class Social {
   void heardUs(const std::string& text);
   void greet();
   void poke();
+  void shout(int kind, const std::string& head, const std::string& text, bool wide = true);
+  void react(const std::vector<const char*>& bank, const std::string& whom, int many, double in);
+  void reply(const std::vector<const char*>& bank, const std::string& who, double in);
+  void beg();
+  std::string partner, pleader; double partnerT = -99, pleaT = -99;   // whom we are talking with; who has just begged to have it all back
+  struct Sore { std::string who; int kind, left; double next; int x, y; };   // 0 set back, and says so; 1 banned, and others do
+  std::vector<Sore> sores;
+  std::string setBack(const std::string& n, bool back);
+  void missed(const std::string& n);
+  void whine();
+  bool pleaded(const std::string& low);
+  void expire();
+  bool order(const std::string& text);
+  bool may(const std::string& n) const;                    // write something
   std::deque<int> lately;
   std::deque<const char*> heardLately;
   double calmT = -1, pokeT = -99, nextPoke = 70;           // until when nobody dares; when somebody last asked something of us
@@ -82,6 +107,7 @@ class Social {
   bool greeted = false;
 };
 extern Social social;
+std::string lasts(double secs);                         // "1 day", "20 minutes", "forever"
 // what somebody looks like to the others: always the same for their name, out of what is open to them at their level
 struct Looks { int pic = 0, border = 0, card = 0; };
 Looks looksOf(const std::string& name);

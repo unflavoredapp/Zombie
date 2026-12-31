@@ -4,6 +4,7 @@
 #include "../engine/fx.h"
 #include "../engine/sound.h"
 #include "../match/match.h"
+#include "../match/craft.h"
 #include "arms.h"
 #include "bodies.h"
 #include "flights.h"
@@ -12,7 +13,7 @@
 #include "wild.h"
 #include "yard.h"
 
-enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512 };
+enum OneFlag : u32 { O_USED = 1, O_ALIVE = 2, O_GROUND = 4, O_SPRINT = 8, O_AIM = 16, O_SLIDE = 32, O_BOMB = 64, O_LOADS = 128, O_BUSY = 256, O_SWIM = 512, O_TORCH = 1024 };
 // one of them, as he is at a moment
 struct One {
   vec3 p, v;
@@ -20,8 +21,8 @@ struct One {
   u32 f = 0;
   int item = 0, parts = 0, paint = 0;
   i16 mag = 0;
-  u8 st = 0, team = 0, look = 0, cur = 0;
-  u8 what = 0; float work = 0; u32 code = 0;     // at the bomb: 1 arming, 2 undoing it; how long already; the number they type
+  u8 st = 0, team = 0, look = 0, cur = 0, ride = 255;
+  u8 what = 0; float work = 0; u32 code = 0;     // at the bomb: 1 arming, 2 undoing it (3: over somebody who is down); how long already; the number they type
 };
 struct Thing1 { vec3 p; quat q; float yaw = 0; int item = 0, parts = 0, paint = 0; u32 id = 0; u8 how = 0, by = 255; float beam[2] = {0, 0}; };  // how: 0 it flies, 1 put down, 2 ...and live, 3 set off; beam: how far its two reach
 struct Lump { u32 id = 0; vec3 x; quat q; };       // of the world, on its way down
@@ -37,6 +38,7 @@ struct Moment {
   std::vector<BeltNow> belts;
   float powerT = 0, powerS = 99;                 // Match's: the house without its power, and since when
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;    // Match::Bomb::S
+  std::vector<Craft> craft;
 };
 using LumpMesh = std::shared_ptr<std::array<MeshOut, 3>>;
 
@@ -72,6 +74,7 @@ class Stage {
   Camera cam;
   float fovBase = 75, ads = 0, spread = 0.02f, hurt = 0, flashOut = 0;
   bool scoped = false;
+  float scope = 1;               // (the wheel, while a scope is up: less than 1 is closer)
   Eyes eyes;
   One me;                        // whoever's eyes these are, now
   float time = 0;
@@ -87,6 +90,7 @@ class Stage {
   float gasRed = 0;
   std::vector<One> now;          // all of them, as shown
   std::vector<Thing1> thrown, lying;
+  std::vector<Craft> craft;
   int bomb = 0; vec3 bombAt; float bombT = 0, bombYaw = 0;
   vec3 headOf(int who) const { return who >= 0 && who < (int)men.size() ? men[who].headAt() : vec3(); }
   bool mute = false;
@@ -102,6 +106,15 @@ class Stage {
   float eyeH = 1.62f, stepOff = 0, lastY = 0, climb = 0, side = 0, punchT = 9, punchLen = 0.1f, punchUp = 0, dip = 0, dipV = 0, tilt = 0, fov = 75, aimT = 0, deaf = 0, fallV = 0, bobT = 0, hurtKick = 0, hurtRoll = 0, dead_ = 0;
   bool was = false, onGround = true;
   std::vector<float> workWas;
+  // a defibrillator: what is heard of each while it charges; where one has just gone off
+  std::vector<u32> whine;
+  struct Burn { u32 id = 0; float t = 0; };
+  std::vector<Burn> burn;                        // ...of each blowtorch while it burns
+  void torches(float dt);
+  struct Shock { vec3 at; float yaw, t; };
+  std::vector<Shock> shocks;
+  vec3 chestBy(const One& o) const;              // of whoever lies before him
+  void arcs(float dt);
   float bombWas = 0, kneel = 0;
   int lastWho = -2;
   float lastYaw = 0, lastPitch = 0, lit = 0;

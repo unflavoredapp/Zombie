@@ -10,6 +10,7 @@ static constexpr float UP_MOST = 2.3f, UP_SPEED = 3.3f;
 static constexpr float HEAT_MAX = 10, HEAT_COOL = 9, BLOOM = 2.5f, CLIMB = 0.3f, CLIMB_FULL = 8, AIM_SPREAD = 0.35f, AIM_CLIMB = 0.5f, LOW_SPREAD = 0.7f, PRONE_SPREAD = 0.5f, AIR_SPREAD = 0.05f, SIDE = 0.3f;
 
 float Match::spreadOf(const Player& p, const GunDef& d, bool aim) {
+  if (p.gm & GMB_STEADY) return 0;
   int parts = p.held().parts;
   PartsFx f = guns.fx(parts, p.st == LIES_DOWN);
   float sp = std::hypot(p.v.x, p.v.z), h = std::min(p.heat, HEAT_MAX) / HEAT_MAX;
@@ -22,21 +23,28 @@ float Match::spreadOf(const Player& p, const GunDef& d, bool aim) {
   return s;
 }
 float Match::climbOf(const Player& p, const GunDef& d, bool aim) {
+  if (p.gm & GMB_STEADY) return 0;
   float r = std::min(p.heat, CLIMB_FULL);
   return d.recoil * CLIMB * r * std::sqrt(r / CLIMB_FULL) * (aim ? AIM_CLIMB : 1) * guns.fx(p.held().parts, p.st == LIES_DOWN).kick;
 }
 float Match::sideOf(const Player& p, const GunDef& d, bool aim) {
+  if (p.gm & GMB_STEADY) return 0;
   if (p.heat <= 0) return 0;
   float n = (float)(d.mag - p.held().mag);
   return climbOf(p, d, aim) * SIDE * (std::sin(n * 0.52f + d.damage) + 0.45f * std::sin(n * 0.23f + d.damage * 2));
 }
 bool Match::aimable(const Player& p) {
+  if (p.held().item && p.held().item == guns.spy) return p.switchT <= 0 && p.useT <= 0;
   const GunDef* d = guns.of(p.held().item);
   return d && !d->melee && !d->thrown && p.reloadT <= 0 && p.switchT <= 0 && p.useT <= 0;
 }
 ItemKind Match::kindOf(int item) const {
   if (!item) return IK_NONE;
   if (item == guns.hp || item == guns.sp) return IK_SHOT;
+  if (item == guns.zap) return IK_ZAP;
+  if (item == guns.torch) return IK_TORCH;
+  if (item == guns.spy) return IK_SPY;
+  if (guns.lays(item) || item == guns.c4 || item == guns.insert) return IK_THROW;
   const GunDef* d = guns.of(item);
   return !d ? IK_NONE : d->melee ? IK_MELEE : d->thrown ? IK_THROW : IK_GUN;
 }
@@ -44,18 +52,22 @@ ItemKind Match::kindOf(int item) const {
 void Match::simulate(Player& p, const Cmd& c) {
   const float dt = TICK;
   u32 b = c.b, pressed = b & ~p.was;
-  p.yaw = c.yaw; p.pitch = clampv(c.pitch, -1.5f, 1.5f);
+  p.yaw = c.yaw; p.pitch = clampv(c.pitch, -1.5f, 1.5f); p.torch = false;
+  if (p.ride != 255) { craftRide(p, c); return; }
+  if ((pressed & BT_USE) && craftUse(p)) { p.was = c.b; return; }
+  if (p.spotT > 0) p.spotT -= dt;
+  if (p.gm & GMB_RUN) p.stamina = 100, p.tired = false;
   // (the water has him: he goes where it goes, and nothing he wants comes of it till it lets him)
   const bool swept = p.sweptT > 0;
   if (swept) p.sweptT -= dt, b = pressed = 0;
   if (p.dryT > 0) p.dryT -= dt;
   // ---- what is asked for in the hands
-  if (c.slot >= 0 && c.slot < SLOTS && c.slot != p.cur && p.slot[c.slot].item && (kindOf(p.slot[c.slot].item) != IK_THROW || p.slot[c.slot].spare > 0) && (kindOf(p.slot[c.slot].item) != IK_SHOT || p.slot[c.slot].spare > 0)) {
+  if (c.slot >= 0 && c.slot < SLOTS && c.slot != p.cur && p.slot[c.slot].item && (p.slot[c.slot].item == guns.c4 || kindOf(p.slot[c.slot].item) != IK_THROW || p.slot[c.slot].spare > 0) && (kindOf(p.slot[c.slot].item) != IK_SHOT || p.slot[c.slot].spare > 0)) {
     p.back = p.cur; p.cur = c.slot;
     p.switchT = DRAW; p.reloadT = 0; p.heat = 0; p.useT = 0; p.throwT = -1; p.meleeT = -1;
     emit({Ev::SWITCH, p.id, NOONE, p.held().item});
   }
-  bool busy = p.actT > 0;  // (at the bomb: both hands are on it)
+  bool busy = p.actT > 0 || p.helpT > 0;  // (at the bomb: both hands are on it)
   if (busy) b &= ~(BT_FIRE | BT_AIM | BT_RELOAD | BT_JUMP | BT_FWD | BT_BACK | BT_LEFT | BT_RIGHT | BT_SPRINT), pressed &= b, b |= BT_CROUCH;
   float f = (b & BT_FWD ? 1.0f : 0) - (b & BT_BACK ? 1.0f : 0), r = (b & BT_RIGHT ? 1.0f : 0) - (b & BT_LEFT ? 1.0f : 0), sy = std::sin(p.yaw), cy = std::cos(p.yaw);
   vec3 want{-sy * f + cy * r, 0, -cy * f - sy * r};
@@ -69,6 +81,7 @@ void Match::simulate(Player& p, const Cmd& c) {
   if (under && was == LIES_DOWN && !world.fits(p.p, R - 0.01f, 1.2f)) p.st = LIES_DOWN;
   if (b & BT_PRONE && p.ground && p.slideT <= 0 && !busy) p.st = LIES_DOWN;
   if (swept) p.st = LIES_DOWN;
+  if (p.held().item == guns.spy && b & BT_FIRE) b |= BT_AIM;   // (either button brings it to the eye)
   p.aiming = (b & BT_AIM) && aimable(p);
   const GunDef* d = guns.of(p.held().item);
   // ---- breath, pace
@@ -85,6 +98,7 @@ void Match::simulate(Player& p, const Cmd& c) {
   const float in_ = def.map->country() ? sat((def.map->waterTop(p.p.x, p.p.z) - p.p.y) / 1.25f) : 0;
   if (in_ > 0) speed = std::min(speed, SPRINT) * (1 - 0.62f * in_);
   if (p.aiming) speed *= 0.62f;
+  speed *= p.gmSpeed;
   if (!moving) speed = 0;
   // ---- a slide
   if (p.slideT < 0) p.slideT = std::min(0.0f, p.slideT + dt);
@@ -106,12 +120,20 @@ void Match::simulate(Player& p, const Cmd& c) {
     if (add > 0) { float a = std::min(3 * dt * speed, add); p.v.x += a * want.x; p.v.z += a * want.z; }
   }
   // ---- off the ground
-  if (p.st != LIES_DOWN && !busy) {
+  if (p.st != LIES_DOWN && !busy && !(p.gm & GMB_FLY)) {
     bool over = f > 0;
     if (over && sprint && p.ground && !(b & BT_JUMP)) vault(p, want, 1.05f);
-    if (!(over && b & BT_JUMP && (pressed & BT_JUMP || !p.ground) && vault(p, want, V_HIGH)) && p.ground && pressed & BT_JUMP && p.stamina >= JUMP_COST) { p.v.y = JUMP; spend(JUMP_COST); p.ground = false; emit({Ev::JUMP, p.id, NOONE, 0, 0, p.p}); }
+    if (!(over && b & BT_JUMP && (pressed & BT_JUMP || !p.ground) && vault(p, want, V_HIGH)) && p.ground && pressed & BT_JUMP && p.stamina >= JUMP_COST) { p.v.y = JUMP * p.gmJump; spend(JUMP_COST); p.ground = false; emit({Ev::JUMP, p.id, NOONE, 0, 0, p.p}); }
   }
-  moves(p, b, pressed, want, speed, f);
+  if (p.gm & GMB_HELD) { p.v = {}; p.ground = false; p.slideT = 0; p.st = STANDS_UP; }   // (a game master has him by the collar)
+  else if (p.gm & GMB_FLY) {   // (a game master: where he looks, through anything)
+    vec3 go = lookDir(p.yaw, p.pitch) * f + vec3(cy, 0, -sy) * r + vec3(0, (b & BT_JUMP ? 1.0f : 0) - (b & BT_CROUCH ? 1.0f : 0), 0);
+    const float l = length(go), most = def.map->gridHalf - 8;
+    p.v = l > 0.01f ? go / l * ((b & BT_SPRINT ? 24.0f : 9.0f) * p.gmSpeed) : vec3();
+    p.p = p.p + p.v * dt;
+    p.p.x = clampv(p.p.x, -most, most); p.p.z = clampv(p.p.z, -most, most); p.p.y = clampv(p.p.y, -60.0f, 300.0f);
+    p.st = STANDS_UP; p.ground = false; p.slideT = 0;
+  } else moves(p, b, pressed, want, speed, f);
   hands(p, b, pressed);
   p.was = c.b;
 }
@@ -161,7 +183,7 @@ void Match::moves(Player& p, u32, u32, vec3 want, float speed, float) {
       }
     }
   }
-  p.v.y -= GRAVITY * dt;
+  p.v.y -= GRAVITY * pull * dt;
   // ---- a river, a lake: he wades, and where he can no longer stand in it he swims, his head and his hands above it
   vec3 drift;
   if (const float top = def.map->waterTop(p.p.x, p.p.z), in_ = top - p.p.y; def.map->country() && in_ > 0.04f) {
@@ -274,16 +296,19 @@ void Match::hands(Player& p, u32 b, u32 pressed) {
     return;
   }
   // the butt of it, or whatever is held to strike with
-  if (pressed & BT_MELEE && p.coolT <= 0 && p.switchT <= 0 && k != IK_MELEE && p.meleeT < 0) {
+  if (pressed & BT_MELEE && p.coolT <= 0 && p.switchT <= 0 && k != IK_MELEE && k != IK_ZAP && k != IK_TORCH && k != IK_SPY && !guns.lays(c.item) && p.meleeT < 0) {
     p.reloadT = 0; p.coolT = 0.62f; p.meleeT = 0.16f; p.meleeHeavy = false;
     emit({Ev::SWING, p.id, NOONE, c.item, 0});
     return;
   }
   if (k == IK_SHOT) {
     if (click && p.switchT <= 0) { if ((c.item == guns.hp && p.hp < 100) || (c.item == guns.sp && p.stamina < 95)) { p.useT = p.useAll = 1.6f; emit({Ev::HEAL, p.id, NOONE, c.item, 1}); } }
-  } else if (k == IK_THROW) {
+  } else if (k == IK_TORCH) p.torch = fire_ && p.switchT <= 0 && !p.sprinting && !p.swim;
+  else if (k == IK_SPY) { if (p.aiming) spy(p); else p.spyT = 0; }
+  else if (c.item == guns.c4 && c.spare <= 0 && click && p.coolT <= 0 && p.switchT <= 0) { blowC4(p); p.coolT = 0.6f; }
+  else if (k == IK_THROW) {
     if (click && p.coolT <= 0 && p.switchT <= 0 && c.spare > 0 && p.throwT < 0) {
-      bool sets = guns.sets(c.item);
+      bool sets = guns.placed(c.item);
       if (sets && !put(p, true)) { p.coolT = 0.25f; emit({Ev::DRY, p.id, NOONE, c.item}); }   // (no room for it there)
       else { p.coolT = sets ? 1.3f : 1.1f; p.throwT = sets ? 0.62f : 0.46f * 1.17f; emit({Ev::THROW, p.id, NOONE, c.item, 1, p.eyeAt()}); }
     }
@@ -305,14 +330,14 @@ void Match::hands(Player& p, u32 b, u32 pressed) {
         p.reloadT = 0;
         if (d->each) {
           if (c.spare > 0 && c.mag < full) { c.mag++; c.spare--; emit({Ev::SHELL, p.id, NOONE, c.item}); }
-          if (c.mag < full && c.spare > 0) { p.reloadT = p.reloadAll = d->reload * f.reload; p.reloadFirst = false; emit({Ev::RELOAD, p.id, NOONE, c.item, 0, {}, {}, {}, p.reloadT, 1}); }
+          if (c.mag < full && c.spare > 0) { p.reloadT = p.reloadAll = d->reload * f.reload * (p.gm & GMB_QUICK ? 0.2f : 1.0f); p.reloadFirst = false; emit({Ev::RELOAD, p.id, NOONE, c.item, 0, {}, {}, {}, p.reloadT, 1}); }
           else emit({Ev::LOADED, p.id, NOONE, c.item, 0});
         } else { int take = std::max(0, std::min(full - c.mag, c.spare)); c.mag += take; c.spare -= take; emit({Ev::LOADED, p.id, NOONE, c.item, 0}); }
       }
     }
     bool want = pressed & BT_RELOAD || (c.mag == 0 && (click || (d->autoReload && p.coolT <= 0)));
     if (want && p.reloadT <= 0 && p.switchT <= 0 && c.mag < full && c.spare > 0) {
-      p.reloadT = p.reloadAll = d->reload * f.reload; p.heat = 0; p.reloadFirst = true;
+      p.reloadT = p.reloadAll = d->reload * f.reload * (p.gm & GMB_QUICK ? 0.2f : 1.0f); p.heat = 0; p.reloadFirst = true;
       emit({Ev::RELOAD, p.id, NOONE, c.item, 1, {}, {}, {}, p.reloadT, d->each ? 1.0f : 0});
     } else if ((d->auto_ ? fire_ : click) && p.coolT <= 0 && p.switchT <= 0 && p.reloadT <= 0 && p.meleeT < 0) {
       if (c.mag > 0) fire(p, *d);

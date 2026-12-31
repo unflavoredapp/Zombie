@@ -11,8 +11,8 @@ FLAGS="-std=c++20 -O2 -msse4.2 -mavx -mfma -mf16c -ffast-math -Wall -Wextra -Wno
 CORE="base/base world/map world/materials world/surfaces world/plants"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
 ENGINE="engine/gpu engine/render engine/land engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
-MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war"
-GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/crowd game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/self screens/people screens/shop"
+MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft"
+GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/app game/main screens/screens screens/lobby screens/self screens/people screens/shop screens/gm"
 LAUNCHER="launcher/main"
 MAPS="valley harrow meridian kestrel frostpeak pelican"
 
