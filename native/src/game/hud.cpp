@@ -194,7 +194,11 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
   const bool wide = p.map()->country();
   if (all && wide) { mx = std::max(2 * A["hx"].f(60) + (b.w < 1.3f * b.h ? -56 : 8), (2 * A["hz"].f(60) + 30) * b.w / b.h); mz = mx * b.h / b.w; cx = 0; cz = -8; }
   else if (all) { mx = mz = W; cx = cz = 0; }
-  else { cx = clampv(me.p.x, -A["hx"].f(60) - 5 + mx / 2, A["hx"].f(60) + 5 - mx / 2); cz = clampv(me.p.z, -A["hz"].f(60) - 5 + mz / 2, A["hz"].f(60) + 5 - mz / 2); if (mx > 2 * A["hx"].f(60) + 10) cx = 0; if (mz > 2 * A["hz"].f(60) + 10) cz = 0; }
+  else {
+    // (as far as its edge and no further: there is nothing beyond it)
+    const float hx = A["hx"].f(60) + (wide ? 5 : 0.6f), hz = A["hz"].f(60) + (wide ? 5 : 0.6f);
+    cx = mx > 2 * hx ? 0 : clampv(me.p.x, mx / 2 - hx, hx - mx / 2); cz = mz > 2 * hz ? 0 : clampv(me.p.z, mz / 2 - hz, hz - mz / 2);
+  }
   auto at = [&](vec3 q, float& x, float& y) { x = b.x + ((q.x - cx) / mx + 0.5f) * b.w; y = b.y + ((q.z - cz) / mz + 0.5f) * b.h; return x > b.x + 2 && y > b.y + 2 && x < b.x + b.w - 2 && y < b.y + b.h - 2; };
   ui.rect(b, Ink(0x0a1116, 0.95f));
   float u0 = (cx - mx / 2 + half) / W, v0 = (cz - mz / 2 + half) / W;
@@ -218,9 +222,9 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
       const bool in = at(f.at, x, y);
       const Ink c = f.owner < 0 ? Ink(0xc6d1d8) : f.owner == p.mine.team ? Ink(0x62b6ff) : Ink(0xff6250);
       const float R = f.r / mx * b.w;
-      if (R > 4) { ui.ring(x, y, R, R, c.fade(0.13f)); ui.ring(x, y, R, 1.1f, c.mixed(WHITE, 0.2f).fade(0.75f)); }
-      const float rr = all ? 11.0f : in ? 8.5f : 7.2f;
-      const float qx = clampv(x, b.x + rr + 3, b.x + b.w - rr - 3), qy = clampv(y, b.y + rr + 3, b.y + b.h - rr - 3);
+      if (R > 4) { if (!all) ui.clip(b); ui.ring(x, y, R, R, c.fade(0.13f)); ui.ring(x, y, R, 1.1f, c.mixed(WHITE, 0.2f).fade(0.75f)); if (!all) ui.unclip(); }
+      const float rr = all ? 11.0f : in ? 8.5f : 7.8f, gap = all ? rr + 3 : 0;
+      const float qx = clampv(x, b.x + gap, b.x + b.w - gap), qy = clampv(y, b.y + gap, b.y + b.h - gap);
       frontMark(qx, qy, rr, f, p.mine.team, in ? 1 : 0.88f);
       if (p.order >= 0 && p.order < (int)p.fronts.size() && &f == &p.fronts[p.order]) orders(qx, qy, rr);
     }
@@ -247,7 +251,7 @@ void Hud::minimap(Play& p, Box b, float metres, bool all, bool blue) {
     if (!(o.f & O_ALIVE) || (int)i == p.me || !(p.mode == M_FFA || o.team != p.mine.team) || !Match::knownTo(p.pl, p.mode == M_FFA, p.pl[i], p.me) || !at(o.p, x, y)) continue;
     arrow(o.yaw, all ? 6.6f : 5.8f, Ink(0x2a0402, 0.95f), Ink(0xff3226));
   }
-  if (p.mode == M_WAR) marks();
+  if (p.mode == M_WAR) { if (!all) ui.unclip(); marks(); if (!all) ui.clip(b); }
   if (p.show == Play::LIVE || (me.f & O_ALIVE && stage.eyes.who != NOONE && (p.mode != M_FFA && me.team == p.mine.team))) {
     at(me.p, x, y);
     arrow(me.yaw, all ? 8.0f : 7.0f, Ink(0x101a20, 0.95f), WHITE);
@@ -261,61 +265,13 @@ bool Hud::onMap(vec3 q, float& x, float& y) const {
   return l.b.has(x, y);
 }
 
-// ---------------------------------------------------------------- who got whom
-void Hud::feed(Play& p) {
-  float y = p.mode == M_WAR ? 156 : 128;   // (under our four)
-  for (auto& f : p.feed) {
-    float a = sat((6 - f.t) * 2.5f) * sat(f.t * 8 + 0.2f), x = 16;
-    if (f.mine) ui.shade({x - 8, y - 12, 300, 17}, Ink(0x0c2a34, 0.62f * a), Ink(0x0c2a34, 0));
-    auto ink = [&](int t, const std::string& n) { return p.mode == M_FFA ? (n == p.mine.name ? Ink(0x6ff0d0, a) : Ink(0xf0c050, a)) : Ink(teamInk(t)).fade(a); };
-    if (!f.by.empty()) x += ui.text(x, y, f.by, F_SAIRA_BOLD, 13, ink(f.byTeam, f.by), LEFT_, 0.01f, 1) + 12;
-    if (gunPic({x, y - 13, 40, 17}, f.item ? f.item : guns.fists, Ink(1, 1, 1, a))) x += 40; else x += ui.text(x, y, f.by.empty() ? "fell" : "got", F_SAIRA, 12, Ink(0xc8d4d8, a), LEFT_, 0, 1);
-    if (f.head) { x += 7; ui.pic({x, y - 11, 12, 12}, "ico-headshot", Ink(0xffc44d, a)); x += 12; }
-    x += 12;
-    ui.text(x, y, f.who, F_SAIRA_BOLD, 13, ink(f.whoTeam, f.who), LEFT_, 0.01f, 1);
-    y += 19;
-  }
-}
-void Hud::chat(Play& p) {
-  float x = 17, y = ui.H - 100 - 7 * sat(apShown / 4);
-  if (typing) {
-    std::string who = typingTeam ? "Team" : "All";
-    ui.panel({x, y - 15, 330, 20}, {Ink(0x081016, 0.86f), Ink(0x081016, 0.86f), 0, 1, Ink(TEAL, 0.7f)});
-    float q = x + 6;
-    q += ui.text(q, y - 1, who + ":", F_SAIRA_BOLD, 12, Ink(TEAL)) + 6;
-    std::string t = line;
-    while (ui.width(t, F_SAIRA, 12) > 270 && t.size() > 1) t.erase(0, 1);
-    q += ui.text(q, y - 1, t, F_SAIRA, 12, WHITE);
-    if (std::fmod(ui.time, 1.0f) < 0.55f) ui.rect({q + 1, y - 12, 1.4f, 13}, WHITE);
-    y -= 24;
-  }
-  int shown = 0;
-  for (auto it = p.chat.rbegin(); it != p.chat.rend() && shown < 6; ++it, shown++) {
-    float a = typing ? 1 : sat((9 - it->t) * 1.5f);
-    if (a <= 0) break;
-    std::string say = (it->side ? "[Team] " : "") + it->text;
-    auto rows = ui.wrap(say, F_SAIRA, 11.5f, 300);
-    const bool badge = it->level > 0 && !it->system;
-    const float in = badge ? 17 : 0, tag = it->watcher ? ui.width("WATCHING", F_SAIRA_BOLD, 8.5f) + 11 : 0;
-    float h = 16.0f * rows.size() + 3, nw = ui.width(it->name, F_SAIRA_BOLD, 11.5f) + in + tag, w = nw + 14;
-    for (auto& r : rows) w = std::max(w, nw + 18 + ui.width(r, F_SAIRA, 11.5f));
-    y -= h + 2;
-    ui.shade({x, y, w + 24, h}, Ink(0x0a0f12, 0.62f * a), Ink(0x0a0f12, 0.05f * a));
-    Ink ni = it->system ? Ink(0xe2d94a, a) : it->watcher ? Ink(0xb9a6ff, a) : p.mode == M_FFA ? Ink(0xf0dca0, a) : teamInk(it->team).mixed(WHITE, 0.35f).fade(a);
-    if (badge) rank(x + 5, y + 1.6f, 13, it->level, a, dashesOf(it->xp));
-    if (tag > 0) { ui.panel({x + 5 + in, y + 3.5f, tag - 4, 11}, {Ink(0x4b3a8f, 0.9f * a), Ink(0x4b3a8f, 0.9f * a), 2}); ui.textIn({x + 5 + in, y + 3.5f, tag - 4, 11}, "WATCHING", F_SAIRA_BOLD, 8.5f, Ink(0xe6defF, a)); }
-    ui.text(x + 6 + in + tag, y + 13, it->name + ":", F_SAIRA_BOLD, 11.5f, ni, LEFT_, 0, 1);
-    for (size_t i = 0; i < rows.size(); i++) ui.text(x + 12 + nw, y + 13 + 16 * i, rows[i], F_SAIRA, 11.5f, Ink(0xf2f5f6, a), LEFT_, 0, 1);
-  }
-}
-
 // ---------------------------------------------------------------- oneself
 void Hud::panel(Play& p) {
   const Player& m = p.mine;
-  const float x = 21, w = 245, h = 69, y = ui.H - 14 - h;
-  ui.glass({x, y, w, h}, Ink(0x0d2e38, 0.35f), 0, 0.55f);
-  ui.shade({x, y, w * 0.5f, h}, Ink(0x1d6172, 0.72f), Ink(0x17505f, 0.6f)); ui.shade({x + w * 0.5f, y, w * 0.5f, h}, Ink(0x17505f, 0.6f), Ink(0x17505f, 0.12f));
-  ui.rect({x, y, 1.6f, h}, Ink(0x9af0fb, 0.9f)); ui.shade({x, y, w, 1.1f}, Ink(0x9af0fb, 0.75f), Ink(0x9af0fb, 0)); ui.shade({x, y + h - 1.1f, w, 1.1f}, Ink(0x9af0fb, 0.75f), Ink(0x9af0fb, 0));
+  // (its bright edge at the edge of the picture, the other one fading into it)
+  const float w = 245, h = 69, x = ui.W - 16 - w, y = ui.H - 16 - h;
+  ui.pane({x - 26, y, w + 26, h}, Ink(0x17505f, 0.55f), Ink(0x1a5a6a, 0.74f), {70, 0, 0, 0}, 0.94f);
+  ui.rect({x + w - 1.6f, y, 1.6f, h}, Ink(0x9af0fb, 0.9f)); ui.shade({x - 26, y, w + 26, 1.1f}, Ink(0x9af0fb, 0), Ink(0x9af0fb, 0.75f)); ui.shade({x - 26, y + h - 1.1f, w + 26, 1.1f}, Ink(0x9af0fb, 0), Ink(0x9af0fb, 0.75f));
   const char* man = m.st == LIES_DOWN ? "man-prone" : m.st == CROUCHES ? "man-crouch" : "man-stand";
   if (const Pic* q = ui.picture(man)) { float k = std::min(56.0f / q->w, 45.0f / q->h), pw = q->w * k, ph = q->h * k; Box b{x + 40 - pw / 2, y + 4 + (45 - ph) / 2, pw, ph}; ui.glow({b.x + pw * 0.2f, b.y + 6, pw * 0.6f, ph - 10}, Ink(0x4fd2ff, 0.18f), 12, 8); ui.pic(b, man, Ink(1, 1, 1, 0.98f)); }
   ui.text(x + 40, y + h - 7, [&] { std::string s = CLASSES_[clampv(m.klass, 0, 4)].name; for (auto& c : s) c = (char)toupper(c); return s; }(), F_MICHROMA, 8.6f, WHITE, MID_, 0, 1);
@@ -363,22 +319,22 @@ void Hud::panel(Play& p) {
   apShown += (m.armor - apShown) * ease(18, ui.dt);
   if (apShown > 0.5f) {
     const float by = y - 15, bx = x + 105, bw = R - bx, g = 1.6f, one = (bw - g * 9) / 10, a = sat(apShown / 4);
-    ui.shade({x, by - 3, w, 13}, Ink(0x17505f, 0.72f * a), Ink(0x17505f, 0.2f * a)); ui.rect({x, by - 3, 1.6f, 13}, Ink(0xdfe9ee, a));
+    ui.shade({x, by - 3, w, 13}, Ink(0x17505f, 0), Ink(0x17505f, 0.74f * a)); ui.rect({x + w - 1.6f, by - 3, 1.6f, 13}, Ink(0xdfe9ee, a));
     ui.text(bx - 5, by + 6.6f, "ARMOR", F_MICHROMA, 8.4f, Ink(0xffffff, a), RIGHT_, 0, 1);
     for (int i = 0; i < 10; i++) { const float q = bx + i * (one + g), f = sat(apShown / ARMOR * 10 - i); ui.rect({q, by, one, 6.4f}, Ink(0x061014, 0.72f * a)); if (f > 0) ui.panel({q, by, one * f, 6.4f}, {Ink(0xf2f7fa, a), Ink(0x8fa3af, a)}); }
   }
-  // the two badges
-  float tx = x + w + 6, th = 30, ty = ui.H - 14 - th;
+  // the two badges, one beside the other away from it
+  float tx = x - 26 - 58, th = 30, ty = ui.H - 16 - th;
   ui.panel({tx, ty, 58, th}, {Ink(0x114a56, 0.92f), Ink(0x072028, 0.92f), 0, 1, Ink(0x2fa3b4)});
   ui.textIn({tx, ty + 3, 58, 11}, "CLOSED", F_MICHROMA, 7, Ink(0x7fe3ff)); ui.textIn({tx, ty + 13, 58, 14}, "BETA", F_MICHROMA, 11, WHITE);
-  tx += 63;
-  if (!profile.isVip()) tx -= 43; else {
+  if (profile.isVip()) {
+  tx -= 43;
   ui.panel({tx, ty, 38, th}, {Ink(0x705012, 0.94f), Ink(0x2c1e08, 0.94f), 0, 1, Ink(0xc79a35)});
   ui.pic({tx + 11, ty + 4, 16, 9.3f}, "vipcrown", Ink(0xffd34d)); ui.textIn({tx, ty + 13, 38, 14}, "VIP", F_MICHROMA, 10, Ink(0xffe9a8));
   }
   // friends are in it: everything counts twice
   if (m.gain > 1) {
-    tx += 43;
+    tx -= 63;
     ui.panel({tx, ty, 58, th}, {Ink(0x0f5a35, 0.94f), Ink(0x062a18, 0.94f), 0, 1, Ink(0x35d07c)});
     ui.textIn({tx, ty + 3, 58, 11}, "FRIENDS", F_MICHROMA, 7, Ink(0x9dffc9)); ui.textIn({tx, ty + 13, 58, 14}, "2X XP", F_MICHROMA, 10, WHITE);
   }
@@ -755,7 +711,8 @@ void Hud::recorder(Play& p) {
 }
 
 void Hud::draw(Play& p, float fps) {
-  if (p.show == Play::NONE || p.show == Play::LOADING || !p.map()) return;
+  if (p.show == Play::NONE || p.show == Play::LOADING || !p.map()) { seenT = 0; return; }
+  if (p.show == Play::LIVE && p.board.phase == Match::PLAY) seenT += ui.dt;
   if (p.then()) { recorder(p); return; }
   if (p.show == Play::ENDED || p.gm.clean) return;
   // everybody side by side: what it would lie on steps back while it is up
@@ -793,40 +750,16 @@ void Hud::draw(Play& p, float fps) {
     ui.text(x + a + 9, y + 16, t, F_SAIRA_BOLD, 14, WHITE, LEFT_, 0, 1.5f);
   }
   if (!p.classScreen) {
-    // the map round the top right corner
+    // the four corners: who got whom, the map with ours beside it, what is said, oneself
+    ui.veil = over;
+    feed(p);
+    ui.veil = p.bigMap ? 0 : aside;
+    corner(p); mates(p);
+    if (typing) ui.veil = 1;
+    chat(p);
+    ui.veil = 1;
+    watched(p);
     ui.veil = aside;
-    const float s = 162;
-    Box m{ui.W - 14 - s, 14, s, s};
-    ui.panel({m.x - 2.4f, m.y - 2.4f, s + 4.8f, s + 4.8f}, {Ink(0x060c10, 0.92f), Ink(0x060c10, 0.92f), 0, 0.9f, Ink(0x4e8c9e, 0.75f)});
-    minimap(p, m, (p.map()->country() ? 170 : 46) / p.mapZoom, false, true);
-    float y = m.y + s + 2.4f;
-    ui.rect({m.x - 2.4f, y, s + 4.8f, 17}, Ink(0x1e2c32, 0.92f));
-    float x = m.x + 3;
-    auto cap = [&](const std::string& k) { float w = std::max(11.0f, ui.width(k, F_SAIRA_BOLD, 9.5f) + 5); ui.rect({x, y + 3, w, 11}, Ink(0x2bb8cc)); ui.textIn({x, y + 3, w, 11}, k, F_SAIRA_BOLD, 9.5f, WHITE); x += w + 3; };
-    x += ui.text(x, y + 12, "Zoom in/out:", F_SAIRA, 9.6f, Ink(0xdfe8ec)) + 4;
-    cap(settings.label(A_ZOOMIN)); cap(settings.label(A_ZOOMOUT));
-    std::string em = "Entire map:";
-    float w = ui.width(em, F_SAIRA, 9.6f), kw = std::max(11.0f, ui.width(settings.label(A_MAP), F_SAIRA_BOLD, 9.5f) + 5);
-    x = m.x + s - 1 - kw - 4 - w;
-    ui.text(x, y + 12, em, F_SAIRA, 9.6f, Ink(0xdfe8ec)); x += w + 4;
-    cap(settings.label(A_MAP));
-    // who looks on while we play: how many, and for a while after one of them has come or gone, who
-    if (!crowd.here.empty()) {
-      float cy = y + 25;
-      const std::string n = std::to_string(crowd.here.size()) + " watching you";
-      const float cw = ui.width(n, F_SAIRA_BOLD, 11.5f) + 28, a = std::max(p.boardUp ? 1.0f : 0.0f, sat((7 - crowd.since) * 2)), r = m.x + s + 2.4f;
-      ui.panel({r - cw, cy, cw, 18}, {Ink(0x4b3a8f, 0.88f), Ink(0x33276a, 0.88f), 2});
-      ui.pic({r - cw + 7, cy + 3.5f, 11, 11}, "ico-eye", WHITE); ui.textIn({r - cw + 22, cy, cw - 26, 18}, n, F_SAIRA_BOLD, 11.5f, WHITE, LEFT_);
-      cy += 22;
-      if (a > 0.01f) for (auto it = crowd.here.rbegin(); it != crowd.here.rend(); ++it) {
-        const float nw = ui.width(it->name, F_SAIRA_BOLD, 11.5f);
-        ui.shade({r - nw - 46, cy, nw + 46, 18}, Ink(0x0a0f12, 0), Ink(0x0a0f12, 0.7f * a));
-        rank(r - nw - 26, cy + 1.6f, 13, people.level(it->name), a, dashesOf(people.xpOf(it->name)));
-        ui.text(r - 6, cy + 13, it->name, F_SAIRA_BOLD, 11.5f, Ink(0xd9cfff, a), RIGHT_, 0, 1);
-        cy += 19;
-      }
-    }
-    feed(p); chat(p);
     if (p.show == Play::LIVE) { panel(p); carried(p); }
     ui.veil = over;
     gains(p); banner(p);
@@ -861,7 +794,7 @@ void Hud::draw(Play& p, float fps) {
     float X = ui.W / 2, y = ui.H - 74;
     ui.shade({X - 170, y, 170, 44}, Ink(0x06141a, 0), Ink(0x06141a, 0.7f)); ui.shade({X, y, 170, 44}, Ink(0x06141a, 0.7f), Ink(0x06141a, 0));
     ui.text(X, y + 15, "Watching", F_SAIRA, 11, Ink(0x9fc8d4), MID_, 0.02f, 1);
-    ui.text(X, y + 34, q.name, F_SAIRA_BOLD, 18, p.mode == M_FFA ? WHITE : teamInk(q.team).mixed(WHITE, 0.2f), MID_, 0, 1);
+    ui.text(X, y + 34, q.name, F_SAIRA_BOLD, 18, p.mode == M_FFA ? WHITE : tieInk(q.team != p.mine.team ? 0 : q.pal ? 2 : 1), MID_, 0, 1);
     if (p.mode == M_BOMB) ui.text(X, y + 56, "Click for the next one. You are back next round", F_SAIRA, 11, Ink(0xcfdade), MID_, 0, 1);
   }
   if (p.bigMap && !p.classScreen && p.mode == M_WAR) {

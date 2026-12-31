@@ -29,8 +29,13 @@ class Hud {
  private:
   void top(Play& p);
   void info(Play& p, float fps);
+  // ---- hud_corners.cpp
+  static Box mapBox();
+  void corner(Play& p);
+  void mates(Play& p);
   void feed(Play& p);
   void chat(Play& p);
+  void watched(Play& p);
   void panel(Play& p);
   void carried(Play& p);
   void aim(Play& p);
@@ -40,11 +45,11 @@ class Hud {
   void bombs(Play& p);
   void war(Play& p);
   void warTop(Play& p);
-  void squad(Play& p);
   void ready(Play& p);
   void hurt(Play& p);
   void recorder(Play& p);
   bool spot(const Play& p, vec3 w, float& x, float& y, float* away = nullptr) const;  // where on the screen that is
+  float seenT = 0;                                                                   // how long we have been in this match
   float hpShown = 100, spShown = 100, hpLost = 100, apShown = 0, barShown = 0, listA = 0, boardA = 0;
   int cur = 0;
   struct { Box b; float cx = 0, cz = 0, mx = 1, mz = 1; } lastMap;
@@ -54,4 +59,5 @@ extern Hud hud;
 float keyCap(float x, float y, const std::string& k, float size = 11, float alpha = 1);
 extern const u32 TEAL;
 Ink teamInk(int team);
+Ink tieInk(int tie);        // FeedLine::byTie
 const char* sideName(int team, int mode);

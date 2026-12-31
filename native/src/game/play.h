@@ -41,9 +41,9 @@ class Worker {
   std::thread t;
 };
 
-struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
+struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, byTie = 0, whoTie = 0 /* 0 theirs, 1 ours, 2 a friend or our squad, 3 ourselves */, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
 struct ScoreLine { std::string text; int n = 0; bool big = false; float t = 0; };
-struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; int level = 0; u32 xp = 0; bool watcher = false; };   // watcher: has no place in the match
+struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; int level = 0; u32 xp = 0; bool watcher = false; int tie = 0; };   // watcher: has no place in the match
 struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; bool place = false; };
 struct HurtFrom { vec3 at; float t = 0, much = 0; };
 

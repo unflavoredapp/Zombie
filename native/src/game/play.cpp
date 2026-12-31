@@ -294,6 +294,7 @@ void Play::collect() {
 // ---------------------------------------------------------------- for the screens
 void Play::happened(double t, const Ev& e) {
   auto name = [&](int k) { return k >= 0 && k < (int)m.pl.size() ? m.pl[k].name : std::string(); };
+  auto tieOf = [&](int k) { if (me >= (int)m.pl.size() || k >= (int)m.pl.size()) return 0; const Player &q = m.pl[k], &us = m.pl[me]; return k == me ? 3 : q.pal ? 2 : mode == M_FFA || q.team != us.team ? 0 : mode == M_WAR && q.squad == us.squad ? 2 : 1; };
   switch (e.k) {
     case Ev::SHOT:
 #if defined(DEV)
@@ -309,6 +310,7 @@ void Play::happened(double t, const Ev& e) {
       const Player& d = m.pl[e.who];
       FeedLine f;
       f.who = d.name; f.whoTeam = d.team; f.item = e.item; f.head = e.n;
+      f.whoTie = tieOf(e.who); if (e.by != NOONE) f.byTie = tieOf(e.by);
       if (e.by != NOONE && e.by != e.who) { const Player& k = m.pl[e.by]; f.by = k.name; f.byTeam = k.team; for (auto& s : k.slot) if (s.item == e.item) f.parts = s.parts, f.paint = s.paint; }
       f.mine = e.by == me || e.who == me;
       feed.push_back(f);
@@ -399,7 +401,9 @@ void Play::happened(double t, const Ev& e) {
       }
       break;
     case Ev::HURT: if (e.who == me && e.by != NOONE && e.by != me) { hurts.push_back({m.pl[e.by].p, 0, e.a}); if (hurts.size() > 6) hurts.erase(hurts.begin()); } break;
-    case Ev::SAY: chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); chat.back().level = m.pl[e.who].level; chat.back().xp = e.who == me ? profile.xp : m.pl[e.who].xpAll; chat.back().watcher = !m.pl[e.who].used; if (chat.size() > 40) chat.pop_front(); break;
+    case Ev::SAY:
+      if (e.n && !spect && me < (int)m.pl.size() && m.pl[e.who].used && m.pl[e.who].team != m.pl[me].team) break;   // (what the others tell their own side is not for our ears)
+      chat.push_back({name(e.who), e.text, m.pl[e.who].team, e.n != 0, false, m.pl[e.who].admin, 0}); chat.back().level = m.pl[e.who].level; chat.back().xp = e.who == me ? profile.xp : m.pl[e.who].xpAll; chat.back().watcher = !m.pl[e.who].used; chat.back().tie = tieOf(e.who); if (chat.size() > 40) chat.pop_front(); break;
     case Ev::GO: banner = {mapName, std::string(MODES[mode].name) + ". " + MODES[mode].goal, -1, 0, 4.6f, true}; if (m.rounds_()) banner = {m.pl[me].team == m.attackers ? "Attack" : "Defend", m.pl[me].team == m.attackers ? "Pick up the bomb and arm it at A or B" : "Keep them from A and B", m.pl[me].team, 0, 3.4f}; sound.here("go", {.vol = 0.7f, .bus = BUS_SCREEN}); break;
     case Ev::FRONT: {
       if (e.item < 0 || e.item >= (int)m.war.fronts.size()) break;

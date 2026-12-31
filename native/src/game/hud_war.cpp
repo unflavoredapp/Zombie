@@ -3,7 +3,6 @@
 #include "settings.h"
 
 static const Ink WHITE{1, 1, 1, 1}, BLUE{0x62b6ff}, RED{0xff6250}, GREEN{0x6df27e}, INK{0x0a1016};
-static const char* const ICONS[5] = {"cls-assault", "cls-scout", "cls-medic", "cls-sniper", "cls-heavy"};
 
 const char* Hud::squadName(int k) {
   static const char* const N[] = {"ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT", "GOLF", "HOTEL", "INDIA", "JULIET", "KILO", "LIMA", "MIKE", "NOVEMBER", "OSCAR", "PAPA", "QUEBEC", "ROMEO", "SIERRA", "TANGO", "UNIFORM", "VICTOR", "WHISKEY", "XRAY", "YANKEE", "ZULU"};
@@ -146,7 +145,6 @@ void Hud::war(Play& p) {
     if (goal) orders(x, y_, rr + 1, a);
     ui.text(x, y_ + rr + 13, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xeaf2f6, a), MID_, 0, 1);
   }
-  squad(p);
   // ---- off the field: back, or else
   if (p.mine.strayT > 0.15f) {
     const int n = std::max(0, (int)std::ceil(10 - p.mine.strayT));
@@ -155,39 +153,6 @@ void Hud::war(Play& p) {
     ui.panel({X - 210, yy - 34, 420, 78}, {Ink(0x14090a, 0.80f), Ink(0x14090a, 0.80f), 0, 1.2f, Ink(0xff5a48, 0.7f * b)});
     ui.text(X, yy - 6, "BACK TO THE BATTLE", F_OSWALD, 27, Ink(0xff7a66, b), MID_, 0.04f, 1.5f);
     ui.text(X, yy + 29, "You have left the field: " + std::to_string(n), F_SAIRA_BOLD, 17, WHITE, MID_, 0, 1.2f);
-  }
-}
-// ---------------------------------------------------------------- our four: what they are, how they are, who is where we are all to go
-void Hud::squad(Play& p) {
-  const float x = 16, y0 = 33, w = 214;
-  std::vector<const Player*> l;
-  for (auto& q : p.pl) if (q.used && q.team == p.mine.team && q.squad == p.mine.squad) l.push_back(&q);
-  if (l.empty()) return;
-  std::stable_sort(l.begin(), l.end(), [&](const Player* a, const Player* b) { return (a->id == p.me) < (b->id == p.me) ? false : (a->id == p.me) != (b->id == p.me); });
-  const float h = 22 + l.size() * 20.5f;
-  ui.shade({x - 6, y0, w * 0.55f, h}, Ink(0x060b10, 0.60f), Ink(0x060b10, 0.46f)); ui.shade({x - 6 + w * 0.55f, y0, w * 0.55f, h}, Ink(0x060b10, 0.46f), Ink(0x060b10, 0));
-  const bool to = p.order >= 0 && p.order < (int)p.fronts.size();
-  int there = 0;
-  for (auto* q : l) there += q->alive && to && q->front == p.order;
-  ui.text(x, y0 + 15.5f, squadName(p.mine.squad), F_SAIRA_BOLD, 13.5f, GREEN, LEFT_, 0.02f, 1);
-  if (to) {
-    float q = x + w - 20;
-    q -= ui.text(q, y0 + 15.5f, std::to_string(there) + "/" + std::to_string(l.size()), F_SAIRA_BOLD, 13, GREEN, RIGHT_, 0, 1) + 7;
-    ui.text(q, y0 + 15.5f, std::string(p.fronts[p.order].owner == p.mine.team ? "DEFEND " : "ATTACK ") + p.fronts[p.order].letter, F_SAIRA_BOLD, 13, Ink(0xe6edf1), RIGHT_, 0, 1);
-  }
-  float y = y0 + 22;
-  for (auto* q : l) {
-    const bool me = q->id == p.me, low = q->alive && q->hp < 35;
-    const Ink c = !q->alive ? Ink(0x7d878d) : me ? WHITE : GREEN;
-    ui.pic({x + 0.5f, y + 1.8f, 13, 13}, ICONS[clampv(q->klass, 0, 4)], c);
-    ui.text(x + 20, y + 12.4f, ui.cut(q->name, F_SAIRA_BOLD, 13, 118), F_SAIRA_BOLD, 13, c, LEFT_, 0, 1);
-    ui.rect({x + 20, y + 16.2f, 122, 1.8f}, Ink(me ? 0xffffff : 0x6df27e, 0.22f));
-    if (q->alive) ui.rect({x + 20, y + 16.2f, 122 * sat(q->hp / 100), 1.8f}, low ? Ink(0xff7a5c) : c);
-    const float mx = x + w - 29;
-    if (!q->alive) ui.text(mx + 9, y + 12.2f, std::to_string((int)std::ceil(std::max(0.0f, q->respawnT))), F_SAIRA_BOLD, 12, Ink(0x9aa4aa), RIGHT_, 0, 1);
-    else if (to && q->front == p.order) { PanelLook d{GREEN, GREEN}; d.turn = PI / 4; ui.panel({mx - 3.4f, y + 4.6f, 6.8f, 6.8f}, d); }                                          // (he is there)
-    else if (to && !me) { ui.line(mx - 4.2f, y + 8.4f, mx - 1.2f, y + 11.4f, 1.8f, GREEN); ui.line(mx - 1.2f, y + 11.4f, mx + 4.6f, y + 4.8f, 1.8f, GREEN); }                    // (he is on his way)
-    y += 20.5f;
   }
 }
 // ---------------------------------------------------------------- the land on a chart

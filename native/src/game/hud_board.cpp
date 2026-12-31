@@ -13,9 +13,9 @@ static float wide(float x, float y, const std::string& t, float size, Ink c, Ali
 // a line, or a band of light, that is strongest somewhere along it and gone at both its ends
 static void beam(Box b, Ink c, float at = 0.5f) { ui.band(b, c, c, {b.w * at, 0, b.w * (1 - at), 0}); }
 
-// how wide it is: what stands in the corners stays clear of it, if there is room for that
+// how many there are: with sixty a side it needs all the room there is
 static bool sixty(const Play& p) { int n = 0; for (auto& q : p.pl) n += q.used; return p.mode != M_FFA && n > 40; }
-bool Hud::boardCovers(const Play& p) const { return sixty(p) || ui.W / 2 + (p.mode == M_FFA ? 330 : 440) > ui.W - 184; }
+bool Hud::boardCovers(const Play& p) const { return sixty(p); }
 
 void Hud::scoreboard(Play& p, float a) {
   if (a < 0.01f) return;

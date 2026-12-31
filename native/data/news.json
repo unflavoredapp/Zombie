@@ -1,6 +1,12 @@
 [
  [
   "31.12.2026",
+  "Match",
+  "The corners of the screen, laid out anew",
+  "The map is at the bottom left now, with your team beside it: what each of them plays, how much health is left, and who is down. In Conquest that is your squad. Weapon, ammo and health are at the bottom right, and who got whom is at the top right, your side in blue, friends in green, the others in red."
+ ],
+ [
+  "31.12.2026",
   "Conquest",
   "A chart to deploy from, and a new view in the match",
   "Pick on the map where you come in: your headquarters, a point your side holds or beside one of your squad. Zoom with the wheel, change your loadout, right-click a point to send your squad there. In the match both flags and tickets stand at the top with the points in a row, blue squares for yours and red diamonds for theirs, and your squad is listed on the left."
