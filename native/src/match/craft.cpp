@@ -361,9 +361,13 @@ void Match::blowUp(Craft& c) {
     Player& p = pl[(size_t)w];
     craftOut(p);
     p.v = c.v * 0.5f + vec3(rng.f(-3, 3), rng.f(4, 7), rng.f(-3, 3)); p.ground = false; p.guardT = 0;
+    ofThat = c.id;
     hurt(p, 1000, by != NOONE && foes(pl[(size_t)by], p) ? by : NOONE, item, false, vec3(0, 1, 0), p.p + vec3(0, 1, 0));
+    ofThat = -1;
   }
+  ofThat = c.id;
   blast(at, c.kind == CK_BIKE ? 4.5f : 7.0f, c.kind == CK_BIKE ? 90 : 140, by, CI_WRECK, c.kind == CK_BIKE ? 0.7f : 1.5f);
+  ofThat = -1;
   c.v += vec3(rng.f(-0.6f, 0.6f), c.kind == CK_TANK ? 1.0f : 4.0f, rng.f(-0.6f, 0.6f)); c.w += rng.inBall() * (c.kind == CK_TANK ? 0.3f : 1.3f);
 }
 // a mechanic's torch, held to it: one of his own side's is mended, one of theirs burnt through

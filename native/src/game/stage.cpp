@@ -719,6 +719,8 @@ void Stage::draw(View& v) {
     if (l_ > 700 || (l_ > 50 && !own && dot(to_, fwd_) < l_ * edge_ - 3)) continue;
     men[i].foe = !friendly((int)i);
     men[i].draw(cam.eye, zoom, 0, own);
+    // (his own hands on a wheel, on the grips of a gun)
+    if (own && !arms.visible && (men[i].in.seat.hand[0].on || men[i].in.seat.hand[1].on)) men[i].arms();
   }
   for (auto& d : dead) d.m.draw(cam.eye, zoom);
   garage.draw(cam.eye, zoom);

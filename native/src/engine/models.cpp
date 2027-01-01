@@ -300,7 +300,7 @@ void Models::portrait(Tex& to, int w, int h, const mat4& vp, vec3 eye, vec3 sunD
   pass.put(1);
   bound = -1;
   gpu.state(Gpu::SOLID, Gpu::D_WRITE, Gpu::R_BOTH);
-  for (int b : {3, 1, 0}) { gpu.use(gpu.vs("model_vs"), gpu.ps(b == 3 ? "kit_ps" : b ? "body_ps" : "gun_ps"), in); for (auto& t : things) if (t.bank == b && t.kind == 0) draw(t, true); }
+  for (int b : {4, 3, 1, 0}) { if (b == 4 && std::none_of(things.begin(), things.end(), [](const Thing& t) { return t.bank == 4; })) continue; gpu.use(gpu.vs("model_vs"), gpu.ps(b == 4 ? "craft_ps" : b == 3 ? "kit_ps" : b ? "body_ps" : "gun_ps"), in); for (auto& t : things) if (t.bank == b && t.kind == 0) draw(t, true); }
   gpu.targets(to.rtv[0], nullptr, w, h);
   gpu.clearTex(0, 12);
   gpu.psTex(0, shotCol.srv);

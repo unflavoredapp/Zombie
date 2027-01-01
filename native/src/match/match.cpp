@@ -297,6 +297,7 @@ void Match::die(Player& p, int by, int item, bool head, vec3 dir) {
   if (p.bomb) { p.bomb = false; bomb.s = Bomb::LIES; bomb.fresh = false; bomb.yaw = p.yaw + 0.7f; bomb.p = {p.p.x, world.ground(p.p.x, p.p.z, p.p.y + 0.3f, 0.1f), p.p.z}; bomb.by = NOONE; emit({Ev::DROPPED, p.id, NOONE, 0, 1, bomb.p}); chat.dropped(bomb.p); }
   nav.markDanger(p.p, 60);
   Ev e{Ev::DEAD, p.id, by, item, head, p.p + vec3(0, 1, 0), {}, dir};
+  e.b = (float)(ofThat + 1);
   const GunDef* d = guns.of(item);
   e.a = d ? d->power : 3;
   if (guns.blasts(item) || (d && d->rocketSpeed > 0)) e.a = 4;

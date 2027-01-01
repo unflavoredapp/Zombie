@@ -92,6 +92,7 @@ void Hud::feed(Play& p) {
     if (f.mine) ui.band({x - 34, y - 14, all + 54, 19}, Ink(0x0d3440, 0.72f * a), Ink(0x0d3440, 0.72f * a), {46, 0, 26, 0});
     if (kw > 0) { ui.text(x, y, f.by, F_SAIRA_BOLD, fs, ink(f.byTie, f.byTeam), LEFT_, 0.01f, 1); x += kw + 9; }
     if (!f.item && f.by.empty()) ui.pic({x + gw - 15, y - 12, 14, 14}, "ico-skull", Ink(0xdfe8ec, a));     // (nobody: a fall, the water)
+    else if (f.craft >= 0) craftPic({x - 2, y - 17.5f, gw + 4, 25}, f.craft, f.paint, Ink(1.3f, 1.3f, 1.3f, a));
     else if (!gunPic({x, y - 15.5f, gw, 21}, f.item ? f.item : guns.fists, f.item ? Ink(1.45f, 1.45f, 1.45f, a) : Ink(1, 1, 1, a))) ui.text(x + gw / 2, y, "got", F_SAIRA, 12, Ink(0xc8d4d8, a), MID_, 0, 1);
     x += gw;
     if (f.head) { ui.pic({x + 6, y - 11, 12, 12}, "ico-headshot", Ink(0xffc44d, a)); x += hw; }

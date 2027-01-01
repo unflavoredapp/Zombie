@@ -81,6 +81,8 @@ void makeWasp(Make& k) {
   { std::vector<vec3> l; for (int i = 0; i <= 12; i++) { const float z = mixf(-2.24f, -1.42f, i / 12.0f); l.push_back({0, s.f.top(z) + 0.002f, z}); } k.tube(l, 0.017f, 6, part); }
   k.sheet({0, 1.90f, -1.40f}, {0, 0, -1}, {0, 1, 0}, {{-0.16f, 0.0f}, {0.05f, -0.09f}, {0.16f, 0.20f}, {0.12f, 0.21f}, {-0.02f, 0.05f}}, -0.007f, 0.007f, 0.003f, part, part, part);
   k.sheet({0, 0.62f, -1.62f}, {0, 0, -1}, {0, 1, 0}, {{-0.12f, 0.04f}, {0.08f, 0.09f}, {0.20f, -0.20f}, {0.16f, -0.21f}, {0.02f, -0.02f}}, -0.007f, 0.007f, 0.003f, part, part, part);
+  // (its very tip, where the skin does not quite close)
+  k.skin(10, 6, [](float u, float v) { const float a = u * TAU, b = (v - 0.5f) * PI; return vec3(std::cos(b) * std::cos(a) * 0.034f, std::sin(b) * 0.060f, std::cos(b) * std::sin(a) * 0.022f) + vec3(0, 1.13f, -2.350f); }, part, 1.0f, -1, 5, 3);
   // ---- an eye under its nose
   k.lathe({0, 0.80f, -2.02f}, {0, -1, 0}, {{0, 0.085f}, {0.05f, 0.085f}, {0.05f, 0.06f}}, 14, part);
   k.skin(18, 10, [](float u, float v) { const float a = u * TAU, b = (v - 0.5f) * PI; return vec3(std::cos(b) * std::cos(a), std::sin(b), std::cos(b) * std::sin(a)) * 0.125f + vec3(0, 0.665f, -2.02f); }, part, 1.1f, -1, 8, 6);

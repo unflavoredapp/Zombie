@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
       for (auto& e : ev) {
         if (e.k == Ev::CRAFT && e.n == 2) { blown++; what[std::string("lost ") + craftName(M.craft[(size_t)e.item].kind) + (e.by == NOONE ? " by itself" : " to them")]++; if (getenv("TELL")) std::printf("  %4.0f s: %s %d of side %d gone at %.0f %.1f %.0f, v %.1f, by %d with %d\n", M.time, craftName(M.craft[(size_t)e.item].kind), e.item, M.craft[(size_t)e.item].team, e.at.x, e.at.y, e.at.z, length(e.to), e.by, M.craft[(size_t)e.item].lastItem); }
         if (e.k == Ev::BOARD && e.n) boards++;
+        if (getenv("BUMPS") && e.k == Ev::GRIND && !e.n && e.item >= 0) { const Craft& q = M.craft[(size_t)e.item]; std::printf("   %.1f s: %s %d side %d into something at %.1f %.1f %.1f, how hard %.1f, hp %.2f, rider %.0f, at %.1f %.1f yaw %.0f v %.1f\n", M.time, craftName(q.kind), q.id, q.team, e.at.x, e.at.y, e.at.z, e.a / 0.3f, q.hp, q.who[0] == 255 ? 0.0f : M.pl[q.who[0]].hp, q.p.x, q.p.z, q.yaw() * 180 / PI, length(q.v)); }
+        if (getenv("BUMPS") && e.k == Ev::DEAD && e.item == CI_RAM) std::printf("   %.1f s: %s is run over or crashed, by %d\n", M.time, M.pl[(size_t)e.who].name.c_str(), e.by);
         if (e.k == Ev::DEAD) { const GunDef* g = guns.of(e.item); by[g ? g->name : guns.made(e.item) ? guns.made(e.item) : "?"]++; }
       }
       for (size_t i = 0; i < T.size(); i++) if (auto& q = M.craft[i]; q.live()) {

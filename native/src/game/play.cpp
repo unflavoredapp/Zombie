@@ -118,8 +118,10 @@ void Play::start(Mode md, const std::string& map_, int players, float skill, con
     stageOfLoad = 1;
   });
 }
+void Play::treesUp() { for (u32 t : treesDown) land.fell((int)t, {}, -1); treesDown.clear(); }
 void Play::leave() {
   if (sim) sim->wait();
+  treesUp();
   if (data && data->country() && !m.dug.empty()) {
     auto holes = m.dug;
     m.heightsBack();
@@ -246,6 +248,12 @@ void Play::run(int n) {
 // ---------------------------------------------------------------- what it gave back
 void Play::collect() {
   if (!m.dug.empty() && land.on()) { for (auto& h : m.dug) land.dug(h.i0, h.j0, h.i1, h.j1); m.dug.clear(); }
+  // (trees on their way down)
+  if (land.on()) {
+    const auto& F = m.world.felled;
+    if (F.size() < treesDown.size()) treesUp();
+    for (size_t i = 0; i < F.size(); i++) { if (i >= treesDown.size()) treesDown.push_back(F[i].tree); else if (F[i].t > 5) continue; land.fell((int)F[i].tree, F[i].way, F[i].t); }
+  }
   for (auto& mo : out.moments) {
     a = std::move(b); b = std::move(mo);
     if (tape.empty() || b.t - tape.back()->t > 0.03) tape.push_back(std::make_shared<const Moment>(b));
@@ -321,12 +329,22 @@ void Play::happened(double t, const Ev& e) {
       f.who = d.name; f.whoTeam = d.team; f.item = e.item; f.head = e.n;
       f.whoTie = tieOf(e.who); if (e.by != NOONE) f.byTie = tieOf(e.by);
       if (e.by != NOONE && e.by != e.who) { const Player& k = m.pl[e.by]; f.by = k.name; f.byTeam = k.team; for (auto& s : k.slot) if (s.item == e.item) f.parts = s.parts, f.paint = s.paint; }
+      if (ofCraft(e.item)) {
+        // (which of them it was fired from: the one he is in; if he has left it by now, the one that has such a gun)
+        const int r = e.b > 0 ? (int)e.b - 1 : e.by != NOONE ? m.pl[e.by].ride : 255;
+        const bool in = r != 255 && r < (int)m.craft.size();
+        f.craft = in ? m.craft[(size_t)r].kind : e.item == CI_CANNON || e.item == CI_COAX ? CK_TANK : e.item == CI_DOOR || e.item == CI_ROCKETS ? CK_WASP : e.item == CI_JETGUN ? CK_JET : CK_JEEP;
+        f.paint = in ? m.craft[(size_t)r].paint : e.by != NOONE ? m.pl[e.by].team & 1 : 0;
+      }
       f.mine = e.by == me || e.who == me;
+#if defined(DEV)
+      logf("dead: %s by %s, item %d, vehicle %d at %.0f %.0f %.0f", d.name.c_str(), name(e.by).c_str(), e.item, (int)e.b - 1, d.p.x, d.p.y, d.p.z);
+#endif
       feed.push_back(f);
       if (feed.size() > 6) feed.pop_front();
       if (e.by != NOONE && e.by != e.who) { lastKillT = t; lastKillBy = e.by; lastKillItem = e.item; lastKill = {e.item, d.diedOf, d.p, d.yaw}; did(e.by, e.n ? 1.35f : 1, t); }
       if (e.who == me) {
-        killer = e.by != NOONE && e.by != me ? e.by : NOONE; killedBy = e.item; killedHead = e.n; killedParts = f.parts; killedPaint = f.paint; killedFar = killer != NOONE ? dist(m.pl[killer].p, d.p) : 0;
+        killer = e.by != NOONE && e.by != me ? e.by : NOONE; killedBy = e.item; killedHead = e.n; killedParts = f.parts; killedPaint = f.paint; killedCraft = f.craft; killedFar = killer != NOONE ? dist(m.pl[killer].p, d.p) : 0;
         killedHits = 0;
         for (auto& [at, q] : said) if (q.k == Ev::MARK && q.who == e.by && q.by == me && at > cameT) killedHits++;
         diedT = t; deadAt = d.p; deadYaw = yaw; myEnd = {e.item, d.diedOf, d.p, yaw};

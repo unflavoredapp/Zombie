@@ -192,7 +192,9 @@ void Match::hovers(Craft& c) {
     float over = 1e9f;
     for (int i = 0; i < D.wheels; i++) over = std::min(over, c.at(D.wheel[i]).y - c.floor[i]);
     const float rise = driven ? (sits ? 0 : c.rise > 0 ? c.rise * 11 : c.rise * std::min(10.0f, 1.8f + 0.9f * std::max(0.0f, over))) : -7, ay = clampv((rise - c.v.y) * 1.9f, -9.0f, 8.0f);
-    const vec3 up = normalize(a + vec3(0, G, 0));
+    // (half of it by leaning, half of it just so: it would stand on its nose else)
+    const vec3 up = normalize(a * 0.5f + vec3(0, G, 0));
+    f += a * (0.5f * D.mass * lift);
     // (his eyes go up and down: its nose goes some of the way with them, and that alone moves it nowhere)
     const float leans = std::asin(clampv(-dot(up, hF), -1.0f, 1.0f)), nod = driven && !sits ? clampv(c.wantPitch - leans, -0.34f, 0.34f) * 0.85f : 0;
     c.nod += (nod - c.nod) * ease(4.0f, h);
@@ -355,9 +357,10 @@ void Match::bumps(Craft& c) {
   const float bears = c.kind == CK_TANK ? 9.0f : c.kind == CK_JET ? 7.0f : air ? 4.2f : c.kind == CK_BIKE ? 6.5f : 7.5f;
   if (hard > bears) {
     const float k = c.kind == CK_TANK ? 1.6f : air ? 9.0f : c.kind == CK_BIKE ? 1.2f : 1.8f, much = sq(hard - bears) * k + (hard - bears) * 10;
-    craftHurt(c.id, air ? much : std::min(much, D.hp * 0.62f), NOONE, 0, where);      // (on wheels no wall is the end of one that was whole)
+    craftHurt(c.id, air ? much : c.kind == CK_BIKE ? std::min(std::min(much, D.hp * 0.30f), std::max(0.0f, c.hpNow - D.hp * 0.12f)) : std::min(much, D.hp * 0.62f), NOONE, 0, where);      // (on wheels no wall is the end of one that was whole; a motorbike is bent, no more)
     emit({Ev::GRIND, NOONE, NOONE, c.id, 0, where, {}, {0, 1, 0}, std::min(3.0f, hard * 0.3f), 0, of});
-    if (c.kind == CK_BIKE) for (u8 w : c.who) if (w != 255) hurt(pl[w], (hard - bears) * 9, NOONE, CI_RAM, false, {0, -1, 0}, pl[w].p + vec3(0, 1, 0));
+    // (whoever sits on it is shaken: he does not die of it)
+    if (c.kind == CK_BIKE && hard > 9) for (u8 w : c.who) if (w != 255) if (Player& q = pl[w]; q.hp > 12) hurt(q, std::min((hard - 9) * 4, q.hp - 10), NOONE, CI_RAM, false, {0, -1, 0}, q.p + vec3(0, 1, 0));
   }
 }
 // two of them into each other
@@ -405,10 +408,11 @@ void Match::treads(Craft& c) {
     vec3 n = rotate(c.q, way);
     n.y = 0; n = normalize(n);
     const vec3 v = c.speedAt(p.p);
-    const float into = dot(v - p.v, n);
+    // (it is what comes at him that does it: somebody who runs into one that stands there only bumps into it)
+    const float comes = dot(v, n), into = std::min(comes, comes - dot(p.v, n));
     if (into > 3.6f && c.live()) {
       const int by = c.who[0];
-      if (by == NOONE || by == p.id || foes(pl[(size_t)by], p)) { p.v += n * (into * 0.8f) + vec3(0, 2.4f, 0); p.ground = false; hurt(p, (into - 2.4f) * (c.kind == CK_TANK ? 60 : c.kind == CK_BIKE ? 11 : 24), by, CI_RAM, false, n, p.p + vec3(0, 0.9f, 0)); if (!p.alive) continue; }
+      if (by == NOONE || by == p.id || foes(pl[(size_t)by], p)) { p.v += n * (into * 0.8f) + vec3(0, 2.4f, 0); p.ground = false; ofThat = c.id; hurt(p, (into - 2.4f) * (c.kind == CK_TANK ? 60 : c.kind == CK_BIKE ? 11 : 24), by, CI_RAM, false, n, p.p + vec3(0, 0.9f, 0)); ofThat = -1; if (!p.alive) continue; }
     }
     vec3 q = p.p + n * std::min(sx < sz ? sx : sz, 0.35f);
     if (world.fits(q, 0.3f, 1.0f)) p.p.x = q.x, p.p.z = q.z;

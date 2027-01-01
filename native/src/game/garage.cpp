@@ -87,6 +87,16 @@ int Garage::posed(const CraftNow& c, const Seen& s, int lod) {
     bones[CB_SPIN1] = M * about({-at.x, at.y, 0}, axisAngle({0, 0, 1}, s.turns[0])); bones[CB_SPIN2] = M * about({at.x, at.y, 0}, axisAngle({0, 0, 1}, -s.turns[1]));
     bones[CB_ROTOR] = M * about(D.hub, axisAngle({0, 1, 0}, c.run[0])); bones[CB_TAIL] = M * about(D.tail, axisAngle({1, 0, 0}, c.run[0] * 4.4f));
   }
+  if (c.kind == CK_JET) {
+    // (its legs swing forward and in, and are gone inside it: out only near the ground; the small wings behind go up and down as its nose does)
+    const float in = 1 - s.gear, a = 1.62f * smooth(0, 0.86f, in), keep = in > 0.99f ? 0.0f : 1.0f - 0.45f * smooth(0.55f, 1.0f, in);
+    auto leg = [&](vec3 at, quat q) { return M * translation(at) * trs({}, q) * scaling(vec3(std::max(keep, 1e-4f))) * translation(-at); };
+    const vec3 A = D.wheel[0], B = D.wheel[2];
+    bones[CB_GEAR] = bones[CB_WHEEL] = leg({0, 1.06f, A.z + 0.14f}, axisAngle({1, 0, 0}, -a));
+    bones[CB_STEER] = bones[CB_WHEEL + 2] = leg({1.02f, 1.12f, B.z + 0.06f}, axisAngle({0, 0, 1}, -0.55f * a) * axisAngle({1, 0, 0}, -a));
+    bones[CB_SLIDE] = bones[CB_WHEEL + 1] = leg({-1.02f, 1.12f, B.z + 0.06f}, axisAngle({0, 0, 1}, 0.55f * a) * axisAngle({1, 0, 0}, -a));
+    bones[CB_TURN1] = M * about({1.235f, 1.575f, 5.62f}, axisAngle({1, 0, 0}, s.fin[1])); bones[CB_GUN1] = M * about({-1.235f, 1.575f, 5.62f}, axisAngle({1, 0, 0}, s.fin[0]));
+  }
   // ---- what it rolls on
   const mat4 bars = D.steerUp.y != 0 ? about(D.steerAt, axisAngle(normalize(D.steerUp), c.kind == CK_BIKE ? c.steer : c.steer * 7)) : mat4();
   if (D.steerUp.y != 0) bones[CB_STEER] = M * bars;
@@ -137,9 +147,9 @@ void Garage::draw(vec3 eye, float zoom) {
     const float r = length(m.box.half()), d = dist(mid, eye) / std::max(0.2f, zoom);
     if (d > 1500) { s.last.clear(); continue; }
     const float near_ = std::max(0.0f, d - r * 0.6f);
-    int lod = near_ < 13 ? 0 : near_ < 42 ? 1 : near_ < 120 ? 2 : 3;
+    int lod = near_ < 8 ? 0 : near_ < 34 ? 1 : near_ < 110 ? 2 : 3;
     // (not back and forth between two of them)
-    if (s.lod >= 0 && lod != s.lod && std::abs(lod - s.lod) == 1) { static const float AT[] = {13, 42, 120}; const float e = AT[std::min(lod, s.lod)]; if (std::fabs(near_ - e) < e * 0.05f) lod = s.lod; }
+    if (s.lod >= 0 && lod != s.lod && std::abs(lod - s.lod) == 1) { static const float AT[] = {8, 34, 110}; const float e = AT[std::min(lod, s.lod)]; if (std::fabs(near_ - e) < e * 0.05f) lod = s.lod; }
     s.lod = lod;
     const int n = posed(c, s, lod);
     const u32 at = models.bone(bones.data(), n), was = (int)s.last.size() == n && !fresh && d < 300 ? models.bone(s.last.data(), n) : at;
@@ -148,13 +158,27 @@ void Garage::draw(vec3 eye, float zoom) {
     t.bank = 4; t.layer = c.kind; t.mesh = m.solid[lod]; t.shade = m.solid[std::min(3, lod + 1)]; t.bones = at; t.was = was;
     t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = mid; t.radius = r; t.dist = d;
     t.hurt = c.state == CS_WRECK ? sat(c.gone / 0.35f) : c.hp < 0.35f ? 0.28f * (1 - c.hp / 0.35f) : 0; t.embers = c.state == CS_WRECK ? sat(1.2f - c.gone / 16) : 0;
-    t.paintAt = {(float)(c.paint & 1), s.lampA, s.lampB};
+    t.paintAt = {(float)(c.paint & 1), s.lampA, s.lampB}; t.shine = c.rotor;
     models.add(t);
     if (m.glass[0] >= 0 && c.state == CS_LIVE && d < 260) { t.kind = 1; t.shadow = false; t.mesh = m.glass[lod > 1]; t.shade = -1; models.add(t); }
     s.last = bones;
     (void)D;
   }
   fresh = false;
+}
+
+Box3 Garage::shown(CraftKind k, int paint) {
+  const Mesh_& m = mesh[k < CRAFT_KINDS ? k : 0];
+  if (k >= CRAFT_KINDS || m.solid[0] < 0) return {};
+  CraftNow c;
+  c.kind = k; c.state = CS_LIVE; c.p = c.d().com; c.run[0] = 0.62f;
+  Seen s;
+  if (k == CK_JET) s.gear = 0;
+  Thing t;
+  t.bank = 4; t.layer = k; t.mesh = m.solid[1]; t.bones = t.was = models.bone(bones.data(), posed(c, s, 1));
+  t.light = vec3(0.36f, 0.38f, 0.41f); t.way = {0, 0.5f, 0}; t.sun = 1; t.open = 1; t.radius = 20; t.paintAt = {(float)(paint & 1), 0, 0};
+  models.add(t);
+  return m.box;
 }
 
 // ---------------------------------------------------------------- how somebody sits in it
@@ -167,7 +191,7 @@ vec3 Garage::eyeAt(const CraftNow& c, int s) const {
   switch (S.pose) {
     case SP_STANDS: return c.at(at + rotate(q, vec3(0, S.on >= 0 ? D.mount[S.on].pin.y - S.at.y + 0.20f : 1.62f, 0.02f)));
     case SP_INSIDE: return c.at(c.pin(0) + rotate(c.turned(0), vec3(0.46f, 0.86f, 0.55f)));                         // (out of the sight on its roof)
-    case SP_STICK: return c.at(at + (c.kind == CK_WASP ? vec3(-0.04f, 0.63f, -0.36f) : vec3(0, 0.66f, -0.10f)));
+    case SP_STICK: return c.at(at + (c.kind == CK_WASP ? vec3(-0.02f, 0.68f, 0.06f) : vec3(0, 0.66f, -0.10f)));
     case SP_BARS: case SP_PILLION: return c.at(at + vec3(0, 0.70f, S.pose == SP_BARS ? -0.16f : -0.02f));
     default: return c.at(at + rotate(q, vec3(0, 0.67f, -0.06f)));
   }
@@ -218,9 +242,12 @@ Sits Garage::seat(const CraftNow& c, int s) const {
 // ---------------------------------------------------------------- the eye behind it
 void Garage::behind(const CraftNow& c, float yaw, float pitch, float dt, Camera& cam) {
   //                                          jeep              bike              tank              wasp               jet
-  static const struct { float up, back; } V[CRAFT_KINDS] = {{2.75f, 6.6f}, {1.95f, 4.1f}, {3.55f, 9.4f}, {4.05f, 12.0f}, {4.4f, 19.0f}};
+  static const struct { float up, back; } V[CRAFT_KINDS] = {{2.75f, 6.6f}, {1.95f, 4.1f}, {3.55f, 9.4f}, {3.70f, 9.6f}, {4.3f, 17.0f}};
   const auto& v = V[c.kind];
-  const vec3 look = lookDir(yaw, pitch), foot = c.d().air() ? c.p - vec3(0, c.d().com.y, 0) : c.foot(), pivot = foot + vec3(0, v.up, 0);
+  const vec3 look = lookDir(yaw, pitch), foot = c.d().air() ? c.p - vec3(0, c.d().com.y, 0) : c.foot();
+  // (its nose down, its tail comes up: over that as well)
+  const float down = c.d().air() ? std::max(0.0f, std::sin(pitch - std::asin(clampv(c.fwd().y, -1.0f, 1.0f)))) : 0;
+  const vec3 pivot = foot + vec3(0, v.up + down * (c.kind == CK_WASP ? 3.2f : 2.0f), 0);
   float back = v.back;
   RayHit h;
   if (world) {
@@ -253,6 +280,15 @@ void Garage::step(float dt, vec3 eye, int own, bool mute) {
     for (int m = 0; m < D.mounts; m++) { s.shot[m] += dt; if (s.back[m] > 0) s.back[m] = std::max(0.0f, s.back[m] - dt * (s.back[m] > 0.30f ? 0.9f : 0.42f)); }
     for (int k = 0; k < 2; k++) { s.spin[k] += ((s.shot[0] < 0.12f ? 52.0f : 0.0f) - s.spin[k]) * ease(s.shot[0] < 0.12f ? 14 : 2.2f, dt); s.turns[k] += s.spin[k] * dt; }
     if (c.kind == CK_BIKE) s.gear += ((driven || !c.live() ? 1.0f : 0.0f) - s.gear) * ease(7, dt);      // (its prop: up as soon as somebody is on it)
+    if (c.kind == CK_JET) {
+      const float over = map ? c.foot().y - std::max(map->groundAt(c.p.x, c.p.z), map->waterTop(c.p.x, c.p.z)) : 0;
+      s.gear = clampv(s.gear + ((over < 11 && length(c.v) < 34) || !driven ? 1.0f : -1.0f) * dt / 1.5f, 0.0f, 1.0f);
+      quat turned = conj(s.lay) * c.q;
+      if (turned.w < 0) turned = {-turned.x, -turned.y, -turned.z, -turned.w};
+      const float up = clampv(2 * turned.x / std::max(1e-3f, dt), -2.0f, 2.0f), roll = clampv(2 * turned.z / std::max(1e-3f, dt), -3.0f, 3.0f);
+      for (int k = 0; k < 2; k++) s.fin[k] += (clampv(up * 0.26f + roll * (k ? -0.10f : 0.10f), -0.38f, 0.38f) - s.fin[k]) * ease(7, dt);
+    }
+    s.lay = c.q;
     // ---- its lamps
     const float v = length(c.v), vF = dot(c.v, c.fwd());
     s.lampA += ((driven ? D.air() ? 0.9f : 1.6f : 0) - s.lampA) * ease(9, dt);

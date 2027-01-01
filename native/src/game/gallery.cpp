@@ -1,4 +1,5 @@
 #include "gallery.h"
+#include "garage.h"
 #include "stage.h"
 #include "../engine/ui.h"
 
@@ -83,6 +84,26 @@ const Tex* Gallery::weapon(int item, int parts, int paint) {
   mat4 view = lookAt(eye, mid, {0, 1, 0});
   models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 0.5f, 8)) * view, eye, normalize(vec3(-0.75f, 0.85f, -0.25f)), vec3(2.6f, 2.5f, 2.35f));
   if (shots.size() > 150) { auto old = shots.begin(); for (auto i = shots.begin(); i != shots.end(); ++i) if (i->second.used < old->second.used) old = i; old->second.tex.free(); shots.erase(old); }
+  return &s.tex;
+}
+const Tex* Gallery::craft(CraftKind k, int paint) {
+  const u64 key = 2ull << 60 | (u64)k << 8 | (u64)(paint & 1);
+  auto it = shots.find(key);
+  if (it != shots.end()) { it->second.used = time; return it->second.tex ? &it->second.tex : nullptr; }
+  if (made >= 2 || ui.dry) return nullptr;
+  made++;
+  Shot& s = shots[key];
+  s.used = time;
+  models.begin();
+  const Box3 b = garage.shown(k, paint);
+  if (b.lo.x > b.hi.x) return nullptr;
+  const vec3 mid = (b.lo + b.hi) * 0.5f, ext = b.hi - b.lo;
+  const quat q = eulerYXZ(k == CK_JET ? -0.30f : -0.14f, -PI / 2 - (k == CK_JET ? 0.50f : 0.38f), 0);
+  const float a = k == CK_JET ? 0.50f : 0.38f, w = ext.z * std::cos(a) + ext.x * std::sin(a), h = ext.y + (ext.z * std::sin(a) + ext.x * std::cos(a)) * 0.14f;
+  const vec3 eye = mid + rotate(q, {0, 0, 1}) * 30;
+  float hw = w * 0.50f, hh = std::max(h * 0.50f, hw * GH / GW);
+  hw = hh * GW / GH;
+  models.portrait(s.tex, GW, GH, flipped(orthographic(-hw, hw, -hh, hh, 5, 60)) * lookAt(eye, mid, {0, 1, 0}), eye, normalize(vec3(-0.75f, 0.85f, -0.25f)), vec3(3.2f, 3.05f, 2.8f));
   return &s.tex;
 }
 const Tex* Gallery::part(int slot, int k) {

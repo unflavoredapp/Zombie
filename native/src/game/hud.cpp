@@ -24,6 +24,13 @@ float keyCap(float x, float y, const std::string& k, float size, float a) {
   ui.textIn({x, y - h * 0.5f, w, h}, k, F_SAIRA_BOLD, size, Ink(0x0d1418, a));
   return w;
 }
+bool Hud::craftPic(Box b, int kind, int paint, Ink c) {
+  const Tex* t = kind < 0 ? nullptr : gallery.craft((CraftKind)kind, paint);
+  if (!t) return false;
+  const float k = std::min(b.w / Gallery::GW, b.h / Gallery::GH), w = Gallery::GW * k, h = Gallery::GH * k;
+  ui.tex({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h}, t->srv, c);
+  return true;
+}
 bool Hud::gunPic(Box b, int item, Ink c, float grey) {
   // (nobody has painted one of this: it is looked at as it is)
   if (guns.made(item)) {
@@ -702,7 +709,8 @@ void Hud::recorder(Play& p) {
     }
     const GunDef* d = guns.of(p.killedBy);
     ui.text(x0 + 132, H - 114, "Killed with: " + (p.killedBy == guns.grenade ? std::string("Frag grenade") : d ? d->name : "?"), F_OSWALD_LIGHT, 15, WHITE, MID_, 0, 1);
-    if (const Tex* g = gallery.weapon(p.killedBy, p.killedParts, p.killedPaint)) ui.tex({x0 + 20, H - 100, 224, 224.0f * Gallery::GH / Gallery::GW}, g->srv); else gunPic({x0 + 20, H - 92, 224, 74}, p.killedBy);
+    if (p.killedCraft >= 0) craftPic({x0 + 20, H - 104, 224, 90}, p.killedCraft, p.killedPaint);
+    else if (const Tex* g = gallery.weapon(p.killedBy, p.killedParts, p.killedPaint)) ui.tex({x0 + 20, H - 100, 224, 224.0f * Gallery::GH / Gallery::GW}, g->srv); else gunPic({x0 + 20, H - 92, 224, 74}, p.killedBy);
     struct Tile { std::string n, what; bool head; };
     std::vector<Tile> how;
     if (p.killedFar > 1) how.push_back({std::to_string((int)std::lround(p.killedFar)) + " m", "Distance", false});

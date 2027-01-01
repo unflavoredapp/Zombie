@@ -225,6 +225,7 @@ class Match {
   int troopOf(const Player& p) const;   // which of War::troops is his (-1: none)
   // ---- vehicles: craft.cpp (who is in them, their guns, what becomes of them), drive.cpp (how they go), crews.cpp (those who are no players in them)
   std::vector<Craft> craft;
+  int ofThat = -1;                       // the vehicle that is about to be somebody's end (Ev::DEAD: b, one more than that)
   std::vector<Pad> pads;                // where they stand ready
   Roads roads;                          // the ways there are for them
   int toBoard(const Player& p) const;   // which of them he could get into from where he stands (-1: none)

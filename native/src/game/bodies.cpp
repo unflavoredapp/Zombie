@@ -377,6 +377,19 @@ void Man::sit(const Pose& L) {
       turn(hand, bone[hand].pos(), normalize(toQuat(b) * conj(toQuat(a))));
       to += h.at - fist(k);
     }
+    // (the sleeve goes round with the hand, half as far; the forefinger closes as the one beside it does; behind a gun the thumbs lie on what fires it, between the grips)
+    auto lies = [&](int b) { mat3 r; for (int c = 0; c < 3; c++) r.c[c] = normalize(dirOf(bone[b], vec3(c == 0, c == 1, c == 2))); return toQuat(r); };
+    const int F = k ? 39 : 24, twist = k ? 23 : 22;
+    {
+      const quat fore = lies(lo), q = conj(fore) * lies(hand);
+      const float n = std::hypot(q.y, q.w);
+      if (n > 1e-4f) { quat round{0, q.y / n, 0, q.w / n}; if (round.w < 0) round = {0, -round.y, 0, -round.w}; turn(twist, bone[twist].pos(), normalize(fore * slerp(quat(), round, 0.55f) * conj(lies(twist)))); }
+    }
+    for (int j = 0; j < 3; j++) { const int i = F + 3 + j, by = F + 6 + j; const quat want = lies(j ? i - 1 : hand) * (conj(lies(j ? by - 1 : hand)) * lies(by)); turn(i, bone[i].pos(), normalize(want * conj(lies(i)))); }
+    if (S.pose == 1) {
+      const vec3 base = bone[F].pos(), end = bone[F + 2].pos() + (bone[F + 2].pos() - bone[F + 1].pos()) * 0.8f, press = (S.hand[0].at + S.hand[1].at) * 0.5f + normalize(h.way) * 0.045f + normalize(h.up) * 0.032f;
+      turn(F, base, fromTo(normalize(end - base), normalize(press - base)));
+    }
   }
   if (!S.armed) turn(B_HEAD, bone[B_HEAD].pos(), axisAngle(normalize(own({0, 1, 0})), in.look * 0.85f) * axisAngle(normalize(own({1, 0, 0})), in.lift * 0.6f));
   gun = bone[B_HANDR] * trs(L.gunP, L.gunQ);
@@ -412,6 +425,25 @@ void Man::shift(vec3 to) {
   in.pos = to;
   for (auto& m : bone) m.setPos(m.pos() + d);
   gun.setPos(gun.pos() + d); off.setPos(off.pos() + d);
+}
+void Man::arms() {
+  // (all the rest of him is drawn together to a point behind his eyes; what is left at the shoulders closes there)
+  bool arm[BONES] = {};
+  std::vector<mat4> m(BONES + 1);
+  const vec3 back = bone[B_CHEST].pos() - normalize(dirOf(bone[B_HEAD], vec3(0, 0, -1))) * 0.10f;
+  for (int b = 0; b < BONES; b++) {
+    arm[b] = b == B_UARML || b == B_UARMR || (bodies.parent[b] >= 0 && arm[bodies.parent[b]]);
+    const vec3 to = b == B_CLAVL ? bone[B_UARML].pos() : b == B_CLAVR ? bone[B_UARMR].pos() : back;
+    m[b] = arm[b] ? bone[b] * translation(-bodies.bind[b]) : trs(to, quat(), vec3(1e-3f)) * translation(-bodies.bind[b]);
+  }
+  m[BONES] = trs(back, quat(), vec3(1e-3f));
+  Thing t;
+  const u32 now = models.bone(m.data(), BONES + 1), was = lastArms.size() == m.size() ? models.bone(lastArms.data(), BONES + 1) : now;
+  const LitAt l = models.litAt(bone[B_CHEST].pos());
+  t.bank = 1; t.mesh = bodies.mesh[look % 3][0]; t.layer = look % 3; t.bones = now; t.was = was;
+  t.light = l.light; t.way = l.way; t.sun = l.sun; t.open = l.open; t.at = bone[B_HANDR].pos(); t.radius = 1.3f; t.dist = 0; t.shadow = false;
+  models.add(t);
+  lastArms = m;
 }
 void Man::draw(vec3 eye, float zoom, float hurt, bool onlyShadow) {
   vec3 mid = bone[B_CHEST].pos();

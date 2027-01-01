@@ -392,6 +392,8 @@ Out kit_ps(Mid i) {
 Out craft_ps(Mid i) {
   Out o;
   o.mv = went(i);
+  // (blades that fly round are laid over the picture as they are now: smoothed over time next to nothing would be left of them. tint.w: how fast they go)
+  if (i.id.x == 3 && tint.w > 0.25 && (i.own.y > 2.66 && dot(i.own.xz, i.own.xz) > 0.09 || i.own.x < -0.20 && dot(i.own.yz - float2(2.02, 4.80), i.own.yz - float2(2.02, 4.80)) < 0.6)) o.mv = 2;
   float3 V = -i.rel;
   V *= rsqrt(max(dot(V, V), 1e-12));
   float3 ng = normalize(i.n), at = float3(i.uv, i.id.x);

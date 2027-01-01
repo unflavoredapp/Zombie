@@ -17,6 +17,7 @@ class Garage {
   void step(float dt, vec3 eye, int own, bool mute);                                    // own: the one we are in (-1: none)
   void event(const Ev& e, vec3 eye, bool mute);                                         // whatever has to do with one of them
   void draw(vec3 eye, float zoom);
+  Box3 shown(CraftKind k, int paint);                                                   // one of them by itself at the origin, for a picture: how large it is (nothing: there is none)
   void cut() { fresh = true; far_ = -1; }                                               // nothing goes on from before
   Sits seat(const CraftNow& c, int s) const;                                            // how somebody sits there
   float facing(const CraftNow& c, int s) const;                                         // ...which way that is
@@ -33,9 +34,10 @@ class Garage {
   struct Seen {
     std::vector<mat4> last;                   // its bones a frame ago
     int lod = -1;
-    float back[MOUNTS] = {}, spin[2] = {}, turns[2] = {}, shot[MOUNTS] = {}, gear = 1, lampA = 0, lampB = 0, sink = 0;
+    float back[MOUNTS] = {}, spin[2] = {}, turns[2] = {}, shot[MOUNTS] = {}, gear = 1, lampA = 0, lampB = 0, fin[2] = {};
     float dust = 0, wash = 0, pipe = 0, smoke = 0, flame = 0, wade = 0, grind = 0, squeak = 0;
     float yawWas[MOUNTS] = {}, turn = 0;
+    quat lay;
     u32 loop[4] = {}; float vol[4] = {};
     u8 kind = 255, state = 0;
   };

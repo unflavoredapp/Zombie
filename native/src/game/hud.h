@@ -10,6 +10,7 @@ class Hud {
   std::string line;
   // for the other screens too
   void minimap(Play& p, Box b, float metres, bool all, bool blue);     // metres: how much of it is seen across
+  static bool craftPic(Box b, int kind, int paint, Ink c = {});         // a vehicle's
   static bool gunPic(Box b, int item, Ink c = {}, float grey = 0);      // its picture, as large as fits
   static void rank(float x, float y, float s, int level, float a = 1, int dashes = -1);               // its badge, by its left top corner; under it six dashes, so many of them lit (-1: none)
   void scoreboard(Play& p, float a);

@@ -41,7 +41,7 @@ class Worker {
   std::thread t;
 };
 
-struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, byTie = 0, whoTie = 0 /* 0 theirs, 1 ours, 2 a friend or our squad, 3 ourselves */, item = 0, parts = 0, paint = 0; bool head = false, mine = false; float t = 0; };
+struct FeedLine { std::string by, who; int byTeam = 0, whoTeam = 0, byTie = 0, whoTie = 0 /* 0 theirs, 1 ours, 2 a friend or our squad, 3 ourselves */, item = 0, parts = 0, paint = 0, craft = -1 /* fired from one of those: paint is that one's */; bool head = false, mine = false; float t = 0; };
 struct ScoreLine { std::string text; int n = 0; bool big = false; float t = 0; };
 struct ChatLine { std::string name, text; int team = 0; bool side = false, system = false, admin = false; float t = 0; int level = 0; u32 xp = 0; bool watcher = false; int tie = 0; };   // watcher: has no place in the match
 struct Banner { std::string title, sub; int team = -1; float t = 99, dur = 3; bool place = false; };
@@ -118,7 +118,7 @@ class Play {
   bool bigMap = false, boardUp = false;
   float mapZoom = 1;
   int watching = NOONE;                    // whose eyes, when not our own
-  int killer = NOONE; int killedBy = 0, killedParts = 0, killedPaint = 0; bool killedHead = false; float killedFar = 0; int killedHits = 0;
+  int killer = NOONE; int killedBy = 0, killedParts = 0, killedPaint = 0, killedCraft = -1; bool killedHead = false; float killedFar = 0; int killedHits = 0;
   float showT = 0;                         // how long this has been shown
   float replayAt = 0, replayLen = 1;       // how far through it
   bool wantIn = false;                     // OK has been pressed: in as soon as one may
@@ -207,6 +207,8 @@ class Play {
   double cameT = 0;                        // when this life began
   bool prone = false, crouchOn = false, aimOn = false, sprintOn = false;
   void input(float dt, bool keys);
+  void treesUp();                       // those that have come down stand again
+  std::vector<u32> treesDown;
   void collect();
   void run(int n);
   void moment(Moment& o) const;

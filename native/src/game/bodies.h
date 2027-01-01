@@ -64,6 +64,7 @@ class Man {
   void die(vec3 dir, float power, bool head);
   // lod: how fine (0 the finest); onlyShadow: our own
   void draw(vec3 eye, float zoom, float hurt = 0, bool onlyShadow = false);
+  void arms();                      // only his arms, as he sees them himself (at a wheel, behind a gun)
   void shift(vec3 to);              // (far off: only carried on to there, as he is)
   float late = 0;                   // how long he has only been carried on
   vec3 headAt() const { return bone[B_HEAD].pos(); }
@@ -84,7 +85,7 @@ class Man {
   std::string deadBy;
   bool wasDead = false, first = true;
   struct Shake { float f = 0, vf = 0, r = 0, vr = 0, t = 0, vt = 0, h = 0, vh = 0, k = 0; } jerk;
-  std::vector<mat4> last;
+  std::vector<mat4> last, lastArms;
   void turn(int b, vec3 at, quat q);
   void reach(int up, int fore, int hand, vec3 to, vec3 pole);
   void sit(const Pose& L);
