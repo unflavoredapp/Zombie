@@ -374,6 +374,7 @@ void App::script() {
     else if (c == "let") { int k = keyOf(w[1]); held[k] = 0; window.down[k] = false; }
     else if (c == "bare") bare = atoi(w[1]) != 0;                      // nothing but the picture
     else if (c == "type") { for (const char* q = w[1]; *q; q++) window.typed.push_back(*q == '_' ? ' ' : *q); }
+    else if (c == "wheel") { const float n_ = (float)atof(w[1]); window.wheel += n_; window.pressed.push_back((u16)(n_ > 0 ? K_WHEELUP : K_WHEELDOWN)); }
     else if (c == "key") window.pressed.push_back((u16)keyOf(w[1])), tapped = true;
     else if (c == "turn") { window.dx += (float)atof(w[1]); window.dy += (float)atof(w[2]); }
     else if (c == "mouse") { heldX = atoi(w[1]); heldY = atoi(w[2]); }

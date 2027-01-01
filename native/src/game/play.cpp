@@ -557,9 +557,11 @@ void Play::input(float dt, bool keys) {
       const bool own = S.mount < 0 && S.job == SJ_RIDES;
       for (int k_ = 0; k_ < 2; k_++) if (s.was(w, (Act)(A_SLOT1 + k_)) && (!own || m.kindOf(mine.slot[k_].item) == IK_GUN)) wantSlot = k_, listT = own ? 0 : listT;
       if (turn && own) { const int o_ = mine.cur == 0 ? 1 : 0; if (m.kindOf(mine.slot[o_].item) == IK_GUN) wantSlot = o_, listT = 0; }
+      if (turn && S.pose == SP_INSIDE && stage.me.f & O_AIM) stage.tenfold = turn < 0, turn = 0;   // (in its sight: nearer, further)
       if (turn && S.mount >= 0 && c.d().mount[S.mount].item2) wantSlot = wantSlot >= 0 ? wantSlot : c.aim[S.mount].other ? 0 : 1;
       Player& p_ = m.pl[me];
       p_.cmd.b = b_ | stick; p_.cmd.yaw = yaw; p_.cmd.pitch = pitch; p_.cmd.slot = wantSlot; p_.cmd.seat = wantSeat; p_.cmd.aims = S.mount >= 0;
+      if (S.job == SJ_DRIVES && c.d().air()) sweep(c); else radar = -1;
       p_.cmd.at = S.mount >= 0 ? under(mine.ride) : vec3();
       if (keys && s.was(w, A_MAP)) bigMap = !bigMap;
       if (keys && s.was(w, A_ZOOMIN)) mapZoom = std::min(3.0f, mapZoom * 1.35f);
@@ -616,12 +618,12 @@ bool Play::rides(float dt, bool moved) {
     if (rideYaw < 90) yaw = std::remainder(yaw + std::remainder(at - rideYaw, TAU), TAU);
     if (S.job == SJ_DRIVES && rested > 1.4f && length(c->v) > 3) {
       const float back = dot(c->v, c->fwd()) < -1 ? 0.0f : 1.0f;
-      yaw = std::remainder(yaw + std::remainder(at - yaw, TAU) * ease(2.4f, dt) * back, TAU); pitch += (-0.10f - pitch) * ease(1.8f, dt) * back;
+      yaw = std::remainder(yaw + std::remainder(at - yaw, TAU) * ease(2.4f, dt) * back, TAU); pitch += ((stage.within ? -0.20f : -0.10f) - pitch) * ease(1.8f, dt) * back;
     }
     if (S.job == SJ_RIDES) Match::hold(*c, s, yaw);
   }
   // (in: we look the way it does)
-  if (rideYaw > 90) { yaw = S.job == SJ_RIDES ? garage.facing(*c, s) : S.mount >= 0 && S.on >= 0 ? std::atan2(-c->bore(S.mount).x, -c->bore(S.mount).z) : at; pitch = c->kind == CK_WASP || c->kind == CK_JET ? 0 : -0.10f; stage.cut(); }
+  if (rideYaw > 90) { yaw = S.job == SJ_RIDES ? garage.facing(*c, s) : S.mount >= 0 && S.on >= 0 ? std::atan2(-c->bore(S.mount).x, -c->bore(S.mount).z) : at; pitch = c->kind == CK_WASP || c->kind == CK_JET ? 0 : stage.within && S.job == SJ_DRIVES ? -0.20f : -0.10f; stage.cut(); }
   rideYaw = at;
   return true;
 }
@@ -642,7 +644,27 @@ vec3 Play::under(int but) {
     if (k > 1 && k < t && length2(c - d * k) < 0.36f) t = k;
   }
   aimFar = dist(o + d * t, garage.now[(size_t)but].p);
+  // (what its laser meets a little to either side of that: is it all one?)
+  sightMany = false;
+  if (stage.me.f & O_AIM) { vec3 s, u_; basisOf(d, s, u_); for (float k : {-1.0f, 1.0f}) { RayHit q; const float l = m.world.ray(o, normalize(d + s * (k * 0.004f)), 1200, q) ? q.t : 1200; sightMany |= std::fabs(l - t) > std::max(12.0f, t * 0.12f) && std::min(l, t) < 1100; } }
   return o + d * t;
+}
+
+// what else of theirs is in the air before its nose, and nothing in between: the one nearest to where that points
+void Play::sweep(const CraftNow& own) {
+  if (m.time < radarT && m.time > radarT - 1 && radar >= 0 && radar < (int)m.craft.size() && m.craft[(size_t)radar].live()) return;
+  radarT = (float)m.time + 0.25f;
+  const int was = radar;
+  radar = -1;
+  float best = 0.80f;
+  const vec3 f = own.fwd();
+  for (auto& o : m.craft) {
+    if (!o.live() || !o.d().air() || !o.crew() || o.team == own.team || (o.on > 1 && length(o.v) < 2)) continue;
+    const vec3 d = o.p - own.p;
+    const float l = length(d), k = dot(d / std::max(1.0f, l), f) + (o.id == was ? 0.06f : 0.0f);
+    if (l > 1300 || k < best || !m.world.clear(own.p + vec3(0, 2, 0), o.p + vec3(0, 1, 0))) continue;
+    best = k; radar = o.id;
+  }
 }
 
 // ---------------------------------------------------------------- the kill over again

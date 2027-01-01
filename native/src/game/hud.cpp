@@ -432,7 +432,7 @@ void Hud::aim(Play& p) {
       for (int k = 0; k < 4; k++) { float t = PI / 4 + k * PI / 2, cx = std::cos(t), cy = std::sin(t); ui.line(X + cx * (in - 0.7f), Y + cy * (in - 0.7f), X + cx * (out + 0.7f), Y + cy * (out + 0.7f), dead ? 4.4f : 3.6f, Ink(0, 0, 0, 0.7f * a)); ui.line(X + cx * in, Y + cy * in, X + cx * out, Y + cy * out, dead ? 2.8f : 2, c); }
     }
   }
-  if (p.dropHold > 0.05f && p.dropHold <= 1) { ui.ring(X, Y + 46, 13, 3, Ink(0, 0, 0, 0.5f)); ui.ring(X, Y + 46, 13, 3, WHITE, -PI / 2, -PI / 2 + TAU * p.dropHold); ui.text(X, Y + 72, "Drop", F_SAIRA_BOLD, 11, WHITE, MID_, 0, 1); }
+  if (p.dropHold > 0.05f && p.dropHold <= 1) { ui.ring(X, Y + 46, 13, 3, Ink(0, 0, 0, 0.5f)); ui.ring(X, Y + 46, 13, 3, WHITE, 0, TAU * p.dropHold); ui.text(X, Y + 72, "Drop", F_SAIRA_BOLD, 11, WHITE, MID_, 0, 1); }
   if (p.show == Play::LIVE) {
     const Carry& c = p.mine.held();
     const GunDef* d = guns.of(c.item);

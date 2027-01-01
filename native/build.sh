@@ -12,7 +12,7 @@ CORE="base/base world/map world/materials world/surfaces world/plants"
 PHYSICS="phys/shape phys/phys phys/breaking phys/bodies phys/belts phys/flood phys/mesh"
 ENGINE="engine/gpu engine/render engine/land engine/meshes engine/models engine/fx engine/ui engine/window engine/sound screens/parts game/settings"
 MATCH="match/guns match/nav match/move match/shoot match/match match/bots match/chat match/war match/craft match/crafts match/drive match/crews match/roads match/charges"
-GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/clans game/garage game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/hud_war game/hud_board game/hud_corners game/hud_craft game/app game/main screens/screens screens/front screens/lobby screens/self screens/people screens/clan screens/shop screens/gm"
+GAME="game/armory game/arms game/bodies game/profile game/career game/people game/social game/banter game/deeds game/talk game/crowd game/clans game/garage game/stage game/storm game/wild game/flights game/reef game/yard game/show game/play game/gallery game/hud game/hud_war game/hud_board game/hud_corners game/hud_craft game/hud_dials game/app game/main screens/screens screens/front screens/lobby screens/self screens/people screens/clan screens/shop screens/gm"
 LAUNCHER="launcher/main"
 MAPS="valley harrow meridian kestrel frostpeak pelican"
 

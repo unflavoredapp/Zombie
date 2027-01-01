@@ -111,6 +111,9 @@ class Play {
   Banner banner;
   std::vector<HurtFrom> hurts;
   float aimFar = 400;                      // in a vehicle: how far off what lies under the cross is
+  bool sightMany = false;                  // ...and there are several things in the way of that line
+  int radar = -1; float radarT = 0;        // the vehicle in the air that ours holds on its radar (-1: none)
+  void sweep(const CraftNow& own);
   float markT = 99; int markKind = 0; bool markHead = false;   // 1 struck, 2 down
   float tookT = 99; std::string tookText;  // what we have just helped ourselves to
   float listT = 99;                        // since the weapon list was last asked for

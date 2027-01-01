@@ -41,8 +41,8 @@ void Match::rolls(Craft& c) {
   const float top = D.top * (soft > 0.06f ? 0.76f : soft > 0.03f ? 0.90f : 1.0f) * (1 - 0.45f * sat(in));
   const float vF = dot(c.v, c.fwd());
   // (the pedal the other way first brakes)
-  const bool driven = c.live() && c.who[0] != 255, stops = c.brake || (c.go > 0.05f && vF < -0.8f) || (c.go < -0.05f && vF > 0.8f);
-  c.gas += clampv((driven && !stops ? c.go : 0) - c.gas, -4.0f * TICK, 2.6f * TICK);
+  const bool driven = c.live() && c.who[0] != 255, runs = driven && c.fuel > 0, stops = c.brake || (c.go > 0.05f && vF < -0.8f) || (c.go < -0.05f && vF > 0.8f);
+  c.gas += clampv((runs && !stops ? c.go : 0) - c.gas, -4.0f * TICK, 2.6f * TICK);
   // (the faster, the less its wheels turn)
   const float most = D.tracks ? 1 : D.steer / (1 + std::pow(std::fabs(vF) / (bike ? 8.0f : 9.5f), 1.35f)), quick = D.tracks ? 3.2f : bike ? 2.6f : 1.9f;
   c.steer += clampv((driven ? c.turn : 0) * most - c.steer, -quick * TICK, quick * TICK);
@@ -125,8 +125,22 @@ void Match::rolls(Craft& c) {
   c.on = on;
   const vec3 fwd = c.fwd();
   for (int q = 0; q < 2; q++) { const float to = dot(c.speedAt(c.at({(q ? 1 : -1) * std::fabs(D.wheel[n - 1].x), D.r, 0})), fwd); c.spin[q] += (to - c.spin[q]) * (on ? 0.6f : 0.02f); c.run[q] += c.spin[q] * TICK; }
-  const float rev = driven ? 0.18f + 0.82f * sat(std::max(std::fabs(vF) / D.top, std::max(std::fabs(c.gas), D.tracks ? std::fabs(c.steer) : 0.0f) * 0.55f)) : 0;
-  c.rpm += (rev - c.rpm) * ease(rev > c.rpm ? 3.0f : 1.8f, TICK);
+  // ---- its gears: the engine runs up in each of them, and drops back with the next
+  static const float TOPS[3][6] = {{7.5f, 13.5f, 20.5f, 29.0f}, {8.5f, 14.0f, 20.0f, 26.0f, 34.0f}, {4.6f, 8.4f, 12.6f, 17.5f}};
+  static const int GEARS[3] = {4, 5, 4};
+  const float* T = TOPS[c.kind < 3 ? c.kind : 0];
+  const float pull = std::max(std::fabs(c.gas), D.tracks ? std::fabs(c.steer) : 0.0f);
+  if (c.shiftT > 0) c.shiftT -= TICK;
+  if (!runs) c.gear = 0;
+  else if (vF < -0.6f || (c.gas < -0.05f && vF < 0.6f)) c.gear = -1;
+  else if (c.gear <= 0) c.gear = std::fabs(vF) > 0.6f || c.gas > 0.05f ? 1 : 0;
+  else if (c.shiftT <= 0) {
+    if (vF > T[c.gear - 1] * 0.93f && c.gear < GEARS[c.kind < 3 ? c.kind : 0]) c.gear++, c.shiftT = 0.6f;
+    else if (c.gear > 1 && vF < T[c.gear - 2] * 0.66f) c.gear--, c.shiftT = 0.35f;
+    else if (c.gear == 1 && vF < 0.3f && c.gas <= 0.05f) c.gear = 0;
+  }
+  const float rev = !runs ? 0 : c.gear == 0 ? 0.16f + 0.30f * pull : std::max(0.16f + 0.36f * pull, 0.95f * sat(std::fabs(vF) / (c.gear < 0 ? D.back * 1.15f : T[c.gear - 1])));
+  c.rpm += (rev - c.rpm) * ease(rev > c.rpm ? 4.5f : 6.0f, TICK);
   // ---- too deep: it drowns
   if (in > (D.tracks ? 1.75f : 1.10f)) { if ((c.wet += TICK) > 1.2f && c.live()) craftHurt(c.id, D.hp * 0.14f * TICK, NOONE, 0, c.p); } else c.wet = std::max(0.0f, c.wet - TICK);
   // ---- on its back: put on its feet again after a moment
@@ -166,7 +180,7 @@ void Match::hovers(Craft& c) {
   const float h = TICK, im = 1 / D.mass;
   const vec3 I = inertiaOf(D);
   const bool driven = c.live() && c.who[0] != 255;
-  c.rotor = clampv(c.rotor + (driven ? h / 2.6f : -h / 6.5f), 0.0f, 1.0f);
+  c.rotor = clampv(c.rotor + (driven && c.fuel > 0 ? h / 2.6f : -h / 6.5f), 0.0f, 1.0f);
   if (!c.live()) c.rotor = std::max(0.0f, c.rotor - h * 0.4f);
   c.rpm = c.rotor;
   c.run[0] += c.rotor * 34 * h;
@@ -241,7 +255,7 @@ void Match::soars(Craft& c) {
   const CraftDef& D = c.d();
   const float h = TICK, im = 1 / D.mass;
   const bool driven = c.live() && c.who[0] != 255;
-  c.rotor = clampv(c.rotor + (driven ? h / 1.8f : -h / 4.0f), 0.0f, 1.0f);
+  c.rotor = clampv(c.rotor + (driven && c.fuel > 0 ? h / 1.8f : -h / 4.0f), 0.0f, 1.0f);
   const mat3 R = toMat3(c.q);
   const vec3 X = R.c[0], F = -R.c[2];
   const float vF = dot(c.v, F), lift = smooth(0.70f, 1, c.rotor), wings = smooth(26, 42, vF);

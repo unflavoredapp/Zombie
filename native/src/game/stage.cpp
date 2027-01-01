@@ -639,7 +639,7 @@ void Stage::eye(float dt) {
   float zoom = !aim ? 1 : item == guns.spy ? 0.26f : ((me.parts & 3) == 3 ? 0.42f : d && (d->key == "HUNTING_RIFLE" || d->key == "H6") ? 0.45f : d && d->key == "AT_RIFLE" ? 0.6f : 0.7f);
   if (aim) zoom *= scope;
   bool run = (me.f & O_SPRINT) != 0;
-  if (car && !hands) zoom = sight ? 0.36f : S->job == SJ_GUNS ? 0.62f : 0.72f;
+  if (car && !hands) zoom = sight ? tenfold ? 0.118f : 0.36f : S->job == SJ_GUNS ? 0.62f : 0.72f;
   float goal = fovBase * (aim ? zoom : me.f & O_SLIDE ? 1.1f : run ? 1.06f : 1);
   // (from behind through a longer lens: it stands there as large as it is, and not bent by the edges of the picture)
   if (outside) goal *= 0.68f;

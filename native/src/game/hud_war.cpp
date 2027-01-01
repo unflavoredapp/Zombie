@@ -43,7 +43,7 @@ void Hud::frontMark(float x, float y, float r, const FrontNow& f, int us, float 
     ui.ring(x, y, r, r, Ink(0x0d141a, 0.94f * a)); ui.ring(x, y, r, r * 0.17f, Ink(0xffffff, a).mixed(e.fade(a), f.fought ? 0 : 0.6f).fade(0.55f + 0.45f * beat));
     // (how far whoever is getting it has got)
     const float h = std::fabs(f.hold);
-    if (h > 0.004f) ui.ring(x, y, r + r * 0.24f, r * 0.17f, ((f.hold > 0) == (us == 1) ? BLUE : RED).fade(a), -PI / 2, -PI / 2 + TAU * std::min(1.0f, h));
+    if (h > 0.004f) ui.ring(x, y, r + r * 0.24f, r * 0.17f, ((f.hold > 0) == (us == 1) ? BLUE : RED).fade(a), 0, TAU * std::min(1.0f, h));
   } else {
     const Ink c = ours ? Ink(0x0f3d70) : Ink(0x7c1b12), e = ours ? BLUE : RED;
     const float s = ours ? r * 0.94f : r * 0.86f;
@@ -140,7 +140,7 @@ void Hud::war(Play& p) {
     // (not over what is in the middle of the screen, nor over the bar at its top)
     const bool goal = (int)k == p.order;
     const float off = std::hypot(x - X, y_ - ui.H / 2), a = aim * (0.30f + (goal ? 0.70f : 0.58f) * smooth(50, 150, off)) * smooth(74, 104, y_ + std::max(0.0f, std::fabs(x - X) - 150)), rr = clampv(11.5f - l * 0.006f, 8.2f, 11.0f) * (goal ? 1.12f : 1);
-    if (a < 0.03f) continue;
+    if (a < 0.03f || (eyepiece > 0 && off > eyepiece - 26)) continue;
     frontMark(x, y_, rr, f, us, a);
     if (goal) orders(x, y_, rr + 1, a);
     ui.text(x, y_ + rr + 13, std::to_string((int)l) + "m", F_SAIRA_BOLD, 10.5f, Ink(0xeaf2f6, a), MID_, 0, 1);

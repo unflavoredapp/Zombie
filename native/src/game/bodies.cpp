@@ -347,7 +347,7 @@ void Man::sit(const Pose& L) {
   if (S.pose != 1) {
     const vec3 hips = bone[B_HIPS].pos();
     // (an unarmed one sits back a little)
-    if (!S.armed) turn(B_HIPS, hips, axisAngle(normalize(own({1, 0, 0})), 0.12f));
+    if (!S.armed) turn(B_HIPS, hips, axisAngle(normalize(own({1, 0, 0})), S.pose == 5 /* SP_STICK */ ? 0.27f : 0.12f));
     for (int k = 0; k < 2; k++) {
       const float g = k ? 1.0f : -1.0f;
       const int up = k ? B_THIGHR : B_THIGHL, lo = up + 1, ft = up + 2;

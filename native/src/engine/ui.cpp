@@ -85,7 +85,7 @@ void Ui::begin(float d) {
   U = std::max(0.5f, std::min(gpu.height / 720.0f, gpu.width / 1180.0f));
   W = gpu.width / U; H = gpu.height / U;
   quads.clear(); clips.clear(); veil = 1;
-  bound = nullptr; blocked = false; sound.clear();
+  bound = nullptr; blocked = false; sound.clear(); num.v.on = {};
   gpu.targets(gpu.back.rtv[0], nullptr, gpu.width, gpu.height);
   gpu.bindSamplers();
 }
@@ -96,11 +96,11 @@ void Ui::flush() {
   u32 n = (u32)quads.size();
   if (n > room) { room = std::max(4096u, n * 2); inst.free(); inst = gpu.buffer(nullptr, room * (u32)sizeof(Quad), D3D11_BIND_VERTEX_BUFFER, 0, true); }
   gpu.fill(inst, quads.data(), n * (u32)sizeof(Quad));
-  num.v = {{2.0f / gpu.width, -2.0f / gpu.height}, {}};
+  num.v.toClip = {2.0f / gpu.width, -2.0f / gpu.height}; num.v.part = {(float)renderer.depth.w / gpu.width, (float)renderer.depth.h / gpu.height};
   num.put(0);
   gpu.state(Gpu::PREMUL, Gpu::D_OFF, Gpu::R_BOTH);
   gpu.use(gpu.vs("ui_vs"), gpu.ps("ui_ps"), in);
-  gpu.psTex(0, bound); gpu.psTex(1, letters.srv); gpu.psTex(2, renderer.blurred().srv); gpu.psTex(3, badges.srv);
+  gpu.psTex(0, bound); gpu.psTex(1, letters.srv); gpu.psTex(2, renderer.blurred().srv); gpu.psTex(3, badges.srv); gpu.psTex(4, num.v.on.w > 0 ? renderer.depth.srv : nullptr);
   UINT st = sizeof(Quad), off = 0;
   gpu.ctx->IASetVertexBuffers(0, 1, &inst.b, &st, &off);
   gpu.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
@@ -160,6 +160,14 @@ void Ui::band(Box b, Ink l, Ink r, vec4 fades) {
   put(q);
 }
 void Ui::ring(float x, float y, float r, float w, Ink c, float from, float to) {
+  // (from the top on, with the clock; past the top again: in two pieces)
+  const float all = to - from;
+  if (all <= 0) return;
+  if (all > TAU - 0.01f) from = 0, to = TAU;
+  else {
+    from = std::fmod(from + 4 * TAU, TAU); to = from + all;
+    if (to > TAU) { ring(x, y, r, w, c, 0, to - TAU); to = TAU; }
+  }
   Quad q{};
   q.rect = {(x - r) * U, (y - r) * U, 2 * r * U, 2 * r * U};
   q.c0 = q.c1 = v4(c);

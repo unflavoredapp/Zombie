@@ -78,6 +78,17 @@ void makeBike(Make& k) {
   const vec3 g = BIKE_GRIP;
   k.tube(bent({{-g.x - 0.045f, g.y - 0.006f, g.z + 0.010f}, {-0.215f, g.y + 0.020f, g.z - 0.050f}, {-0.090f, 1.095f, -0.490f}, {0.090f, 1.095f, -0.490f}, {0.215f, g.y + 0.020f, g.z - 0.050f}, {g.x + 0.045f, g.y - 0.006f, g.z + 0.010f}}, 0.07f, 6), 0.0112f, 9, gun);
   k.rod({-0.150f, 1.124f, -0.420f}, {0.150f, 1.124f, -0.420f}, 0.0062f, 7, gun); k.rod({-0.085f, 1.124f, -0.420f}, {0.085f, 1.124f, -0.420f}, 0.021f, 10, cloth({0.040f, 0.040f, 0.038f}, 315, 0.3f));
+  // (its computer: speed, revs, which gear, how warm)
+  {
+    const vec3 R{1, 0, 0}, U = BIKE_LCD_UP, N = normalize(cross(R, U));
+    mat3 m; m.c[0] = R; m.c[1] = U; m.c[2] = N;
+    const quat q = toQuat(m);
+    const Paint shell = plain({0.016f, 0.016f, 0.017f}, 0.45f, 316, 0.6f, 0.5f, true);
+    k.box(BIKE_LCD - N * 0.0125f, {0.066f, 0.040f, 0.0120f}, 0.008f, shell, q);
+    k.sheet(BIKE_LCD, R, U, rect(-0.055f, -0.022f, 0.055f, 0.030f, 0.004f, 2), -0.002f, 0.0006f, 0.0004f, [](const Dot&) { Look l; l.c = vec3(0.245f, 0.285f, 0.200f); l.rough = 0.12f; return l; }, shell, {}, 2.0f);
+    for (float x : {-0.036f, 0.0f, 0.036f}) k.box(BIKE_LCD + R * x - U * 0.031f, {0.009f, 0.0035f, 0.0012f}, 0.001f, boot, q);
+    k.rod({0, 1.135f, -0.420f}, BIKE_LCD - N * 0.022f, 0.012f, 8, gun);
+  }
   for (float s : {-1.0f, 1.0f}) {
     const vec3 d = normalize(vec3(s * (g.x + 0.045f - 0.215f), -0.026f, 0.060f)), m{s * g.x, g.y, g.z};
     k.lathe(m - d * 0.062f, d, {{0, 0.012f}, {0, 0.0215f}, {0.006f, 0.0225f}, {0.010f, 0.0165f}, {0.112f, 0.0165f}, {0.118f, 0.0190f}, {0.122f, 0.0165f}, {0.122f, 0}}, 12, [boot](const Dot& q) { Look l = boot(q); l.h += std::fmod(q.at.y / 0.0058f, 1.0f) < 0.45f ? 0.9f : 0; return l; }, 1.4f);

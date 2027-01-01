@@ -56,6 +56,8 @@ class Ui {
   void clip(Box b);
   void unclip();
   void over() { flush(); }
+  // what is drawn from now on lies on something in the world: one part in how far that is = x across + y down + z (in dots); whatever stands more than w before it hides it. Nothing: as ever
+  void lies(vec4 on) { if (std::fabs(on.x - num.v.on.x) + std::fabs(on.y - num.v.on.y) < 1e-7f && std::fabs(on.z - num.v.on.z) < 1e-4f && on.w == num.v.on.w) return; flush(); num.v.on = on; }
 
   // ---- the mouse on it
   float mx = 0, my = 0, wheel = 0;
@@ -82,7 +84,7 @@ class Ui {
   ID3D11ShaderResourceView* bound = nullptr;
   Buf inst;
   u32 room = 0, instAt = 0;
-  struct Num { vec2 toClip, zero; };
+  struct Num { vec2 toClip, part; vec4 on; };                 // part: how large the depth is against the screen
   CBuf<Num> num;
   ID3D11InputLayout* in = nullptr;
   void put(Quad q, ID3D11ShaderResourceView* s = nullptr);

@@ -139,7 +139,7 @@ void BotMind::gunner(Match& m, Player& p, Cmd& c, Craft& k, int mount) {
   // ---- which of the two; a shell goes to their feet, ahead of them, and higher the further it is
   const bool shell = cannon && (o ? o->kind != CK_BIKE && !(o->d().air() && length(o->v) > 4) : l > 13 && (e.id * 7 + (int)(t / 6)) % 5 < 3) && k.gun[mount].left > 0;
   if (cannon) c.slot = shell ? 0 : 1;
-  if (shell) { const GunDef* d = guns.of(CI_CANNON); const float T = l / d->rocketSpeed; at += v * T * 0.8f + vec3(0, 0.5f * d->drop * T * T, 0); if (!o) at.y -= 0.8f; }
+  if (shell) { const GunDef* d = guns.of(CI_CANNON); const float T = l / d->rocketSpeed; at += v * T * 0.8f; if (!o) at.y -= 0.8f; }
   const vec3 off = vec3(offX, 0, offZ) + vec3(0, (offX + offZ) * 0.22f, 0);
   c.at = at + off * (1 + 2.2f * std::exp(-since * 1.4f));
   const vec3 to = c.at - pin;

@@ -24,6 +24,14 @@ class Garage {
   vec3 eyeAt(const CraftNow& c, int s) const;                                           // ...and where his eyes are
   void behind(const CraftNow& c, float yaw, float pitch, float dt, Camera& cam);        // the eye that follows it
   const CraftNow* of(int who, int* seat = nullptr) const;                               // the one he is in
+  // what its instruments have to say, all of it told from how it really goes
+  struct Dial {
+    float temp = 24, oil = 0, volts = 24.3f, torque = 0, heat = 24;                    // degrees C; psi; V; how hard its engine works (1: all it has); what comes out of it, degrees C
+    float g = 1, aoa = 0, slip = 0, trip = 0;                                          // what weighs on whoever sits in it; its nose over the way it goes (rad); it slides off to a side; m since he got in
+    vec3 v, pull; bool begun = false; float on = 0;
+  };
+  const Dial& dialOf(const CraftNow& c) const { const size_t i = (size_t)(&c - now.data()); static const Dial none; return i < seen.size() ? seen[i].dial : none; }
+  static float needle(const CraftNow& c, const Dial& d, int which);                     // where a needle of the Humvee's panel is: 0 the least of it, 1 the most
   float trembles(const CraftNow& c) const;                                              // how much its engine shakes whoever is in it
   std::vector<CraftNow> now;
   float high = 0;                                                                       // how high the one we are in is over what lies below it
@@ -38,6 +46,8 @@ class Garage {
     float dust = 0, wash = 0, pipe = 0, smoke = 0, flame = 0, wade = 0, grind = 0, squeak = 0;
     float yawWas[MOUNTS] = {}, turn = 0;
     quat lay;
+    Dial dial;
+    int rider = -1;
     u32 loop[4] = {}; float vol[4] = {};
     u8 kind = 255, state = 0;
   };

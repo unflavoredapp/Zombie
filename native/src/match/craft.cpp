@@ -264,7 +264,12 @@ void Match::aim(Craft& c, int k, Player& p, const Cmd& cmd) {
   // (it goes to what lies under his cross, as far as the gun can be brought to that)
   vec3 way = c.bore(k);
   const vec3 to = cmd.aims ? cmd.at - from : want * 400.0f;
-  if (const float t = length(to); t > 3) { const vec3 n = to / t; if (dot(n, way) > std::cos(g.loose > 0 ? g.loose : 0.03f)) way = n; }
+  // (what falls on its way is aimed so much higher: its computer knows how far that is)
+  if (const float t = length(to); t > 3) {
+    const vec3 n = to / t;
+    if (dot(n, way) > std::cos(g.loose > 0 ? g.loose : 0.03f)) way = n;
+    if (d->rocketSpeed > 0 && d->drop > 0) way = normalize(way + vec3(0, 0.5f * d->drop * t / (d->rocketSpeed * d->rocketSpeed), 0));
+  }
   p.shotT = 0; p.guardT = 0; p.fired++; c.asleep = false;
   emit({Ev::SHOT, p.id, NOONE, d->id, 0, from, {}, way, (float)c.id, (float)k});
   u.shots++;
@@ -428,6 +433,15 @@ void Match::craftStep() {
       if (u.load2 > 0 && (u.load2 -= TICK) <= 0) { u.left2 = g.clip2; for (int s = 0; s < D.seats; s++) if (D.seat[s].mount == k && c.who[s] != 255) emit({Ev::MOUNT, c.who[s], NOONE, c.id, k, c.p, {}, {}, 1}); }
       a.left = (u8)std::min(255, u.left); a.left2 = (u8)std::min(255, u.left2);
       a.load = g.clip ? 1 - std::max(0.0f, u.load) / std::max(0.01f, g.fill) : 1; a.load2 = g.clip2 ? 1 - std::max(0.0f, u.load2) / std::max(0.01f, g.fill2) : 1;
+    }
+    // ---- what it burns: so many minutes of all it can give, and where its side comes in it is filled again. (Those who are no players do not run dry)
+    {
+      //                                        jeep bike tank wasp jet
+      static const float LASTS[CRAFT_KINDS] = {20, 18, 18, 15, 13};
+      bool ours = false;
+      for (u8 w : c.who) ours |= w != 255 && !pl[w].bot;
+      if (P.team >= 0 && c.team == P.team && dist(c.p, war.base[P.team]) < 60 && length(c.v) < 4) c.fuel = std::min(1.0f, c.fuel + TICK / 8);
+      else if (ours && c.who[0] != 255) c.fuel = std::max(0.0f, c.fuel - TICK / (60 * LASTS[c.kind]) * (D.air() ? 0.55f + 0.45f * sat(std::max(std::fabs(c.go), c.rise)) : 0.20f + 0.80f * std::fabs(c.gas)));
     }
     // ---- badly hit it burns, and does not burn for long; left alone it is seen to
     if (c.hpNow < D.hp * 0.20f) {

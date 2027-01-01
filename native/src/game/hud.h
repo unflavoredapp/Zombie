@@ -44,6 +44,7 @@ class Hud {
   void getIn(Play& p);
   static void craftMark(float x, float y, float s, const CraftNow& c, Ink ink, Ink edge);
   float rideT = 0, hullShown = 100;
+  float eyepiece = 0;                        // we look through a round one, so large (0: no)
   int rideWas = -1;
   void carried(Play& p);
   void aim(Play& p);

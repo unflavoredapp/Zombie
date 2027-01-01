@@ -97,6 +97,12 @@ int Garage::posed(const CraftNow& c, const Seen& s, int lod) {
     bones[CB_SLIDE] = bones[CB_WHEEL + 1] = leg({-1.02f, 1.12f, B.z + 0.06f}, axisAngle({0, 0, 1}, 0.55f * a) * axisAngle({1, 0, 0}, -a));
     bones[CB_TURN1] = M * about({1.235f, 1.575f, 5.62f}, axisAngle({1, 0, 0}, s.fin[1])); bones[CB_GUN1] = M * about({-1.235f, 1.575f, 5.62f}, axisAngle({1, 0, 0}, s.fin[0]));
   }
+  if (c.kind == CK_JEEP && lod < 2) {
+    // (the needles of its panel)
+    const vec3 R{1, 0, 0}, N = normalize(cross(R, PANEL_UP));
+    static const int B[DIALS] = {CB_TURN1, CB_GUN1, CB_TURN2, CB_GUN2, CB_ROTOR};
+    for (int i = 0; i < DIALS; i++) { const DialAt& d = DIAL[i]; bones[B[i]] = M * about(PANEL_AT + R * d.x + PANEL_UP * d.y, axisAngle(N, (d.to - d.from) * needle(c, s.dial, i))); }
+  }
   // ---- what it rolls on
   const mat4 bars = D.steerUp.y != 0 ? about(D.steerAt, axisAngle(normalize(D.steerUp), c.kind == CK_BIKE ? c.steer : c.steer * 7)) : mat4();
   if (D.steerUp.y != 0) bones[CB_STEER] = M * bars;
@@ -190,9 +196,9 @@ vec3 Garage::eyeAt(const CraftNow& c, int s) const {
   const quat q = c.seatTurn(s);
   switch (S.pose) {
     case SP_STANDS: return c.at(at + rotate(q, vec3(0, S.on >= 0 ? D.mount[S.on].pin.y - S.at.y + 0.20f : 1.62f, 0.02f)));
-    case SP_INSIDE: return c.at(c.pin(0) + rotate(c.turned(0), vec3(0.46f, 0.86f, 0.55f)));                         // (out of the sight on its roof)
-    case SP_STICK: return c.at(at + (c.kind == CK_WASP ? vec3(-0.02f, 0.68f, 0.06f) : vec3(0, 0.66f, -0.10f)));
-    case SP_BARS: case SP_PILLION: return c.at(at + vec3(0, 0.70f, S.pose == SP_BARS ? -0.16f : -0.02f));
+    case SP_INSIDE: return c.at(c.pin(0) + rotate(c.turned(0), vec3(0.46f, 0.84f, -0.15f)));                        // (out of the sight on its roof: before the gun up there, or that would hang in it)
+    case SP_STICK: return c.at(at + (c.kind == CK_WASP ? vec3(-0.02f, 0.75f, 0.10f) : vec3(0, 0.66f, -0.10f)));
+    case SP_BARS: case SP_PILLION: return c.at(at + vec3(0, S.pose == SP_BARS ? 0.66f : 0.70f, S.pose == SP_BARS ? 0.05f : -0.02f));
     default: return c.at(at + rotate(q, vec3(0, 0.67f, -0.06f)));
   }
 }
@@ -229,9 +235,9 @@ Sits Garage::seat(const CraftNow& c, int s) const {
   }
   if (S.pose == SP_PILLION) feet({-BIKE_PEG2.x, BIKE_PEG2.y + 0.07f, BIKE_PEG2.z}, {BIKE_PEG2.x, BIKE_PEG2.y + 0.07f, BIKE_PEG2.z});
   if (S.pose == SP_STICK) {
-    const vec3 h = S.at;
+    const vec3 h = S.at + vec3(0, c.kind == CK_WASP ? 0.07f : 0, 0);      // (he sits lower in the one than in the other)
     // (the stick between his knees; the lever by his left hand, that takes it up and down)
-    grip(1, world_({h.x, 1.10f + (h.y - 0.98f), h.z - 0.37f}), way(normalize(vec3(0, -0.45f, -1))), way(normalize(vec3(0, 1, -0.45f))));
+    grip(1, world_({h.x, h.y + 0.12f, h.z - 0.37f}), way(normalize(vec3(0, -0.45f, -1))), way(normalize(vec3(0, 1, -0.45f))));
     grip(0, world_({h.x - 0.255f, h.y - 0.075f + 0.03f * c.rotor, h.z - 0.10f}), way(normalize(vec3(-0.25f, -0.92f, -0.36f))), way(normalize(vec3(0, 0.42f, -0.90f))));
     feet({h.x - 0.10f, h.y - 0.20f, h.z - 0.70f}, {h.x + 0.10f, h.y - 0.20f, h.z - 0.70f});
   }
@@ -260,6 +266,45 @@ void Garage::behind(const CraftNow& c, float yaw, float pitch, float dt, Camera&
   cam.rot = lookQuat(yaw, pitch);
 }
 
+// ---------------------------------------------------------------- what its instruments say
+float Garage::needle(const CraftNow& c, const Dial& d, int which) {
+  switch (which) {
+    case DI_SPEED: return sat(std::fabs(dot(c.v, c.fwd())) * 2.23694f / 80);          // miles an hour, to 80
+    case DI_OIL: return sat(d.oil / 80);                                              // psi, to 80
+    case DI_FUEL: return sat(c.fuel);
+    case DI_TEMP: return sat((d.temp * 1.8f + 32 - 100) / 160);                       // degrees F, 100 to 260
+    default: return sat((d.volts - 18) / 14);                                         // V, 18 to 32
+  }
+}
+static void reads(Garage::Dial& o, const CraftNow& c, float dt, bool runs, bool stands) {
+  const CraftDef& D = c.d();
+  if (!o.begun) { o = {}; o.begun = true; o.v = c.v; o.temp = runs ? 78 : 24; o.heat = runs ? 500 : 24; o.pull = {}; }
+  // ---- how it is thrown about
+  o.pull += ((c.v - o.v) / std::max(1e-3f, dt) - o.pull) * ease(7, dt);
+  if (length2(o.pull) > 90 * 90) o.pull = normalize(o.pull) * 90;
+  o.v = c.v;
+  const vec3 felt = o.pull + vec3(0, 9.81f, 0);
+  o.g += (dot(felt, c.up()) / 9.81f - o.g) * ease(9, dt);
+  o.slip += (clampv(dot(felt, c.right()) / 9.81f, -1.0f, 1.0f) - o.slip) * ease(5, dt);
+  const float v = length(c.v), ahead = dot(c.v, c.fwd());
+  o.aoa += ((v > 14 && ahead > 4 ? std::atan2(-dot(c.v, c.up()), ahead) : 0) - o.aoa) * ease(8, dt);
+  o.trip += v * dt;
+  // ---- how hard its engine works, how warm that makes it
+  const float ill = c.hp < 0.5f ? (0.5f - c.hp) * 2 : 0;
+  float load = 0;
+  if (c.kind == CK_WASP) load = c.rotor * (stands ? 0.24f : 0.20f + 0.42f * length(o.pull + vec3(0, 12, 0)) / 12 + 0.20f * sq(sat(v / D.top)));
+  else if (c.kind == CK_JET) load = c.rotor * (0.58f + 0.42f * std::max(0.0f, c.gas));
+  else load = runs ? std::max(0.10f, std::fabs(c.gas)) * (0.45f + 0.55f * c.rpm) : 0;
+  o.torque += (load - o.torque) * ease(5, dt);
+  o.on = runs ? o.on + dt : 0;
+  const float to = runs ? 84 + 14 * o.torque + 38 * ill : 24;
+  o.temp += (to - o.temp) * ease(runs ? 0.05f + 0.10f * ill : 0.006f, dt);
+  o.heat += ((runs ? (c.kind == CK_JET ? 380 + 560 * o.torque : 420 + 340 * o.torque) + 160 * ill : 24) - o.heat) * ease(runs ? 1.6f : 0.15f, dt);
+  // (oil: as fast as the engine turns; less of it once it has been shot through. The battery: 24 V by itself, 28 with the engine going, down while that is being started)
+  o.oil += ((runs ? (16 + 46 * c.rpm) * (1 - 0.7f * ill) : 0) - o.oil) * ease(6, dt);
+  o.volts += ((runs ? o.on < 0.8f ? 19.5f : 28.2f - 0.5f * o.torque - 3.5f * ill : 24.3f) - o.volts) * ease(5, dt);
+}
+
 // ---------------------------------------------------------------- what they throw up, what they leave behind them in the air
 void Garage::step(float dt, vec3 eye, int own, bool mute) {
   time += dt;
@@ -280,6 +325,8 @@ void Garage::step(float dt, vec3 eye, int own, bool mute) {
     for (int m = 0; m < D.mounts; m++) { s.shot[m] += dt; if (s.back[m] > 0) s.back[m] = std::max(0.0f, s.back[m] - dt * (s.back[m] > 0.30f ? 0.9f : 0.42f)); }
     for (int k = 0; k < 2; k++) { s.spin[k] += ((s.shot[0] < 0.12f ? 52.0f : 0.0f) - s.spin[k]) * ease(s.shot[0] < 0.12f ? 14 : 2.2f, dt); s.turns[k] += s.spin[k] * dt; }
     if (c.kind == CK_BIKE) s.gear += ((driven || !c.live() ? 1.0f : 0.0f) - s.gear) * ease(7, dt);      // (its prop: up as soon as somebody is on it)
+    if (const int who = c.who[0]; (who != 255 ? who : -1) != s.rider) s.rider = who != 255 ? who : -1, s.dial.trip = 0;
+    if ((int)i == own || far < 40) reads(s.dial, c, dt, driven && c.fuel > 0 && (!D.air() || c.rotor > 0.3f), (int)i == own && high < 0.3f && length(c.v) < 1); else s.dial.begun = false;
     if (c.kind == CK_JET) {
       const float over = map ? c.foot().y - std::max(map->groundAt(c.p.x, c.p.z), map->waterTop(c.p.x, c.p.z)) : 0;
       s.gear = clampv(s.gear + ((over < 11 && length(c.v) < 34) || !driven ? 1.0f : -1.0f) * dt / 1.5f, 0.0f, 1.0f);

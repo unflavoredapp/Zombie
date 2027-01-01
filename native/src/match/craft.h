@@ -90,6 +90,8 @@ struct CraftNow {
   struct Aim { float yaw = 0, pitch = 0, heat = 0, load = 0, load2 = 0; u8 left = 0, left2 = 0; bool hot = false, other = false; } aim[MOUNTS];   // left, left2: rounds in it, in its second; load: how full it is again (1: it is not being filled); hot: it has to cool first; other: his hand is on the second
   float steer = 0, rpm = 0, rotor = 0, gas = 0, run[2] = {0, 0}, burn = 0, gone = 0;   // run: how far its left and right wheels have gone; burn: how long it has been burning; gone: since it blew up
   float sag[WHEELS] = {};
+  float fuel = 1;                        // what is left in its tank
+  i8 gear = 0;                           // of one on wheels or tracks: -1 backward, 0 none, 1.. forward
   bool brake = false;
 
   bool live() const { return state == CS_LIVE; }
@@ -131,6 +133,7 @@ struct Craft : CraftNow {
   // ---- how it goes
   float floor[WHEELS] = {};
   vec3 flat[WHEELS];
+  float shiftT = 0;                      // it has just changed gear
   float spin[2] = {0, 0}, still = 0, wet = 0, over = 0, crushT = 0, stall = 0;
   bool asleep = false;
   int on = 0;                            // wheels on the ground
@@ -146,6 +149,14 @@ struct Pad { vec3 at; float yaw = 0; CraftKind kind = CK_JEEP; int team = -1, fr
 
 // where the hands of whoever rides a motorbike are, his right one (the bars straight); where his feet are, and those of whoever sits behind him; what its rear wheel swings about
 constexpr vec3 BIKE_GRIP{0.365f, 1.115f, -0.300f}, BIKE_PEG{0.20f, 0.36f, 0.06f}, BIKE_PEG2{0.22f, 0.44f, 0.46f}, BIKE_PIN{0, 0.40f, 0.14f}, BIKE_PROP{-0.112f, 0.318f, 0.075f};
+// the Humvee's instrument panel, beside the wheel as it is in a real one: its middle, which way up it is, its five dials (speed in the middle; oil and fuel to the left, coolant and
+// battery to the right): where on it, how large, which way the needle points at the least of it and at the most (rad, from its right, against the clock)
+struct DialAt { float x, y, r, from, to; };
+constexpr vec3 PANEL_AT{-0.180f, 1.212f, -0.590f}, PANEL_UP{0, 0.9848f, -0.1736f};
+constexpr float PANEL_W = 0.170f, PANEL_H = 0.093f;                                                 // (half of it)
+enum { DI_SPEED, DI_OIL, DI_FUEL, DI_TEMP, DI_VOLTS, DIALS };
+constexpr DialAt DIAL[DIALS] = {{0, -0.018f, 0.058f, 3.927f, -0.785f}, {-0.117f, 0.045f, 0.032f, 2.705f, 0.436f}, {-0.117f, -0.045f, 0.032f, 2.705f, 0.436f}, {0.117f, 0.045f, 0.032f, 2.705f, 0.436f}, {0.117f, -0.045f, 0.032f, 2.705f, 0.436f}};
+constexpr vec3 BIKE_LCD{0, 1.174f, -0.418f}, BIKE_LCD_UP{0, 0.60f, -0.80f};                           // the middle of the motorbike's little computer, on its bars; which way up that is
 constexpr float WELD_FAR = 2.2f;         // how far from a man's eyes his torch still reaches one
 // a line from o along d (one long): where it comes into it, which way what it meets there looks, and which of its boxes that is
 bool hitCraft(const CraftNow& c, vec3 o, vec3 d, float far, float& t, vec3* n = nullptr, int* box = nullptr);

@@ -78,6 +78,7 @@ class Stage {
   Eyes eyes;
   bool within = false;           // whoever drives sees out of his seat, not from behind it
   bool outside = false;          // (and so we do now: from behind)
+  bool tenfold = false;          // a tank's sight: ten times as large, not three
   One me;                        // whoever's eyes these are, now
   float time = 0;
   double clock = 0;              // ...and by the match's own clock, of what is shown

@@ -1,10 +1,11 @@
 // The game's own screens: panels with round corners and edges, writing, pictures. Each thing drawn is one of these, stretched over its place.
 //! vs_5_0 ui_vs
 //! ps_5_0 ui_ps
-cbuffer Ui : register(b0) { float2 toClip; float2 zero; };
+cbuffer Ui : register(b0) { float2 toClip; float2 part; float4 on; };   // on: if it lies on something in the world, what stands before that hides it (see ui.h)
 Texture2D<float4> pic : register(t0);
 Texture2D<float> glyphs : register(t1);
 Texture2D<float4> behind : register(t2);
+Texture2D<float> depthTex : register(t4);
 Texture2DArray<float> badges : register(t3);   // what emblems are put together from (tools/badges.mjs): 8 fields, their rims, the light on them, 16 cuts, the signs
 SamplerState smp : register(s1);
 struct In {
@@ -67,8 +68,17 @@ float4 emblem(Mid i) {
   float a = f * i.c0.a;
   return float4(c * a, a);
 }
-float4 ui_ps(Mid i) : SV_Target {
-  if (any(i.at.xy < i.clip.xy) || any(i.at.xy > i.clip.zw)) discard;
+// how much of what lies there is not hidden by something nearer to us
+static const float NEAR_Z = 0.05;      // (as in render.cpp)
+float bare(float2 at) {
+  float z = 1 / max(dot(on.xy, at) + on.z, 1e-4) - on.w;
+  float2 q = at * part - 0.5, f = frac(q);
+  int2 p = int2(floor(q));
+  float4 d = float4(depthTex.Load(int3(p, 0)), depthTex.Load(int3(p + int2(1, 0), 0)), depthTex.Load(int3(p + int2(0, 1), 0)), depthTex.Load(int3(p + int2(1, 1), 0)));
+  float4 s = step(d * z, NEAR_Z);      // (how far off it is: NEAR_Z / d)
+  return lerp(lerp(s.x, s.y, f.x), lerp(s.z, s.w, f.x), f.y);
+}
+float4 drawn(Mid i) {
   float kind = i.shape.w;
   if (kind == 8) return emblem(i);
   float4 c = i.col;
@@ -89,4 +99,10 @@ float4 ui_ps(Mid i) : SV_Target {
   if (i.shape.y > 0) c = lerp(c, i.edge, saturate(d + i.shape.y + 0.5) * (i.edge.a > 0 ? 1 : 0));
   c.a *= a;
   return float4(c.rgb * c.a, c.a);
+}
+float4 ui_ps(Mid i) : SV_Target {
+  if (any(i.at.xy < i.clip.xy) || any(i.at.xy > i.clip.zw)) discard;
+  float4 c = drawn(i);
+  [branch] if (on.w > 0) c *= bare(i.at.xy);
+  return c;
 }

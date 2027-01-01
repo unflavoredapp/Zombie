@@ -226,12 +226,46 @@ void makeJeep(Make& k) {
   k.mirror(c0);
   k.sheet({0, 0, 1.010f}, {-1, 0, 0}, Y, rect(-0.90f, 0.650f, 0.90f, 1.800f), -0.02f, 0, 0, in, in, in, 0.6f);
   k.solid({{1.030f, 1.090f, -0.735f}, {1.030f, 1.330f, -0.800f}, {1.030f, 1.300f, -0.610f}, {1.030f, 1.130f, -0.590f}}, {{0, 1, ~1, ~0}, {1, 2, ~2, ~1}, {2, 3, ~3, ~2}, {3, 0, ~0, ~3}, {0, 1, 2, 3}}, 0.014f, in, 0.9f);
-  // (what it says: six dials and a few lamps)
-  k.sheet({-0.50f, 1.216f, -0.602f}, {1, 0, 0}, normalize(vec3(0, 0.170f, -0.020f)), rect(-0.21f, -0.062f, 0.21f, 0.062f, 0.012f, 2), -0.002f, 0.006f, 0.002f, [](const Dot& d) {
-    Look l; l.c = vec3(0.022f, 0.022f, 0.020f); l.rough = 0.6f;
-    for (int i = 0; i < 5; i++) { const vec2 c{0.042f + 0.084f * i, i & 1 ? 0.052f : 0.068f}; const float r = std::hypot(d.at.x - c.x, d.at.y - c.y), R = i == 2 ? 0.040f : 0.031f; if (r < R) { l.c = vec3(0.008f); l.rough = 0.15f; l.h = -1.0f; const float t = std::atan2(d.at.y - c.y, d.at.x - c.x); if (r > R * 0.74f && std::fmod((t + PI) * 3.8f, 1.0f) < 0.26f && std::fabs(t - PI / 2) > 0.6f) l.c = vec3(0.62f); const float a = 2.6f + i * 0.5f, u = (d.at.x - c.x) * std::cos(a) + (d.at.y - c.y) * std::sin(a), w = std::fabs((d.at.x - c.x) * -std::sin(a) + (d.at.y - c.y) * std::cos(a)); if (u > -0.004f && u < R * 0.78f && w < 0.0016f) l.c = vec3(0.80f, 0.36f, 0.10f); } else if (r < R + 0.004f) { l.c = vec3(0.12f); l.h = 1.2f; } }
-    return l;
-  }, in, {}, 1.8f);
+  // ---- what it says: the panel beside the wheel, as it is in a real one; each of its needles a bone of its own. The key, the lamps and the light switch to the left of the wheel
+  {
+    const vec3 R{1, 0, 0}, U = PANEL_UP, N = normalize(cross(R, U));
+    const Paint board = plain({0.032f, 0.034f, 0.026f}, 0.62f, 219, 0.7f, 0.5f, true);
+    k.boxOf({PANEL_AT.x - PANEL_W - 0.012f, PANEL_AT.y - PANEL_H - 0.006f, -0.735f}, {PANEL_AT.x + PANEL_W + 0.012f, PANEL_AT.y + PANEL_H + 0.004f, PANEL_AT.z - 0.020f}, 0.010f, in, 0.9f);
+    k.glow = 3;
+    k.sheet(PANEL_AT, R, U, rect(-PANEL_W, -PANEL_H, PANEL_W, PANEL_H, 0.016f, 4), -0.022f, 0.0f, 0.002f, [](const Dot& d) {
+      Look l; l.c = vec3(0.020f, 0.021f, 0.017f); l.rough = 0.55f;
+      const vec2 q{d.at.x - PANEL_W, PANEL_H - d.at.y};                                                      // (told from its left top corner)
+      for (const DialAt& D_ : DIAL) { const float r = std::hypot(q.x - D_.x, q.y - D_.y); if (r < D_.r) l.c = vec3(0.004f), l.rough = 0.16f, l.h = -1.5f; else if (r < D_.r + 0.0045f) l.c = vec3(0.012f), l.h = 1.5f; }
+      // (what is written on it)
+      const vec4 c = printAt(prints["cluster"], d.at.x, d.at.y, d.fine);
+      if (c.w > 0.003f) l.c = mix(l.c, c.xyz(), c.w), l.rough = 0.5f;
+      return l;
+    }, board, {}, 7.0f);
+    static const int B[DIALS] = {CB_TURN1, CB_GUN1, CB_TURN2, CB_GUN2, CB_ROTOR};
+    const Paint white = [](const Dot&) { Look l; l.c = vec3(0.78f, 0.76f, 0.68f); l.rough = 0.5f; return l; };
+    k.keep = true;
+    for (int n = 0; n < DIALS; n++) {
+      // (at rest it points to the least of it)
+      const DialAt& D_ = DIAL[n];
+      const vec3 c = PANEL_AT + R * D_.x + U * D_.y + N * 0.0030f, a = R * std::cos(D_.from) + U * std::sin(D_.from), b = cross(N, a);
+      const float l = D_.r * 0.84f, w = n == DI_SPEED ? 0.0022f : 0.0015f, back = D_.r * 0.20f;
+      k.bone = B[n];
+      k.glow = 3;
+      k.sheet(c, a, b, {{-back, -w}, {l * 0.72f, -w}, {l, -0.0003f}, {l, 0.0003f}, {l * 0.72f, w}, {-back, w}}, 0, 0.0012f, 0, white, white, {}, 1.0f);
+      k.glow = 0;
+      k.lathe(c + N * 0.0010f, N, {{0, D_.r * 0.13f}, {0.0020f, D_.r * 0.12f}, {0.0026f, 0}}, 10, gun);
+    }
+    k.keep = false; k.glow = 0; k.bone = CB_HULL;
+    k.sheet({-0.735f, 1.205f, -0.598f}, R, {0, 0.985f, -0.17f}, rect(-0.060f, -0.070f, 0.060f, 0.070f, 0.010f, 3), -0.006f, 0.003f, 0.002f, [](const Dot& d) {
+      Look l; l.c = vec3(0.026f, 0.027f, 0.022f); l.rough = 0.6f;
+      const float x = d.at.x - 0.060f, y = 0.070f - d.at.y;
+      if (std::hypot(x + 0.030f, y - 0.042f) < 0.008f) l.c = vec3(0.60f, 0.34f, 0.03f), l.rough = 0.15f;
+      if (std::hypot(x - 0.030f, y - 0.042f) < 0.008f) l.c = vec3(0.55f, 0.03f, 0.02f), l.rough = 0.15f;
+      if (std::fabs(y - 0.022f) < 0.004f && std::fmod(std::fabs(x) * 90, 1.0f) < 0.6f && std::fabs(x) < 0.045f) l.c = vec3(0.45f);
+      return l;
+    }, in, {}, 2.0f);
+    for (float y : {1.195f, 1.160f}) { k.lathe({-0.735f, y, -0.592f}, {0, 0, 1}, {{0, 0.016f}, {0.006f, 0.015f}, {0.007f, 0}}, 12, gun); k.box({-0.735f, y + 0.004f, -0.578f}, {0.0035f, 0.014f, 0.007f}, 0.002f, gun, axisAngle({0, 0, 1}, y > 1.18f ? 0.6f : -0.4f)); }
+  }
   k.boxOf({0.34f, 1.150f, -0.600f}, {0.78f, 1.270f, -0.592f}, 0.003f, plain({0.05f, 0.05f, 0.04f}, 0.7f, 216, 1, 0.6f, true));
   // (its wheel: a bone of its own)
   k.bone = CB_STEER;

@@ -82,7 +82,7 @@ void makeWasp(Make& k) {
   k.sheet({0, 1.90f, -1.40f}, {0, 0, -1}, {0, 1, 0}, {{-0.16f, 0.0f}, {0.05f, -0.09f}, {0.16f, 0.20f}, {0.12f, 0.21f}, {-0.02f, 0.05f}}, -0.007f, 0.007f, 0.003f, part, part, part);
   k.sheet({0, 0.62f, -1.62f}, {0, 0, -1}, {0, 1, 0}, {{-0.12f, 0.04f}, {0.08f, 0.09f}, {0.20f, -0.20f}, {0.16f, -0.21f}, {0.02f, -0.02f}}, -0.007f, 0.007f, 0.003f, part, part, part);
   // (its very tip, where the skin does not quite close)
-  k.skin(10, 6, [](float u, float v) { const float a = u * TAU, b = (v - 0.5f) * PI; return vec3(std::cos(b) * std::cos(a) * 0.034f, std::sin(b) * 0.060f, std::cos(b) * std::sin(a) * 0.022f) + vec3(0, 1.13f, -2.350f); }, part, 1.0f, -1, 5, 3);
+  k.skin(10, 6, [](float u, float v) { const float a = u * TAU, b = (v - 0.5f) * PI; return vec3(std::cos(b) * std::cos(a) * 0.027f, std::sin(b) * 0.047f, std::cos(b) * std::sin(a) * 0.008f) + vec3(0, 1.13f, -2.357f); }, skin, 1.0f, -1, 5, 3);
   // ---- an eye under its nose
   k.lathe({0, 0.80f, -2.02f}, {0, -1, 0}, {{0, 0.085f}, {0.05f, 0.085f}, {0.05f, 0.06f}}, 14, part);
   k.skin(18, 10, [](float u, float v) { const float a = u * TAU, b = (v - 0.5f) * PI; return vec3(std::cos(b) * std::cos(a), std::sin(b), std::cos(b) * std::sin(a)) * 0.125f + vec3(0, 0.665f, -2.02f); }, part, 1.1f, -1, 8, 6);
@@ -131,7 +131,7 @@ void makeWasp(Make& k) {
     // (two screens, six dials)
     const float x = d.at.x - 0.185f, y = d.at.y;
     for (float q : {-0.093f, 0.093f}) if (std::fabs(x - q) < 0.076f && std::fabs(y - 0.085f) < 0.062f) { l.c = vec3(0.006f, 0.030f, 0.012f); l.rough = 0.12f; const float g = std::fabs(y - 0.085f - 0.25f * (x - q)); if (g < 0.0020f || std::fabs(std::hypot(x - q, y - 0.085f) - 0.036f) < 0.0016f) l.c = vec3(0.05f, 0.55f, 0.14f); if (std::fmod(y * 90, 1.0f) < 0.16f && std::fabs(std::fabs(x - q) - 0.060f) < 0.009f) l.c = vec3(0.04f, 0.40f, 0.11f); }
-    for (int i = 0; i < 6; i++) { const vec2 c{-0.15f + 0.06f * i, 0.215f}; const float r = std::hypot(x - c.x, y - c.y); if (r < 0.0245f) { l.c = vec3(0.006f); l.rough = 0.15f; l.h = -1.5f; if (r > 0.0185f && std::fmod((std::atan2(y - c.y, x - c.x) + PI) * 3.8f, 1.0f) < 0.3f) l.c = vec3(0.55f); const float a = i * 1.1f + 0.6f, u = (x - c.x) * std::cos(a) + (y - c.y) * std::sin(a), w = std::fabs((x - c.x) * -std::sin(a) + (y - c.y) * std::cos(a)); if (u > -0.003f && u < 0.016f && w < 0.0013f) l.c = vec3(0.75f, 0.74f, 0.66f); } else if (r < 0.0275f) l.c = vec3(0.05f), l.h = 1; }
+    for (int i = 0; i < 6; i++) { const vec2 c{-0.15f + 0.06f * i, 0.215f}; const float r = std::hypot(x - c.x, y - c.y); if (r < 0.0245f) { l.c = vec3(0.006f); l.rough = 0.15f; l.h = -1.5f; if (r > 0.0185f && std::fmod((std::atan2(y - c.y, x - c.x) + PI) * 3.8f, 1.0f) < 0.3f) l.c = vec3(0.55f); } else if (r < 0.0275f) l.c = vec3(0.05f), l.h = 1; }
     return l;
   }, inside, {}, 1.6f);
   // ---------------------------------------------------------------- what turns over it
