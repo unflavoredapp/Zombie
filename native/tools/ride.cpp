@@ -1,6 +1,6 @@
 // Every vehicle driven and flown about with nobody looking: how fast it goes, how it turns, whether it stays on its feet; and whether those who are no players get
 // anywhere with theirs.
-//   ride <cooked dir> <map> <kind 0..5 | bots <seconds> <how many>>
+//   ride <cooked dir> <map> <kind 0..5 | bots <seconds> <how many> | arms>      (arms: what C4, a rocket, a claymore and the torch do to each of them)
 #define private public
 #include "../src/match/match.h"
 #undef private
@@ -30,6 +30,41 @@ int main(int argc, char** argv) {
   d.players = many;
   M.start(d);
   std::vector<Ev> ev;
+  if (!strcmp(argv[3], "arms")) {
+    const int me = M.add("me", 0, false)->id;
+    for (int s = 0; s < 200 || (M.phase == Match::WARMUP && s < 9000); s++) M.step();
+    for (int kind = 0; kind < CRAFT_KINDS; kind++) for (int how = 0; how < 5; how++) {
+      int k = -1;
+      for (auto& c : M.craft) if (c.kind == kind && c.team == (how == 4 ? 0 : 1) && c.live()) { k = c.id; break; }
+      if (k < 0) { std::printf("%-10s none left\n", craftName((CraftKind)kind)); continue; }
+      Craft& c = M.craft[(size_t)k];
+      Player& p = M.pl[me];
+      if (!p.alive) M.spawn(p);
+      c.hpNow = c.d().hp * (how == 4 ? 0.5f : 1); c.hp = c.hpNow / c.d().hp;
+      const vec3 back = rotate(c.q, vec3(0, 0, 1));
+      const float off = how < 2 ? 3.4f : how == 4 ? 1.1f : how == 3 ? 1.3f : 24.0f;
+      p.p = c.p + back * (c.d().rear + off); p.p.y = M.world.ground(p.p.x, p.p.z, c.p.y + 2, 0.2f) + 0.02f; p.v = {}; p.ride = 255;
+      const vec3 to = c.p - p.eyeAt();
+      p.yaw = std::atan2(-to.x, -to.z); p.pitch = std::atan2(to.y, std::hypot(to.x, to.z)); p.cmd.yaw = p.yaw; p.cmd.pitch = p.pitch;
+      const float was = c.hpNow;
+      std::string t;
+      if (how < 2) {
+        // (one satchel; two)
+        p.cur = 4; p.slot[4] = {}; p.slot[4].item = guns.c4; p.slot[4].spare = 3;
+        for (int n = 0; n <= how; n++) { M.hurl(p); for (int s = 0; s < 40; s++) M.step(); }
+        int on = 0;
+        for (auto& q : M.thrown) if (q.live && q.item == guns.c4) on += q.on == k;
+        M.blowC4(p);
+        for (int s = 0; s < 40; s++) M.step();
+        t = (how ? "two C4, " : "one C4, ") + std::to_string(on) + " on it";
+      } else if (how == 2) { M.blast(c.p + back * (c.d().rear - 0.1f), 5.5f, 190, p.id, guns.rpg, 1); t = "a rocket into its back"; }
+      else if (how == 3) { M.blast(c.p + back * (c.d().rear + 0.5f) - vec3(0, c.d().com.y - 0.1f, 0), 6.0f, 200, p.id, guns.claymore, 0); t = "a claymore behind it"; }
+      else { p.torch = true; for (int s = 0; s < 120; s++) { p.torch = true; M.weld(p); } t = "two seconds of the torch"; }
+      std::printf("%-10s %-26s %5.0f -> %5.0f of %.0f%s\n", craftName((CraftKind)kind), t.c_str(), was, c.hpNow, c.d().hp, c.live() ? "" : "   (gone)");
+      for (int s = 0; s < 30; s++) M.step();
+    }
+    return 0;
+  }
   if (bots) {
     for (int k = 0; k < many; k++) M.add("b" + std::to_string(k * 31 + 7), k & 1, true);
     const float secs = argc > 4 ? (float)atof(argv[4]) : 60;
