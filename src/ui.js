@@ -458,17 +458,17 @@ export function createUI(root, profile, handlers) {
           <div class="weapon-art" id="gun-sil">${icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife")}</div>
           <div>
             <b id="weapon-name">${weaponLabel(h)}</b>
-            <div class="ammo-big"><strong id="ammo-mag">${ammoMag}</strong><span id="ammo-line">/ ${ammoRes}</span></div>
+            <div class="ammo-big"><strong id="ammo-mag">${ammoMag}</strong><span id="ammo-line">${h.weapon === "knife" || h.downed ? "" : `/ ${ammoRes}`}</span></div>
             <small id="ammo-cal">${ammoCal}</small>
           </div>
         </div>
         <div class="slots">
-          <span class="${h.weapon === "knife" ? "on" : ""}"><i>1</i>${icon("knife")}</span>
-          <span class="${h.weapon === "pistol" ? "on" : ""}"><i>2</i>${icon("pistol")}</span>
-          <span class="${h.weapon === "rifle" ? "on" : ""}"><i>3</i>${icon("rifle")}</span>
-          <span><i>4</i></span>
-          <span><i>5</i></span>
-          <span><i>6</i></span>
+          <button type="button" data-equip="knife" class="${h.weapon === "knife" ? "on" : ""}"><i>1</i>${icon("knife")}</button>
+          <button type="button" data-equip="pistol" class="${h.weapon === "pistol" ? "on" : ""}"><i>2</i>${icon("pistol")}</button>
+          <button type="button" data-equip="rifle" class="${h.weapon === "rifle" ? "on" : ""}"><i>3</i>${h.hasRifle ? icon("rifle") : ""}</button>
+          <button type="button" disabled><i>4</i></button>
+          <button type="button" disabled><i>5</i></button>
+          <button type="button" disabled><i>6</i></button>
         </div>
       </div>
       ${showSurvivors ? `<aside class="surv-panel"><div class="surv-head"><strong>SURVIVORS</strong><span>0 down · 1 up · 0 out</span></div><p class="kicker">Standing</p><div class="surv-row">${portraitArt(profile.survivor, "avatar")}<div><strong>${escapeHtml(profile.name)}</strong><div class="muted">${h.phase === "night" ? "Holding the cabin" : "by the car"}</div></div><b>${Math.round(h.health || 0)}<small> HP</small></b></div><p class="muted">Click to pin a survivor</p></aside>` : ""}
@@ -1163,6 +1163,10 @@ export function createUI(root, profile, handlers) {
     if (parts) parts.innerHTML = partIcons(h.carParts, h.fuel);
     const sil = root.querySelector("#gun-sil");
     if (sil) sil.innerHTML = icon(h.downed ? "skull" : h.weapon === "rifle" ? "rifle" : h.weapon === "pistol" ? "pistol" : "knife");
+    root.querySelectorAll(".slots [data-equip]").forEach((slot) => {
+      slot.classList.toggle("on", slot.dataset.equip === h.weapon);
+      if (slot.dataset.equip === "rifle") slot.innerHTML = `<i>3</i>${h.hasRifle ? icon("rifle") : ""}`;
+    });
     const hp = root.querySelector("#hp-bar");
     if (hp) hp.style.width = `${Math.max(0, Math.min(100, ((h.health || 0) / (h.maxHealth || 100)) * 100))}%`;
     const stam = root.querySelector("#stam-bar");
@@ -1256,7 +1260,13 @@ export function createUI(root, profile, handlers) {
     if (btn.dataset.craftpick) { craftId = btn.dataset.craftpick; render(); return; }
     if (btn.dataset.ccat) { craftCat = btn.dataset.ccat; render(); return; }
     if (btn.dataset.track) { if (handlers.track) handlers.track(btn.dataset.track); note = "Tracking " + (RECIPES.find((r) => r.id === btn.dataset.track) || {}).name; render(); return; }
-    if (btn.dataset.equip) { if (handlers.equip) handlers.equip(btn.dataset.equip); render(); return; }
+    if (btn.dataset.equip) {
+      if (handlers.equip) handlers.equip(btn.dataset.equip);
+      if (hudState) hudState.weapon = btn.dataset.equip === "rifle" && !hudState.hasRifle ? hudState.weapon : btn.dataset.equip;
+      if (screen === "hud") paintHud();
+      else render();
+      return;
+    }
     if (btn.dataset.lead) {
       const place = PLACES.find((p) => p.id === btn.dataset.lead);
       if (place && handlers.waypoint) handlers.waypoint({ x: place.x, z: place.z });

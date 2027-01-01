@@ -177,7 +177,7 @@ export class Renderer {
     const planes = frustumPlanes(this.viewProj.elements);
     const draws = [];
     scene.traverse((node) => {
-      if (!node.visible || !node.isMesh || !node.geometry) return;
+      if (!isShown(node) || !node.isMesh || !node.geometry) return;
       const bounds = ensureBounds(node.geometry);
       if (node.isInstancedMesh) {
         const packed = node.instanceMatrix;
@@ -415,6 +415,15 @@ export class Renderer {
   }
 }
 
+function isShown(node) {
+  let cur = node;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 function sampleTex(tex, u, v) {
   let uu = u * tex.repX;
   let vv = v * tex.repY;
@@ -513,7 +522,7 @@ function sphereInFrustum(planes, x, y, z, r) {
 function collectLights(scene) {
   const lights = { ambient: { r: 0, g: 0, b: 0 }, hemi: [], dirs: [], points: [], spots: [] };
   scene.traverse((node) => {
-    if (!node.visible || !node.isLight) return;
+    if (!isShown(node) || !node.isLight) return;
     if (node.isAmbientLight) {
       lights.ambient.r += node.color.r * node.intensity;
       lights.ambient.g += node.color.g * node.intensity;

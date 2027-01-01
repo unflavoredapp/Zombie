@@ -129,6 +129,20 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
         rifle.position.set(0.11, -0.15, -0.4);
         rifle.rotation.set(0.03, Math.PI, 0);
       }
+      if (assets.knife) {
+        while (knife.children.length) knife.remove(knife.children[0]);
+        const model = assets.knife.clone(true);
+        model.traverse((node) => {
+          if (node.isMesh && node.material) {
+            node.material.side = THREE.DoubleSide;
+          }
+        });
+        knife.add(model);
+        knife.userData.asset = true;
+        knife.scale.setScalar(1.7);
+        knife.position.set(0.2, -0.16, -0.34);
+        knife.rotation.set(-0.35, Math.PI + 0.45, 0.55);
+      }
     })
     .catch((err) => {
       console.warn("Model load failed, using procedural meshes", err);
@@ -308,9 +322,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.dayIndex = 1;
     state.phaseTime = 0;
     state.nights = 0;
-    state.yaw = 0;
-    state.pitch = -0.02;
-    state.pos.set(8.05, 0, 34.2);
+    state.yaw = 0.08;
+    state.pitch = -0.04;
+    state.pos.set(7.6, 0, 24.5);
     state.velY = 0;
     state.health = state.maxHealth;
     state.stamina = 100;
@@ -331,10 +345,10 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
     state.armor = 0;
     state.armorMax = 0;
     state.pack = false;
-    state.hasRifle = true;
-    state.rifleMag = 10;
+    state.hasRifle = false;
+    state.rifleMag = 0;
     state.rifleReserve = 0;
-    state.weapon = "rifle";
+    state.weapon = "knife";
     state.downed = false;
     state.downLockReleased = false;
     state.bleed = 0;
@@ -378,11 +392,9 @@ export function createGame({ canvas, profile, audio, input, onHud, onEnd, onBenc
       say("Zombie Royale. Hold the valley as long as you can.", 4);
     } else {
       say("Your car died on Route 9. Find the supplies, fix it, drive out.", 5);
-      state.bannerT = 0;
     }
     audio.setNight(false);
     input.setUiMode(false);
-    if (!options.studio) input.requestLock();
     emitHud();
   }
 
