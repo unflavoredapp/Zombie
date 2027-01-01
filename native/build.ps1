@@ -1,10 +1,12 @@
 # The game, built on Windows: the same "game" step as build.sh, with the portable compiler in Documents\ForceFire-tools.
-#   powershell -ExecutionPolicy Bypass -File native\build.ps1 -Out <folder> [-Obj <folder>] [-Dev]
-# The folder has to hold the seven art dlls already (look, screens, textures, models, sounds, map_*): they are used as they are.
+#   powershell -ExecutionPolicy Bypass -File native\build.ps1 -Out <folder> [-Obj <folder>] [-Cooked <folder>] [-Dev]
+# The folder has to hold the data dlls already (gear, look, screens, textures, models, vehicles, sounds, map_*): copy them from the game. They are used as they are,
+# unless -Cooked says where what goes into them lies: then those older than that are made anew (needs node; "node tools\dlls.mjs unpack <game> <folder>" fills such a folder).
 param(
   [Parameter(Mandatory = $true)][string]$Out,
   [string]$Obj = "$env:USERPROFILE\Documents\ForceFire-tools\obj",
   [string]$Tools = "$env:USERPROFILE\Documents\ForceFire-tools\mingw64\bin",
+  [string]$Cooked = '',
   [int]$Jobs = 4,
   [switch]$Dev
 )
@@ -63,7 +65,8 @@ function Resource($n, $says, $ico) {
 }
 function Library($n, $on, $units) { Run $gxx (@('-shared', '-s', '-Wl,--no-insert-timestamp', '-o', "$Out\$n.dll") + (Objs $units) + @("$Obj\$n.res.o", '-Wl,--export-all-symbols', "-Wl,--out-implib,$Obj\lib$n.a", "-L$Obj") + $on + $libs) }
 
-foreach ($d in 'look', 'screens', 'textures', 'models', 'sounds') { if (-not (Test-Path "$Out\$d.dll")) { throw "$d.dll is not in $Out" } }
+if ($Cooked) { $env:GCC = "$Tools\gcc.exe"; Run 'node' @("$here\tools\dlls.mjs", 'all', [IO.Path]::GetFullPath($Cooked), $Out) }
+foreach ($d in 'gear', 'look', 'screens', 'textures', 'models', 'vehicles', 'sounds') { if (-not (Test-Path "$Out\$d.dll")) { throw "$d.dll is not in $Out" } }
 Compile ($core + $physics + $engine + $match_ + $game)
 Resource core 'ForceFire core'; Resource physics 'ForceFire physics'; Resource engine 'ForceFire engine'; Resource match 'ForceFire match'
 Resource game 'ForceFire' "$here\data\icon.ico"; Resource launcher 'ForceFire launcher' "$here\data\icon.ico"

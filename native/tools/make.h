@@ -8,6 +8,7 @@
 #include "../src/base/files.h"
 #include "../src/engine/meshes.h"
 #include "../src/world/surfaces.h"
+#include <array>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -54,6 +55,8 @@ struct Part {
   std::vector<u32> i;
   float w = 0, h = 0, fine = 1;
   Paint paint;
+  std::vector<std::array<u8, 4>> joint, weight;   // (none: all of it goes with `bone`)
+  u8 stuff = 0;                                   // what it is to the light: 0 hard, 1 cloth, 2 skin
   int bone = 0, as = -1, group = 0;        // as: painted as that other one is; group: light and shade among those of the same one only (0: all that stands together)
   u8 kind = PK_SOLID, glow = 0, lods = 255;
   bool keep = false, turned = false;       // keep: never left out for being small; turned: it lies on its side on the sheet
@@ -96,6 +99,7 @@ struct Make {
   u8 kind = PK_SOLID, glow = 0, lods = 255;
   float fine = 1;
   bool keep = false, hard = false;         // hard: its edges stay sharp (there are a great many of it)
+  float unit = 1;                          // how long one of what the next shapes are told in is, of what the whole is told in (with `at` scaled alike)
   float tight = 0;                         // how far from a corner it still counts as one (0: as far as it is to the next)
   int group = 0;
   std::vector<int> hidden, poor;           // of the next body with flat sides: those that nobody ever sees (they are left out), and those hardly anybody does
@@ -106,10 +110,10 @@ struct Make {
   Part& part(float w, float h, Paint p, float f = 1) {
     parts.push_back({});
     Part& q = parts.back();
-    q.w = w; q.h = h; q.paint = std::move(p); q.fine = f * fine; q.bone = bone; q.kind = kind; q.glow = glow; q.lods = lods; q.keep = keep; q.group = group;
+    q.w = w * unit; q.h = h * unit; q.paint = std::move(p); q.fine = f * fine; q.bone = bone; q.kind = kind; q.glow = glow; q.lods = lods; q.keep = keep; q.group = group;
     return q;
   }
-  u32 put(Part& q, vec3 p, vec3 n, vec2 a, float e = 0) { q.v.push_back({point(at, p), normalize(dirOf(at, n)), a, e}); return (u32)q.v.size() - 1; }
+  u32 put(Part& q, vec3 p, vec3 n, vec2 a, float e = 0) { q.v.push_back({point(at, p), normalize(dirOf(at, n)), a * unit, e}); return (u32)q.v.size() - 1; }
   // (which way round it goes: by which way its corners look)
   static void tri(Part& q, u32 a, u32 b, u32 c) {
     const vec3 n = cross(q.v[b].p - q.v[a].p, q.v[c].p - q.v[a].p);
@@ -196,7 +200,7 @@ struct Make {
       const vec3 d = normalize(e ? l[k] - l[k - 1] : l[0] - l[1]);
       const u32 c = put(q, l[k], d, {0, along[k]}, 0.5f);
       const u32 ring = (u32)q.v.size();
-      for (int i = 0; i <= n; i++) { const vec3 p = q.v[k * (n + 1) + i].p; q.v.push_back({p, normalize(dirOf(at, d)), {TAU * R * i / n, along[k]}, 0.8f}); }
+      for (int i = 0; i <= n; i++) { const vec3 p = q.v[k * (n + 1) + i].p; q.v.push_back({p, normalize(dirOf(at, d)), vec2(TAU * R * i / n, along[k]) * unit, 0.8f}); }
       for (int i = 0; i < n; i++) tri(q, c, ring + i, ring + i + 1);
     }
   }
@@ -755,13 +759,16 @@ inline void meshOf(const std::vector<Part>& parts, const std::vector<Part>& shee
     }
     const Part& on = sheet[p.as >= 0 ? (size_t)p.as : k];
     const u32 base = (u32)v.size();
-    for (auto& q : p.v) {
+    for (size_t c = 0; c < p.v.size(); c++) {
+      const KV& q = p.v[c];
       SVert s{};
       s.pos = q.p;
       s.n[0] = (i8)std::lround(clampv(q.n.x, -1.0f, 1.0f) * 127); s.n[1] = (i8)std::lround(clampv(q.n.y, -1.0f, 1.0f) * 127); s.n[2] = (i8)std::lround(clampv(q.n.z, -1.0f, 1.0f) * 127);
       const vec2 a = on.dot(q.at);
       s.u = (u16)std::lround(clampv((on.x + a.x + 0.5f) / N, 0.0f, 1.0f) * 65535); s.v = (u16)std::lround(clampv((on.y + a.y + 0.5f) / N, 0.0f, 1.0f) * 65535);
-      s.bone[0] = (u8)p.bone; s.weight[0] = 255; s.col[0] = s.col[1] = s.col[2] = 128; s.col[3] = 255; s.mat = (u8)layer; s.glow = p.glow;
+      s.bone[0] = (u8)p.bone; s.weight[0] = 255; s.a = p.stuff;
+      if (!p.joint.empty()) for (int e = 0; e < 4; e++) s.bone[e] = p.joint[c][e], s.weight[e] = p.weight[c][e];
+      s.col[0] = s.col[1] = s.col[2] = 128; s.col[3] = 255; s.mat = (u8)layer; s.glow = p.glow;
       v.push_back(s);
     }
     for (u32 q : p.i) ix.push_back(base + q);

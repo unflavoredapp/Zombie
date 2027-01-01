@@ -31,12 +31,50 @@ inline std::array<Digit, 5> digitsOf(const HandPose& p) {
   }
   return o;
 }
+// where on a hand a spot is, as the file has it lying (flat, its fingers apart): which digit, how far along it, how far round it from its back, how far out
+struct Spot { int f = -1, near_ = 1; float along = -1, phi = 0, r = 0, long_ = 0.03f; vec3 axis{0, -1, 0}, back{1, 0, 0}; };   // f: 0 the thumb, 1..4 the fingers, -1 the palm (then near_: whose line it lies in)
 struct HandModel {
   std::vector<vec3> P, N; std::vector<vec2> uv; std::vector<std::array<u8, 4>> joint; std::vector<std::array<float, 4>> w; std::vector<u32> index;
   std::vector<float> fat;                 // how much thicker it is there than the file has it (m)
   std::vector<u8> digit;                  // 0 the palm, 1 the thumb, 2..5 the fingers
   std::vector<vec2> along;                // how far along its digit, how much it looks to the back of it (-1..1)
   vec3 J[25];
+  Spot spot(vec3 p) const {
+    Spot s;
+    float best = 1e9f;
+    for (int f = 0; f < 5; f++) {
+      const int first = f ? 6 + (f - 1) * 5 : 1;
+      for (int k = 0; k < 3; k++) {
+        const vec3 a = J[first + k], d = J[first + k + 1] - a;
+        const float l = length(d), t = dot(p - a, d) / (l * l), c = clampv(t, 0.0f, k == 2 ? 1.3f : 1.0f), q = dist(p, a + d * c);
+        if (q >= best) continue;
+        best = q; s.f = s.near_ = f; s.along = k + (t < 0 ? (k ? 0 : t) : k == 2 ? std::min(t, 1.9f) : std::min(t, 1.0f)); s.axis = d / l; s.long_ = l;
+        const vec3 b0 = f ? vec3(1, 0, 0) : vec3(0.55f, 0.1f, -0.83f), r = p - (a + d * t);
+        s.back = normalize(b0 - s.axis * dot(b0, s.axis)); s.r = length(r); s.phi = std::atan2(dot(r, cross(s.axis, s.back)), dot(r, s.back));
+      }
+    }
+    if (s.f ? s.along <= 0 : s.along < 0.62f) s.f = -1;
+    return s;
+  }
+  // how much thicker a man's hand in a glove is than the one in the file, there (m)
+  float thick(vec3 p, vec3 n) const {
+    const Spot s = spot(p);
+    const float back = s.f >= 0 ? std::cos(s.phi) : n.x, side = s.f >= 0 ? std::fabs(std::sin(s.phi)) : std::fabs(n.z);
+    auto bump = [](float x, float w) { x = x / w; return x * x < 1 ? sq(1 - x * x) : 0.0f; };
+    const float b = sat(back), u = sat(-back);
+    // (fingers: thicker over the joints, a pad under every bone)
+    float g = 0.0021f * b + 0.0019f * side + 0.0015f * u;
+    g += (bump(s.along - 1, 0.30f) * (0.0010f * b + 0.0006f * side) + bump(s.along - 2, 0.34f) * (0.0007f * b + 0.0004f * side));
+    g += u * 0.0007f * (bump(s.along - 0.55f, 0.35f) + bump(s.along - 1.5f, 0.4f) + bump(s.along - 2.55f, 0.5f) - 0.7f * bump(s.along - 1, 0.13f) - 0.7f * bump(s.along - 2, 0.13f));
+    g = mixf(g, 0.0021f, smooth(2.5f, 3.0f, s.along));
+    // (the palm: the balls of the thumb and of the little finger)
+    float q = 0.0036f * sat(n.x) + 0.0020f * std::fabs(n.z) + 0.0016f * sat(-n.x);
+    q += 0.0018f * sat(-n.x) * bump(dist(p, {-0.018f, -0.042f, -0.026f}), 0.030f) + 0.0016f * sat(-n.x) * bump(dist(p, {-0.016f, -0.030f, 0.026f}), 0.030f);
+    const float cuff = smooth(-0.022f, 0.008f, p.y);
+    q = mixf(q, 0.0044f * std::fabs(n.x) + 0.0036f * std::fabs(n.z), cuff);
+    const float on = s.near_ ? smooth(-0.35f, 0.25f, s.along) : smooth(0.35f, 1.05f, s.along);
+    return mixf(q, g, on);
+  }
   bool load(const std::string& glb) {
     Bytes b;
     if (!readFile(glb.c_str(), b)) return false;
@@ -58,7 +96,9 @@ struct HandModel {
     told();
     return true;
   }
-  // which digit each spot is of, how far along it, how much thicker a man's in a glove is there: nothing on the side that holds, most of it on the back
+  // (from native/, or from beside it)
+  bool load() { for (const char* p : {"../client/assets/hands/hand.glb", "client/assets/hands/hand.glb", "../../client/assets/hands/hand.glb"}) if (load(std::string(p))) return true; std::printf("no hand.glb: to be run from native/\n"); return false; }
+  // which digit each spot is of, how far along it, how much thicker a man's in a glove is there
   void told() {
     const size_t n = P.size();
     fat.assign(n, 0); digit.assign(n, 0); along.assign(n, {-1, 0});
@@ -79,8 +119,7 @@ struct HandModel {
         digit[i] = thumb ? 1 : (u8)(2 + (b - 5) / 5);
       }
       along[i].y = back;
-      const float s = sat((back + 0.5f) / 0.85f);
-      fat[i] = s * s * (3 - 2 * s) * (k < 0 ? 0.0046f : thumb ? 0.0030f : 0.0026f);
+      fat[i] = thick(P[i], N[i]);
     }
   }
 };
@@ -197,7 +236,7 @@ struct Grasp {
 };
 // what each digit is to do: lie on it, reach to a place with its pad, or stay as it is
 enum Want : u8 { W_CLOSE, W_REACH, W_STAY };
-struct Wish { Want want[5] = {W_CLOSE, W_CLOSE, W_CLOSE, W_CLOSE, W_CLOSE}; vec3 to[5]; float firm = 1; float move = 0.012f, turn = 0.16f; float gap = 0; bool palm = true; };   // (to: in the gun's space; move, turn: how far the whole hand may give)
+struct Wish { Want want[5] = {W_CLOSE, W_CLOSE, W_CLOSE, W_CLOSE, W_CLOSE}; vec3 to[5]; float firm = 1; float move = 0.012f, turn = 0.16f, slide = 0.004f; float gap = 0; bool palm = true; };   // (to: in the gun's space; move, turn: how far the whole hand may give: towards the thing, along it, turning)
 struct Fitted { float deep = 0, digit[6] = {}; };
 inline float deepest(const HandModel& h, const Grasp& g, const Field& f, Fitted* o = nullptr) {
   std::vector<vec3> p; skinOf(h, bonesOf(h, g.pose), p);
@@ -242,13 +281,14 @@ inline Fitted closeOn(const HandModel& h, Grasp& g, const Field& f, const Wish& 
     return e;
   };
   auto thumbCost = [&](const Grasp& q) { return digitCost(q, 1) + 6e-7f * (length2(normalize(q.pose.thumb[0]) - normalize(first.thumb[0])) + length2(normalize(q.pose.thumb[1]) - normalize(first.thumb[1])) * 0.6f) + 4e-6f * std::max(0.0f, 0.35f - dot(normalize(q.pose.thumb[0]), normalize(q.pose.thumb[1]))); };
-  const vec3 p0 = g.p; const quat q0 = g.q;
+  const vec3 p0 = g.p, pivot(-0.0210f * g.side, -0.0620f, 0.0f); const quat q0 = g.q;
   auto palmCost = [&](const Grasp& q) {
     const auto M = bonesOf(h, q.pose);
     const mat4 at = q.at();
     float e = 0; int n = 0;
     for (int i : spot[0]) { const float d = f(point(at, skin(M, i))) + 0.0005f * w.firm - w.gap; if (d < 0) e += d * d * 60; else if (h.along[i].y < -0.45f) { const float m = std::min(d, 0.016f); e += m * m * 0.6f; } n++; }
-    return e / std::max(1, n) + 0.010f * length2(q.p - p0) / sq(std::max(w.move, 1e-4f)) * 1e-3f + 1e-5f * (1 - sq(dot(q.q, q0))) / sq(std::max(w.turn, 1e-3f)) * 0.1f;
+    const vec3 m = rotate(conj(q0), q.p + rotate(q.q, pivot) - p0 - rotate(q0, pivot));         // (how far the middle of the fist has gone)
+    return e / std::max(1, n) + 1e-5f * sq(m.x / std::max(w.move, 1e-4f)) + 1e-5f * (sq(m.y) + sq(m.z)) / sq(std::max(w.slide, 1e-4f)) + 1e-6f * (1 - sq(dot(q.q, q0))) / sq(std::max(w.turn, 1e-3f));
   };
   for (int round = 0; round < rounds; round++) {
     // ---- the whole of it
@@ -258,8 +298,8 @@ inline Fitted closeOn(const HandModel& h, Grasp& g, const Field& f, const Wish& 
         bool on = false;
         for (int a = 0; a < 6; a++) for (float e : {-1.0f, 1.0f}) {
           Grasp t = g;
-          if (a < 3) { vec3 d; d[a] = e * s * w.move * 0.6f; t.p = t.p + rotate(t.q, d); } else { vec3 d; d[a - 3] = 1; t.q = normalize(t.q * axisAngle(d, e * s * w.turn * 0.6f)); }
-          if (dist(t.p, p0) > w.move * 1.7f) continue;
+          if (a < 3) { vec3 d; d[a] = e * s * w.move * 0.6f; t.p = t.p + rotate(t.q, d); } else { vec3 d; d[a - 3] = 1; const vec3 at_ = t.p + rotate(t.q, pivot); t.q = normalize(t.q * axisAngle(d, e * s * w.turn * 0.6f)); t.p = at_ - rotate(t.q, pivot); }   // (about the middle of the fist)
+          { const vec3 m = rotate(conj(q0), t.p + rotate(t.q, pivot) - p0 - rotate(q0, pivot)); if (std::fabs(m.x) > w.move * 1.7f || std::hypot(m.y, m.z) > w.slide * 1.8f) continue; }
           const float c = palmCost(t);
           if (c < best) best = c, g = t, on = true;
         }

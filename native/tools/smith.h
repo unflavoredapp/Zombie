@@ -4,9 +4,7 @@
 #pragma once
 #include "make.h"
 #include "hand.h"
-
-// what moves of a gun, by itself: a bone each. 0 is the gun
-enum GunBone : int { GB_GUN, GB_BOLT, GB_MAG, GB_TRIGGER, GB_CHARGE, GB_SELECT, GB_HAMMER, GB_COVER, GB_ROUNDS, GB_FRONT, GB_REAR, GB_PUMP, GB_WHEEL, GB_TIP, GB_CATCH, GB_MORE, GB_COUNT };
+#include "../src/game/arsenal.h"
 
 // ---------------------------------------------------------------- what is cut into it, what is written on it
 struct Cut { vec3 a, b; float w, deep; };                                                        // a groove from a to b: how wide, how deep (tenths of a mm)

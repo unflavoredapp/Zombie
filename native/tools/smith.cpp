@@ -1,6 +1,9 @@
 // The guns, made here from nothing: their shapes out of code, each with a sheet painted for it dot by dot (tools/make.h, tools/smith.h).
+//   g++ -std=c++20 -O2 -march=native -ffast-math -o smith tools/smith.cpp tools/moves.cpp tools/arm.cpp tools/gun_*.cpp src/base/base.cpp src/world/surfaces.cpp -lpthread       (from native/, and run there)
 //   smith <raw dir> --make <key> [--fast]      <raw dir>/guns/<key>.mesh, .dots, .tex, .at (for tools/smithview.cpp, and for --pack)
+//   smith <raw dir> --arms [--fast]            the same of the arms: ARM.mesh (the arm, its glass; the watch, its glass), .dots, .tex, .at
 #include "drill.h"
+#include "arm.h"
 #include "../src/base/log.h"
 #include <filesystem>
 
@@ -10,8 +13,62 @@ std::vector<Move> moves;
 void makeM4(Make& k, GunPlaces& g);
 static const GunMaker GUNS[] = {{"M4A1", makeM4, 1024}};
 
+static void readPrints(const std::string& raw) {
+  Bytes f;
+  if (!readFile((raw + "/gun-print.raw").c_str(), f)) { std::printf("no gun-print.raw: nothing is written on it (tools/smith.mjs)\n"); return; }
+  Reader r(f.data(), f.size());
+  r.get<u32>();
+  for (u32 n = r.get<u32>(); n--;) { const std::string name = r.str(); Print& p = prints[name]; p.w = r.get<float>(); p.h = r.get<float>(); p.nx = (int)r.get<u32>(); p.ny = (int)r.get<u32>(); r.list(p.px, (size_t)p.nx * p.ny * 4); }
+}
+static void writeSheet(const SheetOf& s, const std::string& to) {
+  int mips = 0;
+  for (int n = s.N; n >= 4; n /= 2) mips++;
+  Writer t;
+  t.put<u32>(s.N); t.put<u32>(mips); s.write(t, mips);
+  writeFile((to + ".tex").c_str(), t.b.data(), t.b.size());
+  Writer q;
+  q.put<u32>(s.N);
+  for (auto& e : s.px) { const u8 b[12] = {(u8)std::lround(toScr(e.c.x) * 255), (u8)std::lround(toScr(e.c.y) * 255), (u8)std::lround(toScr(e.c.z) * 255), (u8)std::lround(e.rough * 255), (u8)std::lround(sat(e.metal) * 255), (u8)std::lround(sat(e.ao) * 255), (u8)std::lround(sat(e.coat) * 255), (u8)std::lround(sat(e.pat) * 255), (u8)std::lround((e.n.x * 0.5f + 0.5f) * 255), (u8)std::lround((e.n.y * 0.5f + 0.5f) * 255), (u8)std::lround(sat(e.n.z) * 255), 0}; q.raw(b, 12); }
+  writeFile((to + ".dots").c_str(), q.b.data(), q.b.size());
+}
+static int makeArms(const std::string& raw, bool fast) {
+  readPrints(raw);
+  HandModel hand;
+  if (!hand.load()) return 1;
+  Make k;
+  k.tight = 0.030f;
+  ArmPlaces at;
+  int watch = 0;
+  makeArm(k, at, watch, hand, true);
+  SheetOf s;
+  s.N = fast ? 1024 : 2048;
+  s.layOut(k.parts, "arm");
+  const double t0 = now();
+  s.paint(k.parts, fast ? 12 : 64, false, 0.45f);
+  std::printf("painted in %.0f s\n", now() - t0);
+  // (from here on in metres)
+  for (auto& p : k.parts) for (auto& v : p.v) v.p = v.p * 0.1f;
+  MeshBank bank;
+  std::vector<i32> ids;
+  for (int g = 0; g < 4; g++) {
+    std::vector<Part> some = k.parts;
+    for (int q = 0; q < (int)some.size(); q++) if ((q >= watch) != (g >= 2)) some[q].i.clear();
+    std::vector<SVert> v; std::vector<u32> i;
+    meshOf(some, k.parts, s.N, 0, 0, g & 1 ? PK_GLASS : PK_SOLID, v, i, 0.1f);
+    ids.push_back(i.empty() ? -1 : bank.add(v, i));
+    std::printf("%s%s: %zu corners, %zu triangles\n", g < 2 ? "arm" : "watch", g & 1 ? " glass" : "", v.size(), i.size() / 3);
+  }
+  const std::string to = raw + "/guns/ARM";
+  Writer w; bank.save(w); w.list(ids);
+  writeFile((to + ".mesh").c_str(), w.b.data(), w.b.size());
+  writeFile((to + ".at").c_str(), &at, sizeof at);
+  writeSheet(s, to);
+  return 0;
+}
+
 int main(int argc, char** argv) {
-  if (argc < 4) { std::printf("smith <raw dir> --make <key> [--fast]\n"); return 1; }
+  if (argc >= 3 && std::string(argv[2]) == "--arms") { std::filesystem::create_directories(std::string(argv[1]) + "/guns"); return makeArms(argv[1], argc > 3 && std::string(argv[3]) == "--fast"); }
+  if (argc < 4) { std::printf("smith <raw dir> --make <key> [--fast] | --arms [--fast]\n"); return 1; }
   const std::string raw = argv[1], dir = raw + "/guns", what = argv[2], key = argv[3];
   bool fast = false;
   for (int i = 4; i < argc; i++) fast |= std::string(argv[i]) == "--fast";
@@ -20,12 +77,7 @@ int main(int argc, char** argv) {
     const GunMaker* M = nullptr;
     for (auto& g : GUNS) if (key == g.key) M = &g;
     if (!M) { std::printf("no %s\n", key.c_str()); return 1; }
-    Bytes f;
-    if (readFile((raw + "/gun-print.raw").c_str(), f)) {
-      Reader r(f.data(), f.size());
-      r.get<u32>();
-      for (u32 n = r.get<u32>(); n--;) { const std::string name = r.str(); Print& p = prints[name]; p.w = r.get<float>(); p.h = r.get<float>(); p.nx = (int)r.get<u32>(); p.ny = (int)r.get<u32>(); r.list(p.px, (size_t)p.nx * p.ny * 4); }
-    } else std::printf("no gun-print.raw: nothing is written on it (tools/smith.mjs)\n");
+    readPrints(raw);
     Make lod[4];
     GunPlaces at;
     for (int l = 3; l >= 0; l--) { etched = {}; holds.clear(); moves.clear(); lod[l].lod = l; lod[l].tight = 0.030f; at = {}; M->make(lod[l], at); }
@@ -54,7 +106,7 @@ int main(int argc, char** argv) {
     Writer a;
     a.raw(&at, sizeof at);
     HandModel hand;
-    if (!hand.load("client/assets/hands/hand.glb") && !hand.load("../client/assets/hands/hand.glb") && !hand.load("/home/claude/oneshot/client/assets/hands/hand.glb")) { std::printf("no hand.glb\n"); return 1; }
+    if (!hand.load()) return 1;
     a.put<u32>((u32)holds.size());
     std::map<std::string, Grasp> done;
     std::vector<HoldNow> has;
@@ -106,15 +158,7 @@ int main(int argc, char** argv) {
     }
     std::printf("%zu ways it is handled, %zu frames\n", moves.size(), all);
     writeFile((dir + "/" + key + ".at").c_str(), a.b.data(), a.b.size());
-    int mips = 0;
-    for (int n = s.N; n >= 4; n /= 2) mips++;
-    Writer t;
-    t.put<u32>(s.N); t.put<u32>(mips); s.write(t, mips);
-    writeFile((dir + "/" + key + ".tex").c_str(), t.b.data(), t.b.size());
-    Writer q;
-    q.put<u32>(s.N);
-    for (auto& e : s.px) { const u8 b[12] = {(u8)std::lround(toScr(e.c.x) * 255), (u8)std::lround(toScr(e.c.y) * 255), (u8)std::lround(toScr(e.c.z) * 255), (u8)std::lround(e.rough * 255), (u8)std::lround(sat(e.metal) * 255), (u8)std::lround(sat(e.ao) * 255), (u8)std::lround(sat(e.coat) * 255), (u8)std::lround(sat(e.pat) * 255), (u8)std::lround((e.n.x * 0.5f + 0.5f) * 255), (u8)std::lround((e.n.y * 0.5f + 0.5f) * 255), (u8)std::lround(sat(e.n.z) * 255), 0}; q.raw(b, 12); }
-    writeFile((dir + "/" + key + ".dots").c_str(), q.b.data(), q.b.size());
+    writeSheet(s, dir + "/" + key);
     return 0;
   }
   return 1;

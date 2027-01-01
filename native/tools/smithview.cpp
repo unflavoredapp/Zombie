@@ -1,6 +1,8 @@
 // Looks at a gun that tools/smith.cpp has made, without the game: every line of a script puts something there or takes a picture.
+//   g++ -std=c++20 -O2 -march=native -ffast-math -o smithview tools/smithview.cpp src/base/base.cpp src/world/surfaces.cpp -lpthread       (from native/, and run there)
 //   smithview <raw dir> <out dir> <script>
 //   gun <key> [lod]     size w h [samples]     bone <n> x y z rx ry rz (metres, degrees: about its pivot)     hide <n>     show
+//   hands <hold> <hold> (those holds, with both arms)     move <name> <seconds> (that move of it, as it is then)     straight 0|1 (1: an arm goes on as its hand lies)     hours <h> (what the watch says)     old 1 (bare hands)
 //   at x y z pitch yaw roll (where it is: from the eye, for how it looks in the hands; degrees)     plain 1 (no paint: the shape alone)     light <n>
 //   eye ex ey ez tx ty tz fov     shot <name>
 #include "see.h"
@@ -15,10 +17,11 @@
 
 Etched etched;
 std::vector<HoldDef> holds;
-static Bytes px;
-static int N = 0;
+static Bytes px, px2;
+static int N = 0, N2 = 0;      // (the gun's sheet, the arms')
 struct Sheet { vec3 c; float rough, metal, ao, coat, pat; vec3 n; };
-static Sheet at(vec2 uv) {
+static Sheet at(vec2 uv, bool arm = false) {
+  const Bytes& px = arm ? px2 : ::px; const int N = arm ? N2 : ::N;
   const float x = uv.x * N - 0.5f, y = uv.y * N - 0.5f;
   const int ix = (int)std::floor(x), iy = (int)std::floor(y);
   const float a = x - ix, b = y - iy;
@@ -33,7 +36,7 @@ static Sheet at(vec2 uv) {
   }
   return o;
 }
-struct Face { vec3 p[3], n[3]; vec2 uv[3]; int kind = 0; vec3 c; };
+struct Face { vec3 p[3], n[3]; vec2 uv[3]; int kind = 0; vec3 c; int stuff = 0; };   // kind: 0 the gun, 1 glass, 2 a hand as the file has it, 3 an arm
 struct Clip_ { std::string name; float secs; std::vector<std::pair<float, std::string>> cues; u32 frames; std::vector<float> d; };
 struct Held_ { std::string name; i32 side, bone; vec3 p; quat q; vec3 elbow; HandPose pose; mat4 M[25]; };
 // what is round it: a pale sky, dark ground, a window to either side
@@ -57,7 +60,12 @@ int main(int argc, char** argv) {
   std::vector<char> off(GB_COUNT, 0);
   GunPlaces P;
   MeshBank bank; std::vector<i32> ids;
-  HandModel hand; hand.load("/home/claude/oneshot/client/assets/hands/hand.glb");
+  HandModel hand; hand.load();
+  MeshBank armBank; std::vector<i32> armIds; ArmPlaces armAt;
+  float hours = 10 + 9 / 60.0f + 36 / 3600.0f;
+  vec3 shoulder[2] = {{0.2f, -0.29f, 0.1f}, {-0.12f, -0.31f, -0.06f}};
+  { Bytes f, a; if (readFile((raw + "/guns/ARM.mesh").c_str(), f) && readFile((raw + "/guns/ARM.at").c_str(), a) && readFile((raw + "/guns/ARM.dots").c_str(), px2)) { Reader r(f.data(), f.size()); armBank.load(r); r.list(armIds); std::memcpy(&armAt, a.data(), sizeof armAt); std::memcpy(&N2, px2.data(), 4); } }
+  bool old = armIds.empty(), straight = true;
   std::vector<Held_> held; std::vector<std::string> on; std::vector<Clip_> clips; std::vector<float> now_;
   while (std::getline(in, line)) {
     std::istringstream l(line);
@@ -86,6 +94,9 @@ int main(int argc, char** argv) {
       place = trs(P.carry, cq) * trs({d[0], d[1], d[2]}, {d[3], d[4], d[5], d[6]});
       for (int b = 0; b < GB_COUNT; b++) { const float* e = d + 7 + b * 8; off[b] = e[0] < 0.5f; bone[b] = trs({e[1], e[2], e[3]}, {e[4], e[5], e[6], e[7]}); }
     }
+    else if (w == "old") l >> old;
+    else if (w == "hours") l >> hours;
+    else if (w == "straight") l >> straight;      // the arm goes on as the hand lies (not to where its shoulder is)
     else if (w == "hands") { on.clear(); std::string h; while (l >> h) on.push_back(h); }
     else if (w == "hide") { int b; l >> b; off[b] = 1; } else if (w == "show") off.assign(GB_COUNT, 0);
     else if (w == "at") { vec3 p, r; l >> p.x >> p.y >> p.z >> r.x >> r.y >> r.z; r = r * (PI / 180); place = trs(p, eulerYXZ(r.x, r.y, r.z)); }
@@ -112,18 +123,33 @@ int main(int argc, char** argv) {
           faces.push_back(q);
         }
       }
-      struct Shown_ { mat4 at; std::array<mat4, 25> M; };
+      struct Shown_ { mat4 at; std::array<mat4, 25> M; vec3 p; quat q; vec3 elbow; int side; };
       std::vector<Shown_> show_;
-      for (auto& name : on) for (auto& h : held) if (h.name == name) { Shown_ s; for (int k = 0; k < 25; k++) s.M[k] = h.M[k]; s.at = place * (h.bone >= 0 ? bone[h.bone] : mat4()) * trs(h.p, h.q, {(float)h.side, 1, 1}); show_.push_back(s); }
+      for (auto& name : on) for (auto& h : held) if (h.name == name) { Shown_ s; for (int k = 0; k < 25; k++) s.M[k] = h.M[k]; const mat4 to = place * (h.bone >= 0 ? bone[h.bone] : mat4()); s.at = to * trs(h.p, h.q, {(float)h.side, 1, 1}); mat3 r3; for (int c = 0; c < 3; c++) r3.c[c] = to.col(c); s.p = point(to, h.p); s.q = toQuat(r3) * h.q; s.elbow = h.elbow; s.side = h.side; show_.push_back(s); }
       if (!now_.empty()) for (int s = 0; s < 2; s++) {
         const float* e = now_.data() + 7 + GB_COUNT * 8 + s * 13;
         Shown_ q; const Held_ &A = held[(size_t)e[0]], &B = held[e[1] < 0 ? (size_t)e[0] : (size_t)e[1]];
         for (int k = 0; k < 25; k++) for (int c = 0; c < 16; c++) q.M[k].m[c] = mixf(A.M[k].m[c], B.M[k].m[c], e[2]);
         q.at = place * trs({e[3], e[4], e[5]}, {e[6], e[7], e[8], e[9]}, {s ? -1.0f : 1.0f, 1, 1});
+        { mat3 r3; for (int c = 0; c < 3; c++) r3.c[c] = place.col(c); q.p = point(place, {e[3], e[4], e[5]}); q.q = toQuat(r3) * quat(e[6], e[7], e[8], e[9]); q.elbow = {e[10], e[11], e[12]}; q.side = s ? -1 : 1; }
         show_.push_back(q);
       }
       for (auto& sh : show_) {
         const std::array<mat4, 25>& M = sh.M;
+        if (!old) {
+          mat4 B[AB_COUNT];
+          const vec3 up = rotate(sh.q, {0, 1, 0});
+          const vec3 s0 = straight ? sh.p + up * 0.62f + vec3(0, -0.05f, 0) : shoulder[sh.side < 0];
+          armBones(s0, sh.p, sh.q, straight ? sh.p + up * 0.3f + vec3(0, -0.2f, 0) : sh.p + sh.elbow, sh.side, M.data(), armAt, hours, B);
+          for (int g = 0; g < 4; g++) {
+            if (armIds[g] < 0 || (g >= 2 && sh.side > 0)) continue;
+            const SMesh& s = armBank.list[armIds[g]];
+            std::vector<vec3> p(s.verts), nn(s.verts);
+            for (u32 i = 0; i < s.verts; i++) { const SVert& v = armBank.v[s.vert + i]; vec3 o, m; for (int e = 0; e < 4; e++) if (v.weight[e]) { const float k = v.weight[e] / 255.0f; o += point(B[v.bone[e]], v.pos) * k; m += dirOf(B[v.bone[e]], {v.n[0] / 127.0f, v.n[1] / 127.0f, v.n[2] / 127.0f}) * k; } p[i] = o; nn[i] = normalize(m); }
+            for (u32 i = 0; i + 2 < s.indices; i += 3) { Face q; q.kind = g & 1 ? 1 : 3; for (int e = 0; e < 3; e++) { const u32 c = armBank.i[s.index + i + e]; const SVert& v = armBank.v[s.vert + c]; q.p[e] = p[c]; q.n[e] = nn[c]; q.uv[e] = {v.u / 65535.0f, v.v / 65535.0f}; q.stuff = v.a; } faces.push_back(q); }
+          }
+          continue;
+        }
         std::vector<vec3> p, nn; skinOf(hand, M, p, &nn);
         const mat4 at_ = sh.at;
         for (size_t i = 0; i + 2 < hand.index.size(); i += 3) {
@@ -166,7 +192,7 @@ int main(int argc, char** argv) {
             vec3 ng = normalize(q.n[0] * ww + q.n[1] * u + q.n[2] * v);
             if (dot(ng, V) < -0.2f) ng = -ng;
             vec3 nn = ng;
-            Sheet t{}; if (q.kind == 2) t.c = q.c, t.rough = 0.82f, t.ao = 1, t.n = {0, 0, 1}; else t = at(q.uv[0] * ww + q.uv[1] * u + q.uv[2] * v);
+            Sheet t{}; if (q.kind == 2) t.c = q.c, t.rough = 0.82f, t.ao = 1, t.n = {0, 0, 1}; else t = at(q.uv[0] * ww + q.uv[1] * u + q.uv[2] * v, q.kind == 3);
             const vec3 alb = bare ? vec3(0.42f) : t.c;
             const float rough = bare ? 0.6f : t.rough, metal = bare ? 0 : t.metal, ao = t.ao;
             const vec3 e1 = q.p[1] - q.p[0], e2 = q.p[2] - q.p[0];

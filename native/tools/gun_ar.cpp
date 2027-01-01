@@ -244,12 +244,12 @@ void makeM4(Make& k, GunPlaces& g) {
   foldingSights(k, g, 0.302f, 1.620f, -2.880f, black_);
   birdcage(k, -3.640f, o.steel);
   // ---- how it is held
-  const float T = 0.36f, W = 0.50f;
-  auto round = [&](vec3 v) { return vec3(v.x * std::cos(W) + v.z * std::sin(W), v.y, -v.x * std::sin(W) + v.z * std::cos(W)); };   // (the hand comes from behind on its right)
-  HoldDef r; r.name = "right"; r.side = 1; r.palm = g.grip + vec3(0.165f, 0.20f, 0.10f); r.looks = round({-1, 0, 0}); r.knuckles = round({0, -std::sin(T), -std::cos(T)}); r.elbow = {0.35f, -0.9f, 0.25f};
+  const float T = 0.36f, W = -0.12f;
+  auto round = [&](vec3 v) { return vec3(v.x * std::cos(W) + v.z * std::sin(W), v.y, -v.x * std::sin(W) + v.z * std::cos(W)); };   // (the hand comes from behind: the web of its thumb on the back of the grip)
+  HoldDef r; r.name = "right"; r.side = 1; r.palm = g.grip + vec3(0.075f, 0.06f, 0.00f); r.looks = round({-1, 0, 0}); r.knuckles = round({0, -std::sin(T), -std::cos(T)}); r.elbow = {0.35f, -0.9f, 0.25f};
   r.wish.want[1] = W_REACH; r.wish.to[1] = {0.0f, -0.500f, 1.318f}; r.wish.move = 0.020f; r.wish.turn = 0.20f;
-  r.wish.want[0] = W_REACH; r.wish.to[0] = {-0.140f, -0.345f, 1.600f};
-  r.pose.mcp = {-0.016f, -0.032f, -0.032f}; r.pose.thumb[0] = {-0.62f, -0.55f, -0.56f}; r.pose.thumb[1] = {-0.72f, -0.60f, -0.34f}; r.pose.back = {0.30f, 0.55f, -0.78f};
+  r.wish.want[0] = W_REACH; r.wish.to[0] = {-0.140f, -0.420f, 1.560f};
+  r.pose.mcp = {-0.016f, -0.032f, -0.032f}; r.pose.thumb[0] = {-0.86f, -0.46f, -0.16f}; r.pose.thumb[1] = {-0.28f, -0.94f, 0.05f}; r.pose.back = {0.30f, 0.55f, -0.78f};
   for (int f = 0; f < 4; f++) r.pose.curl[f][0] = 0.9f, r.pose.curl[f][1] = 1.2f, r.pose.curl[f][2] = 0.7f;
   holds.push_back(r);
   { HoldDef q = r; q.name = "pull"; q.like = "right"; q.wish.palm = false; q.wish.move = 0; for (auto& w_ : q.wish.want) w_ = W_STAY; q.wish.want[1] = W_REACH; q.wish.to[1] = {0.0f, -0.500f, 1.375f}; holds.push_back(q); }

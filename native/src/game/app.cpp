@@ -15,6 +15,11 @@ extern "C" __declspec(dllimport) unsigned __stdcall timeEndPeriod(unsigned);
 
 App app;
 
+#if defined(DEV)
+// where the pictures go that OG_DO asks for (OG_SHOTS: a folder; none: /tmp/ar, as wine has it)
+static std::string shotsTo() { const char* e = getenv("OG_SHOTS"); return e ? std::string(e) + "\\" : "Z:\\tmp\\ar\\"; }
+#endif
+
 bool App::open(const Pack* a, const Pack* m) {
   assets = a; maps = m;
   int w = 1280, h = 720;
@@ -264,7 +269,7 @@ bool App::frame() {
 #if defined(DEV)
 #if defined(DEV)
   // (a strip of pictures, one every so many frames)
-  if (drawn && stripLeft > 0 && ++stripN % stripEvery == 0) { renderer.snap(("Z:\\tmp\\ar\\" + strip + std::to_string(stripAt++) + ".ppm").c_str()); if (--stripLeft == 0) look = devDt <= 0; }
+  if (drawn && stripLeft > 0 && ++stripN % stripEvery == 0) { renderer.snap((shotsTo() + strip + std::to_string(stripAt++) + ".ppm").c_str()); if (--stripLeft == 0) look = devDt <= 0; }
 #endif
   if (drawn && !snap.empty() && --snapWait <= 0) { renderer.snap(snap.c_str()); logf("snap %s: %d draws, %d triangles, sim %.2f ms, gpu %.1f", snap.c_str(), renderer.draws, renderer.tris, play.simMs, gpu.spentAll); { std::string how; int d = 0, n = 0; for (auto& q : renderer.parts_) { how += std::string("  ") + q.what + " " + std::to_string((q.tris - n) / 1000) + "k/" + std::to_string(q.draws - d); d = q.draws; n = q.tris; } auto& L = land.seen; logf("     %s; land: %d squares, trees %d near %d mid %d far, %d bushes, %d tufts; %zu things", how.c_str(), L.chunks, L.near_, L.mid, L.far_, L.bushes, L.tufts, models.howMany()); } snap.clear(); look = devDt <= 0; }
 #endif
@@ -381,7 +386,7 @@ void App::script() {
     else if (c == "quality") { settings.quality = atoi(w[1]); settings.scale = n > 2 ? atoi(w[2]) : 100; settings.chosen = true; apply(); }
     else if (c == "click") { window.mx = atoi(w[1]); window.my = atoi(w[2]); window.pressed.push_back((u16)K_MOUSE1); }
     else if (c == "strip") { strip = w[1]; stripLeft = atoi(w[2]); stripEvery = std::max(1, n > 3 ? atoi(w[3]) : 3); stripAt = stripN = 0; look = true; }
-    else if (c == "snap") { snap = std::string("Z:\\tmp\\ar\\") + w[1] + ".ppm"; snapWait = 7; look = true; }
+    else if (c == "snap") { snap = shotsTo() + w[1] + ".ppm"; snapWait = 7; look = true; }
     else if (c == "tp" || c == "gun" || (c == "look" && play.show != Play::NONE) || c == "die" || c == "fall" || c == "doc" || c == "mech" || c == "man" || c == "foe" || c == "drain" || c == "with" || c == "front" || c == "tocar" || c == "theirs" || c == "goal" || c == "nade" || c == "hit" || c == "seen" || c == "pack" || c == "come" || c == "tail" || c == "ride" || c == "round" || c == "crafts" || c == "wreck" || c == "crewed" || c == "pal" || c == "bomb" || c == "strike" || c == "safe" || c == "own" || c == "skip" || c == "run" || c == "hot" || c == "who" || c == "cam" || c == "lens") play.dev(c, (float)atof(w[1]), (float)atof(w[2]), (float)atof(w[3]));
     else if (c == "ape") { apeTill = devT + (float)atof(w[1]); ape = Rng((u32)atoi(w[2]) + 1); apeHome = n > 3; }   // presses about at random for so long (seconds, which one)
     else if (c == "scene") pose(w[1]);
