@@ -1200,6 +1200,7 @@ void Play::dev(const std::string& w, float x, float y, float z) {
   }
   if (w == "tp") { p.p = {x, m.world.ground(x, z, y + 0.4f, 0.2f) + 0.02f, z}; p.v = {}; }
   if (w == "die") { int k = (int)x; m.pl[me].guardT = 0; m.phase = Match::PLAY; m.hurt(m.pl[me], 200, k, m.pl[k].held().item, y > 0, normalize(m.pl[me].p - m.pl[k].p + vec3(0, 0.01f, 0)), m.pl[me].eyeAt()); }
+  if (w == "gun") if (const GunDef* d = guns.of((int)x)) { Carry c; c.item = d->id; c.parts = (int)y; c.paint = (int)z; c.mag = guns.magOf(*d, c.parts); c.spare = c.full = d->mag * 5; p.slot[0] = c; p.cur = 0; p.reloadT = p.useT = 0; p.switchT = 0.05f; }   // that weapon, with that on it, in that paint
   if (w == "look") yaw = x * PI / 180, pitch = y * PI / 180, p.yaw = yaw, p.pitch = pitch;
   if (w == "goal") m.goal = (int)x;
   // one of ours falls before us (fall); one of ours is a medic and stands so far behind us (doc)

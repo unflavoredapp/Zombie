@@ -96,6 +96,7 @@ struct Make {
   u8 kind = PK_SOLID, glow = 0, lods = 255;
   float fine = 1;
   bool keep = false, hard = false;         // hard: its edges stay sharp (there are a great many of it)
+  float tight = 0;                         // how far from a corner it still counts as one (0: as far as it is to the next)
   int group = 0;
   std::vector<int> hidden, poor;           // of the next body with flat sides: those that nobody ever sees (they are left out), and those hardly anybody does
 
@@ -155,14 +156,20 @@ struct Make {
       const vec2 own = way(k), a = k ? way(k - 1) : own, b = k + 2 < l.size() ? way(k + 1) : own;
       const vec2 na = dot(a, own) > 0.72f ? normalize(a + own) : own, nb = dot(b, own) > 0.72f ? normalize(b + own) : own;
       const float ea = dot(a, own) > 0.98f ? 0.0f : dot(a, own) > 0.72f ? 0.6f : 0.9f, eb = dot(b, own) > 0.98f ? 0.0f : dot(b, own) > 0.72f ? 0.6f : 0.9f;
+      // (from one corner to the next; if that is far, only what is near either counts as an edge)
+      struct At { float t, e; vec2 n; };
+      std::vector<At> at_{{0, ea, na}};
+      const float long_ = length(l[k + 1] - l[k]);
+      if (tight > 0 && !lod && long_ > tight * 2.5f) { const float t = tight / long_; if (ea > 0) at_.push_back({t, 0, normalize(mix(na, nb, t))}); if (eb > 0) at_.push_back({1 - t, 0, normalize(mix(na, nb, 1 - t))}); }
+      at_.push_back({1, eb, nb});
       const u32 base = (u32)q.v.size();
+      const int m = (int)at_.size();
       for (int i = 0; i <= n; i++) {
         const float w = from + round_ * i / n;
         const vec3 r = s * std::cos(w) + u * std::sin(w);
-        put(q, o + d * l[k].x + r * l[k].y, r * na.y + d * na.x, {round_ * R * i / n, along[k]}, ea);
-        put(q, o + d * l[k + 1].x + r * l[k + 1].y, r * nb.y + d * nb.x, {round_ * R * i / n, along[k + 1]}, eb);
+        for (auto& a_ : at_) { const vec2 p = mix(l[k], l[k + 1], a_.t); put(q, o + d * p.x + r * p.y, r * a_.n.y + d * a_.n.x, {round_ * R * i / n, mixf(along[k], along[k + 1], a_.t)}, a_.e); }
       }
-      for (int i = 0; i < n; i++) { const u32 c = base + i * 2; quad(q, c, c + 1, c + 3, c + 2); }
+      for (int i = 0; i < n; i++) for (int j = 0; j + 1 < m; j++) { const u32 c = base + i * m + j; quad(q, c, c + 1, c + m + 1, c + m); }
     }
   }
   // ---- round a line: r says how thick it is along it (0..1)
@@ -252,9 +259,24 @@ struct Make {
       const vec2 e = normalize(l[k1] - l[k]), own{e.y, -e.x}, na = normalize(out[k]), nb = normalize(out[k1]);
       const vec2 u = dot(na, own) > 0.90f ? na : own, w = dot(nb, own) > 0.90f ? nb : own;
       const float ea = dot(na, own) > 0.90f ? 0.0f : 0.9f, eb = dot(nb, own) > 0.90f ? 0.0f : 0.9f;
-      const u32 c = put(q, {l[k].x, l[k].y, a}, {u.x, u.y, 0}, {run[k], z1 - a}, ea);
-      put(q, {l[k].x, l[k].y, b}, {u.x, u.y, 0}, {run[k], z1 - b}, ea); put(q, {l[k1].x, l[k1].y, b}, {w.x, w.y, 0}, {run[k + 1], z1 - b}, eb); put(q, {l[k1].x, l[k1].y, a}, {w.x, w.y, 0}, {run[k + 1], z1 - a}, eb);
-      quad(q, c, c + 1, c + 2, c + 3);
+      wallOf(q, l[k], l[k1], u, w, run[k], run[k + 1], ea, eb, a, b, z1);
+    }
+  }
+  // a piece of the wall round an outline: from corner A to corner B, between the heights a and b
+  void wallOf(Part& q, vec2 A, vec2 B, vec2 na, vec2 nb, float ra, float rb, float ea, float eb, float a, float b, float z1) {
+    struct At { float t, e; };
+    std::vector<At> l{{0, ea}};
+    const float long_ = length(B - A);
+    if (tight > 0 && !lod && long_ > tight * 2.5f) { if (ea > 0) l.push_back({tight / long_, 0}); if (eb > 0) l.push_back({1 - tight / long_, 0}); }
+    l.push_back({1, eb});
+    u32 was = 0;
+    for (size_t i = 0; i < l.size(); i++) {
+      const float t = l[i].t;
+      const vec2 p = mix(A, B, t), n = normalize(mix(na, nb, t));
+      const u32 c = put(q, {p.x, p.y, a}, {n.x, n.y, 0}, {mixf(ra, rb, t), z1 - a}, l[i].e);
+      put(q, {p.x, p.y, b}, {n.x, n.y, 0}, {mixf(ra, rb, t), z1 - b}, l[i].e);
+      if (i) quad(q, was, was + 1, c + 1, c);
+      was = c;
     }
   }
   // ...the same lying in another plane: x along a, y along b, z the way that looks
@@ -718,7 +740,8 @@ struct SheetOf {
 };
 
 // ---------------------------------------------------------------- the lists of corners. Of the coarser ones what is too small to be seen is left out
-inline void meshOf(const std::vector<Part>& parts, const std::vector<Part>& sheet, int N, int layer, int lod, u8 kind, std::vector<SVert>& v, std::vector<u32>& ix) {
+// (unit: how many metres one of what it is told in is)
+inline void meshOf(const std::vector<Part>& parts, const std::vector<Part>& sheet, int N, int layer, int lod, u8 kind, std::vector<SVert>& v, std::vector<u32>& ix, float unit = 1) {
   static const float LEAST[4][2] = {{0, 0}, {0.046f, 0.15f}, {0.120f, 0.36f}, {0.34f, 0.90f}};   // (the middle one of its three sizes, the largest)
   for (size_t k = 0; k < parts.size(); k++) {
     const Part& p = parts[k];
@@ -728,7 +751,7 @@ inline void meshOf(const std::vector<Part>& parts, const std::vector<Part>& shee
       for (auto& q : p.v) b.add(q.p);
       float d[3] = {b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z};
       std::sort(d, d + 3);
-      if (d[1] < LEAST[lod][0] || d[2] < LEAST[lod][1]) continue;
+      if (d[1] < LEAST[lod][0] * unit || d[2] < LEAST[lod][1] * unit) continue;
     }
     const Part& on = sheet[p.as >= 0 ? (size_t)p.as : k];
     const u32 base = (u32)v.size();
