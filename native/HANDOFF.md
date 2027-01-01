@@ -131,5 +131,5 @@ First-person placing of the M4A1 is a first guess (`GunPlaces::carry`): the stoc
 - Cooked files taken out of the installed dlls with `dlls.mjs` are the same, byte for byte, as the ones they were made from.
 - `shc.cpp` built anew gives the same `shaders.bin`.
 - `smith` and `smithview` build with the lines at their heads; `smith` also as a Windows program.
-- The game builds from a fresh clone with nothing but this repository and those cooked files (see the folder's START-HERE.md for the result).
+- The game builds from a fresh clone with nothing but this repository and those cooked files (about two minutes of compiling on two cores), starts and comes up to its menu without an error, under wine.
 - `build.ps1` was only checked for its syntax after its last change; it has not been run on Windows since.
